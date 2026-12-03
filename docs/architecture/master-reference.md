@@ -22,4 +22,5 @@
 
 这一节不是工作队列：开工规则不从这里挑活。要做哪一条，先为它写 spec；写了 spec，就把这一行换成指向那份 spec 的链接。
 
-（暂无）
+- `Dockerfile` 里 COPY 的 `LICENSE`、`NOTICE`、`adapters/` 仓库里没有，镜像应该构建不出来（没实际构建过） · agent · 要跑演示 compose 之前 · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「先记进以后再说」
+- 对外的名字还带原仓库的 `biz` 前缀（令牌头 `biz-actor+jwt`、三个 Cookie 名、导出格式 `biz-audit/1`、数据库模式和四个角色名），要不要改名 · owner 定，agent 做 · 第一次对外发布之前，之后改就是破坏性变更 · 00-baseline log.md 同一节；owner 2026-12-04「先记进以后再说」
