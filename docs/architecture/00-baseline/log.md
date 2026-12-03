@@ -59,3 +59,30 @@
 - 没批不执行：`tests/core/governance.approval.test.ts`「01 验收 4: 整条调用驳回后返回 approval_denied，execute 没被调用且幂等表无行」
 - 只执行一次：`tests/core/governance.pg.test.ts`「01 验收 5: 同一幂等键并发两次只执行一次，24 小时后当新请求」；`tests/core/governance.test.ts`「01 验收 6: 同键换参数或换工具报冲突，别的调用者互不影响」
 - 签名审计链、离线校验：`tests/core/audit-export.test.ts`「01 验收 14: 只认外部公钥，改删调换、换钥重签、删锚定都被指出第一处」；`tests/core/audit-chain.pg.test.ts`「01 验收 13: 新租户上两个实例并发写 200 条，链不分叉不缺号」
+
+## 实施 · 2026-12-04 · 第 3 步
+
+给 5 条验收和 7 条规矩找现有的用例，对照表在下一条。没改代码，也没改任何用例名。
+
+- 验收 2、4：由 11 条以「00 验收 2」「00 验收 4」开头的用例直接点名，`reports/vitest.json` 里都通过。验收 4 的文字补了一句，把管 vitest 类型检查和测试配置的两条用例也包进来。
+- 验收 1、3、5 是（人工）。
+- 7 条规矩里，5 条在单元测试报告里有通过的用例；「依赖方向」没有测试，只有 lint；「并发下只执行一次」「读调用审计失败不给数据」只有真库用例，这次没跑。
+- 报告是在 Claude 的沙箱里跑的，801 条里 799 条通过、1 条跳过、1 条失败。失败的是 `tests/server/cli.test.ts`「02 验收 11、16: 正式静默pnpm失败出口不回显参数、kid或文件路径」，原因是沙箱里 pnpm 读不到 `~/.npmrc` 多打了一行警告，和这份 spec 的验收无关；沙箱外的结果要第 4 步确认。
+
+## 实施 · 2026-12-04 · 第 3 步 · 对照表
+
+用例名里的「01 验收 N」「03 验收 N」是原仓库的编号，不是本 spec 的验收号。「报告」指 2026-12-04 在沙箱里跑 `pnpm test` 得到的 `reports/vitest.json`（801 条里 799 条通过）；文件名带 `.pg.` 的要真库，不在这份报告里，等验收 3 跑 `pnpm test:pg` 时看。
+
+| 规矩 | 现有用例（路径 + 用例名） | 报告里 |
+|---|---|---|
+| 按调用者本人的权限判定 | `tests/core/governance.test.ts`「01 验收 17: 整条调用拒绝越权和未知角色，前像不存在与非本人逐字节相同」；`tests/core/guard.test.ts`「01 验收 17: 行级过滤只保留本人且空匹配仍返回空数组」 | 通过 |
+| 没有获准的审批单就不执行 | `tests/core/governance.approval.test.ts`「01 验收 4: 整条调用驳回后返回 approval_denied，execute 没被调用且幂等表无行」 | 通过 |
+| 同样的写请求只执行一次，换了请求算冲突 | `tests/core/governance.test.ts`「01 验收 5: 推进一秒后重放的firstSeenAt仍是首次执行时间」「01 验收 6: 同键换参数或换工具报冲突，别的调用者互不影响」 | 通过 |
+| 同上，并发的情况 | `tests/core/governance.pg.test.ts`「01 验收 5: 同一幂等键并发两次只执行一次，24 小时后当新请求」 | 要真库，没跑 |
+| 每次调用都进签名的审计链，导出后能离线校验 | `tests/core/governance.test.ts`「01 验收 25: 报错和审计里搜不到参数原文和异常原文，各类调用都有审计」；`tests/core/audit-export.test.ts`「01 验收 14: 只认外部公钥，改删调换、换钥重签、删锚定都被指出第一处」 | 通过 |
+| 读调用审计写失败就不返回数据 | `tests/core/governance.pg.test.ts`「01 验收 7: 读调用写 ALLOW 审计失败不给数据」 | 要真库，没跑 |
+| core、connectors、server 的依赖方向 | 没有测试。只有 `pnpm lint:deps`（`.dependency-cruiser.cjs` 的 `layer-allowed-deps`），2026-12-04 跑过，没有违规（人工） | — |
+| core 不引 HTTP 框架、模型 SDK 和网络模块 | `tests/repo/core-contract.test.ts`「01 验收 20: core 运行时依赖只有 zod 和 pg，引用 HTTP 客户端 lint 失败」；`tests/repo/core-http.test.ts`「01 验收 20: core 的 HTTP 和底层网络模块引用令真实 lint 失败并逐项报出」 | 通过 |
+| Cookie 不能给 `/api` 和 `/mcp` 当身份 | `tests/server/http-tools.test.ts`「03 验收 1: HTTP 身份与权限交集」下的「两入口拒绝跨租户/跨集成/坏签名/过期令牌，Cookie 不能提供身份」 | 通过 |
+
+验收 2 和验收 4 由用例名直接点名本 spec（`tests/repo/test-discovery.test.ts`、`tests/repo/core-contract.test.ts`、`tests/repo/core-contract.test-d.ts`、`tests/repo/core-exports.test.ts` 里以「00 验收 2」「00 验收 4」开头的 11 条），报告里都通过。
