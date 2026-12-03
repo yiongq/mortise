@@ -95,7 +95,7 @@ RbacConfig = { roles: { <角色名>: RoleRule } }
 RoleRule   = { tools: "*" 或工具名数组, rows: [{ field, equals }], mask: [字段名], approval: [...], approver: 布尔 }
 ```
 
-`rows`、`mask`、`approval` 不写就是空数组，`approver` 不写就是 false。不认识的键拒绝。
+`rows`、`mask`、`approval` 不写就是空数组，`approver` 不写就是 false。角色上不认识的键拒绝；`rows` 的条目例外，里面不认识的键不报错，被悄悄丢掉（`rowRuleSchema` 没设成严格模式）。
 
 ### 3. 数据库表
 
@@ -293,6 +293,7 @@ audit-export --tenant <id> --output <文件>               导出一个租户的
 generate-credential --output <文件>                      生成平台凭证
 keygen --private-key <文件> --jwks <文件> --kid <id>     生成签发调用者令牌用的密钥
 mint-token --config … --private-key … --kid … --claims … --output … [--ttl 秒]   签发调用者令牌
+audit-export 读 DATABASE_URL；audit:verify 读 OPENSSL_BIN，不给 --tsa-ca 时用 packages/core/tsa-roots/ 下的 .pem
 db:migrate                                               读 MIGRATION_DATABASE_URL，执行迁移
 audit:verify <导出文件> --pubkey <keyId>=<PEM> … [--expect <seq>:<hash>] [--tsa-ca <PEM> …] [--allow-unanchored]
                                                          离线校验；要求 OpenSSL 3 以上，通过退出 0，否则退出 1
@@ -348,3 +349,5 @@ function createDemoConnector(): Connector   // 系统名 "demo"，工具 demo_re
 - 2026-12-04 · 给你看的一页 · 「代价和已知限制」原来说样例以后补，现在已经补了，改成说明类型是抄来的
 - 2026-12-04 · 验收标准 · 验收 4 补上「类型测试确实在跑、测试配置没被改动」，因为已有两条点名「00 验收 4」的用例管的是这件事（澄清）；规矩和现有用例的对照表放在 log.md · b0276e2
 - 2026-12-04 · 开放问题 · 去掉两条第 3 步已经定了的，加两条：依赖方向没有测试；两条规矩只有真库用例 · b0276e2
+- 2026-12-04 · 接口 · 评审指出第 2 项写错：`rows` 的条目不拒绝不认识的键，改成按代码写；第 14 项补上三处运维依赖（澄清） · 5d2516f 的评审记录
+- 2026-12-04 · 修订记录 · 更正：上面标 b0276e2 的「验收标准」「开放问题」两行，改动其实在 9a72399；同一个提交还删了「一直要成立的规矩」开头的一句「核对不上的挪进开放问题」，当时没记
