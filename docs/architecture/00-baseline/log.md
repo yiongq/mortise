@@ -146,3 +146,16 @@ owner 对三件事的答复是「都按推荐」，推荐项分别是：前 3 �
 - [major] 本轮新报：新的导出清单用例只认两种写法（index.ts 里的 `export {…} from` 块、types.ts 行首的 `export type|interface 名字`），换别的写法给入口多导出类型仍查不出，和用例名「多一个少一个都算改动」不符 · 证据：存活突变 N1（`packages/core/src/types.ts` 加 `export type { ZodType } from "zod";`）、N2（同文件加 `export type * from "./audit-export.js";`）、N3（`packages/core/src/index.ts` 末尾加 `import type { VerifyOptions } from "./audit-export.js";` 和 `export type { VerifyOptions };`），test、typecheck、lint、format:check 全绿；不是等价突变：打上后从核心入口 `import type { VerifyOptions, ZodType }` 能过类型检查，未打时报 TS2305 · 待作者处置
 - [major] 本轮新报：类型测试仍能被一行配置悄悄关掉，新用例钉了 tsconfig.json，没钉它 extends 的 tsconfig.base.json · 证据：存活突变 N4（`tsconfig.base.json` 的 compilerOptions 加 `"noCheck": true`，同时给 `packages/core/src/types.ts` 的 `Principal` 加 `displayName?: string`），四个门禁全绿，报告仍是「Type Errors no errors」；只打后一半时「00 验收 4: Principal 保留身份字段和可选系统角色」变红。三个包的 tsconfig 也 extends 它，这一行同时让 `pnpm typecheck` 什么都不查 · 待作者处置
 - [建议] 本轮新报：依赖方向用例的正则只认单双引号，不带插值的模板字符串动态引入扫不到；作者列的新风险只写了「拼接出来的动态路径」 · 证据：突变 N5（`packages/connectors/src/index.ts` 加 ``export const loadServerSystems = () => import(`../../server/src/systems.js`);``）test 全绿，只有 lint:deps 变红，不算存活；规矩已有通过的测试，lint 也拦得住，不影响验收 5 · 不修：只算建议
+
+## 实施 · 2026-12-04 · 复审 a9baff7 的处置
+
+处置清单（对应「评审 · 2026-12-04 · 审过 a9baff7」的新发现）：
+- major（导出清单的用例只认两种写法，N1、N2、N3 存活）：已修，改 `tests/repo/baseline-guards.test.ts`「00 验收 4: core 公开入口的导出清单整段钉死，多一个少一个都算改动」。
+- major（没钉 tsconfig.base.json，N4 存活）：已修，同文件第二条用例，名字改成「00 验收 4: tsconfig.json 和它继承的 tsconfig.base.json 整段钉死，类型契约文件排除不掉」。
+- 建议（N5：模板字符串的动态 import 抓不到）：已修，同文件第三条用例的正则把反引号也算进去。
+
+修复交回：
+- 改了哪些：只改 `tests/repo/baseline-guards.test.ts`。第一条用例加了三处断言：入口 `packages/core/src/index.ts` 里不许有行首的 `import`；行首的 `export` 个数必须等于「带 from 的花括号转出」的个数加一；`packages/core/src/types.ts` 里行首的 `export` 个数必须等于 9 个就地声明，并且不许出现 `export {`、`export type {`、`export *`、`export type *`。第二条用例加钉 `tsconfig.base.json` 整个文件和三个包的 `tsconfig.json` 整个文件。第三条用例的引号集合加了反引号。没动生产代码、已有测试和门禁文件。
+- 每处改动的新风险：入口和 types.ts 的写法被限制得更死，以后在入口里写 `import`、在 types.ts 里转出别的模块的类型，都要先改这条测试；`export` 是按「行首」数的，写在一行中间的 `export` 数不到，但那种写法过不了格式检查（oxfmt 会拆行），而且同一行的 `import` 或花括号转出另有断言拦着；五份 tsconfig 整段钉死，正常调整编译选项也要同时改测试；带插值的模板字符串动态 import 仍然扫不到，那部分靠 `pnpm lint:deps`。
+- 边界怎么验的：先确认未改动的代码上三条全绿，再把突变逐个打在工作区上跑这个文件、跑完还原。复审的 N1（types.ts 转出 `ZodType`）、N2（types.ts 整体转出 `./audit-export.js`）、N3（入口先 import 再不带 from 转出 `VerifyOptions`）让第一条变红；N4（base 加 `noCheck`）和另加的「core 包的 tsconfig 加 `noCheck`」让第二条变红；N5 让第三条变红。上一轮的 M1、M2、M14、M3、M5 仍然变红。另加四个同类写法也变红：types.ts 加 `export default`、入口加 `export const`、入口同一行里先 import 再转出、types.ts 同一行里转出。共 15 个，还原后三条全绿。
+- 中途出过一次错：第一版用 `\bexport\b` 数个数，把路径 `./audit-export.js` 里的 export 也数了进去，未改动的代码上就是红的；那一轮的突变结果作废，改成按行首数之后从绿的基线重跑，上面写的是重跑的结果。

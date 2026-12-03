@@ -52,7 +52,12 @@ test("00 验收 4: core 公开入口的导出清单整段钉死，多一个少�
   const source = read("packages/core/src/index.ts");
   const runtime: string[] = [];
   const types: string[] = [];
-  for (const block of source.matchAll(/export\s+(type\s+)?\{([^}]*)\}\s*from/g)) {
+  const blocks = [...source.matchAll(/export\s+(type\s+)?\{([^}]*)\}\s*from/g)];
+  // 复审 f4ffb43 的存活突变 N3：先 import 再用不带 from 的 export 转出，上面的写法认不出。
+  // 入口里不许有 import；除了那一条整体转出，每个 export 都必须是带 from 的花括号写法。
+  expect(source).not.toMatch(/^\s*import\b/m);
+  expect(source.match(/^\s*export\b/gm)).toHaveLength(blocks.length + 1);
+  for (const block of blocks) {
     for (const raw of block[2]!.split(",")) {
       const item = raw.trim();
       if (item === "") continue;
@@ -72,20 +77,49 @@ test("00 验收 4: core 公开入口的导出清单整段钉死，多一个少�
   expect(source.match(/export\s+(?:type\s+)?\*[^;]*;/g)).toEqual([
     'export type * from "./types.js";',
   ]);
-  const contract = [
-    ...read("packages/core/src/types.ts").matchAll(/^export\s+(?:type|interface)\s+(\w+)/gm),
-  ].map((match) => match[1]!);
+  // 复审 f4ffb43 的存活突变 N1、N2：types.ts 里转出别的模块的类型，会经那条整体转出漏进入口。
+  // types.ts 里每个 export 都必须是就地声明的 type 或 interface，不许转出，也不许整体转出。
+  const typesSource = read("packages/core/src/types.ts");
+  const contract = [...typesSource.matchAll(/^export\s+(?:type|interface)\s+(\w+)/gm)].map(
+    (match) => match[1]!,
+  );
   expect(contract.toSorted()).toEqual(CONTRACT_TYPES);
-  expect(read("packages/core/src/types.ts")).not.toMatch(/^export\s+(?!type\s|interface\s)/m);
+  expect(typesSource.match(/^\s*export\b/gm)).toHaveLength(CONTRACT_TYPES.length);
+  expect(typesSource).not.toMatch(/export\s+(?:type\s+)?[*{]/);
 });
 
-test("00 验收 4: tsconfig.json 整段钉死，类型契约文件排除不掉", () => {
+test("00 验收 4: tsconfig.json 和它继承的 tsconfig.base.json 整段钉死，类型契约文件排除不掉", () => {
   // 评审 fbfed17 的存活突变 M3+M4：在 exclude 里加一行，类型契约文件就不再检查，报告里仍记通过。
   // 这个文件是 vitest 类型检查用的 tsconfig，改它要同时改这里。
   expect(JSON.parse(read("tsconfig.json"))).toEqual({
     extends: "./tsconfig.base.json",
     include: ["tests/**/*.ts", "scripts/**/*.ts", "vitest.config.ts"],
     exclude: ["tests/fixtures/**"],
+  });
+  // 复审 f4ffb43 的存活突变 N4：在继承的那份里加 noCheck，类型检查就什么都不查了，报告里仍记通过。
+  // 三个包的 tsconfig 也继承这一份，pnpm typecheck 同样受它管。
+  expect(JSON.parse(read("tsconfig.base.json"))).toEqual({
+    compilerOptions: {
+      target: "ES2023",
+      module: "NodeNext",
+      moduleResolution: "NodeNext",
+      strict: true,
+      verbatimModuleSyntax: true,
+      noEmit: true,
+    },
+  });
+  expect(JSON.parse(read("packages/core/tsconfig.json"))).toEqual({
+    extends: "../../tsconfig.base.json",
+    include: ["src/**/*.ts", "test/**/*.ts"],
+  });
+  expect(JSON.parse(read("packages/server/tsconfig.json"))).toEqual({
+    extends: "../../tsconfig.base.json",
+    include: ["src/**/*.ts"],
+  });
+  expect(JSON.parse(read("packages/connectors/tsconfig.json"))).toEqual({
+    extends: "../../tsconfig.base.json",
+    compilerOptions: { types: ["node"] },
+    include: ["src/**/*.ts"],
   });
 });
 
@@ -108,7 +142,7 @@ test("00 验收 5: 包之间的引用只走 workspace-layers.json 允许的方�
     for (const file of files) {
       const path = `${layer}/${file}`;
       const text = read(path);
-      for (const match of text.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*["']([^"']+)["']/g)) {
+      for (const match of text.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*["'`]([^"'`]+)["'`]/g)) {
         const specifier = match[1]!;
         const target = specifier.startsWith("@mortise/")
           ? `packages/${specifier.split("/")[1]!}`
