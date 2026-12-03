@@ -1,0 +1,110 @@
+import { randomUUID } from "node:crypto";
+import type { Locator, Page, Response } from "@playwright/test";
+import { expect, type Harness } from "./fixture.js";
+
+export function formAt(page: Page, path: string, decision?: string): Locator {
+  const forms = page.locator(`form[action="${path}"]`);
+  return decision
+    ? forms.filter({ has: page.locator(`[name="decision"][value="${decision}"]`) })
+    : forms;
+}
+
+export async function formFields(form: Locator): Promise<Record<string, string>> {
+  return form.evaluate((element) => {
+    const htmlForm = element as HTMLFormElement;
+    const submitter = htmlForm.querySelector<HTMLButtonElement | HTMLInputElement>(
+      'button[type="submit"], input[type="submit"], button:not([type])',
+    );
+    return Object.fromEntries(new FormData(htmlForm, submitter).entries()) as Record<
+      string,
+      string
+    >;
+  });
+}
+
+export async function submit(page: Page, form: Locator, path: string): Promise<Response> {
+  const response = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === path && r.request().method() === "POST",
+  );
+  await form.locator('button[type="submit"], input[type="submit"], button:not([type])').click();
+  return response;
+}
+
+export async function login(
+  page: Page,
+  harness: Harness,
+  returnTo = "/approvals",
+  postedReturnTo?: string,
+) {
+  const token = harness.token("reviewer");
+  await page.goto(`${harness.origin}/login?returnTo=${encodeURIComponent(returnTo)}`);
+  const form = formAt(page, "/login");
+  const integration = form.locator('[name="integrationId"]');
+  if (await integration.evaluate((element) => element.tagName === "SELECT"))
+    await integration.selectOption(harness.integrationId);
+  else if (await integration.evaluate((element) => (element as HTMLInputElement).type === "hidden"))
+    expect(await integration.inputValue()).toBe(harness.integrationId);
+  else await integration.fill(harness.integrationId);
+  // fill() includes its value in Playwright report titles even with tracing disabled.
+  await form.locator('[name="actorToken"]').evaluate((input, value) => {
+    (input as HTMLInputElement).value = value;
+  }, token);
+  if (postedReturnTo !== undefined)
+    await form.locator('[name="returnTo"]').evaluate((input, value) => {
+      (input as HTMLInputElement).value = value;
+    }, postedReturnTo);
+  const response = await submit(page, form, "/login");
+  expect(response.status()).toBe(303);
+  expect(response.headers()["cache-control"]).toContain("no-store");
+  // 只断言布尔结果：失败消息会进报告，不能带出令牌原值。
+  const locationLeaksToken = (response.headers()["location"] ?? "").includes(token);
+  expect(locationLeaksToken, "登录跳转地址不含令牌").toBe(false);
+  await page.waitForURL((url) => url.pathname !== "/login");
+  return response;
+}
+
+export async function pending(page: Page, harness: Harness, value = "synthetic-browser-value") {
+  const args = { id: randomUUID(), value };
+  const actor = harness.token("requester");
+  const response = await page.request.post(`${harness.origin}/api/v1/tools/demo_write`, {
+    headers: harness.headers(actor),
+    data: args,
+  });
+  expect(response.status()).toBe(200);
+  const result = await response.json();
+  expect(result).toMatchObject({ kind: "pending", reason: "approval_required" });
+  expect(result.approvalId).toMatch(/^[0-9a-f-]{36}$/);
+  return { args, actor, id: result.approvalId as string, path: `/approvals/${result.approvalId}` };
+}
+
+export function expectWebHeaders(headers: Record<string, string>) {
+  expect(headers["cache-control"]).toContain("no-store");
+  expect(headers["referrer-policy"]).toBe("same-origin");
+  const directives = new Map(
+    headers["content-security-policy"]
+      ?.split(";")
+      .filter((v) => v.trim())
+      .map((v) => {
+        const [name, ...values] = v.trim().split(/\s+/);
+        return [name, values.join(" ")];
+      }),
+  );
+  for (const [name, value] of Object.entries({
+    "default-src": "'none'",
+    "form-action": "'self'",
+    "frame-ancestors": "'none'",
+    "base-uri": "'none'",
+  }))
+    expect(directives.get(name)).toBe(value);
+  if (directives.has("style-src")) expect(directives.get("style-src")).toBe("'self'");
+  expect([...directives.keys()].filter((name) => name !== "style-src").sort()).toEqual([
+    "base-uri",
+    "default-src",
+    "form-action",
+    "frame-ancestors",
+  ]);
+}
+
+export async function expectPending(harness: Harness, id: string) {
+  expect(await harness.approvalStatus(id)).toBe("pending");
+}

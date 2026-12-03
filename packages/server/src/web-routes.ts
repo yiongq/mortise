@@ -1,0 +1,279 @@
+import type { ApprovalDesk, FailedDeliveryReader, WebSessionStore } from "@mortise/core";
+import { Hono, type Context, type MiddlewareHandler } from "hono";
+import type { LoadedRequestConfig } from "./config.js";
+import type { HttpEnv } from "./http.js";
+import { freshTraceId } from "./safe-log.js";
+import type { Telemetry } from "./telemetry.js";
+import { createWebAuth } from "./web-auth.js";
+import {
+  createWebOidc,
+  OIDC_CALLBACK_PATH,
+  OIDC_START_PATH,
+  oidcOrganizations,
+} from "./web-oidc.js";
+import {
+  clearWebCookie,
+  parseWebForm,
+  requireWebOrigin,
+  safeReturnTo,
+  WEB_OIDC_COOKIE,
+  WebAuthFailure,
+} from "./web-security.js";
+import {
+  renderLogin,
+  renderOidcFailure,
+  renderPendingList,
+  renderApprovalDetail,
+  renderFailedList,
+  renderMessage,
+  WEB_TEXT,
+  WEB_CSS,
+  WEB_CSS_PATH,
+} from "./web-views.js";
+
+export interface WebRouteDependencies {
+  sessions: WebSessionStore;
+  failedDeliveries: FailedDeliveryReader;
+  now?: () => Date;
+}
+
+export const WEB_HEADERS = {
+  "content-security-policy":
+    "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'self'",
+  "cache-control": "no-store",
+  "referrer-policy": "same-origin",
+  "x-content-type-options": "nosniff",
+} as const;
+
+/** Only fixed route labels may enter tracing; IDs and query strings never do. */
+export function webRoute(path: string, oidc = false): string | undefined {
+  path = path.split("?", 1)[0];
+  if (["/login", "/logout", "/approvals", "/deliveries/failed", WEB_CSS_PATH].includes(path))
+    return path;
+  // spec 12's two routes exist only while company login is on.
+  if (oidc && (path === OIDC_START_PATH || path === OIDC_CALLBACK_PATH)) return path;
+  if (/^\/approvals\/[^/]+\/decision$/.test(path)) return "/approvals/{id}/decision";
+  if (/^\/approvals\/[^/]+$/.test(path)) return "/approvals/{id}";
+  return undefined;
+}
+
+export async function webErrorResponse(status: number, traceId: string): Promise<Response> {
+  const message = status === 503 ? WEB_TEXT.serviceError : "请求未能完成，请刷新页面后重试。";
+  return new Response(String(await renderMessage({ title: "请求失败", message, traceId })), {
+    status,
+    headers: { ...WEB_HEADERS, "content-type": "text/html; charset=utf-8", "x-trace-id": traceId },
+  });
+}
+
+/** Runs before shared HTTP boundaries so early errors also have web headers and safe HTML. */
+export function webResponseBoundary(
+  telemetry: Telemetry,
+  oidc = false,
+): MiddlewareHandler<HttpEnv> {
+  return async (c, next) => {
+    const route = webRoute(c.req.path, oidc);
+    if (!route) return next();
+    const span = telemetry.startRequest(route, c.req.header("traceparent"));
+    c.set("traceId", span.spanContext().traceId);
+    try {
+      await next();
+      if (c.res.status >= 400 && !c.res.headers.get("content-type")?.startsWith("text/html")) {
+        c.res = await webErrorResponse(c.res.status >= 500 ? 503 : c.res.status, c.get("traceId")!);
+      }
+      for (const [name, value] of Object.entries(WEB_HEADERS)) c.header(name, value);
+      c.header("x-trace-id", c.get("traceId")!);
+    } finally {
+      span.setAttribute("http.status_code", c.res.status);
+      span.end();
+    }
+  };
+}
+
+export function createWebRoutes(options: {
+  config: LoadedRequestConfig;
+  approvals: ApprovalDesk;
+  web: WebRouteDependencies;
+}): Hono<HttpEnv> {
+  const { config, approvals, web } = options;
+  const auth = createWebAuth({ config, sessions: web.sessions, now: web.now });
+  const now = web.now ?? (() => new Date());
+  const app = new Hono<HttpEnv>();
+  const loginLocation = (path: string) =>
+    `/login?returnTo=${encodeURIComponent(safeReturnTo(path))}`;
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const oidc = oidcOrganizations(config).length > 0 ? createWebOidc({ config, now }) : undefined;
+  const companies = (returnTo: string) =>
+    (oidc?.organizations ?? []).map((organization) => ({
+      organization,
+      href: `${OIDC_START_PATH}?${new URLSearchParams({ org: organization, returnTo }).toString()}`,
+    }));
+
+  app.onError((error, c) => {
+    const status = error instanceof WebAuthFailure ? error.status : 503;
+    if (status === 401) {
+      const path = c.req.path.replace(/\/decision$/, "");
+      return c.redirect(loginLocation(path), 303);
+    }
+    return webErrorResponse(status, c.get("traceId") ?? freshTraceId());
+  });
+
+  app.get("/login", (c) => {
+    // Hono dispatches HEAD through GET handlers: do not mint even a pre-auth nonce.
+    if (c.req.method === "HEAD") return c.body(null, 200);
+    const challenge = auth.issueLoginChallenge();
+    c.header("set-cookie", challenge.setCookie);
+    const returnTo = safeReturnTo(c.req.query("returnTo"));
+    return c.html(renderLogin({ csrf: challenge.csrf, returnTo, companies: companies(returnTo) }));
+  });
+  app.post("/login", async (c) => {
+    let returnTo = "/approvals";
+    try {
+      // The browser contract treats missing/empty CSRF as 403. Keep the shared
+      // identity protocol unchanged and use its bounded parser for this precheck.
+      requireWebOrigin(c.req.raw, config.web!.origin);
+      const form = await parseWebForm(c.req.raw.clone(), [
+        "integrationId",
+        "actorToken",
+        "csrf",
+        "returnTo",
+      ]);
+      returnTo = safeReturnTo(form.returnTo);
+      if (!form.csrf) throw new WebAuthFailure(403);
+      const result = await auth.login(c.req.raw);
+      for (const cookie of result.setCookies) c.header("set-cookie", cookie, { append: true });
+      return c.redirect(result.location, 303);
+    } catch (error) {
+      const status = error instanceof WebAuthFailure ? error.status : 503;
+      const challenge = auth.issueLoginChallenge();
+      c.header("set-cookie", challenge.setCookie);
+      return c.html(
+        renderLogin({
+          csrf: challenge.csrf,
+          returnTo,
+          companies: companies(returnTo),
+          error: status === 503 ? "unavailable" : status === 403 ? "stale" : "invalid",
+          ...(status === 503 ? { traceId: c.get("traceId") ?? freshTraceId() } : {}),
+        }),
+        status,
+      );
+    }
+  });
+  app.post("/logout", async (c) => {
+    const result = await auth.logout(c.req.raw);
+    c.header("set-cookie", result.clearCookie);
+    return c.redirect("/login", 303);
+  });
+  app.get("/approvals", async (c) => {
+    const session = await auth.authenticate(c.req.raw);
+    if (!session) return c.redirect(loginLocation("/approvals"), 303);
+    const items = await approvals.listPending(session.principal, { approversOnly: true });
+    return c.html(renderPendingList({ items, logoutCsrf: auth.issueFormCsrf(session, "/logout") }));
+  });
+  app.get("/approvals/:id", async (c) => {
+    const session = await auth.authenticate(c.req.raw);
+    if (!session) return c.redirect(loginLocation(c.req.path), 303);
+    const id = c.req.param("id").toLowerCase();
+    const approval = uuid.test(id)
+      ? await approvals.getApproval(session.principal, id, { approversOnly: true })
+      : null;
+    const logoutCsrf = auth.issueFormCsrf(session, "/logout");
+    if (!approval)
+      return c.html(
+        renderMessage({ title: WEB_TEXT.notFound, message: WEB_TEXT.notFound, logoutCsrf }),
+        404,
+      );
+    const path = `/approvals/${id}/decision`;
+    const selfApproval = session.principal.userId === approval.initiatorId;
+    return c.html(
+      renderApprovalDetail({
+        approval,
+        now: now(),
+        logoutCsrf,
+        ...(selfApproval ? { notice: WEB_TEXT.selfApproval } : {}),
+        ...(approval.status === "pending" && !selfApproval
+          ? {
+              decisionCsrf: {
+                approved: auth.issueFormCsrf(session, path, "approved"),
+                denied: auth.issueFormCsrf(session, path, "denied"),
+              },
+            }
+          : {}),
+      }),
+    );
+  });
+  app.get("/deliveries/failed", async (c) => {
+    const session = await auth.authenticate(c.req.raw);
+    if (!session) return c.redirect(loginLocation("/deliveries/failed"), 303);
+    const items = await web.failedDeliveries.listFailed(session.principal);
+    return c.html(
+      renderFailedList({ items, limit: 100, logoutCsrf: auth.issueFormCsrf(session, "/logout") }),
+    );
+  });
+  app.post("/approvals/:id/decision", async (c) => {
+    const session = await auth.authenticate(c.req.raw);
+    if (!session) return c.redirect(loginLocation(c.req.path.replace(/\/decision$/, "")), 303);
+    const form = await parseWebForm(c.req.raw, ["decision", "csrf"]);
+    requireWebOrigin(c.req.raw, config.web!.origin);
+    const id = c.req.param("id").toLowerCase();
+    if (!uuid.test(id) || (form.decision !== "approved" && form.decision !== "denied"))
+      throw new WebAuthFailure(400);
+    const path = `/approvals/${id}`;
+    auth.verifyFormCsrf(c.req.raw, session, `${path}/decision`, form.csrf, form.decision);
+    await approvals.decide(session.principal, id, form.decision);
+    return c.redirect(path, 303);
+  });
+  if (oidc) {
+    // spec 12 §用公司账号登录. Every failure: the same page, the oidc cookie cleared, no session
+    // created or revoked; 503 only when session storage failed after the old one may be gone.
+    const failed = (c: Context<HttpEnv>, unavailable = false) => {
+      c.header("set-cookie", clearWebCookie(WEB_OIDC_COOKIE));
+      const traceId = c.get("traceId") ?? freshTraceId();
+      return c.html(renderOidcFailure({ traceId, unavailable }), unavailable ? 503 : 401);
+    };
+    const notAllowed = async (c: Context<HttpEnv>) => {
+      const response = await webErrorResponse(405, c.get("traceId") ?? freshTraceId());
+      response.headers.set("allow", "GET");
+      return response;
+    };
+    app.all(OIDC_START_PATH, (c) => {
+      // HEAD included: under app.get, Hono would have answered it as a GET.
+      if (c.req.method !== "GET") return notAllowed(c);
+      try {
+        const orgs = c.req.queries("org");
+        const result = oidc.start(
+          orgs?.length === 1 ? orgs[0] : undefined,
+          c.req.query("returnTo"),
+        );
+        c.header("set-cookie", result.setCookie);
+        return c.redirect(result.location, 303);
+      } catch {
+        return failed(c);
+      }
+    });
+    app.all(OIDC_CALLBACK_PATH, async (c) => {
+      if (c.req.method !== "GET") return notAllowed(c);
+      let previous;
+      let result;
+      try {
+        // Before the code is spent: a session cookie that does not parse is no session.
+        previous = auth.oidcPreviousSession(c.req.raw);
+        result = await oidc.callback(c.req.raw);
+      } catch {
+        return failed(c);
+      }
+      try {
+        const login = await auth.loginOidc(previous, result.verified);
+        c.header("set-cookie", clearWebCookie(WEB_OIDC_COOKIE));
+        c.header("set-cookie", login.setCookie, { append: true });
+        return c.redirect(result.returnTo, 303);
+      } catch (error) {
+        return failed(c, error instanceof WebAuthFailure && error.status === 503);
+      }
+    });
+  }
+  app.get(WEB_CSS_PATH, (c) => {
+    c.header("content-type", "text/css; charset=utf-8");
+    return c.body(WEB_CSS);
+  });
+  return app;
+}

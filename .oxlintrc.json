@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "overrides": [
+    {
+      "files": ["packages/core/src/**/*.ts"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          { "name": "fetch", "message": "core 不发 HTTP 请求；网络客户端放在 connectors。" }
+        ],
+        "no-restricted-properties": [
+          "error",
+          { "object": "globalThis", "property": "fetch", "message": "core 不发 HTTP 请求。" },
+          { "object": "global", "property": "fetch", "message": "core 不发 HTTP 请求。" }
+        ]
+      }
+    }
+  ]
+}

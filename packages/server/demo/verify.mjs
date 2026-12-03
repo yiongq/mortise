@@ -1,0 +1,278 @@
+import { spawnSync } from "node:child_process";
+import { chmodSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { demoCompose } from "./compose-command.mjs";
+
+const script = (name) => fileURLToPath(new URL(name, import.meta.url));
+const timeout = 300_000;
+let stage = "setup";
+let directory;
+let project;
+let failed = false;
+
+function command(bin, args, options = {}) {
+  const result = spawnSync(bin, args, {
+    encoding: "utf8",
+    maxBuffer: 1024 * 1024,
+    timeout,
+    stdio: ["ignore", "pipe", "pipe"],
+    ...options,
+  });
+  if (result.status !== 0 || result.error) throw new Error("demo stage failed");
+  return result.stdout;
+}
+
+function compose(...args) {
+  const instruction = demoCompose(directory, args);
+  return command("docker", instruction.args, { env: instruction.env });
+}
+
+function tool(name) {
+  const result = spawnSync(process.execPath, [script(name), directory], {
+    encoding: "utf8",
+    maxBuffer: 1024 * 1024,
+    timeout,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (result.status !== 0 || result.error) {
+    if (name === "check-stop.mjs") {
+      const phase =
+        /^Synthetic shutdown check failed at (lock acquisition|request lock wait|in-flight stop|serve restart|worker idle stop|worker restart|serve idle stop|serve final restart)\.$/m.exec(
+          result.stderr ?? "",
+        )?.[1];
+      if (phase) stage = `shutdown: ${phase}`;
+    }
+    throw new Error("demo stage failed");
+  }
+  return result.stdout;
+}
+
+function sql(query) {
+  return compose(
+    "exec",
+    "-T",
+    "db",
+    "psql",
+    "-U",
+    "postgres",
+    "-d",
+    "biz_demo",
+    "-Atc",
+    query,
+  ).trim();
+}
+
+function openssl3() {
+  for (const candidate of [
+    process.env.OPENSSL_BIN,
+    "openssl",
+    "/opt/homebrew/bin/openssl",
+    "/usr/local/opt/openssl@3/bin/openssl",
+  ]) {
+    if (!candidate) continue;
+    const result = spawnSync(candidate, ["version"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const match = /^OpenSSL (\d+)\./.exec(result.stdout ?? "");
+    if (result.status === 0 && match && Number(match[1]) >= 3) return candidate;
+  }
+  throw new Error("OpenSSL 3 required");
+}
+
+async function health() {
+  const originalStage = stage;
+  const deadline = Date.now() + 30_000;
+  let failedAt = "live";
+  while (Date.now() < deadline) {
+    try {
+      let healthy = true;
+      for (const route of ["live", "ready"]) {
+        failedAt = route;
+        const response = await fetch(`http://127.0.0.1:18080/health/${route}`, {
+          signal: AbortSignal.timeout(5000),
+        });
+        if (response.status !== 200) {
+          healthy = false;
+          break;
+        }
+      }
+      if (healthy) {
+        failedAt = "worker";
+        healthy =
+          compose(
+            "exec",
+            "-T",
+            "worker",
+            "node",
+            "--import",
+            "tsx",
+            "src/cli/worker.ts",
+            "health",
+          ).trim() === "ok";
+      }
+      if (healthy) return;
+    } catch {
+      // A newly restarted process may not be reachable yet.
+    }
+    await new Promise((done) => setTimeout(done, 500));
+  }
+  stage = `${originalStage}: ${failedAt}`;
+  throw new Error("demo health failed");
+}
+
+async function anchor() {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    if (Number(sql("SELECT count(*) FROM biz.audit_anchors WHERE tenant_id='demo-tenant'")) > 0)
+      return;
+    await new Promise((done) => setTimeout(done, 500));
+  }
+  throw new Error("synthetic audit anchor missing");
+}
+
+function save(directoryName, filename, content) {
+  const path = join(directoryName, filename);
+  writeFileSync(path, content, { flag: "wx", mode: 0o600 });
+  chmodSync(path, 0o600);
+}
+
+function cleanup() {
+  let cleaned = true;
+  if (project) {
+    try {
+      const instruction = demoCompose(directory, ["down", "-v", "--remove-orphans"]);
+      const down = spawnSync("docker", instruction.args, {
+        stdio: "ignore",
+        timeout,
+        env: instruction.env,
+      });
+      if (down.status !== 0 || down.error) cleaned = false;
+    } catch {
+      cleaned = false;
+    }
+    const containers = spawnSync(
+      "docker",
+      [
+        "ps",
+        "-a",
+        "--format",
+        "{{.Names}}",
+        "--filter",
+        `label=com.docker.compose.project=${project}`,
+      ],
+      { encoding: "utf8" },
+    );
+    const volumes = spawnSync("docker", ["volume", "ls", "--format", "{{.Name}}"], {
+      encoding: "utf8",
+    });
+    if (
+      containers.status !== 0 ||
+      containers.stdout.trim() ||
+      volumes.status !== 0 ||
+      volumes.stdout.split("\n").some((name) => name.startsWith(`${project}_`))
+    )
+      cleaned = false;
+  }
+  if (directory) {
+    try {
+      const root = realpathSync(tmpdir());
+      if (
+        directory.startsWith(`${root}${sep}`) &&
+        /^biz-02a-demo-[A-Za-z0-9]+$/.test(basename(directory))
+      )
+        rmSync(directory, { recursive: true, force: true });
+      else cleaned = false;
+    } catch {
+      cleaned = false;
+    }
+  }
+  return cleaned;
+}
+
+try {
+  openssl3();
+  const output = command(process.execPath, [script("setup.mjs")]);
+  const match = /^Demo files: (.+)\n$/.exec(output);
+  if (!match) throw new Error("demo setup failed");
+  directory = realpathSync(resolve(match[1]));
+  project = demoCompose(directory, []).project;
+
+  stage = "build";
+  compose("config", "--quiet");
+  compose("build", "serve");
+  stage = "install";
+  tool("stage-volumes.mjs");
+  compose("up", "-d", "--wait", "--wait-timeout", "90", "db");
+  compose("run", "--rm", "bootstrap");
+  compose("up", "-d", "--wait", "--wait-timeout", "90", "tsa", "serve", "worker");
+  await health();
+
+  stage = "MCP closed loop";
+  tool("issue-tokens.mjs");
+  tool("smoke.mjs");
+
+  stage = "audit export";
+  await anchor();
+  const baseline = sql(
+    "SELECT seq::text || ':' || hash FROM biz.audit_heads WHERE tenant_id='demo-tenant'",
+  );
+  if (!/^[1-9][0-9]*:[a-f0-9]{64}$/.test(baseline)) throw new Error("synthetic baseline missing");
+  save(directory, "baseline", `${baseline}\n`);
+  compose(
+    "exec",
+    "-T",
+    "serve",
+    "node",
+    "--import",
+    "tsx",
+    "src/cli/audit-export.ts",
+    "--tenant",
+    "demo-tenant",
+    "--output",
+    "/tmp/demo-audit.jsonl",
+  );
+  command("docker", [
+    "cp",
+    `${project}-serve-1:/tmp/demo-audit.jsonl`,
+    join(directory, "demo-audit.jsonl"),
+  ]);
+  chmodSync(join(directory, "demo-audit.jsonl"), 0o600);
+  command("docker", ["cp", `${project}-tsa-1:/run/tsa-public/.`, join(directory, "tsa-public")]);
+  const roots = readdirSync(join(directory, "tsa-public")).filter((name) =>
+    /^root-[a-f0-9]{16}\.pem$/.test(name),
+  );
+  if (roots.length === 0) throw new Error("synthetic TSA root missing");
+  for (const name of roots) chmodSync(join(directory, "tsa-public", name), 0o600);
+  command(process.execPath, [script("verify-export.mjs"), directory], {
+    env: { ...process.env, OPENSSL_BIN: openssl3() },
+  });
+
+  stage = "failure logs";
+  tool("check-logs.mjs");
+  stage = "shutdown";
+  tool("check-stop.mjs");
+  stage = "post-stop health";
+  compose("up", "-d", "--wait", "--wait-timeout", "30", "worker", "serve");
+  await health();
+  process.stdout.write("Synthetic image, MCP, audit and shutdown checks passed.\n");
+} catch {
+  failed = true;
+  process.stderr.write(`Synthetic demo verification failed at ${stage}.\n`);
+} finally {
+  let clean = false;
+  try {
+    clean = cleanup();
+  } catch {
+    clean = false;
+  }
+  if (!clean) {
+    process.stderr.write("Synthetic demo cleanup failed.\n");
+    failed = true;
+  } else {
+    process.stdout.write("Synthetic demo containers, volumes and local files removed.\n");
+  }
+  if (failed) process.exitCode = 1;
+}

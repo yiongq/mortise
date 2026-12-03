@@ -1,0 +1,11 @@
+{
+  "$comment": "packages/core 不许依赖的东西：HTTP 框架、平台 SDK、模型 SDK、HTTP 客户端。见 docs/architecture/00-foundation/spec.md §一直要成立的规矩。依赖边界检查和 core 依赖清单测试都读这一份。",
+  "packages": [
+    "hono", "@hono/*", "express", "fastify", "@fastify/*", "koa", "@koa/*", "@nestjs/*",
+    "@modelcontextprotocol/*",
+    "openai", "@anthropic-ai/*", "@langchain/*", "langchain", "ai", "@ai-sdk/*",
+    "n8n-workflow", "n8n-core", "@coze/*", "dify-client",
+    "undici", "axios", "got", "node-fetch"
+  ],
+  "builtins": ["node:http", "node:https", "node:http2"]
+}

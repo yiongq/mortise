@@ -1,0 +1,35 @@
+{
+  "id": "casdoor-mcp",
+  "resource": "http://127.0.0.1:18080/mcp",
+  "issuer": "http://127.0.0.1:18081",
+  "jwksFile": "oauth-jwks.json",
+  "requiredScope": "biz.mcp",
+  "maxTokenLifetimeSeconds": 900,
+  "organizations": {
+    "demo-org": {
+      "tenantId": "tenant-casdoor-a",
+      "clients": ["{{clientId:biz-mcp-a}}"],
+      "webClientId": "{{clientId:biz-web-a}}",
+      "kids": ["{{kid:demo-org}}"],
+      "roles": [
+        { "casdoor": "approver", "role": "reviewer" },
+        { "casdoor": "employee", "role": "requester" }
+      ]
+    },
+    "demo-org-b": {
+      "tenantId": "tenant-casdoor-b",
+      "clients": ["{{clientId:biz-mcp-b}}"],
+      "webClientId": "{{clientId:biz-web-b}}",
+      "kids": ["{{kid:demo-org-b}}"],
+      "roles": [
+        { "casdoor": "approver", "role": "reviewer" },
+        { "casdoor": "employee", "role": "requester" }
+      ]
+    }
+  },
+  "tools": ["demo_read", "demo_write"],
+  "web": {
+    "authorizationEndpoint": "http://127.0.0.1:18081/login/oauth/authorize",
+    "tokenEndpoint": "http://casdoor:8000/api/login/oauth/access_token"
+  }
+}

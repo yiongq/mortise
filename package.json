@@ -1,0 +1,40 @@
+{
+  "name": "mortise",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "format:check": "oxfmt --check .dependency-cruiser.cjs config/workspace-layers.json package.json pnpm-workspace.yaml tsconfig.base.json tsconfig.json packages tests scripts/check-pg-report.mjs vitest.config.ts",
+    "format": "oxfmt --write .dependency-cruiser.cjs config/workspace-layers.json package.json pnpm-workspace.yaml tsconfig.base.json tsconfig.json packages tests scripts/check-pg-report.mjs vitest.config.ts",
+    "lint": "oxlint --deny-warnings --ignore-pattern \".claude/**\" . && pnpm run lint:deps",
+    "lint:deps": "depcruise --config .dependency-cruiser.cjs packages tests scripts .dependency-cruiser.cjs commitlint.config.js vitest.config.ts",
+    "typecheck": "tsc --noEmit && pnpm -r run typecheck",
+    "test": "rm -f reports/vitest.json && vitest run --project unit --reporter=default --reporter=json --outputFile.json=reports/vitest.json",
+    "test:pg": "rm -f reports/vitest-pg.json && vitest run --project pg --reporter=default --reporter=json --outputFile.json=reports/vitest-pg.json && node scripts/check-pg-report.mjs",
+    "test:oauth": "rm -f reports/vitest-oauth.json && bash packages/server/demo/oauth-test.sh && node scripts/check-pg-report.mjs reports/vitest-oauth.json",
+    "test:browser": "playwright test --config tests/browser/playwright.config.ts",
+    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^19.0.0",
+    "@commitlint/config-conventional": "^19.0.0",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@playwright/test": "1.65.0",
+    "@types/node": "^26.6.6",
+    "ajv": "8.20.0",
+    "dependency-cruiser": "^18.7.2",
+    "fast-glob": "^3.3.3",
+    "oxfmt": "^0.78.0",
+    "oxlint": "^1.93.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": ">=22.15"
+  },
+  "packageManager": "pnpm@10.30.2"
+}

@@ -1,0 +1,35 @@
+{
+  "name": "@mortise/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "serve": "node --import tsx src/cli/serve.ts",
+    "worker": "node --import tsx src/cli/worker.ts",
+    "audit-export": "node --import tsx src/cli/audit-export.ts",
+    "generate-credential": "node --import tsx src/cli/generate-credential.ts",
+    "keygen": "node --import tsx src/cli/keygen.ts",
+    "mint-token": "node --import tsx src/cli/mint-token.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.7",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@mortise/connectors": "workspace:*",
+    "@mortise/core": "workspace:*",
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/context-async-hooks": "3.1.1",
+    "@opentelemetry/core": "3.1.1",
+    "@opentelemetry/exporter-trace-otlp-http": "0.301.1",
+    "@opentelemetry/sdk-trace": "3.1.1",
+    "hono": "4.13.18",
+    "pg": "8.23.1",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@apidevtools/swagger-parser": "10.1.1",
+    "@redocly/cli": "2.15.2",
+    "@types/pg": "8.23.1"
+  }
+}

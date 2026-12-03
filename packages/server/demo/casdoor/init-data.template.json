@@ -1,0 +1,504 @@
+{
+  "organizations": [
+    {
+      "owner": "admin",
+      "name": "demo-org",
+      "displayName": "演示组织甲",
+      "websiteUrl": "",
+      "logo": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 32' style='font:20px Arial'><rect width='32' height='32' fill='%231f5fbf'/><text x='40' y='23'>mortise</text></svg>",
+      "favicon": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><rect width='8' height='8' rx='2' fill='%231f5fbf'/><path d='M2 2h4v1H2zm0 2h4v1H2zm0 2h2v1H2z' fill='%23fff'/></svg>",
+      "passwordType": "bcrypt",
+      "passwordOptions": ["AtLeast6"],
+      "defaultTokenFormat": "JWT-Custom",
+      "isProfilePublic": false,
+      "enableSoftDeletion": false,
+      "disableSignin": false,
+      "dcrPolicy": "disabled",
+      "useOrganizationIssuer": false,
+      "languages": ["zh", "en"],
+      "initScore": 0,
+      "themeData": {
+        "themeType": "default",
+        "colorPrimary": "#1f5fbf",
+        "borderRadius": 6,
+        "isCompact": false,
+        "isEnabled": true
+      }
+    },
+    {
+      "owner": "admin",
+      "name": "demo-org-b",
+      "displayName": "演示组织乙",
+      "websiteUrl": "",
+      "logo": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 32' style='font:20px Arial'><rect width='32' height='32' fill='%231f5fbf'/><text x='40' y='23'>mortise</text></svg>",
+      "favicon": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><rect width='8' height='8' rx='2' fill='%231f5fbf'/><path d='M2 2h4v1H2zm0 2h4v1H2zm0 2h2v1H2z' fill='%23fff'/></svg>",
+      "passwordType": "bcrypt",
+      "passwordOptions": ["AtLeast6"],
+      "defaultTokenFormat": "JWT-Custom",
+      "isProfilePublic": false,
+      "enableSoftDeletion": false,
+      "disableSignin": false,
+      "dcrPolicy": "disabled",
+      "useOrganizationIssuer": false,
+      "languages": ["zh", "en"],
+      "initScore": 0,
+      "themeData": {
+        "themeType": "default",
+        "colorPrimary": "#1f5fbf",
+        "borderRadius": 6,
+        "isCompact": false,
+        "isEnabled": true
+      }
+    }
+  ],
+  "certs": [
+    {
+      "owner": "demo-org",
+      "name": "cert-demo-org",
+      "displayName": "演示组织甲签名证书",
+      "scope": "JWT",
+      "type": "x509",
+      "cryptoAlgorithm": "RS256",
+      "bitSize": 2048,
+      "expireInYears": 1,
+      "certificate": "{{certificate:cert-demo-org}}",
+      "privateKey": "{{privateKey:cert-demo-org}}"
+    },
+    {
+      "owner": "demo-org-b",
+      "name": "cert-demo-org-b",
+      "displayName": "演示组织乙签名证书",
+      "scope": "JWT",
+      "type": "x509",
+      "cryptoAlgorithm": "RS256",
+      "bitSize": 2048,
+      "expireInYears": 1,
+      "certificate": "{{certificate:cert-demo-org-b}}",
+      "privateKey": "{{privateKey:cert-demo-org-b}}"
+    }
+  ],
+  "applications": [
+    {
+      "owner": "admin",
+      "name": "biz-mcp-a",
+      "displayName": "mortise",
+      "title": "mortise 登录",
+      "logo": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 32' style='font:20px Arial'><rect width='32' height='32' fill='%231f5fbf'/><text x='40' y='23'>mortise</text></svg>",
+      "favicon": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><rect width='8' height='8' rx='2' fill='%231f5fbf'/><path d='M2 2h4v1H2zm0 2h4v1H2zm0 2h2v1H2z' fill='%23fff'/></svg>",
+      "homepageUrl": "",
+      "themeData": {
+        "themeType": "default",
+        "colorPrimary": "#1f5fbf",
+        "borderRadius": 6,
+        "isCompact": false,
+        "isEnabled": true
+      },
+      "organization": "demo-org",
+      "category": "Default",
+      "type": "",
+      "cert": "cert-demo-org",
+      "clientId": "{{clientId:biz-mcp-a}}",
+      "clientSecret": "{{clientSecret:biz-mcp-a}}",
+      "enablePassword": true,
+      "enableSignUp": false,
+      "disableSignin": false,
+      "enableGuestSignin": false,
+      "enableAutoSignin": false,
+      "enableSigninSession": false,
+      "isShared": false,
+      "providers": [],
+      "signinMethods": [
+        {
+          "name": "Password",
+          "displayName": "Password",
+          "rule": "All"
+        }
+      ],
+      "grantTypes": ["refresh_token"],
+      "redirectUris": [
+        "http://127.0.0.1:47801/callback",
+        "http://127.0.0.1/oauth/callback",
+        "http://localhost/oauth/callback"
+      ],
+      "tokenFormat": "JWT-Custom",
+      "tokenSigningMethod": "RS256",
+      "tokenFields": ["Owner", "Roles"],
+      "tokenAttributes": [],
+      "expireInHours": 0.25,
+      "refreshExpireInHours": 168,
+      "disableRefreshRotation": false,
+      "scopes": [
+        {
+          "name": "openid",
+          "displayName": "openid",
+          "description": "",
+          "tools": []
+        },
+        {
+          "name": "biz.mcp",
+          "displayName": "biz.mcp",
+          "description": "",
+          "tools": []
+        },
+        {
+          "name": "offline_access",
+          "displayName": "offline_access",
+          "description": "",
+          "tools": []
+        }
+      ],
+      "customScopes": [],
+      "failedSigninLimit": 5,
+      "failedSigninFrozenTime": 15
+    },
+    {
+      "owner": "admin",
+      "name": "biz-web-a",
+      "displayName": "mortise",
+      "title": "mortise 登录",
+      "logo": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 32' style='font:20px Arial'><rect width='32' height='32' fill='%231f5fbf'/><text x='40' y='23'>mortise</text></svg>",
+      "favicon": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><rect width='8' height='8' rx='2' fill='%231f5fbf'/><path d='M2 2h4v1H2zm0 2h4v1H2zm0 2h2v1H2z' fill='%23fff'/></svg>",
+      "homepageUrl": "",
+      "themeData": {
+        "themeType": "default",
+        "colorPrimary": "#1f5fbf",
+        "borderRadius": 6,
+        "isCompact": false,
+        "isEnabled": true
+      },
+      "organization": "demo-org",
+      "category": "Default",
+      "type": "",
+      "cert": "cert-demo-org",
+      "clientId": "{{clientId:biz-web-a}}",
+      "clientSecret": "{{clientSecret:biz-web-a}}",
+      "enablePassword": true,
+      "enableSignUp": false,
+      "disableSignin": false,
+      "enableGuestSignin": false,
+      "enableAutoSignin": false,
+      "enableSigninSession": false,
+      "isShared": false,
+      "providers": [],
+      "signinMethods": [
+        {
+          "name": "Password",
+          "displayName": "Password",
+          "rule": "All"
+        }
+      ],
+      "grantTypes": [],
+      "redirectUris": ["http://127.0.0.1:18080/login/oidc/callback"],
+      "tokenFormat": "JWT-Custom",
+      "tokenSigningMethod": "RS256",
+      "tokenFields": ["Owner", "Roles"],
+      "tokenAttributes": [],
+      "expireInHours": 0.25,
+      "refreshExpireInHours": 168,
+      "disableRefreshRotation": false,
+      "scopes": [
+        {
+          "name": "openid",
+          "displayName": "openid",
+          "description": "",
+          "tools": []
+        }
+      ],
+      "customScopes": [],
+      "failedSigninLimit": 5,
+      "failedSigninFrozenTime": 15
+    },
+    {
+      "owner": "admin",
+      "name": "biz-mcp-b",
+      "displayName": "mortise",
+      "title": "mortise 登录",
+      "logo": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 32' style='font:20px Arial'><rect width='32' height='32' fill='%231f5fbf'/><text x='40' y='23'>mortise</text></svg>",
+      "favicon": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><rect width='8' height='8' rx='2' fill='%231f5fbf'/><path d='M2 2h4v1H2zm0 2h4v1H2zm0 2h2v1H2z' fill='%23fff'/></svg>",
+      "homepageUrl": "",
+      "themeData": {
+        "themeType": "default",
+        "colorPrimary": "#1f5fbf",
+        "borderRadius": 6,
+        "isCompact": false,
+        "isEnabled": true
+      },
+      "organization": "demo-org-b",
+      "category": "Default",
+      "type": "",
+      "cert": "cert-demo-org-b",
+      "clientId": "{{clientId:biz-mcp-b}}",
+      "clientSecret": "{{clientSecret:biz-mcp-b}}",
+      "enablePassword": true,
+      "enableSignUp": false,
+      "disableSignin": false,
+      "enableGuestSignin": false,
+      "enableAutoSignin": false,
+      "enableSigninSession": false,
+      "isShared": false,
+      "providers": [],
+      "signinMethods": [
+        {
+          "name": "Password",
+          "displayName": "Password",
+          "rule": "All"
+        }
+      ],
+      "grantTypes": ["refresh_token"],
+      "redirectUris": [
+        "http://127.0.0.1:47801/callback",
+        "http://127.0.0.1/oauth/callback",
+        "http://localhost/oauth/callback"
+      ],
+      "tokenFormat": "JWT-Custom",
+      "tokenSigningMethod": "RS256",
+      "tokenFields": ["Owner", "Roles"],
+      "tokenAttributes": [],
+      "expireInHours": 0.25,
+      "refreshExpireInHours": 168,
+      "disableRefreshRotation": false,
+      "scopes": [
+        {
+          "name": "openid",
+          "displayName": "openid",
+          "description": "",
+          "tools": []
+        },
+        {
+          "name": "biz.mcp",
+          "displayName": "biz.mcp",
+          "description": "",
+          "tools": []
+        },
+        {
+          "name": "offline_access",
+          "displayName": "offline_access",
+          "description": "",
+          "tools": []
+        }
+      ],
+      "customScopes": [],
+      "failedSigninLimit": 5,
+      "failedSigninFrozenTime": 15
+    },
+    {
+      "owner": "admin",
+      "name": "biz-web-b",
+      "displayName": "mortise",
+      "title": "mortise 登录",
+      "logo": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 32' style='font:20px Arial'><rect width='32' height='32' fill='%231f5fbf'/><text x='40' y='23'>mortise</text></svg>",
+      "favicon": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><rect width='8' height='8' rx='2' fill='%231f5fbf'/><path d='M2 2h4v1H2zm0 2h4v1H2zm0 2h2v1H2z' fill='%23fff'/></svg>",
+      "homepageUrl": "",
+      "themeData": {
+        "themeType": "default",
+        "colorPrimary": "#1f5fbf",
+        "borderRadius": 6,
+        "isCompact": false,
+        "isEnabled": true
+      },
+      "organization": "demo-org-b",
+      "category": "Default",
+      "type": "",
+      "cert": "cert-demo-org-b",
+      "clientId": "{{clientId:biz-web-b}}",
+      "clientSecret": "{{clientSecret:biz-web-b}}",
+      "enablePassword": true,
+      "enableSignUp": false,
+      "disableSignin": false,
+      "enableGuestSignin": false,
+      "enableAutoSignin": false,
+      "enableSigninSession": false,
+      "isShared": false,
+      "providers": [],
+      "signinMethods": [
+        {
+          "name": "Password",
+          "displayName": "Password",
+          "rule": "All"
+        }
+      ],
+      "grantTypes": [],
+      "redirectUris": ["http://127.0.0.1:18080/login/oidc/callback"],
+      "tokenFormat": "JWT-Custom",
+      "tokenSigningMethod": "RS256",
+      "tokenFields": ["Owner", "Roles"],
+      "tokenAttributes": [],
+      "expireInHours": 0.25,
+      "refreshExpireInHours": 168,
+      "disableRefreshRotation": false,
+      "scopes": [
+        {
+          "name": "openid",
+          "displayName": "openid",
+          "description": "",
+          "tools": []
+        }
+      ],
+      "customScopes": [],
+      "failedSigninLimit": 5,
+      "failedSigninFrozenTime": 15
+    }
+  ],
+  "users": [
+    {
+      "owner": "demo-org",
+      "name": "emp-a",
+      "type": "normal-user",
+      "password": "{{password:demo-org/emp-a}}",
+      "displayName": "演示员工甲",
+      "email": "",
+      "phone": "",
+      "countryCode": "",
+      "address": [],
+      "affiliation": "",
+      "tag": "",
+      "score": 0,
+      "isAdmin": false,
+      "isForbidden": false,
+      "isDeleted": false,
+      "signupApplication": "biz-mcp-a",
+      "groups": []
+    },
+    {
+      "owner": "demo-org",
+      "name": "mgr-a",
+      "type": "normal-user",
+      "password": "{{password:demo-org/mgr-a}}",
+      "displayName": "演示主管甲",
+      "email": "",
+      "phone": "",
+      "countryCode": "",
+      "address": [],
+      "affiliation": "",
+      "tag": "",
+      "score": 0,
+      "isAdmin": false,
+      "isForbidden": false,
+      "isDeleted": false,
+      "signupApplication": "biz-mcp-a",
+      "groups": []
+    },
+    {
+      "owner": "demo-org",
+      "name": "xorg-a",
+      "type": "normal-user",
+      "password": "{{password:demo-org/xorg-a}}",
+      "displayName": "演示员工丙",
+      "email": "",
+      "phone": "",
+      "countryCode": "",
+      "address": [],
+      "affiliation": "",
+      "tag": "",
+      "score": 0,
+      "isAdmin": false,
+      "isForbidden": false,
+      "isDeleted": false,
+      "signupApplication": "biz-mcp-a",
+      "groups": []
+    },
+    {
+      "owner": "demo-org-b",
+      "name": "emp-b",
+      "type": "normal-user",
+      "password": "{{password:demo-org-b/emp-b}}",
+      "displayName": "演示员工乙",
+      "email": "",
+      "phone": "",
+      "countryCode": "",
+      "address": [],
+      "affiliation": "",
+      "tag": "",
+      "score": 0,
+      "isAdmin": false,
+      "isForbidden": false,
+      "isDeleted": false,
+      "signupApplication": "biz-mcp-b",
+      "groups": []
+    },
+    {
+      "owner": "demo-org-b",
+      "name": "mgr-b",
+      "type": "normal-user",
+      "password": "{{password:demo-org-b/mgr-b}}",
+      "displayName": "演示主管乙",
+      "email": "",
+      "phone": "",
+      "countryCode": "",
+      "address": [],
+      "affiliation": "",
+      "tag": "",
+      "score": 0,
+      "isAdmin": false,
+      "isForbidden": false,
+      "isDeleted": false,
+      "signupApplication": "biz-mcp-b",
+      "groups": []
+    },
+    {
+      "owner": "demo-org-b",
+      "name": "adm-b",
+      "type": "normal-user",
+      "password": "{{password:demo-org-b/adm-b}}",
+      "displayName": "演示管理员乙",
+      "email": "",
+      "phone": "",
+      "countryCode": "",
+      "address": [],
+      "affiliation": "",
+      "tag": "",
+      "score": 0,
+      "isAdmin": true,
+      "isForbidden": false,
+      "isDeleted": false,
+      "signupApplication": "biz-mcp-b",
+      "groups": []
+    }
+  ],
+  "roles": [
+    {
+      "owner": "demo-org",
+      "name": "employee",
+      "displayName": "员工",
+      "description": "",
+      "isEnabled": true,
+      "users": ["demo-org/emp-a", "demo-org/xorg-a"],
+      "roles": [],
+      "groups": [],
+      "domains": []
+    },
+    {
+      "owner": "demo-org",
+      "name": "approver",
+      "displayName": "审批人",
+      "description": "",
+      "isEnabled": true,
+      "users": ["demo-org/mgr-a"],
+      "roles": [],
+      "groups": [],
+      "domains": []
+    },
+    {
+      "owner": "demo-org-b",
+      "name": "employee",
+      "displayName": "员工",
+      "description": "",
+      "isEnabled": true,
+      "users": ["demo-org-b/emp-b"],
+      "roles": [],
+      "groups": [],
+      "domains": []
+    },
+    {
+      "owner": "demo-org-b",
+      "name": "approver",
+      "displayName": "审批人",
+      "description": "",
+      "isEnabled": true,
+      "users": ["demo-org-b/mgr-b"],
+      "roles": [],
+      "groups": [],
+      "domains": []
+    }
+  ]
+}

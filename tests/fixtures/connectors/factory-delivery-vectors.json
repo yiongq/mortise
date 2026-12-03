@@ -1,0 +1,123 @@
+{
+  "payloads": [
+    {
+      "name": "single_batch",
+      "draft": {
+        "tenant": "tenant-a",
+        "mapping": "po-a-0001-line-1",
+        "expected_revision": 41,
+        "expires_at": "2026-12-01T16:30:00.000Z",
+        "batches": [
+          {
+            "date": "2026-12-02",
+            "quantity": "130",
+            "uom_id": 1
+          }
+        ]
+      },
+      "operationKey": "5b0f8c2e-3d4a-4f6b-9c1d-2e3f4a5b6c7d",
+      "payload": {
+        "tenant": "tenant-a",
+        "mapping": "po-a-0001-line-1",
+        "expected_revision": 41,
+        "expires_at": "2026-12-01T16:30:00.000Z",
+        "batches": [
+          {
+            "date": "2026-12-02",
+            "quantity": "130",
+            "uom_id": 1
+          }
+        ],
+        "operation_key": "5b0f8c2e-3d4a-4f6b-9c1d-2e3f4a5b6c7d"
+      },
+      "canonical": "{\"batches\":[{\"date\":\"2026-12-02\",\"quantity\":\"130\",\"uom_id\":1}],\"expected_revision\":41,\"expires_at\":\"2026-12-01T16:30:00.000Z\",\"mapping\":\"po-a-0001-line-1\",\"operation_key\":\"5b0f8c2e-3d4a-4f6b-9c1d-2e3f4a5b6c7d\",\"tenant\":\"tenant-a\"}",
+      "payloadHash": "7088c98cff7809066b3f14e9cf04d1c5267a20f855fd67fa874bef42e4db9089"
+    },
+    {
+      "name": "three_batches_decimal",
+      "draft": {
+        "tenant": "tenant-b",
+        "mapping": "po-b-0042-line-3",
+        "expected_revision": 0,
+        "expires_at": "2028-02-29T15:59:59.999Z",
+        "batches": [
+          {
+            "date": "2028-02-29",
+            "quantity": "0.125",
+            "uom_id": 12
+          },
+          {
+            "date": "2028-03-01",
+            "quantity": "12.5",
+            "uom_id": 12
+          },
+          {
+            "date": "2028-03-01",
+            "quantity": "999999999999999999.999999",
+            "uom_id": 12
+          }
+        ]
+      },
+      "operationKey": "op:tenant-b.0042_retry-1",
+      "payload": {
+        "tenant": "tenant-b",
+        "mapping": "po-b-0042-line-3",
+        "expected_revision": 0,
+        "expires_at": "2028-02-29T15:59:59.999Z",
+        "batches": [
+          {
+            "date": "2028-02-29",
+            "quantity": "0.125",
+            "uom_id": 12
+          },
+          {
+            "date": "2028-03-01",
+            "quantity": "12.5",
+            "uom_id": 12
+          },
+          {
+            "date": "2028-03-01",
+            "quantity": "999999999999999999.999999",
+            "uom_id": 12
+          }
+        ],
+        "operation_key": "op:tenant-b.0042_retry-1"
+      },
+      "canonical": "{\"batches\":[{\"date\":\"2028-02-29\",\"quantity\":\"0.125\",\"uom_id\":12},{\"date\":\"2028-03-01\",\"quantity\":\"12.5\",\"uom_id\":12},{\"date\":\"2028-03-01\",\"quantity\":\"999999999999999999.999999\",\"uom_id\":12}],\"expected_revision\":0,\"expires_at\":\"2028-02-29T15:59:59.999Z\",\"mapping\":\"po-b-0042-line-3\",\"operation_key\":\"op:tenant-b.0042_retry-1\",\"tenant\":\"tenant-b\"}",
+      "payloadHash": "eadc05a9b760de2bb177dc83f3e1bc85b76883c01495c5116a44aa23c212e4a3"
+    },
+    {
+      "name": "max_safe_revision",
+      "draft": {
+        "tenant": "t",
+        "mapping": "m",
+        "expected_revision": 9007199254740991,
+        "expires_at": "2099-12-31T23:59:59.000Z",
+        "batches": [
+          {
+            "date": "2099-12-31",
+            "quantity": "1",
+            "uom_id": 9007199254740991
+          }
+        ]
+      },
+      "operationKey": "a",
+      "payload": {
+        "tenant": "t",
+        "mapping": "m",
+        "expected_revision": 9007199254740991,
+        "expires_at": "2099-12-31T23:59:59.000Z",
+        "batches": [
+          {
+            "date": "2099-12-31",
+            "quantity": "1",
+            "uom_id": 9007199254740991
+          }
+        ],
+        "operation_key": "a"
+      },
+      "canonical": "{\"batches\":[{\"date\":\"2099-12-31\",\"quantity\":\"1\",\"uom_id\":9007199254740991}],\"expected_revision\":9007199254740991,\"expires_at\":\"2099-12-31T23:59:59.000Z\",\"mapping\":\"m\",\"operation_key\":\"a\",\"tenant\":\"t\"}",
+      "payloadHash": "fd00de1381653284dc374d60121ffd18a5e07f559801693d784dda0dc6b5e55a"
+    }
+  ]
+}

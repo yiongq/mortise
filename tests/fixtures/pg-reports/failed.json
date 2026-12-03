@@ -1,0 +1,12 @@
+{
+  "success": false,
+  "testResults": [
+    {
+      "assertionResults": [
+        {
+          "status": "passed"
+        }
+      ]
+    }
+  ]
+}

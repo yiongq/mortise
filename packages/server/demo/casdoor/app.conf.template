@@ -1,0 +1,42 @@
+# spec 12 §Casdoor 本机部署和配置：本机演示用的 Casdoor 配置模板，不含任何密钥。
+# packages/server/demo/casdoor.mjs setup 把双花括号的占位换成随机生成的值，写进仓库外 0700 目录，
+# 再按白名单装进 named volume（属主 1000、0400），挂在容器的 /conf。
+appname = casdoor
+httpport = 8000
+runmode = prod
+copyrequestbody = true
+driverName = postgres
+dataSourceName = "user=casdoor password={{dbPassword}} host=casdoor-db port=5432 sslmode=disable dbname=casdoor"
+dbName = casdoor
+tableNamePrefix =
+showSql = false
+redisEndpoint =
+defaultStorageProvider =
+isCloudIntranet = false
+authState = "casdoor"
+socks5Proxy =
+verificationCodeTimeout = 10
+initScore = 0
+logPostOnly = true
+isUsernameLowered = false
+# 写死：不写的话 iss 跟着请求的 Host 变（E7）。浏览器和桥接走这个地址，服务在 compose 里走 http://casdoor:8000。
+origin = "http://127.0.0.1:18081"
+originFrontend =
+staticBaseUrl = "https://cdn.casbin.org"
+isDemoMode = false
+batchSize = 100
+showGithubCorner = false
+forceLanguage = ""
+defaultLanguage = "zh"
+defaultApplication = "app-built-in"
+enableErrorMask = false
+enableGzip = true
+# 不开 LDAP；RADIUS 关不掉，换成随机密钥，免得默认的 "secret" 让同网络的容器拿它试密码。
+ldapServerPort = 0
+ldapsServerPort = 0
+radiusSecret = "{{radiusSecret}}"
+quota = {"organization": -1, "user": -1, "application": -1, "provider": -1}
+logConfig = {"adapter":"console"}
+initDataNewOnly = true
+initDataFile = "/conf/init_data.json"
+initAdminPassword = "{{adminPassword}}"

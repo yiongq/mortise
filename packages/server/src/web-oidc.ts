@@ -1,0 +1,200 @@
+import { createHash, randomBytes } from "node:crypto";
+import type { LoadedOAuthResource, LoadedRequestConfig } from "./config.js";
+import { decodeJsonObject } from "./identity.js";
+import { verifyOAuthIdToken, type VerifiedOAuthIdToken } from "./token.js";
+import {
+  equalToken,
+  openOidcLogin,
+  readWebCookie,
+  safeReturnTo,
+  sealOidcLogin,
+  setWebCookie,
+  WEB_OIDC_COOKIE,
+  WEB_OIDC_COOKIES,
+  WEB_OIDC_SECONDS,
+} from "./web-security.js";
+
+// spec 12 §用公司账号登录: the approval web as Casdoor's public client (authorization code + PKCE
+// S256 + state + nonce + iss). State lives only in the signed short-lived cookie.
+
+export const OIDC_START_PATH = "/login/oidc/start";
+export const OIDC_CALLBACK_PATH = "/login/oidc/callback";
+const EXCHANGE_TIMEOUT_MS = 5000;
+const EXCHANGE_RESPONSE_BYTES = 64 * 1024;
+const EXCHANGES_IN_FLIGHT = 8;
+/** RFC 6749 Appendix A.11: code = 1*VSCHAR; the bound only keeps the form body small. */
+const CODE = /^[\u{20}-\u{7e}]{1,2048}$/u;
+
+/** Every company-login failure looks the same to the browser: one fixed page. */
+export class OidcLoginFailure extends Error {
+  constructor() {
+    super("Company login failed.");
+  }
+}
+
+/** Open only with oauth.web and 03's web, for the organizations that have a webClientId. */
+export function oidcOrganizations(config: LoadedRequestConfig): string[] {
+  const oauth = config.oauth;
+  if (!config.web || !oauth?.web) return [];
+  return Object.keys(oauth.organizations).filter(
+    (name) => oauth.organizations[name].webClientId !== undefined,
+  );
+}
+
+async function boundedBody(response: Response): Promise<Buffer> {
+  const declared = response.headers.get("content-length");
+  if (declared !== null && Number(declared) > EXCHANGE_RESPONSE_BYTES) {
+    // Unread, the connection would stay until the timeout, past the in-flight count.
+    await response.body?.cancel().catch(() => {});
+    throw new OidcLoginFailure();
+  }
+  const reader = response.body?.getReader();
+  if (!reader) return Buffer.alloc(0);
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return Buffer.concat(chunks, size);
+    size += value.byteLength;
+    if (size > EXCHANGE_RESPONSE_BYTES) {
+      await reader.cancel().catch(() => {});
+      throw new OidcLoginFailure();
+    }
+    chunks.push(value);
+  }
+}
+
+export function createWebOidc(options: { config: LoadedRequestConfig; now: () => Date }) {
+  const { web, oauth } = options.config;
+  const endpoints = oauth?.web;
+  const organizations = oidcOrganizations(options.config);
+  if (!web || !oauth || !endpoints || organizations.length === 0)
+    throw new Error("Company login disabled.");
+  const resource: LoadedOAuthResource = oauth;
+  const { origin, csrfKey } = web;
+  const { authorizationEndpoint, tokenEndpoint } = endpoints;
+  const redirectUri = `${origin}${OIDC_CALLBACK_PATH}`;
+  const seconds = () => Math.floor(options.now().getTime() / 1000);
+  const client = (organization: string): string => {
+    const id = resource.organizations[organization].webClientId;
+    if (id === undefined) throw new OidcLoginFailure();
+    return id;
+  };
+  let inFlight = 0;
+
+  /** No session is created or revoked here; the cookie and the 303 are all it gives. */
+  function start(
+    organization: string | undefined,
+    returnTo: string | undefined,
+  ): { location: string; setCookie: string } {
+    if (organization === undefined || !organizations.includes(organization))
+      throw new OidcLoginFailure();
+    const random = () => randomBytes(32).toString("base64url");
+    const login = {
+      exp: seconds() + WEB_OIDC_SECONDS,
+      organization,
+      state: random(),
+      nonce: random(),
+      verifier: random(),
+      returnTo: safeReturnTo(returnTo),
+    };
+    const query = new URLSearchParams({
+      response_type: "code",
+      client_id: client(organization),
+      redirect_uri: redirectUri,
+      scope: "openid",
+      state: login.state,
+      nonce: login.nonce,
+      code_challenge: createHash("sha256").update(login.verifier).digest("base64url"),
+      code_challenge_method: "S256",
+      prompt: "login",
+    });
+    return {
+      location: `${authorizationEndpoint}?${query.toString()}`,
+      setCookie: setWebCookie(
+        WEB_OIDC_COOKIE,
+        sealOidcLogin(csrfKey, origin, login),
+        WEB_OIDC_SECONDS,
+      ),
+    };
+  }
+
+  /**
+   * The one request this process starts on its own: a POST to the configured tokenEndpoint only.
+   * Five seconds, no redirects, at most 64 KiB, at most eight at once (the ninth fails at once).
+   * Only `id_token` is read; the access and refresh tokens are dropped unread.
+   */
+  async function exchange(organization: string, code: string, verifier: string): Promise<string> {
+    if (inFlight >= EXCHANGES_IN_FLIGHT) throw new OidcLoginFailure();
+    inFlight++;
+    try {
+      const response = await fetch(tokenEndpoint, {
+        method: "POST",
+        headers: { accept: "application/json" },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code,
+          client_id: client(organization),
+          code_verifier: verifier,
+          redirect_uri: redirectUri,
+        }),
+        redirect: "manual",
+        signal: AbortSignal.timeout(EXCHANGE_TIMEOUT_MS),
+      });
+      if (response.status !== 200) {
+        await response.body?.cancel().catch(() => {});
+        throw new OidcLoginFailure();
+      }
+      const token = decodeJsonObject(await boundedBody(response)).id_token;
+      if (typeof token !== "string") throw new OidcLoginFailure();
+      return token;
+    } catch {
+      // Casdoor's error text is never echoed or kept.
+      throw new OidcLoginFailure();
+    } finally {
+      inFlight--;
+    }
+  }
+
+  /** Checks the cookie and the query before any request leaves; never touches sessions. */
+  async function callback(
+    request: Request,
+  ): Promise<{ verified: VerifiedOAuthIdToken; returnTo: string }> {
+    let login;
+    try {
+      const cookie = readWebCookie(request, WEB_OIDC_COOKIE, WEB_OIDC_COOKIES);
+      if (cookie === null) throw new OidcLoginFailure();
+      login = openOidcLogin(csrfKey, origin, cookie, seconds());
+    } catch {
+      throw new OidcLoginFailure();
+    }
+    const query = new URL(request.url).searchParams;
+    const one = (name: string) => {
+      const values = query.getAll(name);
+      return values.length === 1 ? values[0] : undefined;
+    };
+    const state = one("state");
+    const code = one("code");
+    if (
+      !organizations.includes(login.organization) ||
+      state === undefined ||
+      !equalToken(state, login.state) ||
+      query.has("error") ||
+      one("iss") !== resource.issuer ||
+      code === undefined ||
+      !CODE.test(code)
+    )
+      throw new OidcLoginFailure();
+    const idToken = await exchange(login.organization, code, login.verifier);
+    try {
+      return {
+        verified: verifyOAuthIdToken(resource, idToken, login, seconds()),
+        returnTo: login.returnTo,
+      };
+    } catch {
+      throw new OidcLoginFailure();
+    }
+  }
+
+  return { organizations, start, callback };
+}

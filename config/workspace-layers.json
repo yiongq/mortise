@@ -1,0 +1,5 @@
+{
+  "packages/core": [],
+  "packages/connectors": ["packages/core"],
+  "packages/server": ["packages/core", "packages/connectors"]
+}
