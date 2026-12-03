@@ -86,3 +86,15 @@
 | Cookie 不能给 `/api` 和 `/mcp` 当身份 | `tests/server/http-tools.test.ts`「03 验收 1: HTTP 身份与权限交集」下的「两入口拒绝跨租户/跨集成/坏签名/过期令牌，Cookie 不能提供身份」 | 通过 |
 
 验收 2 和验收 4 由用例名直接点名本 spec（`tests/repo/test-discovery.test.ts`、`tests/repo/core-contract.test.ts`、`tests/repo/core-contract.test-d.ts`、`tests/repo/core-exports.test.ts` 里以「00 验收 2」「00 验收 4」开头的 11 条），报告里都通过。
+
+## 验收 · 2026-12-04
+
+第 4 步的检查，都在 Claude 的沙箱外、本仓库的 `9a72399` 上跑，owner 当次同意（「可以，跑吧」）。
+
+- `pnpm check`：格式、lint（含 `lint:deps`）、类型检查通过；单元测试 57 个文件，801 条里 800 条通过、1 条跳过、0 失败，类型错误 0。沙箱里失败的那条 `tests/server/cli.test.ts`「02 验收 11、16: 正式静默pnpm失败出口不回显参数、kid或文件路径」在沙箱外通过。
+- `pnpm test:pg`：用 `scripts/pg-test-up.sh` 起的本机 PostgreSQL 18.6 容器，23 个文件 110 条全部通过，没有跳过；跑完容器已删。
+- 验收 2：`tests/repo/test-discovery.test.ts`「00 验收 2: 复现 Vitest 发现范围收窄，包内测试可发现且隔离目录被排除」通过。
+- 验收 3：上面两套都全过。
+- 验收 4：以「00 验收 4」开头的 10 条用例（`tests/repo/core-contract.test.ts`、`tests/repo/core-contract.test-d.ts`、`tests/repo/core-exports.test.ts`、`tests/repo/test-discovery.test.ts`）通过。
+- 验收 5：对照表里上次标「要真库，没跑」的两条这次通过：`tests/core/governance.pg.test.ts`「01 验收 5: 同一幂等键并发两次只执行一次，24 小时后当新请求」「01 验收 7: 读调用写 ALLOW 审计失败不给数据」。「依赖方向」那条仍然只有 lint，这次 `lint:deps` 通过。
+- 验收 1（人工）还没做：要 owner 或评审对着「接口」抽看样例。
