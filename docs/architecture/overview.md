@@ -21,7 +21,7 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 | 审计链 | 每租户一条链，追加、签名、导出、离线校验 | 签名密钥从哪来 | `packages/core/src/audit-chain.ts` → `appendAudit`；`packages/core/src/audit-export.ts` → `exportAudit`、`verifyAuditExport` |
 | 发件箱与投递 | 事务内入队、当场投递、后台重试 | 外部系统的协议 | `packages/core/src/delivery.ts` → `attemptDelivery`；`packages/core/src/outbox.ts` → `createOutboxWorker` |
 | 锚定 | 定期把链头摘要交给时间戳服务并保存回执 | 发网络请求 | `packages/core/src/anchor.ts` → `createAnchorer` |
-| 迁移与事务 | 数据库迁移、租户事务、限制连接器能跑的 SQL | 连接池 | `packages/core/src/migrate.ts` → `migrate`；`packages/core/src/tenant-tx.ts` → `withTenantTx`；`packages/core/src/tx.ts` → `createTx` |
+| 迁移与事务 | 数据库迁移（含运行时建的 `biz.schema_migrations`）、租户事务、限制连接器能跑的 SQL | 连接池 | `packages/core/src/migrate.ts` → `migrate`；`packages/core/src/tenant-tx.ts` → `withTenantTx`；`packages/core/src/tx.ts` → `createTx` |
 | 网页会话存储 | 会话记录的存取 | Cookie、表单校验 | `packages/core/src/web-session.ts` → `createWebSessionStore` |
 | HTTP 与 MCP 入口 | 路由、工具注册、参数校验、OpenAPI 文档、MCP 端点 | 审批和幂等的状态 | `packages/server/src/http.ts` → `createHttpApp`；`packages/server/src/openapi.ts` → `buildOpenApi` |
 | 身份与令牌 | 调用者令牌、OAuth 访问令牌的验证，映射出租户和角色 | 发放 OAuth 令牌（由 Casdoor 做） | `packages/server/src/token.ts` → `verifyActorIdentity`、`verifyOAuthAccessToken`；`packages/server/src/config.ts` → `loadRequestConfig` |
@@ -30,16 +30,16 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 | 命令行 | 起服务、起后台进程、生成密钥、签发令牌、导出审计 | — | `packages/server/src/cli/` |
 | 连接器 | RFC 3161 时间戳客户端；合成的演示连接器 | 真实业务系统（还没有） | `packages/connectors/src/tsa.ts` → `createRfc3161Authority`；`packages/connectors/src/demo.ts` → `createDemoConnector` |
 
-依赖方向只能是 server → connectors → core，由 `pnpm lint:deps` 按 `config/workspace-layers.json` 检查。
+依赖方向：connectors 只能依赖 core，server 可以依赖 core 和 connectors，core 谁都不依赖（`config/workspace-layers.json`）。`pnpm lint:deps` 按它检查；现在没有钩子和 CI，只有手动跑 `pnpm lint` 或 `pnpm check` 时才查。演示连接器没从 connectors 的入口导出，`packages/server/src/systems.ts` 按相对路径引它。
 
 ## 数据流
-下面三段摘自原仓库 biz-agent-kit 的架构总览（提交 e8dfa4b），搬过来后只核对了函数名和路由还在，细节要在 00-baseline 第 1 步逐条对代码。
+下面三段在 00-baseline 第 1 步逐条对过代码，核对记录见 `docs/architecture/00-baseline/log.md`。
 
 **读调用。** 入口验明身份，得到每个请求的调用者（租户、角色）；集成允许的工具和核心白名单取交集，参数严格校验后进核心。核心解析角色、核对白名单，连接器在只读的租户事务里执行，结果做行级过滤和字段脱敏，再单独写一条审计。审计写失败就不返回数据。
 
 **写调用。** 解析角色和白名单 → 查幂等（同样的请求重放旧结果，不同请求用了同一个键算冲突）→ 归属预检 → 审批。待批返回审批链接；获准后在一个事务里占幂等键、消费审批单、执行、存结果和发件箱、写审计，然后提交。提交后对刚入队的消息当场投一次。
 
-**后台。** 发件箱进程领取到期的消息去投递，失败按退避重试，次数耗尽标成失败。锚定进程定期把各租户的链头摘要交给时间戳服务，保存回执。
+**后台。** 一个后台进程里有两个循环，都在 `packages/server/src/worker.ts`，默认各隔 1 秒跑一轮；核心只提供跑一轮的函数。投递循环领取到期的消息去发，失败按退避重试（首次等 1 分钟，逐次翻倍到 1 小时封顶），试满 10 次或被对方明确拒绝就标成失败。锚定循环看各租户的链头：有新记录，并且从没盖过、或距上次满 1 小时、或新增满 1000 条，就把链头摘要交给时间戳服务，保存回执。
 
 对外的入口：`POST /api/v1/tools/{tool}`、`/mcp`、两份 OpenAPI 文档（`/api/openapi-3.1.json`、`/api/openapi-3.0.json`）、审批接口和网页（`/approvals`、`/login`）、健康检查（`/health/live`、`/health/ready`）。
 
@@ -57,7 +57,7 @@ packages/core ── 角色 → 白名单 → 查幂等 → 归属 → 审批
 当场投递 / 后台进程 ──► packages/connectors ──► 外部系统
 PostgreSQL：每租户一条审计链 ──► 锚定 ──► connectors ──► 时间戳服务
       │ JSONL 导出
-      └──► 离线校验（OpenSSL）
+      └──► 离线校验（哈希链和签名由 Node 验，时间戳回执由 OpenSSL 3 验）
 ```
 
 ## 技术栈
@@ -83,3 +83,4 @@ PostgreSQL：每租户一条审计链 ──► 锚定 ──► connectors ─�
 
 ## 修订
 - 2026-12-04 · 建立 · 接入 sdd 时按代码和原仓库的总览写的现状
+- 2026-12-04 · 模块和边界、数据流、结构图 · 对代码后改掉四处不准的说法（依赖方向、检查不是自动的、校验不只靠 OpenSSL、定时循环在 server） · 00-baseline
