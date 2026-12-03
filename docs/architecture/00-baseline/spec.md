@@ -1,8 +1,9 @@
 # 00 · baseline
 
-Status: draft
+Status: ready
 Tier: standard — 记的是别处要依赖的格式（接口、数据库表、导出文件、配置）
 Phase: 0
+Approved: ready · 2026-12-04 · 「00 改 ready」· 对话
 
 ## 给你看的一页
 做什么：记下这个项目现在的样子，和已经被别处依赖的格式；不提新设计
