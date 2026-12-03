@@ -175,3 +175,16 @@ owner 对三件事的答复是「都按推荐」，推荐项分别是：前 3 �
 - [major] 第 2 轮报：类型测试仍能被一行配置关掉，没钉 tsconfig.json 继承的 tsconfig.base.json · 证据：存活突变 N4 · 已修 74ca652，已复审：本轮重打 N4，被「00 验收 4: tsconfig.json 和它继承的 tsconfig.base.json 整段钉死，类型契约文件排除不掉」打红；新钉的三个包的 tsconfig 和现有文件一致，未改动时全绿
 - [建议] 第 2 轮报：依赖方向用例的正则不认反引号，模板字符串动态引入扫不到 · 证据：突变 N5 只被 lint:deps 拦住 · 已修 74ca652，已复审：本轮重打 N5 变红，带插值的 D2 也变红
 - [建议] 本轮新报：依赖方向用例只扫 `.ts`、`.mts`、`.mjs`，包里放一个 `.js` 文件跨层引用，测试扫不到 · 证据：突变 D1（新建 `packages/connectors/src/leak.js`，内容 `export { createRuntimeSystems } from "../../server/src/systems.js";`）test、typecheck、format:check 全绿，只有 lint:deps 的 layer-allowed-deps 变红，不算存活；和 N5 同样定级：规矩已有通过的测试，lint 拦得住，不影响验收 5 · 不修：只算建议
+
+## 实施 · 2026-12-04 · 复审 74ca652 的处置
+
+第三轮不通过之后，owner 2026-12-04 在对话里说「用编译器重写再审」，所以这次改完再审一轮（第四轮）。
+
+处置清单（对应「评审 · 2026-12-04 · 审过 74ca652」）：
+- major（导出清单的用例数行首的 `export`，前面带块注释就数不到，C1、C2、C4 存活）：已修，改 `tests/repo/baseline-guards.test.ts`「00 验收 4: core 公开入口的导出清单整段钉死，多一个少一个都算改动」。
+- 建议（依赖方向的用例不扫 `.js`）：不修：只算建议，`pnpm lint:deps` 拦得住。
+
+修复交回：
+- 改了哪些：只改 `tests/repo/baseline-guards.test.ts` 的第一条用例。原来用正则在 `packages/core/src/index.ts` 和 `packages/core/src/types.ts` 的源码里认 `export`，现在全部去掉，改成用 TypeScript 7 自带的编译器接口（`typescript/unstable/sync` → `API`）打开 `packages/core/tsconfig.json`，对这两个文件各调一次 `Checker.getExportsOfModule`，拿到的名字整体比对：入口的清单必须等于 9 个运行时导出加 15 个类型加 types.ts 的 9 个契约类型；types.ts 的清单必须等于那 9 个。值和类型的区分仍然靠 `Object.keys(core)` 等于 9 个运行时导出。没加依赖（typescript 本来就在根 `package.json` 里），没动生产代码、别的测试和门禁文件。
+- 每处改动的新风险：`typescript/unstable/*` 是 TypeScript 7 还没定稿的接口，升级 TypeScript 时这条用例可能要跟着改，用例里写了注释；这条用例会起一个编译器子进程，在本机多花不到 1 秒；编译器按 `packages/core/tsconfig.json` 看文件，别的包里写的模块扩充（`declare module "@mortise/core"`）不在这个范围里，那种写法只对写它的那个包生效，不改 core 自己的入口。
+- 边界怎么验的：未改动的代码上三条全绿。然后把 17 个突变逐个打在工作区上跑这个文件、跑完还原，第一条用例全部变红：复审的 C1（块注释后 import 再转出）、C2（types.ts 里块注释后就地声明）、C4（块注释后用 `import()` 类型声明）；之前的 M1、M2、M14、N1、N2、N3；另加 8 个：types.ts 加 `export default`、入口加 `export const`、用 `as` 改名、入口整体转出别的模块、`export * as` 转出、在 core 里另一个文件扩充入口模块、在另一个文件扩充 types.ts、types.ts 里转出整个 zod 命名空间。还原后三条全绿。第二、三条用例没动。

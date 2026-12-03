@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { API } from "typescript/unstable/sync";
 import { expect, test } from "vitest";
 import * as core from "../../packages/core/src/index.js";
 
@@ -49,43 +50,31 @@ const CONTRACT_TYPES = [
 
 test("00 验收 4: core 公开入口的导出清单整段钉死，多一个少一个都算改动", () => {
   // 评审 fbfed17 的存活突变 M1、M2、M14：入口多导出一个内部函数、少导出一个类型，原来的用例都查不出。
-  const source = read("packages/core/src/index.ts");
-  const runtime: string[] = [];
-  const types: string[] = [];
-  const blocks = [...source.matchAll(/export\s+(type\s+)?\{([^}]*)\}\s*from/g)];
-  // 复审 f4ffb43 的存活突变 N3：先 import 再用不带 from 的 export 转出，上面的写法认不出。
-  // 入口里不许有 import；除了那一条整体转出，每个 export 都必须是带 from 的花括号写法。
-  expect(source).not.toMatch(/^\s*import\b/m);
-  expect(source.match(/^\s*export\b/gm)).toHaveLength(blocks.length + 1);
-  for (const block of blocks) {
-    for (const raw of block[2]!.split(",")) {
-      const item = raw.trim();
-      if (item === "") continue;
-      const typeOnly = block[1] !== undefined || item.startsWith("type ");
-      const name = item
-        .replace(/^type\s+/, "")
-        .split(/\s+as\s+/)
-        .at(-1)!;
-      (typeOnly ? types : runtime).push(name);
-    }
+  // 复审 f4ffb43、a328423：用正则认 export 的写法认不全（先 import 再转出、经 types.ts 转出、
+  // 前面带块注释），所以改成让 TypeScript 编译器自己列出模块的全部导出，再整体比对。
+  // typescript/unstable/* 是 TypeScript 7 还没定稿的接口，升级 TypeScript 时这里可能要跟着改。
+  const api = new API({ cwd: root });
+  try {
+    const config = resolve(root, "packages/core/tsconfig.json");
+    const project = api.updateSnapshot({ openProjects: [config] }).getProject(config)!;
+    const exportsOf = (path: string) => {
+      const file = project.program.getSourceFile(resolve(root, path))!;
+      const module = project.checker.getSymbolAtLocation(file)!;
+      return project.checker
+        .getExportsOfModule(module)
+        .map((symbol) => symbol.name)
+        .toSorted();
+    };
+    expect(exportsOf("packages/core/src/index.ts")).toEqual(
+      [...RUNTIME_EXPORTS, ...TYPE_EXPORTS, ...CONTRACT_TYPES].toSorted(),
+    );
+    // 入口用一条整体转出把 types.ts 的类型带出去，所以 types.ts 自己导出的名字也钉死。
+    expect(exportsOf("packages/core/src/types.ts")).toEqual(CONTRACT_TYPES);
+  } finally {
+    api.close();
   }
-  expect(runtime.toSorted()).toEqual(RUNTIME_EXPORTS);
-  expect(types.toSorted()).toEqual(TYPE_EXPORTS);
+  // 编译器给的清单不分值和类型；运行时真正能拿到的只许是这几个，其余的就只能是类型。
   expect(Object.keys(core).toSorted()).toEqual(RUNTIME_EXPORTS);
-
-  // 入口里只许有一条整体转出，而且只转 types.ts 的类型；types.ts 自己导出的名字也钉死。
-  expect(source.match(/export\s+(?:type\s+)?\*[^;]*;/g)).toEqual([
-    'export type * from "./types.js";',
-  ]);
-  // 复审 f4ffb43 的存活突变 N1、N2：types.ts 里转出别的模块的类型，会经那条整体转出漏进入口。
-  // types.ts 里每个 export 都必须是就地声明的 type 或 interface，不许转出，也不许整体转出。
-  const typesSource = read("packages/core/src/types.ts");
-  const contract = [...typesSource.matchAll(/^export\s+(?:type|interface)\s+(\w+)/gm)].map(
-    (match) => match[1]!,
-  );
-  expect(contract.toSorted()).toEqual(CONTRACT_TYPES);
-  expect(typesSource.match(/^\s*export\b/gm)).toHaveLength(CONTRACT_TYPES.length);
-  expect(typesSource).not.toMatch(/export\s+(?:type\s+)?[*{]/);
 });
 
 test("00 验收 4: tsconfig.json 和它继承的 tsconfig.base.json 整段钉死，类型契约文件排除不掉", () => {
