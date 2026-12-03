@@ -49,3 +49,13 @@
 - 核心的公开函数用到的 `VerifyOptions`、`InFlightLimits` 没从入口导出。
 - 写调用撞了幂等键时，核心是抛 `IdempotencyConflictError`，不是返回一种 `ToolResult`；HTTP 上是 409，MCP 上只是一条普通的错误结果，分不出来。
 - 搬来的测试里「00 验收 4」不只指核心契约：`tests/repo/test-discovery.test.ts` 里还有两条用例管 vitest 的类型检查和测试配置。spec 的验收 4 现在的写法没覆盖到，第 3 步要对齐。
+
+## 实施 · 2026-12-04 · 第 2 步
+
+把上一条的 15 项格式写进 spec 的「接口」：每项带出处，类型对着 `packages/core/src/types.ts`、`packages/core/src/approvals.ts`、`packages/server/src/token.ts`、`packages/server/src/config.ts`、`packages/server/src/runtime-config.ts` 逐字核过再抄。「一直要成立的规矩」从 5 条改成 7 条：依赖方向那条改准，补了「core 不引网络和框架」「Cookie 不能给 /api 和 /mcp 当身份」「读调用审计失败不返回数据」。没改代码。
+
+前四条规矩对应的现有用例（子 agent 列的，第 3 步再逐条确认）：
+- 按本人权限判定：`tests/core/governance.test.ts`「01 验收 17: 整条调用拒绝越权和未知角色，前像不存在与非本人逐字节相同」；`tests/core/guard.test.ts`「01 验收 17: 行级过滤只保留本人且空匹配仍返回空数组」
+- 没批不执行：`tests/core/governance.approval.test.ts`「01 验收 4: 整条调用驳回后返回 approval_denied，execute 没被调用且幂等表无行」
+- 只执行一次：`tests/core/governance.pg.test.ts`「01 验收 5: 同一幂等键并发两次只执行一次，24 小时后当新请求」；`tests/core/governance.test.ts`「01 验收 6: 同键换参数或换工具报冲突，别的调用者互不影响」
+- 签名审计链、离线校验：`tests/core/audit-export.test.ts`「01 验收 14: 只认外部公钥，改删调换、换钥重签、删锚定都被指出第一处」；`tests/core/audit-chain.pg.test.ts`「01 验收 13: 新租户上两个实例并发写 200 条，链不分叉不缺号」
