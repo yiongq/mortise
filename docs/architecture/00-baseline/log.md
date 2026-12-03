@@ -131,3 +131,18 @@ owner 对三件事的答复是「都按推荐」，推荐项分别是：前 3 �
 - 改了哪些：只新增一个测试文件 `tests/repo/baseline-guards.test.ts`，三条用例；没动生产代码、没动已有测试、没动门禁文件。
 - 每处改动的新风险：导出清单和 tsconfig 是整段钉死的，以后正常改入口或 tsconfig 也要同时改这条测试；依赖方向那条是按正则扫 `from "…"` 和 `import("…")`，拼接出来的动态路径扫不到，那部分仍然靠 `pnpm lint:deps`。
 - 边界怎么验的：把评审的存活突变逐个打在工作区上跑这个文件，再还原。M1（入口多导出 `appendAudit`）、M2（少导出 `DecideResult`）、M14（少导出 `RoleRule`）让第一条变红；M3（`tsconfig.json` 的 `exclude` 加类型契约文件）让第二条变红；M5（connectors 引 `../../server/src/systems.js`）和另加的一个（core 用包名引 `@mortise/connectors`）让第三条变红；还原后三条全绿。
+
+## 评审 · 2026-12-04 · 审过 a9baff7
+结论：不通过    评审：新派子 agent，Opus，复审；增量：只看 b271f2a..a9baff7；读了上一轮的发现、修复 diff（去掉 log.md 和 plan.md）、处置清单、细则 8「发现先分类，再处置」原文，spec 没有「防谁和怎么定级」；突变在 $TMPDIR 下的临时 worktree 里跑 test、typecheck、lint、format:check，跑完已删；沙箱里 `tests/server/cli.test.ts` 那条已知失败每次都在，未改动的基线上也一样，不算变红；test:pg 没跑（沙箱里没有 PostgreSQL，这一段没改生产代码）；未开自动合并：仓库没有远程和 PR，且结论不通过
+突变：13 个。重打上一轮的 M1、M2、M14、M3、M3+M4、M5，加作者另加的「core 用包名引 @mortise/connectors」，全部变红；对照组 M4 单打仍由类型测试打红。本轮新出 5 个专打新用例（N1–N5），首跑存活 4 个：N1–N3（入口换写法多导出类型）、N4（tsconfig.base.json 关掉类型检查）；N5 测试全绿，只被 lint 拦住。处理：待作者处置
+发现：
+- [major] 验收 4：公开入口只查 7 个运行时名字，多导出、少导出类型都查不出 · 证据：存活突变 M1、M2、M14 · 已修 a9baff7，已复审：`tests/repo/baseline-guards.test.ts`「00 验收 4: core 公开入口的导出清单整段钉死，多一个少一个都算改动」把 M1、M2、M14 都打红；换写法多导出类型仍漏，见本轮新报的第一条
+- [major] 验收 4：类型测试能被 tsconfig.json 一行悄悄关掉 · 证据：存活突变 M3+M4 · 已修 a9baff7，已复审：「00 验收 4: tsconfig.json 整段钉死，类型契约文件排除不掉」把 M3 单打和 M3+M4 都打红；它 extends 的 tsconfig.base.json 没钉，见本轮新报的第二条
+- [major] 验收 5：依赖方向那条规矩指不到测试，删掉的「核对不上的挪进开放问题」没记修订 · 证据：突变 M5 只被 lint 拦住 · 已修 a9baff7，已复审：「00 验收 5: 包之间的引用只走 workspace-layers.json 允许的方向」把 M5 打红；删句已在 5ab0be4 补记进修订记录
+- [major] 接口第 2 项说权限配置「不认识的键拒绝」，`rows` 条目其实静默丢键 · 证据：在 b271f2a 上复现 `loadRbacConfig` 的 rows 带未知键 `op` 不报错、被丢掉 · 已修 5ab0be4，已复审：新文字对过 `packages/core/src/rbac.ts`，只有 `rowRuleSchema` 不是 strict，角色、配置顶层、approval 条目都是 strict；同类说法在接口第 10 项，`packages/server/src/config.ts` 各层都过 `strictKeys`，没有漏；没带风险清单（只改了 spec 文字）
+- [建议] Cookie 那条引的用例偏弱，夹具里没有真网页会话 · 无证据 · 不修：只算建议
+- [建议] 接口漏了命令行的运维依赖 · 不影响对错 · 已修 5ab0be4，已对过 `audit-export.ts` 读 `DATABASE_URL`、`audit-verify.ts` 读 `OPENSSL_BIN` 和 `tsa-roots/`；没带风险清单（只改文字）
+- [建议] 依赖方向规矩字面放宽没有 owner 原话，修订记录的提交号写错 · 不影响对错 · 已修 5ab0be4，提交号已更正；a9baff7 记了 owner 原话「都按推荐」；没带风险清单（只改文字）
+- [major] 本轮新报：新的导出清单用例只认两种写法（index.ts 里的 `export {…} from` 块、types.ts 行首的 `export type|interface 名字`），换别的写法给入口多导出类型仍查不出，和用例名「多一个少一个都算改动」不符 · 证据：存活突变 N1（`packages/core/src/types.ts` 加 `export type { ZodType } from "zod";`）、N2（同文件加 `export type * from "./audit-export.js";`）、N3（`packages/core/src/index.ts` 末尾加 `import type { VerifyOptions } from "./audit-export.js";` 和 `export type { VerifyOptions };`），test、typecheck、lint、format:check 全绿；不是等价突变：打上后从核心入口 `import type { VerifyOptions, ZodType }` 能过类型检查，未打时报 TS2305 · 待作者处置
+- [major] 本轮新报：类型测试仍能被一行配置悄悄关掉，新用例钉了 tsconfig.json，没钉它 extends 的 tsconfig.base.json · 证据：存活突变 N4（`tsconfig.base.json` 的 compilerOptions 加 `"noCheck": true`，同时给 `packages/core/src/types.ts` 的 `Principal` 加 `displayName?: string`），四个门禁全绿，报告仍是「Type Errors no errors」；只打后一半时「00 验收 4: Principal 保留身份字段和可选系统角色」变红。三个包的 tsconfig 也 extends 它，这一行同时让 `pnpm typecheck` 什么都不查 · 待作者处置
+- [建议] 本轮新报：依赖方向用例的正则只认单双引号，不带插值的模板字符串动态引入扫不到；作者列的新风险只写了「拼接出来的动态路径」 · 证据：突变 N5（`packages/connectors/src/index.ts` 加 ``export const loadServerSystems = () => import(`../../server/src/systems.js`);``）test 全绿，只有 lint:deps 变红，不算存活；规矩已有通过的测试，lint 也拦得住，不影响验收 5 · 不修：只算建议
