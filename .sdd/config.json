@@ -1,0 +1,38 @@
+{
+  "test_reports": {
+    "test": "reports/vitest.json",
+    "test:pg": "reports/vitest-pg.json",
+    "test:oauth": "reports/vitest-oauth.json"
+  },
+  "architecture_paths": [
+    "packages/core/src/**",
+    "packages/server/src/**",
+    "packages/connectors/src/**",
+    "packages/core/migrations/**",
+    "pnpm-workspace.yaml",
+    "config/**"
+  ],
+  "commit_gates": [
+    "format:check",
+    "lint",
+    "typecheck"
+  ],
+  "commit_time_limit_s": 30,
+  "measured": {
+    "date": "2026-12-04",
+    "seconds": {
+      "format:check": 0.3,
+      "lint": 0.9,
+      "typecheck": 2.5,
+      "test": 13.8
+    },
+    "agent_env_pass": {
+      "format:check": true,
+      "lint": true,
+      "typecheck": true,
+      "test": false
+    }
+  },
+  "known": [],
+  "baseline_commit": "97558ca26342794073b37da53f0501ec1f2621ca"
+}

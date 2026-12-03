@@ -1,0 +1,85 @@
+# Mortise · 架构总览
+
+## 给你看的一页
+Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查数据或改数据，都要先经过它。
+
+现在有三块：
+- 核心：判断这个人能不能做这件事，要不要先找人批，同样的请求是不是做过了，并把每一步记进带签名的记录里。
+- 服务入口：对外开网络接口，认出调用的人是谁，再把请求交给核心；另有一个审批用的网页和一个在后台补发消息的进程。
+- 连接器：真正去调外部系统的代码。现在只有一个演示用的，和一个给记录盖可信时间戳的客户端。
+
+一次典型的写操作：技能发来请求 → 服务入口验明身份 → 核心查权限、查是不是重复请求 → 需要审批就先返回一个审批链接，等人在网页上批 → 批了之后执行，把结果、待发的消息和签名记录一起存进数据库 → 把消息发给外部系统，发不出去就由后台进程接着重试。
+
+还没有的：行业技能包、给技能用的统一写入入口、国内系统的连接器、安装文档。
+
+## 模块和边界
+| 模块 | 管什么 | 不管什么 | 代码在哪 |
+|---|---|---|---|
+| 治理入口 | 解析角色、工具白名单、读写管线、提交后当场投递 | 平台协议、身份令牌 | `packages/core/src/governance.ts` → `createGovernance` |
+| 审批与守卫 | 审批单的开单、决定、消费；归属预检、行级过滤、字段脱敏 | 审批界面 | `packages/core/src/approvals.ts` → `ApprovalDesk`；`packages/core/src/guard.ts`；`packages/core/src/rbac.ts` → `loadRbacConfig` |
+| 幂等 | 查键、占键、保存结果；请求摘要 | 适配层自己的去重 | `packages/core/src/idempotency.ts` → `requestDigest` |
+| 审计链 | 每租户一条链，追加、签名、导出、离线校验 | 签名密钥从哪来 | `packages/core/src/audit-chain.ts` → `appendAudit`；`packages/core/src/audit-export.ts` → `exportAudit`、`verifyAuditExport` |
+| 发件箱与投递 | 事务内入队、当场投递、后台重试 | 外部系统的协议 | `packages/core/src/delivery.ts` → `attemptDelivery`；`packages/core/src/outbox.ts` → `createOutboxWorker` |
+| 锚定 | 定期把链头摘要交给时间戳服务并保存回执 | 发网络请求 | `packages/core/src/anchor.ts` → `createAnchorer` |
+| 迁移与事务 | 数据库迁移、租户事务、限制连接器能跑的 SQL | 连接池 | `packages/core/src/migrate.ts` → `migrate`；`packages/core/src/tenant-tx.ts` → `withTenantTx`；`packages/core/src/tx.ts` → `createTx` |
+| 网页会话存储 | 会话记录的存取 | Cookie、表单校验 | `packages/core/src/web-session.ts` → `createWebSessionStore` |
+| HTTP 与 MCP 入口 | 路由、工具注册、参数校验、OpenAPI 文档、MCP 端点 | 审批和幂等的状态 | `packages/server/src/http.ts` → `createHttpApp`；`packages/server/src/openapi.ts` → `buildOpenApi` |
+| 身份与令牌 | 调用者令牌、OAuth 访问令牌的验证，映射出租户和角色 | 发放 OAuth 令牌（由 Casdoor 做） | `packages/server/src/token.ts` → `verifyActorIdentity`、`verifyOAuthAccessToken`；`packages/server/src/config.ts` → `loadRequestConfig` |
+| 审批网页 | 登录、待批列表、审批详情、失败投递 | 审批决定本身（调核心） | `packages/server/src/web-routes.ts`、`web-views.ts`、`web-auth.ts`、`web-oidc.ts` |
+| 后台进程 | 循环跑发件箱重试和锚定 | 重试策略的判定（在核心） | `packages/server/src/worker.ts`；入口 `packages/server/src/cli/worker.ts` |
+| 命令行 | 起服务、起后台进程、生成密钥、签发令牌、导出审计 | — | `packages/server/src/cli/` |
+| 连接器 | RFC 3161 时间戳客户端；合成的演示连接器 | 真实业务系统（还没有） | `packages/connectors/src/tsa.ts` → `createRfc3161Authority`；`packages/connectors/src/demo.ts` → `createDemoConnector` |
+
+依赖方向只能是 server → connectors → core，由 `pnpm lint:deps` 按 `config/workspace-layers.json` 检查。
+
+## 数据流
+下面三段摘自原仓库 biz-agent-kit 的架构总览（提交 e8dfa4b），搬过来后只核对了函数名和路由还在，细节要在 00-baseline 第 1 步逐条对代码。
+
+**读调用。** 入口验明身份，得到每个请求的调用者（租户、角色）；集成允许的工具和核心白名单取交集，参数严格校验后进核心。核心解析角色、核对白名单，连接器在只读的租户事务里执行，结果做行级过滤和字段脱敏，再单独写一条审计。审计写失败就不返回数据。
+
+**写调用。** 解析角色和白名单 → 查幂等（同样的请求重放旧结果，不同请求用了同一个键算冲突）→ 归属预检 → 审批。待批返回审批链接；获准后在一个事务里占幂等键、消费审批单、执行、存结果和发件箱、写审计，然后提交。提交后对刚入队的消息当场投一次。
+
+**后台。** 发件箱进程领取到期的消息去投递，失败按退避重试，次数耗尽标成失败。锚定进程定期把各租户的链头摘要交给时间戳服务，保存回执。
+
+对外的入口：`POST /api/v1/tools/{tool}`、`/mcp`、两份 OpenAPI 文档（`/api/openapi-3.1.json`、`/api/openapi-3.0.json`）、审批接口和网页（`/approvals`、`/login`）、健康检查（`/health/live`、`/health/ready`）。
+
+## 结构图
+```text
+AI 客户端 / 平台
+      │ 平台凭证 + 调用者令牌，或 OAuth 访问令牌
+      ▼
+packages/server ── HTTP / MCP 入口、身份、审批网页
+      │ 调用者 + 工具调用
+      ▼
+packages/core ── 角色 → 白名单 → 查幂等 → 归属 → 审批
+      │ 执行事务：业务写入 + 发件箱 + 幂等结果 + 签名审计
+      ▼
+当场投递 / 后台进程 ──► packages/connectors ──► 外部系统
+PostgreSQL：每租户一条审计链 ──► 锚定 ──► connectors ──► 时间戳服务
+      │ JSONL 导出
+      └──► 离线校验（OpenSSL）
+```
+
+## 技术栈
+版本取自 2026-12-04 本机 `node_modules` 里装的。「在哪定的」一列：这些都是从原仓库带过来的，本仓库还没有对应的 spec。
+
+| 技术 | 版本 | 为什么选 | 在哪定的 |
+|---|---|---|---|
+| Node.js | 22.15 以上（本机 22.22.0） | 沿用原仓库 | 沿用原仓库 |
+| pnpm | 10.30.2 | workspace | 沿用原仓库 |
+| TypeScript | 7.0.2 | dependency-cruiser 18 要 TS 6 的解析器接口，在 `pnpm-workspace.yaml` 的 `packageExtensions` 里单独给它配了 TS 6 | 沿用原仓库 |
+| PostgreSQL | 18.6（演示 compose 里的镜像） | 沿用原仓库 | 沿用原仓库 |
+| pg | 8.23.1 | 数据库驱动 | 沿用原仓库 |
+| PGlite | 0.5.16 | 单元测试里不起真库 | 沿用原仓库 |
+| Hono / @hono/node-server | 4.13.18 / 2.1.7 | HTTP 框架 | 沿用原仓库 |
+| @modelcontextprotocol/server | 2.4.0 | MCP 端点 | 沿用原仓库 |
+| zod | 4.6.7 | 参数和配置校验 | 沿用原仓库 |
+| OpenTelemetry（api / sdk-trace） | 1.10.0 / 3.1.1 | 链路追踪 | 沿用原仓库 |
+| Casdoor | v4.30.0（演示 compose 里的镜像） | OAuth 登录的身份提供方 | 沿用原仓库 |
+| vitest | 5.1.0 | 单元测试和真库测试 | 沿用原仓库 |
+| Playwright | 1.65.0 | 浏览器测试 | 沿用原仓库 |
+| oxlint / oxfmt | 1.93.0 / 0.78.0 | 代码检查和格式 | 沿用原仓库 |
+| dependency-cruiser | 18.7.2 | 依赖方向检查 | 沿用原仓库 |
+
+## 修订
+- 2026-12-04 · 建立 · 接入 sdd 时按代码和原仓库的总览写的现状
