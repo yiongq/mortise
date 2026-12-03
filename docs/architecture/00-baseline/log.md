@@ -98,3 +98,17 @@
 - 验收 4：以「00 验收 4」开头的 10 条用例（`tests/repo/core-contract.test.ts`、`tests/repo/core-contract.test-d.ts`、`tests/repo/core-exports.test.ts`、`tests/repo/test-discovery.test.ts`）通过。
 - 验收 5：对照表里上次标「要真库，没跑」的两条这次通过：`tests/core/governance.pg.test.ts`「01 验收 5: 同一幂等键并发两次只执行一次，24 小时后当新请求」「01 验收 7: 读调用写 ALLOW 审计失败不给数据」。「依赖方向」那条仍然只有 lint，这次 `lint:deps` 通过。
 - 验收 1（人工）还没做：要 owner 或评审对着「接口」抽看样例。
+
+## 评审 · 2026-12-04 · 审过 b271f2a
+结论：不通过    评审：新派子 agent，Opus，standard 全面视角，按对抗式模板；读了评审包（基线 97558ca），另读被审提交里的代码和测试、log.md 的对照表（只当待核对项）；接口 15 项逐项对过代码；突变在临时 worktree 里跑 test、typecheck、lint、format:check，沙箱里没有 PostgreSQL，test:pg 没跑；仓库没有远程和 PR；未开自动合并：改了门禁文件（.sdd/config.json、.sdd/spec-check.py），且结论不通过
+突变：15 个（M1–M14，加 M3+M4 组合），首跑存活 4 个，都在验收 4：M1、M2、M14（公开入口）和 M3+M4（关掉类型测试）；M3 单独打是等价突变；M5 测试全绿、只被 lint 拦住；其余 9 个被测试或类型检查打红。存活的 4 个只动类型或多一个导出，pg 组不做类型检查、不看入口，没跑 test:pg 不影响判定。处理：待作者补测试或改 spec
+发现：
+- [major] 验收 4「包的公开入口与接口第 1 项一致」只由 `tests/repo/core-exports.test.ts` 查 7 个运行时名字在不在，入口多导出、少导出类型都查不出 · 证据：存活突变 M1（`packages/core/src/index.ts` 末尾加 `export { appendAudit } from "./audit-chain.js";`，把内部的审计追加函数公开）、M2（`export type { ApprovalDesk, ApprovalView, DecideResult }` 去掉 `DecideResult`）、M14（`export type { RbacConfig, RoleRule }` 去掉 `RoleRule`），test、typecheck、lint、format:check 全绿 · 待作者处置
+- [major] 验收 4「检查这些类型的类型测试确实在跑」能被 tsconfig.json 一行悄悄关掉：钉死配置的那条用例只钉了 vitest 配置和 test 脚本，没钉 `typecheck.tsconfig` 指向的 `tsconfig.json`；类型契约文件被排除后，报告里仍是 57 个文件、类型用例照样记通过、「Type Errors no errors」 · 证据：存活突变 M3+M4（`tsconfig.json` 的 `exclude` 加 `"tests/repo/**/*.test-d.ts"`，同时给 `packages/core/src/types.ts` 的 `Principal` 加 `displayName?: string`），四个门禁全绿；只打 M4 时「00 验收 4: Principal 保留身份字段和可选系统角色」变红 · 待作者处置
+- [major] 验收 5 没满足：规矩「core 不依赖别的包，connectors 只依赖 core，server 可以依赖 core 和 connectors」指不到任何测试（本文件对照表自己写了「没有测试」）；ready 时 spec 写的「核对不上的挪进开放问题」在 9a72399 里删了，这处删改没记进修订记录，这条仍留在规矩里 · 证据：突变 M5（`packages/connectors/src/index.ts` 加 `export { createRuntimeSystems } from "../../server/src/systems.js";`）`pnpm test` 全绿，只有 `pnpm lint` 的 layer-allowed-deps 变红；AGENTS.md「开发」写明现在没有钩子和 CI 自动跑 lint · 待作者处置
+- [major] 接口第 2 项说权限配置「不认识的键拒绝」，`rows` 的条目其实不拒绝，未知键被静默丢掉（`packages/core/src/rbac.ts` → `rowRuleSchema` 是 `z.object`，没加 `.strict()`；角色本身和 approval 条目是 strict 的）；这份 spec 要记的是现状，验收 1 要人工核对接口 · 证据：复现——在 b271f2a 上用 tsx 跑 `loadRbacConfig({ roles: { sales: { tools: ["demo_read"], rows: [{ field: "ownerId", equals: "$self.userId", op: "neq" }] } } })`，不报错，返回的 rows 是 `[{"field":"ownerId","equals":"$self.userId"}]`；同一角色上加未知键 `extra` 则被拒 · 待作者处置
+- [建议] 对照表里「Cookie 不能给 /api 和 /mcp 当身份」引的是 `tests/server/http-tools.test.ts` 里带伪造 Cookie 的断言，那个夹具没有网页会话，分不出「不认 Cookie」和「认真会话 Cookie」；用真登录 Cookie 的是 `tests/server/web-routes.test.ts`「Cookie 不认证 API/MCP；…」，它没测 `/api/v1/approvals/{id}` · 无证据 · 不修：只算建议
+- [建议] 接口漏了命令行的运维依赖：audit:verify 读环境变量 `OPENSSL_BIN`（`.env.example` 里有），不给 `--tsa-ca` 时读 `packages/core/tsa-roots/` 下的 .pem（`packages/core/src/cli/audit-verify.ts` → `main`）；audit-export 读 `DATABASE_URL`（`packages/server/src/cli/audit-export.ts`） · 不影响对错 · 不修：只算建议
+- [建议] 依赖方向那条规矩从 ready 时的「只能是 server → connectors → core」改成「server 可以依赖 core 和 connectors」，字面上是放宽，修订记录标的是「收紧和澄清」，没有 owner 原话（AGENTS.md 核心块第 4 条要放宽先经 owner 点名批准）；代码一直是 server 直接引 core（`packages/server/src/http.ts` 引 `@mortise/core`），不影响对错，请 owner 验收时认一下。另外修订记录里两条标 b0276e2 的改动其实在 9a72399 · 不影响对错 · 不修：只算建议
+既有问题：
+- [既有] 权限配置的 `rows` 条目不拒绝未知键：写错或写了不支持的条件键会被静默丢掉，行过滤比写配置的人以为的宽 · 证据：上面那条的复现在 b271f2a 上做；97558ca..b271f2a 没改 `packages/`，97558ca 上是同一份 `rbac.ts`
