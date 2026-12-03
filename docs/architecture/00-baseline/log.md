@@ -209,3 +209,17 @@ owner 对三件事的答复是「都按推荐」，推荐项分别是：前 3 �
 既有问题：
 - [既有] 权限配置的 `rows` 条目不拒绝未知键，写错的条件键被静默丢掉 · 证据：第 1 轮在 b271f2a 上复现，97558ca 上是同一份 `rbac.ts`
 - [既有] 非契约类型上合并声明，入口能多带出类型而名字清单不变：approvals.ts 末尾加 `export namespace ApprovalDesk { export type Leaked = import("./audit-chain.js").AuditRecord; }`（E8）后，从入口能写 `ApprovalDesk.Leaked`（未打时 TS2702），四个门禁全绿；`ApprovalDesk` 不在验收 4 列的契约类型里，它的形状本来也没有测试钉 · 证据：在 74ca652 上同样存活
+
+## 实施 · 2026-12-04 · 复审 685e7a5 的处置
+
+第四轮不通过之后，owner 2026-12-04 在对话里说「补上再审一次」，所以这次改完再审一轮（第五轮）。
+
+处置清单（对应「评审 · 2026-12-04 · 审过 685e7a5」）：
+- major（改用编译器后只比名字，给已有契约类型合并同名声明查不出，E4、E7、E9 存活）：已修，改 `tests/repo/baseline-guards.test.ts`「00 验收 4: core 公开入口的导出清单整段钉死，多一个少一个都算改动」。
+- major（core 的 `package.json` 的 `exports` 加子路径没有测试拦，E6 存活）：已修，同文件新加一条用例「00 验收 4: 各包 package.json 的对外入口整段钉死，加不了通到内部文件的子路径」。
+- 既有（E8：在 `approvals.ts` 里给 `ApprovalDesk` 合并 namespace）：已修，和第一条是同一处改动，入口的每个导出都查了。
+
+修复交回：
+- 改了哪些：只改 `tests/repo/baseline-guards.test.ts`。第一条用例里的 `exportsOf` 现在对每个导出取它背后的符号（是转出的就用 `Checker.getAliasedSymbol` 找到原处），把「名字 + 声明处数」一起比，入口的 33 个导出和 types.ts 的 9 个导出都必须恰好 1 处声明。新加的一条用例读三个包的 `package.json`，把 `exports`、`main`、`module`、`types`、`typesVersions` 五个字段钉死：core 和 connectors 的 `exports` 只有 `"."` 指向 `./src/index.ts`，server 没有 `exports`，其余四个字段三个包都没有。没动生产代码、别的测试和门禁文件。
+- 每处改动的新风险：以后给公开的函数加重载、给公开的接口分两处声明，声明处数会变成 2，这条用例会红，要同时改测试；三个包的入口字段钉死，以后要给 connectors 加子路径（比如把演示连接器导出去）也要同时改测试；server 没有 `exports` 也没有 `main`，按包名引它的内部文件 Node 是不拦的，现在靠依赖方向那条用例和 `pnpm lint:deps` 保证没有包引 server。
+- 边界怎么验的：未改动的代码上四条全绿。把 26 个突变逐个打在工作区上跑这个文件、跑完还原，全部变红。复审的 E4（`export namespace Principal`）、E9（`export namespace ToolResult`）、E7（`export declare const Principal`）、E8（approvals.ts 里合并 `ApprovalDesk`）让第一条变红；E6（core 的 exports 加 `./internal`）让新用例变红。另加的同类：types.ts 里再声明一次 `interface Principal`（第一条红）；connectors 的 exports 加子路径、core 把 `exports` 换成 `main`、server 加通配的 `exports`（新用例红）。上一轮的 17 个仍然全红。还原后四条全绿。

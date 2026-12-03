@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { API } from "typescript/unstable/sync";
+import { API, SymbolFlags } from "typescript/unstable/sync";
 import { expect, test } from "vitest";
 import * as core from "../../packages/core/src/index.js";
 
@@ -60,21 +60,48 @@ test("00 验收 4: core 公开入口的导出清单整段钉死，多一个少�
     const exportsOf = (path: string) => {
       const file = project.program.getSourceFile(resolve(root, path))!;
       const module = project.checker.getSymbolAtLocation(file)!;
-      return project.checker
-        .getExportsOfModule(module)
-        .map((symbol) => symbol.name)
-        .toSorted();
+      return project.checker.getExportsOfModule(module).map((symbol) => {
+        // 复审 829745e 的存活突变 E4、E7、E9：给已有的导出再合并一个同名声明（namespace、declare const），
+        // 名字清单不变，入口却多带出东西。所以每个导出背后只许有一处声明。
+        const target =
+          symbol.flags & SymbolFlags.Alias ? project.checker.getAliasedSymbol(symbol) : symbol;
+        return `${symbol.name} 有 ${target.declarations.length} 处声明`;
+      });
     };
-    expect(exportsOf("packages/core/src/index.ts")).toEqual(
-      [...RUNTIME_EXPORTS, ...TYPE_EXPORTS, ...CONTRACT_TYPES].toSorted(),
+    const once = (names: string[]) => names.toSorted().map((name) => `${name} 有 1 处声明`);
+    expect(exportsOf("packages/core/src/index.ts").toSorted()).toEqual(
+      once([...RUNTIME_EXPORTS, ...TYPE_EXPORTS, ...CONTRACT_TYPES]),
     );
     // 入口用一条整体转出把 types.ts 的类型带出去，所以 types.ts 自己导出的名字也钉死。
-    expect(exportsOf("packages/core/src/types.ts")).toEqual(CONTRACT_TYPES);
+    expect(exportsOf("packages/core/src/types.ts").toSorted()).toEqual(once(CONTRACT_TYPES));
   } finally {
     api.close();
   }
   // 编译器给的清单不分值和类型；运行时真正能拿到的只许是这几个，其余的就只能是类型。
   expect(Object.keys(core).toSorted()).toEqual(RUNTIME_EXPORTS);
+});
+
+test("00 验收 4: 各包 package.json 的对外入口整段钉死，加不了通到内部文件的子路径", () => {
+  // 复审 829745e 的存活突变 E6：给 core 的 exports 加一条 "./internal"，别的包就能绕过公开入口拿到内部函数。
+  // main、module、types 这几个旧式入口字段现在都没有，也一并钉成没有。
+  const entry = (path: string) => {
+    const { exports, main, module, types, typesVersions } = JSON.parse(read(path)) as Record<
+      string,
+      unknown
+    >;
+    return { exports, main, module, types, typesVersions };
+  };
+  const none = { main: undefined, module: undefined, types: undefined, typesVersions: undefined };
+  expect(entry("packages/core/package.json")).toEqual({
+    exports: { ".": "./src/index.ts" },
+    ...none,
+  });
+  expect(entry("packages/connectors/package.json")).toEqual({
+    exports: { ".": "./src/index.ts" },
+    ...none,
+  });
+  // server 不给别的包引用，没有对外入口。
+  expect(entry("packages/server/package.json")).toEqual({ exports: undefined, ...none });
 });
 
 test("00 验收 4: tsconfig.json 和它继承的 tsconfig.base.json 整段钉死，类型契约文件排除不掉", () => {
