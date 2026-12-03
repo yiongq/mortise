@@ -112,3 +112,22 @@
 - [建议] 依赖方向那条规矩从 ready 时的「只能是 server → connectors → core」改成「server 可以依赖 core 和 connectors」，字面上是放宽，修订记录标的是「收紧和澄清」，没有 owner 原话（AGENTS.md 核心块第 4 条要放宽先经 owner 点名批准）；代码一直是 server 直接引 core（`packages/server/src/http.ts` 引 `@mortise/core`），不影响对错，请 owner 验收时认一下。另外修订记录里两条标 b0276e2 的改动其实在 9a72399 · 不影响对错 · 不修：只算建议
 既有问题：
 - [既有] 权限配置的 `rows` 条目不拒绝未知键：写错或写了不支持的条件键会被静默丢掉，行过滤比写配置的人以为的宽 · 证据：上面那条的复现在 b271f2a 上做；97558ca..b271f2a 没改 `packages/`，97558ca 上是同一份 `rbac.ts`
+
+## 实施 · 2026-12-04 · 评审 b271f2a 的处置
+
+owner 对三件事的答复是「都按推荐」，推荐项分别是：前 3 条 major 补三条守卫测试；`rows` 丢键的既有问题记进「以后再说」并标挡上线；依赖方向那条规矩认可按代码写。
+
+处置清单（对应「评审 · 2026-12-04 · 审过 b271f2a」的发现，按原顺序）：
+- major 1（公开入口没钉住）：已修，新增 `tests/repo/baseline-guards.test.ts`「00 验收 4: core 公开入口的导出清单整段钉死，多一个少一个都算改动」。
+- major 2（类型测试能被 tsconfig.json 关掉）：已修，同文件「00 验收 4: tsconfig.json 整段钉死，类型契约文件排除不掉」。
+- major 3（依赖方向没有测试，删掉的那句没记修订）：已修，同文件「00 验收 5: 包之间的引用只走 workspace-layers.json 允许的方向」；修订记录补记在 5ab0be4。
+- major 4（接口第 2 项写错）：已修 5ab0be4，spec 改成按代码写。
+- 建议 1（Cookie 那条引的用例偏弱）：不修：只算建议；更贴切的用例是 `tests/server/web-routes.test.ts` 里用真登录 Cookie 的那条。
+- 建议 2（接口漏了三处运维依赖）：已修 5ab0be4。
+- 建议 3（规矩字面放宽、修订记录的提交号写错）：已修，owner 已认可，提交号在 5ab0be4 更正。
+- 既有问题（`rows` 条目丢掉不认识的键）：记进总参考「以后再说」，标挡上线。
+
+修复交回：
+- 改了哪些：只新增一个测试文件 `tests/repo/baseline-guards.test.ts`，三条用例；没动生产代码、没动已有测试、没动门禁文件。
+- 每处改动的新风险：导出清单和 tsconfig 是整段钉死的，以后正常改入口或 tsconfig 也要同时改这条测试；依赖方向那条是按正则扫 `from "…"` 和 `import("…")`，拼接出来的动态路径扫不到，那部分仍然靠 `pnpm lint:deps`。
+- 边界怎么验的：把评审的存活突变逐个打在工作区上跑这个文件，再还原。M1（入口多导出 `appendAudit`）、M2（少导出 `DecideResult`）、M14（少导出 `RoleRule`）让第一条变红；M3（`tsconfig.json` 的 `exclude` 加类型契约文件）让第二条变红；M5（connectors 引 `../../server/src/systems.js`）和另加的一个（core 用包名引 `@mortise/connectors`）让第三条变红；还原后三条全绿。

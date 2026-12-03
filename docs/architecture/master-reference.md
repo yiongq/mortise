@@ -24,3 +24,4 @@
 
 - `Dockerfile` 里 COPY 的 `LICENSE`、`NOTICE`、`adapters/` 仓库里没有，镜像应该构建不出来（没实际构建过） · agent · 要跑演示 compose 之前 · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「先记进以后再说」
 - 对外的名字还带原仓库的 `biz` 前缀（令牌头 `biz-actor+jwt`、三个 Cookie 名、导出格式 `biz-audit/1`、数据库模式和四个角色名），要不要改名 · owner 定，agent 做 · 第一次对外发布之前，之后改就是破坏性变更 · 00-baseline log.md 同一节；owner 2026-12-04「先记进以后再说」
+- 权限配置里 `rows` 条目写错或不支持的键不报错、被悄悄丢掉（`packages/core/src/rbac.ts` → `rowRuleSchema` 不是严格模式），行过滤会比写配置的人以为的宽；修的时候走 heavy · agent · 挡上线 · 00-baseline log.md「评审 · 2026-12-04 · 审过 b271f2a」的既有问题；owner 2026-12-04「都按推荐」（推荐项：记进以后再说，标挡上线）
