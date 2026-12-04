@@ -1,8 +1,8 @@
 # restore-hooks-ci · plan
 
 ## 当前 / 需要你
-当前：spec 是草稿，还没开工。
-需要你：读 spec 开头的「给你看的一页」，定决策卡 D1（推荐 A），然后回一句「restore-hooks-ci 改 ready，D1=A」。agent 自定的 5 项在 decisions.md，不同意就说。
+当前：owner 2026-12-04 批了 ready，D1 选 A；正在实施。
+需要你：暂时没有。做到走查时叫你。
 
 ## 步骤
 - [ ] 1. 查 GitHub 官方计费文档里私有仓库免费套餐的 CI 额度，记进 log.md；`pnpm add -D lefthook`

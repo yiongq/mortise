@@ -1,7 +1,8 @@
 # restore-hooks-ci
 
-Status: draft
+Status: ready
 Tier: standard — 新建门禁文件（CI 工作流、提交钩子），别的 spec 的把关都要靠它
+Approved: ready · 2026-12-04 · 「restore-hooks-ci 改 ready，D1=A」 · 对话
 
 ## 给你看的一页
 做什么：把搬迁时拿掉的两道自动检查补回来。一道在提交时跑（钩子）：格式、lint、类型检查、spec-check、提交信息格式，几秒钟。一道在 GitHub 上跑（CI）：每个 PR 和每次推到 `main`，在干净机器上跑全量测试、真数据库测试和 spec-check。现在这两道都没有，全靠提交前自己记得跑。
