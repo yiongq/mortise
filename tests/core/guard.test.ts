@@ -465,3 +465,28 @@ it.each([
   expect(() => loadRbacConfig(build(condition))).not.toThrow();
   expect(() => loadRbacConfig(build({ ...condition, unknownKey: 1 }))).toThrow();
 });
+
+it("fix-rbac-rows 验收 3: 同一个角色里两条写错的规则都报", () => {
+  const message = loadErrorMessage({
+    roles: {
+      alpha: {
+        tools: "*",
+        rows: [
+          { ...legalRow, firstExtra: "x" },
+          { ...legalRow, secondExtra: "y" },
+        ],
+      },
+    },
+  });
+  for (const word of ["firstExtra", "secondExtra"]) expect(message).toContain(word);
+});
+
+it.each([[true], [false], [null], [0], [{}], [[]]])(
+  "fix-rbac-rows 验收 1: 多余键的值是 %j 时一样报错",
+  (value) => {
+    const input = {
+      roles: { r: { tools: "*", rows: [{ field: "status", equals: "closed", negate: value }] } },
+    };
+    expect(() => loadRbacConfig(input)).toThrow();
+  },
+);
