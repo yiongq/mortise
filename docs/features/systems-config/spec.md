@@ -1,9 +1,10 @@
 # systems-config
 
-Status: draft
+Status: ready
 Tier: heavy — 碰权限：每个系统的权限配置从代码搬到部署的人写的文件里，写错了放出去的权限就和预期不一样；同时新增一个配置文件格式和一个环境变量
 Phase: 1
 Changes: 00 §11. 环境变量和后台进程的配置（增补）；00 §14. 命令行（增补）；00 §15. 连接器包（增补）
+Approved: ready · 2026-12-04 · 「systems-config 改 ready」 · 对话
 
 ## 给你看的一页
 做什么：现在服务接哪些系统、每个系统的权限怎么配，是写死在 `packages/server/src/systems.ts` 里的，只有一个演示系统，想接新系统或改一个角色的权限都得改代码。这次改成从一个配置文件读：文件里列出要接的系统，每个系统写它用哪种连接器、各角色的权限。服务和后台进程读同一个文件。接飞书时就只需要加一种连接器、在文件里加一条。
@@ -199,6 +200,8 @@ export function runSystemsCheck(
 ## 验收标准
 下面说的「种类 T(名字, 工具名…)」是测试里造的连接器种类：`name` 是那个名字，`create` 返回一个符合 `packages/core/src/types.ts` 的 `Connector` 的对象：`system` 等于名字；`tools()` 给每个工具名返回一项 `{ name, description: "", input: z.strictObject({}), output: z.unknown(), effect: "read" }`；`execute` 直接抛错；别的成员不写。没写种类清单的验收用内置清单。「改成」「加」都是指在最小文件上只做这一处改动。测试怎么调起被测的函数（直接调还是起子进程）不规定。
 
+验收 15 的准备：环境变量和后台配置文件（`WORKER_CONFIG_FILE` 指向的 JSON，演示开关是里面的 `demoEnabled` 键）照 `tests/server/worker.test.ts` 里现有用例的做法准备。`runWorker` 失败时不拒绝，所以只看 `startRuntime` 有没有被调用。
+
 1. `createRuntimeSystems({ demoEnabled: false })` 返回空数组；`createRuntimeSystems({ demoEnabled: true })` 返回一项，`connector.system` 是 `demo`，`rbac` 和 `loadRbacConfig(「接口」第 3 节抄的那份写死的权限配置)` 深度相等。
 2. `createRuntimeSystems({ demoEnabled: false, systemsConfig: 最小文件 })` 返回一项，`connector.system` 是 `demo`，`rbac` 和 `loadRbacConfig({ roles: { r: { tools: ["demo_read"] } } })` 深度相等。
 3. 种类清单是 T(alpha, a_read)、T(bravo, b_read)，文件里先写 `bravo` 再写 `alpha`，各带一份合法权限，`loadSystemsConfig` 返回两项，`connector.system` 依次是 `bravo`、`alpha`。
@@ -213,7 +216,7 @@ export function runSystemsCheck(
 12. `createRuntimeSystems({ demoEnabled: true, systemsConfig: 最小文件 })` 抛错，`message` 里有 `demo_conflict`。
 13. 四种输入各自抛错：长度 1,048,577 字节、内容全是字母 `x` 的输入，`message` 里有 `too_large`，而且这次调用里 `JSON.parse` 一次都没被调用；内容是 `not json` 的输入，有 `invalid_json`；内容是 `[]` 的输入，有 `invalid_json`；`systems` 有 33 条、每条都是 `{ "connector": "nosuch", "rabc": 1 }` 的文件，有 `too_many_systems`，没有 `rabc`，也没有 `unknown_connector`。`{ "systems": [] }` 加载成功，返回空数组。
 14. 调 `packages/server/src/cli/serve.ts` 的 `startServe(env, createPool)`，`createPool` 传一个记录调用次数的函数；环境变量和假连接池照 `tests/server/serve.test.ts` 里现有用例的做法准备，演示关着指不设 `SERVER_DEMO_ENABLED`。先做对照：`SYSTEMS_CONFIG_FILE` 指向最小文件时，`createPool` 被调用了（之后 `startServe` 成不成功不管）。然后只改 `SYSTEMS_CONFIG_FILE` 这一项，下面三种情形返回的 Promise 都被拒绝，`createPool` 一次都没被调用：指向一份条目多了键 `rabc` 的文件；设成空字符串；指向不存在的文件。
-15. 调 `packages/server/src/cli/worker.ts` 的 `runWorker(env, systemsFactory, args, startRuntime)`：`systemsFactory` 传 `undefined` 用默认的，`args` 是空数组（表示 `run`），`startRuntime` 传一个记录调用的函数。环境变量和后台配置文件（`WORKER_CONFIG_FILE` 指向的 JSON，演示开关是里面的 `demoEnabled` 键）照 `tests/server/worker.test.ts` 里现有用例的做法准备。`runWorker` 失败时不拒绝，所以只看 `startRuntime` 有没有被调用。先做对照：演示关着、`SYSTEMS_CONFIG_FILE` 指向最小文件时，`startRuntime` 被调用，收到的那个对象的 `systems` 有一项且 `connector.system` 是 `demo`。然后只改 `SYSTEMS_CONFIG_FILE` 这一项，下面两种情形 `startRuntime` 都没被调用：指向一份条目多了键 `rabc` 的文件；设成空字符串。再做一种：后台配置里 `demoEnabled` 是 true、`SYSTEMS_CONFIG_FILE` 指向最小文件，`startRuntime` 没被调用。
+15. 调 `packages/server/src/cli/worker.ts` 的 `runWorker(env, systemsFactory, args, startRuntime)`：`systemsFactory` 传 `undefined` 用默认的，`args` 是空数组（表示 `run`），`startRuntime` 传一个记录调用的函数。准备和判据见上面「验收 15 的准备」。先做对照：演示关着、`SYSTEMS_CONFIG_FILE` 指向最小文件时，`startRuntime` 被调用，收到的那个对象的 `systems` 有一项且 `connector.system` 是 `demo`。然后只改 `SYSTEMS_CONFIG_FILE` 这一项，下面两种情形 `startRuntime` 都没被调用：指向一份条目多了键 `rabc` 的文件；设成空字符串。再做一种：后台配置里 `demoEnabled` 是 true、`SYSTEMS_CONFIG_FILE` 指向最小文件，`startRuntime` 没被调用。
 16. 调 `runSystemsCheck`，下面说的「输出」「错误输出」是传进去的 `io.out`、`io.err` 收到的全部文本，路径都用绝对路径：参数是 `[最小文件的路径]` 时结果是 0、输出是 `ok` 加一个换行、错误输出为空；参数是 `["--", 最小文件的路径]` 时结果也是 0；参数是一份 `connector` 为 `nosuch` 的文件的路径时结果是 1、错误输出里有 `unknown_connector`、`systems`、`0`；路径不存在时结果是 1、错误输出里有 `unreadable`；参数是空数组、`["--"]`、或有两个路径时结果是 1。另外，`env` 传 `{ INIT_CWD: 最小文件所在的目录 }`、参数是最小文件的文件名（相对路径）时结果是 0。
 
 ## 开放问题

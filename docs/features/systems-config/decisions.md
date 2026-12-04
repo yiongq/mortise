@@ -59,6 +59,7 @@ D3 选了 A 之后，00「15. 连接器包」里那句「只在 `SERVER_DEMO_ENA
 - 自定：名字叫 `__proto__` 的键怎么办 · 文件里任何一层出现都拒绝 · 校验库会悄悄跳过叫这个名字的角色，里面写错什么都查不出来；没有正当理由用这个名字
 
 ## owner 原话
+- 「systems-config 改 ready」· 对话 · 2026-12-04
 - 「D5 选 A」· 对话 · 2026-12-04
 - 「都选 A」· 对话 · 2026-12-04 · 回的是 agent 的提问「这三张卡都选 A 吗？」，三张卡是 systems-config D1、systems-config D3、factory-demo-data D1
 - 「开 A 和 E」· 对话 · 2026-12-04

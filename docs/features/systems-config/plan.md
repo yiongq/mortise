@@ -1,8 +1,8 @@
 # systems-config · plan
 
 ## 当前 / 需要你
-当前：Status 是 draft。五张卡都定了 A；挑刺评审和可测性试译都做完并处置，记录在 log.md。
-需要你：读 spec.md 的「给你看的一页」，确认「怎么算做完」写对了，回一句「systems-config 改 ready」。
+当前：owner 2026-12-04 批了 ready。正在做第 4 步：写验收和规矩的测试。
+需要你：无。
 
 ## 步骤
 - [x] 1. owner 回四张卡；按结果改 spec
@@ -10,7 +10,7 @@
   - [x] 2.1 挑刺评审和处置
   - [x] 2.2 owner 回 D5
   - [x] 2.3 可测性试译和处置
-- [ ] 3. owner 批 ready
+- [x] 3. owner 批 ready
 - [ ] 4. 写验收 1–16 和六条规矩的测试，用例名带「systems-config 验收 N」；跑一遍，确认新行为的用例是红的
 - [ ] 5. 实现 `packages/server/src/systems.ts` 的 `loadSystemsConfig`、`builtinConnectorTypes`，改 `createRuntimeSystems`
 - [ ] 6. 接线：`packages/server/src/runtime-config.ts` 加 `readSystemsConfigFile`；`packages/server/src/cli/serve.ts`、`worker.ts` 在建连接池之前调它，`runWorker` 的 `systemsFactory` 改签名
