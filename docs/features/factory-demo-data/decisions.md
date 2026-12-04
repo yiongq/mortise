@@ -72,6 +72,7 @@
 - 自定：人名和品牌 · 只有维修人一列有人名，取值形如「演示维修工-07」；品牌都用「演示」开头的虚构名，不用真实设备厂商名 · owner 要求不用真实个人信息；故障是编出来的，安在真实厂商名下会冤枉真牌子
 
 ## owner 原话
+- 「factory-demo-data 改 ready」· 对话 · 2026-12-04
 - 「都选 A」· 对话 · 2026-12-04 · 回的是 agent 的提问「这三张卡都选 A 吗？」，三张卡是 systems-config D1、systems-config D3、factory-demo-data D1
 - 「systems-config 和 factory-demo-data 的卡都按推荐」· 对话 · 2026-12-04
 
