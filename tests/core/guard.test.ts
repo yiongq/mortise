@@ -441,13 +441,27 @@ it.each([
       roles: { r: { tools: "*", approval: [{ tool: "refund", when, ...extra }] } },
     }),
   ],
-  [
-    "审批条件",
-    (extra: object) => ({
-      roles: { r: { tools: "*", approval: [{ tool: "refund", when: { ...when, ...extra } }] } },
-    }),
-  ],
 ])("fix-rbac-rows 规矩: 权限配置的%s多一个不认识的键就拒绝", (_layer, build) => {
   expect(() => loadRbacConfig(build({}))).not.toThrow();
   expect(() => loadRbacConfig(build({ unknownKey: 1 }))).toThrow();
+});
+
+const inner = { field: "amount", gt: 1 };
+it.each([
+  ["field gt", { field: "amount", gt: 1 }],
+  ["field gte", { field: "amount", gte: 1 }],
+  ["field lt", { field: "amount", lt: 1 }],
+  ["field lte", { field: "amount", lte: 1 }],
+  ["signal gt", { signal: "count", gt: 1 }],
+  ["signal gte", { signal: "count", gte: 1 }],
+  ["signal lt", { signal: "count", lt: 1 }],
+  ["signal lte", { signal: "count", lte: 1 }],
+  ["anyOf", { anyOf: [inner] }],
+  ["allOf", { allOf: [inner] }],
+])("fix-rbac-rows 规矩: 审批条件写成 %s 时多一个不认识的键就拒绝", (_shape, condition) => {
+  const build = (cond: object) => ({
+    roles: { r: { tools: "*", approval: [{ tool: "refund", when: cond }] } },
+  });
+  expect(() => loadRbacConfig(build(condition))).not.toThrow();
+  expect(() => loadRbacConfig(build({ ...condition, unknownKey: 1 }))).toThrow();
 });
