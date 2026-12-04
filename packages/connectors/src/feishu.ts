@@ -327,10 +327,11 @@ function parseSearch(table: Table, args: unknown): Search {
   };
   if (!plainObject(args)) return bad();
   for (const key of Object.keys(args)) if (key !== "where" && key !== "limit") bad();
-  const limit = args.limit ?? 100;
+  // `null` is not "left out": only a missing key gets the default.
+  const limit = args.limit === undefined ? 100 : args.limit;
   if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 500)
     return bad();
-  const where = args.where ?? [];
+  const where = args.where === undefined ? [] : args.where;
   if (!Array.isArray(where) || where.length > 8) return bad();
   const conditions: unknown[] = [];
   const children: unknown[] = [];
@@ -560,7 +561,15 @@ export function createFeishuConnector(options: {
     }
     const reply: Reply = {
       status: response.status,
-      code: plainObject(parsed) && typeof parsed.code === "number" ? parsed.code : undefined,
+      // Anything but a plain whole number is treated as no code at all, so the text of an error
+      // can only ever end in digits.
+      code:
+        plainObject(parsed) &&
+        typeof parsed.code === "number" &&
+        Number.isSafeInteger(parsed.code) &&
+        parsed.code >= 0
+          ? parsed.code
+          : undefined,
       data: plainObject(parsed) ? parsed.data : undefined,
       logId: response.headers.get("x-tt-logid") ?? undefined,
     };

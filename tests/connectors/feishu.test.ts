@@ -467,6 +467,9 @@ describe("feishu-connector 验收 6: 不合格的查询和超上限", () => {
     ["limit 是 501", { limit: 501 }],
     ["limit 是 1.5", { limit: 1.5 }],
     ["limit 是字符串", { limit: "10" }],
+    ["limit 是 null", { limit: null }],
+    ["where 是 null", { where: null }],
+    ["日期列只有 field", { where: [{ field: "started_at" }] }],
     ["where 有 9 条", { where: nine }],
     ["where 不是数组", { where: { field: "asset_id", equals: "BG-01" } }],
     ["field 是没配置的列名", { where: [{ field: "nosuch", equals: "x" }] }],
@@ -1285,5 +1288,153 @@ describe("feishu-connector 验收 17: 每个请求有时限", () => {
     expect(settled).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect((await error).message).toBe("feishu_auth_failed");
+  });
+});
+
+describe("feishu-connector 验收 6: 上限和错误码的边界", () => {
+  test("返回的行数正好等于 limit：成功", async () => {
+    const { feishu, connector } = setup();
+    feishu.onApi(() =>
+      searchOk([
+        { record_id: "rec1", fields: {} },
+        { record_id: "rec2", fields: {} },
+      ]),
+    );
+    const result = (await search(connector, { limit: 2 })) as { data: unknown[] };
+    expect(result.data).toHaveLength(2);
+  });
+
+  test.each([-1, 1.5, 1e21])("飞书的 code 是 %d：报错里不带它", async (code) => {
+    const { feishu, connector } = setup();
+    feishu.onApi(() => json({ code, msg: "SENTINEL-msg-4d1b" }));
+    const error = await thrown(search(connector));
+    expect(error.message).toBe("feishu_rejected");
+  });
+});
+
+describe("feishu-connector 验收 11: 读不出 code 时看 HTTP 状态码", () => {
+  const plain = (status: number) => () =>
+    new Response("<html>slow down</html>", { status, headers: { "x-tt-logid": "L1" } });
+
+  test("HTTP 429 且响应体不是 JSON：写是 retryable、读是 feishu_busy", async () => {
+    const { feishu, connector } = setup();
+    feishu.onApi(plain(429));
+    expect(await deliver(connector)).toEqual({
+      kind: "retryable",
+      message: "feishu_busy",
+      response: { reason: "feishu_busy", log_id: "L1" },
+    });
+    expect((await thrown(search(connector))).message).toBe("feishu_busy");
+  });
+
+  test("HTTP 404 且响应体不是 JSON：rejected、feishu_rejected", async () => {
+    const { feishu, connector } = setup();
+    feishu.onApi(plain(404));
+    expect(await deliver(connector)).toMatchObject({
+      kind: "rejected",
+      message: "feishu_rejected",
+    });
+  });
+});
+
+describe("feishu-connector 验收 14: 令牌无效的应答来得晚", () => {
+  test("别的请求已经换过令牌：不丢新令牌，换令牌总共两次", async () => {
+    const NEW = "t-SENTINEL-token-new";
+    const { feishu, connector } = setup();
+    feishu.onToken((_request, index) => tokenOk(index === 0 ? TOKEN : NEW));
+    let late!: ReturnType<typeof gate>;
+    feishu.onApi((request, index) => {
+      if (request.headers.authorization === `Bearer ${NEW}`) return searchOk([]);
+      if (index === 0) return failure(99991663);
+      late = gate(request);
+      return late.promise;
+    });
+    const first = search(connector);
+    const second = search(connector);
+    expect(await first).toEqual({ data: [] });
+    expect(feishu.tokens()).toHaveLength(2);
+    late.open(failure(99991663));
+    expect(await second).toEqual({ data: [] });
+    expect(feishu.tokens()).toHaveLength(2);
+    expect(feishu.calls()).toHaveLength(4);
+  });
+});
+
+describe("feishu-connector 验收 16: 三条消息交错时也一次只发一个", () => {
+  function gated() {
+    const { feishu, connector } = setup();
+    const gates: ReturnType<typeof gate>[] = [];
+    feishu.onApi((request) => {
+      const entry = gate(request);
+      gates.push(entry);
+      return entry.promise;
+    });
+    const send = (key: string, signal?: AbortSignal) =>
+      deliver(connector, message({ outboxId: key, idempotencyKey: key }), signal ? { signal } : {});
+    const sent = () =>
+      creates(feishu).map((request) => new URL(request.url).searchParams.get("client_token"));
+    return { gates, send, sent };
+  }
+
+  test("排在中间的那条离队以后，后来的仍然等最前面那条", async () => {
+    const { gates, send, sent } = gated();
+    const first = send("k1");
+    await settle();
+    const controller = new AbortController();
+    const second = send("k2", controller.signal);
+    await settle();
+    controller.abort();
+    expect((await second).kind).toBe("retryable");
+    const third = send("k3");
+    await settle();
+    expect(sent()).toEqual(["k1"]);
+    gates[0]!.open(createOk("rec1"));
+    await first;
+    await settle();
+    expect(sent()).toEqual(["k1", "k3"]);
+    gates[1]!.open(createOk("rec3"));
+    expect((await third).kind).toBe("delivered");
+  });
+
+  test("第一条结束、第二条在路上时来的第三条，等第二条", async () => {
+    const { gates, send, sent } = gated();
+    const first = send("k1");
+    const second = send("k2");
+    await settle();
+    gates[0]!.open(createOk("rec1"));
+    await first;
+    await settle();
+    expect(sent()).toEqual(["k1", "k2"]);
+    const third = send("k3");
+    await settle();
+    expect(sent()).toEqual(["k1", "k2"]);
+    gates[1]!.open(createOk("rec2"));
+    await second;
+    await settle();
+    expect(sent()).toEqual(["k1", "k2", "k3"]);
+    gates[2]!.open(createOk("rec3"));
+    expect((await third).kind).toBe("delivered");
+  });
+});
+
+describe("feishu-connector 验收 17: 等令牌的时候也受 deadline 管", () => {
+  test("换令牌拖 4 秒、deadline 是 1 秒后：1 秒时 retryable，之后也不发新增请求", async () => {
+    vi.useFakeTimers();
+    const { feishu, connector } = setup();
+    feishu.onToken(() => new Promise((resolve) => setTimeout(() => resolve(tokenOk()), 4_000)));
+    feishu.onApi(() => createOk("recXYZ"));
+    const result = deliver(connector, message(), { deadlineMs: 1_000 });
+    let settled = false;
+    void result.then(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await result).toEqual({
+      kind: "retryable",
+      message: "feishu_unreachable",
+      response: { reason: "feishu_unreachable" },
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(creates(feishu)).toHaveLength(0);
   });
 });
