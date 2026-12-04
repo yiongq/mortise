@@ -886,3 +886,22 @@ options.systemsConfig === undefined ? [] : loadSystemsConfig(options.systemsConf
 - [建议] `connector` 为空串时报成 `unknown_connector` 也全绿 · 证据：上一轮没登记的存活突变 · 已修 ce66bb0，已复审：重建（去掉 `connector === ""`），红在验收 6
 - [建议] 连接器名大小写不敏感也全绿 · 证据：上一轮没登记的存活突变 · 已修 ce66bb0，已复审：重建（两边都 `toLowerCase`），红在规矩「连接器只能来自种类清单」
 - [建议] 验收 16 新加的入口用例只用带 `--` 的参数起进程：把 `packages/server/src/cli/systems-check.ts` 入口里的 `runSystemsCheck(process.argv.slice(2), {` 改成 `slice(3)`，00「14. 命令行」写的用法 `pnpm systems-check <文件>`（不带 `--`）对合法文件只打印 usage、退出 1，测试仍全绿。复审新看到的：入口代码这次没改，11015ef 上入口没有任何测试，不是这次修复造成的退化；后果是拒收合法文件，不带值、不放宽权限，不到 blocker；验收 16 只要求带 `--` 的写法 · 证据：存活突变，本文件 28 条全过，全量 unit 的红和没打突变时一样；打上后在 packages/server 里跑 `pnpm systems-check <最小文件>` 输出 `usage: systems-check <file>`、退出 1，没打时输出 `ok`、退出 0；`pnpm systems-check -- <最小文件>` 两边都输出 `ok` · 不修：只算建议，进「以后再说」（入口用例补一种不带 `--` 的参数就能杀掉）
+
+## 评审 · 2026-12-04 · 审过 2ace40d
+结论：通过    评审：第 3 轮复审，也是最后一轮；增量：只看 ce66bb0..2ace40d，范围是确认 ce66bb0 之后叠上的 factory-demo-data 提交和合进来的 main 提交不影响前两轮的结论。新派的子 agent（Opus），没看过作者的对话；读了 review.md、docs/spec-driven-dev.md 细则 8、评审包 `.sdd/local/review-pack-factory-demo-data+systems-config-2ace40d.md`（基线 e28ed6a；tamper、门禁文件、被删改的规矩三项都是「没有」）、spec 和本文件第 1、2 轮记录，逐个看了 ce66bb0..2ace40d 的 19 个提交（第一父链 12 个），两个合并提交 383d9c4、2ace40d 另看了 `git show --cc`，只有 docs/README.md、AGENTS.md、总参考三处两边各取一段，没改到这份的内容。`packages/`、`tests/server/`、`tests/core/`、`.env.example`、`docs/architecture/overview.md`、`vitest.config.ts`、`.github/`、`lefthook.yml`、`.sdd/`、`.claude/` 都没有提交动过（`git diff ce66bb0..HEAD --stat` 对这些路径为空）。这份自己的文件：spec.md 只改页头两行（Status 改 implemented，加一行 Approved，原话「systems-config 改 implemented」）；plan.md（728595e、fe0183b）只改「当前 / 需要你」、交接和第 9–11 步的勾；总参考只改阶段表的状态列，另有「以后再说」里一行措辞（b7726a9，从 main 来，和这份无关）；docs/README.md 是重新生成的入口页；都在「审过之后只许再改」的清单里，没有夹带。其余改动：`package.json` 只给 `format`、`format:check` 加了 `scripts/factory-demo-data`、加了 `demo-data:factory` 脚本，`systems-check` 脚本在 `packages/server/package.json`，没动；AGENTS.md 只改「开发」一节（加演示数据一条，改写必需检查和 CI 额度两句），「硬规矩」没动；`tests/repo/factory-demo-data.test.ts` 只写 mkdtemp 临时目录、子进程拿的是环境变量的拷贝，`scripts/factory-demo-data/generate.ts` 只引 node 内置模块，都不碰 `packages/`；两份 README、SECURITY.md、三张 SVG 都没提 `SYSTEMS_CONFIG_FILE` 或 `systems-check`。在 2ace40d 上：`tests/server/systems-config.test.ts` 28 条全过，和 `tests/repo/factory-demo-data.test.ts` 一起跑 43 条全过，全量 unit 882 条只有 `cli.test.ts` 已知的 `~/.npmrc` 那条红；`pnpm format:check`、`pnpm lint`、`pnpm typecheck` 都退出 0。`pnpm test:pg` 本地没跑，靠 CI 的 `pg`；走查第一个场景没走，owner 已知。这一轮没有新发现；未开自动合并：按要求不推送，还没有 PR
+突变：在主工作区里逐个打（沙箱里建不了 worktree，每个打完立刻 `git checkout --` 还原），打之前 systems-config 测试 28 条全绿。从登记的块里重打 6 个：M7、M16、M19、M23、M40、M52，都是第 1 轮首跑存活、第 2 轮复跑变红的，覆盖 `systems.ts`、`cli/systems-check.ts`、`runtime-config.ts`、`cli/serve.ts`；原文在 2ace40d 上都正好出现一次，按块原样打。6 个全红，存活 0：M7 红在验收 6，M16 红在验收 11「重复的连接器名」，M19 红在验收 13，M23 红在验收 16，M40 红在验收 17，M52 红在验收 14。复审不出新突变。跑完工作区干净
+发现：
+- [major] 「报错不带值」只按验收 11 的六处测了：重复的连接器名、`approval` 里的未知工具名带进报错，测试仍全绿 · 证据：第 1 轮存活突变 M15、M16、M50 · 已修 ce66bb0，第 2 轮已复审；第 3 轮在 2ace40d 上重打 M16 仍红
+- [major] 同一处有多个错时只报第一个，测试测不出 · 证据：第 1 轮存活突变 M12、M13、M48、M49 · 已修 ce66bb0，第 2 轮已复审；相关代码和测试 ce66bb0 之后没改
+- [major] 报错前缀自带 `systems`，「`message` 里有 `systems`」的断言恒真 · 证据：第 1 轮存活突变 M43、M45 · 已修 ce66bb0，第 2 轮已复审；相关代码和测试 ce66bb0 之后没改
+- [major] 命令行入口 `systems-check` 没有测试，去掉 `process.exitCode` 的赋值后有错也退出 0 · 证据：第 1 轮存活突变 M23 · 已修 ce66bb0，第 2 轮已复审；第 3 轮重打 M23 仍红
+- [major] 验收 17 要求 `message` 等于 `unreadable` / `too_large`，测试只判子串 · 证据：第 1 轮存活突变 M40 · 已修 ce66bb0，第 2 轮已复审；第 3 轮重打 M40 仍红
+- [major] 「不是合法的 UTF-8 → `invalid_json`」没有测试 · 证据：第 1 轮存活突变 M19、M54 · 已修 ce66bb0，第 2 轮已复审；第 3 轮重打 M19 仍红
+- [major] 条目缺 `connector` 或 `connector` 不是字符串时该报 `invalid_shape`，没有测试 · 证据：第 1 轮存活突变 M7 · 已修 ce66bb0，第 2 轮已复审；第 3 轮重打 M7 仍红
+- [major] D：`systems.ts` 多导出了 `MAX_SYSTEMS_CONFIG_BYTES`，哪条验收都没要求 · 证据：那处代码和 grep 结果 · 已修 ce66bb0，第 2 轮已复审；2ace40d 上 grep 仍只有 systems.ts 自己用，没有 `export`
+- [建议] 字符串输入按 UTF-16 长度算上限，测试抓不到 · 证据：第 1 轮存活突变 M35、M53 · 已修 ce66bb0，第 2 轮已复审
+- [建议] 服务一侧的 `demo_conflict` 没有测试 · 证据：第 1 轮存活突变 M52 · 已修 ce66bb0，第 2 轮已复审；第 3 轮重打 M52 仍红
+- [建议] `unknown_tool` 改成按所有种类的工具名查也全绿 · 证据：第 1 轮没登记的存活突变 · 已修 ce66bb0，第 2 轮已复审
+- [建议] `connector` 为空串时报成 `unknown_connector` 也全绿 · 证据：第 1 轮没登记的存活突变 · 已修 ce66bb0，第 2 轮已复审
+- [建议] 连接器名大小写不敏感也全绿 · 证据：第 1 轮没登记的存活突变 · 已修 ce66bb0，第 2 轮已复审
+- [建议] 验收 16 的入口用例只用带 `--` 的参数起进程：入口改成 `slice(3)` 后，不带 `--` 的 `pnpm systems-check <文件>` 对合法文件只打印 usage、退出 1，测试仍全绿 · 证据：第 2 轮复审新出的存活突变（没登记） · 不修：只算建议，进「以后再说」（第 2 轮的处置，照录沿用；入口代码和测试 ce66bb0 之后没改；到 2ace40d 总参考「以后再说」里还没有这一行，只写在 plan 的交接里，由作者补上）
