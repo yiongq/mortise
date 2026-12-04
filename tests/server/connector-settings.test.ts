@@ -322,6 +322,17 @@ test.each(["checkSettings", "create", "tools"] as const)(
   },
 );
 
+test("connector-settings 验收 11: checkSettings 返回的东西不成样子也按抛错算", () => {
+  const type: ConnectorType = {
+    name: "bravo",
+    checkSettings: () => [{ path: 5 as never, reason: "invalid_shape" }],
+    create: neverRuns as never,
+  };
+  expect(messageOf(() => loadSystemsConfig(bravoFile, [type]))).toBe(
+    "configuration rejected: systems.0.settings: connector_failed",
+  );
+});
+
 test("connector-settings 规矩: missing_env 排在加载成功之后、demo_conflict 之前", () => {
   const bravo = S("bravo", ["BRAVO_SECRET"]);
   const wrongTool = text({ systems: [bravoEntry({ tables: ["x"] }, ["bravo_z_read"])] });
