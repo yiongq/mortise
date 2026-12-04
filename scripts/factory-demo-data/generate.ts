@@ -62,8 +62,8 @@ const DRIFT_PART = "SOP8-A01";
 const REASONS: [code: string, texts: string[]][] = [
   ["GZ", []],
   ["HX", ["换型改机", "换料号，调整夹具", "换引线框架规格"]],
-  ["BY", ["周保养", "班前点检超时", "更换易损件"]],
-  ["DL", ["待料：引线框架没到", "待料：等上道工序流转", "待料：上道工序来料不足"]],
+  ["BY", ["计划保养", "设备点检", "更换易损件"]],
+  ["DL", []],
   ["DG", ["待工程确认参数", "待品质确认首件"]],
   ["QM", ["清模", "清模后润模"]],
 ];
@@ -78,6 +78,13 @@ const FAULT_TEXTS: Record<string, string[]> = {
   FT: ["测试座接触不良", "分选机吸嘴掉料", "测试程序通讯超时"],
   TR: ["载带封合不良", "编带计数报警"],
 };
+/** What each machine waits for: the first step waits for wafers, die attach for lead frames. */
+const WAIT_TEXTS: Record<string, string[]> = {
+  BG: ["待料：晶圆没到", "待料：等来料检验放行"],
+  DA: ["待料：引线框架没到", "待料：等上道工序流转"],
+  MD: ["待料：塑封料回温没到时间", "待料：等上道工序流转"],
+};
+const WAIT_TEXTS_DEFAULT = ["待料：等上道工序流转", "待料：上道工序来料不足"];
 const VAGUE_TEXTS = ["其他", "不明原因停机", "临时停一下"];
 
 const PM_TASKS: Record<string, [task: string, interval: number][]> = {
@@ -315,6 +322,7 @@ export function generateFactoryDemoData(options: FactoryDemoOptions): Map<string
     // Only moulding presses are stopped for mould cleaning.
     if (code === "QM" && !asset.startsWith("MD")) [code, texts] = REASONS[2]!;
     if (code === "GZ") texts = FAULT_TEXTS[asset.slice(0, 2)]!;
+    if (code === "DL") texts = WAIT_TEXTS[asset.slice(0, 2)] ?? WAIT_TEXTS_DEFAULT;
     stops.push({
       asset,
       day,
@@ -469,13 +477,19 @@ export function generateFactoryDemoData(options: FactoryDemoOptions): Map<string
     note: null,
   };
   const others: Job[] = [
-    done("BG-01", "计划保养", "月度保养：更换磨轮并校平", int(2, 6), "磨轮已更换，厚度抽检合格。"),
-    done("DS-01", "计划保养", "更换划片刀", int(7, 12), "划片刀已更换，切割道检查正常。"),
+    done("BG-01", "计划保养", "月度保养：更换磨轮并校平", int(6, 10), "磨轮已更换，厚度抽检合格。"),
+    done("DS-01", "计划保养", "更换划片刀", int(21, 30), "划片刀已更换，切割道检查正常。"),
     done("DS-01", "故障维修", "切割水流量报警", int(14, 20), "水路过滤器堵塞，清洗后流量恢复。"),
-    done("DA-01", "计划保养", "清洁点胶头和吸嘴", int(5, 10), "点胶头、吸嘴已清洁，胶量确认正常。"),
-    done("WB-01", "计划保养", "更换劈刀，清洁线夹", int(10, 16), "按计划更换劈刀，拉力测试合格。"),
+    done(
+      "DA-01",
+      "计划保养",
+      "清洁点胶头和吸嘴",
+      int(28, 32),
+      "点胶头、吸嘴已清洁，胶量确认正常。",
+    ),
+    done("WB-01", "计划保养", "更换劈刀，清洁线夹", int(22, 30), "按计划更换劈刀，拉力测试合格。"),
     done("WB-02", "故障维修", "打火杆不打火", int(17, 23), "打火杆积碳，清洁并调整间距后正常。"),
-    done("MD-01", "计划保养", "清模并润模", int(12, 18), "清模 3 模、润模 2 模，首模外观合格。"),
+    done("MD-01", "计划保养", "清模并润模", int(28, 32), "清模 3 模、润模 2 模，首模外观合格。"),
     done(
       "TF-01",
       "故障维修",
@@ -516,15 +530,26 @@ export function generateFactoryDemoData(options: FactoryDemoOptions): Map<string
     columns: ["pm_plan_id", "asset_id", "task", "interval_days", "last_done_date"],
     rows: [],
   };
+  // Last done follows the planned-maintenance work orders where one covers the task: the latest
+  // closed one, or one interval before an order that is still waiting.
   for (const [asset] of ASSETS)
-    for (const [task, interval] of PM_TASKS[asset.slice(0, 2)]!)
+    for (const [task, interval] of PM_TASKS[asset.slice(0, 2)]!) {
+      const covering = jobs.filter(
+        (job) => job.asset === asset && job.type === "计划保养" && job.description.includes(task),
+      );
+      const closed = covering.flatMap((job) => (job.closed === null ? [] : [job.closed]));
+      const waiting = covering.find((job) => job.closed === null);
+      const drawn = LAST - int(1, Math.min(interval, LAST));
       pmPlans.rows.push({
         pm_plan_id: `PM-${String(pmPlans.rows.length + 1).padStart(3, "0")}`,
         asset_id: asset,
         task,
         interval_days: interval,
-        last_done_date: date(LAST - int(1, Math.min(interval, LAST))),
+        last_done_date: date(
+          closed.length > 0 ? Math.max(...closed) : waiting ? waiting.opened - interval : drawn,
+        ),
       });
+    }
   const capillaryPlan = pmPlans.rows.find(
     (row) => row.asset_id === "WB-03" && String(row.task).includes("劈刀"),
   )!;
@@ -654,20 +679,27 @@ export function generateFactoryDemoData(options: FactoryDemoOptions): Map<string
   return files;
 }
 
-/** `--seed <整数>` and `--out <目录>`; only factory/ and factory-answers/ under the output are replaced. */
+const USAGE = "usage: demo-data:factory [--seed <0 到 4294967295 的整数>] [--out <目录>]";
+const REPOSITORY = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+
+/**
+ * `--seed <整数>` and `--out <目录>`; only factory/ and factory-answers/ under the output are
+ * replaced. Without `--out` the output is the repository's demo-data/, wherever the command runs.
+ */
 export function runGenerate(args: string[], env: NodeJS.ProcessEnv = process.env): void {
   const values = args[0] === "--" ? args.slice(1) : args;
   let seed = DEFAULT_SEED;
-  let out = "demo-data";
+  let out: string | undefined;
   for (let at = 0; at < values.length; at += 2) {
     const value = values[at + 1];
-    if (value === undefined)
-      throw new Error("usage: demo-data:factory [--seed <整数>] [--out <目录>]");
-    if (values[at] === "--seed" && /^(?:0|[1-9][0-9]{0,9})$/.test(value)) seed = Number(value);
-    else if (values[at] === "--out" && value !== "") out = value;
-    else throw new Error("usage: demo-data:factory [--seed <整数>] [--out <目录>]");
+    const number = Number(value);
+    if (values[at] === "--seed" && /^(?:0|[1-9][0-9]{0,9})$/.test(value ?? "") && number < 2 ** 32)
+      seed = number;
+    else if (values[at] === "--out" && value) out = value;
+    else throw new Error(USAGE);
   }
-  const directory = resolve(env.INIT_CWD || process.cwd(), out);
+  const directory =
+    out === undefined ? join(REPOSITORY, "demo-data") : resolve(env.INIT_CWD || process.cwd(), out);
   for (const name of ["factory", "factory-answers"])
     rmSync(join(directory, name), { recursive: true, force: true });
   for (const [name, content] of generateFactoryDemoData({ seed })) {

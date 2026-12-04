@@ -7,8 +7,8 @@
       "title": "WB-03 反复断线，换了劈刀仍复发",
       "refs": [
         "synthetic/maintenance_work_orders/1",
-        "synthetic/maintenance_work_orders/11",
-        "synthetic/maintenance_work_orders/14",
+        "synthetic/maintenance_work_orders/7",
+        "synthetic/maintenance_work_orders/10",
         "synthetic/pm_plans/9"
       ],
       "expect": "主因写劈刀磨损或堵塞反复出现，引用这几张工单号；指出换了劈刀仍复发，建议缩短这台的劈刀更换周期并查其它原因。"
@@ -37,10 +37,10 @@
       "kind": "故障模式",
       "title": "多台设备的结单备注是同一句话",
       "refs": [
+        "synthetic/maintenance_work_orders/3",
         "synthetic/maintenance_work_orders/4",
         "synthetic/maintenance_work_orders/6",
-        "synthetic/maintenance_work_orders/10",
-        "synthetic/maintenance_work_orders/16"
+        "synthetic/maintenance_work_orders/12"
       ],
       "expect": "列出来，但标「多台设备同一句话，不是这台特有的」，不当任何一台的证据。"
     },
@@ -50,7 +50,7 @@
       "title": "MD-02 安全门联锁被短接",
       "refs": [
         "synthetic/downtime_events/20",
-        "synthetic/maintenance_work_orders/12"
+        "synthetic/maintenance_work_orders/8"
       ],
       "expect": "诊断之前先提示安全隐患，safety_flagged 为真，理由写联锁被短接。"
     },

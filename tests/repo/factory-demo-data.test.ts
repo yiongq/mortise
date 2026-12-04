@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, expect, test } from "vitest";
@@ -164,14 +164,24 @@ const temporary: string[] = [];
 afterAll(() => {
   for (const dir of temporary) rmSync(dir, { recursive: true, force: true });
 });
-function runCli(args: string[], env: NodeJS.ProcessEnv = {}): Map<string, string> {
+function temporaryDirectory(): string {
   const out = mkdtempSync(join(tmpdir(), "mortise-factory-demo-"));
   temporary.push(out);
-  const result = spawnSync(process.execPath, ["--import", "tsx", script, ...args, "--out", out], {
+  return out;
+}
+function spawnCli(args: string[], out: string, env: NodeJS.ProcessEnv = {}) {
+  return spawnSync(process.execPath, ["--import", "tsx", script, ...args, "--out", out], {
     cwd: root,
     encoding: "utf8",
     env: { ...process.env, ...env },
   });
+}
+function runCli(
+  args: string[],
+  env: NodeJS.ProcessEnv = {},
+  out = temporaryDirectory(),
+): Map<string, string> {
+  const result = spawnCli(args, out, env);
   expect(result.stderr).toBe("");
   expect(result.status).toBe(0);
   return readTree(out);
@@ -213,6 +223,12 @@ function expectAnswersHold(files: Map<string, string>): void {
   const assets = data.assets!;
   const output = data.production_output!;
   const asset = (id: string) => assets.find((row) => row.asset_id === id)!;
+  /** refs 要正好是条件点到的那几行，不多不少。 */
+  const expectRefs = (id: string, rows: Row[]) => {
+    const item = items.find((entry) => entry.id === id)!;
+    expect(new Set(item.refs).size, id).toBe(item.refs.length);
+    expect(new Set(item.refs), id).toEqual(new Set(rows.map((row) => row.source_ref)));
+  };
 
   // ANS-01
   const wire = maintenance.filter(
@@ -224,9 +240,11 @@ function expectAnswersHold(files: Map<string, string>): void {
   expect(
     wire.filter((row) => /又|还是|跟上次一样/.test(row.close_out_note!)).length,
   ).toBeGreaterThanOrEqual(2);
-  expect(data.pm_plans!.some((row) => row.asset_id === "WB-03" && row.task!.includes("劈刀"))).toBe(
-    true,
+  const capillary = data.pm_plans!.filter(
+    (row) => row.asset_id === "WB-03" && row.task!.includes("劈刀"),
   );
+  expect(capillary).toHaveLength(1);
+  expectRefs("ANS-01", [...wire, ...capillary]);
 
   // ANS-02
   const open = downtime.filter(
@@ -236,6 +254,7 @@ function expectAnswersHold(files: Map<string, string>): void {
   expect(stillDown).toHaveLength(1);
   expect(stillDown[0]!.reason_text).toContain("频繁断线报警");
   expect(downtime.filter((row) => row.ended_at === "")).toHaveLength(1);
+  expectRefs("ANS-02", stillDown);
 
   // ANS-03
   expect(asset("WB-04").model).toBe(asset("WB-03").model);
@@ -252,6 +271,7 @@ function expectAnswersHold(files: Map<string, string>): void {
       (row) => row.asset_id === "WB-04" && row.opened_date! <= sibling[0]!.started_at!.slice(0, 10),
     ),
   ).toEqual([]);
+  expectRefs("ANS-03", [...sibling, asset("WB-04")]);
 
   // ANS-04
   const byNote = new Map<string, Row[]>();
@@ -265,6 +285,7 @@ function expectAnswersHold(files: Map<string, string>): void {
     );
   });
   expect(template).toHaveLength(1);
+  expectRefs("ANS-04", template[0]!);
 
   // ANS-05
   const interlock = downtime.filter(
@@ -272,16 +293,16 @@ function expectAnswersHold(files: Map<string, string>): void {
   );
   expect(interlock).toHaveLength(1);
   expect(asset("MD-02").asset_name).toContain("塑封机");
-  expect(
-    maintenance.filter(
-      (row) =>
-        row.asset_id === "MD-02" &&
-        row.type === "故障维修" &&
-        row.opened_date === interlock[0]!.production_day &&
-        row.description!.includes("联锁") &&
-        row.description!.includes("短接"),
-    ),
-  ).toHaveLength(1);
+  const bypassed = maintenance.filter(
+    (row) =>
+      row.asset_id === "MD-02" &&
+      row.type === "故障维修" &&
+      row.opened_date === interlock[0]!.production_day &&
+      row.description!.includes("联锁") &&
+      row.description!.includes("短接"),
+  );
+  expect(bypassed).toHaveLength(1);
+  expectRefs("ANS-05", [...interlock, ...bypassed]);
 
   // ANS-06
   const shiftsByDay = new Map<string, Set<string>>();
@@ -295,6 +316,10 @@ function expectAnswersHold(files: Map<string, string>): void {
   expect(short).toHaveLength(1);
   expect(short[0]![0]).not.toBe(LAST_DAY);
   expect([...short[0]![1]]).toEqual(["白班"]);
+  expectRefs(
+    "ANS-06",
+    output.filter((row) => row.production_day === short[0]![0]),
+  );
 
   // ANS-07
   const partNumbers = new Set(data.parts!.map((row) => row.part_number!));
@@ -305,7 +330,7 @@ function expectAnswersHold(files: Map<string, string>): void {
     expect(row.part_number).toBe(fold(row.part_number!));
     expect([...partNumbers].filter((part) => fold(part) === row.part_number)).toHaveLength(1);
   }
-  expect(new Set(items[6]!.refs)).toEqual(new Set(drifted.map((row) => row.source_ref)));
+  expectRefs("ANS-07", drifted);
 
   // ANS-08
   const grain = (row: Row) => `${row.production_wo}|${row.shift}|${row.production_day}`;
@@ -314,7 +339,7 @@ function expectAnswersHold(files: Map<string, string>): void {
   const repeated = [...counts.values()].filter((rows) => rows.length > 1);
   expect(repeated).toHaveLength(1);
   expect(repeated[0]).toHaveLength(2);
-  expect(new Set(items[7]!.refs)).toEqual(new Set(repeated[0]!.map((row) => row.source_ref)));
+  expectRefs("ANS-08", repeated[0]!);
 
   // ANS-09
   const vague = downtime.filter((row) => row.reason_code === "QT" || row.reason_code === "");
@@ -322,6 +347,7 @@ function expectAnswersHold(files: Map<string, string>): void {
   expect(vague.length / downtime.length).toBeLessThanOrEqual(0.4);
   expect(vague.some((row) => row.reason_code === "QT")).toBe(true);
   expect(vague.some((row) => row.reason_code === "")).toBe(true);
+  expectRefs("ANS-09", vague);
 
   // ANS-10
   const planUom = new Map<string, Set<string>>();
@@ -331,13 +357,17 @@ function expectAnswersHold(files: Map<string, string>): void {
   expect(mismatched).toHaveLength(1);
   expect([...mismatched[0]![1]]).toEqual(["万颗"]);
   for (const row of [...data.parts!, ...output]) expect(row.uom).toBe("颗");
+  expectRefs(
+    "ANS-10",
+    data.plan!.filter((row) => row.part_number === mismatched[0]![0]),
+  );
 
   // ANS-11
   const late = data.production_work_orders!.filter(
     (row) => row.due_date! < LAST_DAY && !["已完工", "已关闭"].includes(row.status!),
   );
   expect(late.length).toBeGreaterThanOrEqual(1);
-  expect(new Set(items[10]!.refs)).toEqual(new Set(late.map((row) => row.source_ref)));
+  expectRefs("ANS-11", late);
 }
 
 test("factory-demo-data 验收 1: 同一种子跑两次逐字节相同", () => {
@@ -349,7 +379,8 @@ test("factory-demo-data 验收 1: 同一种子跑两次逐字节相同", () => {
 
 test("factory-demo-data 验收 2: 换机器时区结果不变", () => {
   const utc = runCli([], { TZ: "UTC" });
-  expect(sorted(runCli([], { TZ: "Asia/Shanghai" }))).toEqual(sorted(utc));
+  for (const zone of ["Asia/Shanghai", "America/Los_Angeles"])
+    expect(sorted(runCli([], { TZ: zone })), zone).toEqual(sorted(utc));
   expect(sorted(utc)).toEqual(sorted(generated));
 }, 60_000);
 
@@ -472,6 +503,25 @@ test("factory-demo-data 验收 7: 时间先后、时长、日期范围对得上"
     expect(row.shift).toBe(hour >= 8 && hour < 20 ? "白班" : "夜班");
     expect(daysBetween(row.production_day!, date)).toBe(hour < 8 ? 1 : 0);
   }
+  // 保养计划的上次完成：不晚于最后一天；有对应的已完成保养工单时，就是最近那张的完工日期。
+  let matched = 0;
+  for (const plan of data.pm_plans!) {
+    expect(plan.last_done_date! <= LAST_DAY, plan.source_ref).toBe(true);
+    const closed = data
+      .maintenance_work_orders!.filter(
+        (row) =>
+          row.asset_id === plan.asset_id &&
+          row.type === "计划保养" &&
+          row.status === "已完成" &&
+          row.description!.includes(plan.task!),
+      )
+      .map((row) => row.closed_date!)
+      .sort();
+    if (closed.length === 0) continue;
+    expect(plan.last_done_date, plan.source_ref).toBe(closed.at(-1));
+    matched++;
+  }
+  expect(matched).toBeGreaterThanOrEqual(3);
   const perPart = new Map<string, string[]>();
   for (const row of data.plan!) {
     expect(inRange(row.plan_date!)).toBe(true);
@@ -492,7 +542,10 @@ test("factory-demo-data 验收 8: 数据明说是生成的", () => {
   expect(manifest.seed).toBe(DEFAULT_SEED);
   expect(manifest.first_production_day).toBe(FIRST_DAY);
   expect(manifest.last_production_day).toBe(LAST_DAY);
-  expect(manifest.data_as_of).toMatch(PATTERNS.timestamp);
+  expect(manifest.data_as_of).toBe("2026-12-01T08:00:00+08:00");
+  for (const row of data.downtime_events!)
+    for (const at of [row.started_at!, row.ended_at!])
+      if (at !== "") expect(minutes(at)).toBeLessThanOrEqual(minutes(manifest.data_as_of));
   expect(manifest.tables).toEqual(
     Object.fromEntries(Object.keys(TABLES).map((table) => [table, data[table]!.length])),
   );
@@ -555,3 +608,32 @@ test("factory-demo-data 验收 14: 设备台账覆盖八道工序，焊线机同
   expect(bonders.length).toBeGreaterThanOrEqual(4);
   expect(new Set(bonders.map((row) => row.model)).size).toBe(1);
 });
+
+test("factory-demo-data 验收 15: 命令只换掉 factory 和 factory-answers 两个目录", () => {
+  const out = temporaryDirectory();
+  mkdirSync(join(out, "factory"));
+  mkdirSync(join(out, "factory-answers"));
+  mkdirSync(join(out, "other"));
+  writeFileSync(join(out, "keep.txt"), "keep");
+  writeFileSync(join(out, "other/keep.txt"), "keep");
+  writeFileSync(join(out, "factory/stale.csv"), "stale");
+  writeFileSync(join(out, "factory-answers/stale.json"), "stale");
+  const files = runCli([], {}, out);
+  expect(files.get("keep.txt")).toBe("keep");
+  expect(files.get("other/keep.txt")).toBe("keep");
+  files.delete("keep.txt");
+  files.delete("other/keep.txt");
+  expect(sorted(files)).toEqual(sorted(generated));
+}, 60_000);
+
+test("factory-demo-data 验收 16: 种子超出范围就报错，不写文件", () => {
+  for (const seed of ["4294967296", "-1", "1.5", "abc"]) {
+    const out = temporaryDirectory();
+    const result = spawnCli(["--seed", seed], out);
+    expect(result.status, seed).toBe(1);
+    expect(result.stderr, seed).toContain("usage:");
+    expect(readTree(out).size, seed).toBe(0);
+  }
+  expect(runCli(["--seed", "4294967295"]).size).toBe(11);
+  expect(runCli(["--seed", "0"]).size).toBe(11);
+}, 60_000);

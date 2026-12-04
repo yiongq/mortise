@@ -1,9 +1,9 @@
 site,pm_plan_id,asset_id,task,interval_days,last_done_date,source_ref
-演示封测厂,PM-001,BG-01,更换磨轮并校平,30,2026-11-02,synthetic/pm_plans/1
-演示封测厂,PM-002,DS-01,更换划片刀,14,2026-11-26,synthetic/pm_plans/2
-演示封测厂,PM-003,DA-01,清洁点胶头和吸嘴,7,2026-11-29,synthetic/pm_plans/3
+演示封测厂,PM-001,BG-01,更换磨轮并校平,30,2026-11-04,synthetic/pm_plans/1
+演示封测厂,PM-002,DS-01,更换划片刀,14,2026-11-24,synthetic/pm_plans/2
+演示封测厂,PM-003,DA-01,清洁点胶头和吸嘴,7,2026-11-25,synthetic/pm_plans/3
 演示封测厂,PM-004,DA-02,清洁点胶头和吸嘴,7,2026-11-23,synthetic/pm_plans/4
-演示封测厂,PM-005,WB-01,更换劈刀,14,2026-11-20,synthetic/pm_plans/5
+演示封测厂,PM-005,WB-01,更换劈刀,14,2026-11-23,synthetic/pm_plans/5
 演示封测厂,PM-006,WB-01,清洁线夹和送线路径,7,2026-11-23,synthetic/pm_plans/6
 演示封测厂,PM-007,WB-02,更换劈刀,14,2026-11-25,synthetic/pm_plans/7
 演示封测厂,PM-008,WB-02,清洁线夹和送线路径,7,2026-11-24,synthetic/pm_plans/8
@@ -13,8 +13,8 @@ site,pm_plan_id,asset_id,task,interval_days,last_done_date,source_ref
 演示封测厂,PM-012,WB-04,清洁线夹和送线路径,7,2026-11-26,synthetic/pm_plans/12
 演示封测厂,PM-013,MD-01,清模并润模,7,2026-11-26,synthetic/pm_plans/13
 演示封测厂,PM-014,MD-01,检查安全门联锁和急停,30,2026-11-19,synthetic/pm_plans/14
-演示封测厂,PM-015,MD-02,清模并润模,7,2026-11-27,synthetic/pm_plans/15
+演示封测厂,PM-015,MD-02,清模并润模,7,2026-11-22,synthetic/pm_plans/15
 演示封测厂,PM-016,MD-02,检查安全门联锁和急停,30,2026-11-10,synthetic/pm_plans/16
 演示封测厂,PM-017,TF-01,检查切筋刀具磨损,30,2026-11-13,synthetic/pm_plans/17
 演示封测厂,PM-018,FT-01,校准测试座并清洁探针,14,2026-11-24,synthetic/pm_plans/18
-演示封测厂,PM-019,TR-01,清洁封带轮和压刀,14,2026-11-26,synthetic/pm_plans/19
+演示封测厂,PM-019,TR-01,清洁封带轮和压刀,14,2026-11-24,synthetic/pm_plans/19
