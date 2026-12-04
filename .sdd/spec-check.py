@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# sdd:spec-check v=2.4.0 hash=8dec2817c285
+# sdd:spec-check v=2.5.0 hash=58340915c1d4
 """sdd spec-check：规格驱动开发（sdd）的检查脚本。
 
 单文件，只用 Python 标准库（兼容 3.9），调子进程和 git，不联网。
@@ -32,7 +32,7 @@ import time
 import traceback
 import unicodedata
 
-VERSION = "2.4.0"
+VERSION = "2.5.0"
 TIERS = ("lite", "standard", "heavy")
 TIER_RANK = {"lite": 0, "standard": 1, "heavy": 2}
 BLOCK = "block"
