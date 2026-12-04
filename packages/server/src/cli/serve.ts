@@ -9,7 +9,11 @@ import { assertDatabaseRole, assertWebSessionStorage } from "../database-role.js
 import { createDatabasePool } from "../db-pool.js";
 import { compileToolRegistry, createHttpServer } from "../http.js";
 import { createLifecycle } from "../lifecycle.js";
-import { loadAuditSigner, parseServeRuntimeConfig } from "../runtime-config.js";
+import {
+  loadAuditSigner,
+  parseServeRuntimeConfig,
+  readSystemsConfigFile,
+} from "../runtime-config.js";
 import { logEvent } from "../safe-log.js";
 import { createRuntimeSystems } from "../systems.js";
 import { createTelemetry } from "../telemetry.js";
@@ -51,7 +55,11 @@ export async function startServe(
   const raw = await readFile(runtime.configFile);
   parseRequestConfig(raw); // Reject shape errors before loading keys or opening a connection.
   const signer = await loadAuditSigner(env);
-  const systems = createRuntimeSystems({ demoEnabled: runtime.demoEnabled });
+  const systemsConfig = readSystemsConfigFile(env);
+  const systems = createRuntimeSystems({
+    demoEnabled: runtime.demoEnabled,
+    ...(systemsConfig === undefined ? {} : { systemsConfig }),
+  });
   const connectors = systems.map((binding) => binding.connector);
   const registry = compileToolRegistry(connectors);
   const config = loadRequestConfig(raw, {

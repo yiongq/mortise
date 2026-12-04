@@ -5,8 +5,9 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "format:check": "oxfmt --check .dependency-cruiser.cjs .github lefthook.yml config/workspace-layers.json package.json pnpm-workspace.yaml tsconfig.base.json tsconfig.json packages tests scripts/check-pg-report.mjs vitest.config.ts",
-    "format": "oxfmt --write .dependency-cruiser.cjs .github lefthook.yml config/workspace-layers.json package.json pnpm-workspace.yaml tsconfig.base.json tsconfig.json packages tests scripts/check-pg-report.mjs vitest.config.ts",
+    "format:check": "oxfmt --check .dependency-cruiser.cjs .github lefthook.yml config/workspace-layers.json package.json pnpm-workspace.yaml tsconfig.base.json tsconfig.json packages tests scripts/check-pg-report.mjs scripts/factory-demo-data vitest.config.ts",
+    "format": "oxfmt --write .dependency-cruiser.cjs .github lefthook.yml config/workspace-layers.json package.json pnpm-workspace.yaml tsconfig.base.json tsconfig.json packages tests scripts/check-pg-report.mjs scripts/factory-demo-data vitest.config.ts",
+    "demo-data:factory": "node --import tsx scripts/factory-demo-data/generate.ts",
     "lint": "oxlint --deny-warnings --ignore-pattern \".claude/**\" . && pnpm run lint:deps",
     "lint:deps": "depcruise --config .dependency-cruiser.cjs packages tests scripts .dependency-cruiser.cjs commitlint.config.js vitest.config.ts",
     "typecheck": "tsc --noEmit && pnpm -r run typecheck",

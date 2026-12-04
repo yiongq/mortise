@@ -11,6 +11,7 @@ import { createLifecycle } from "../lifecycle.js";
 import {
   loadAuditSigner,
   loadWorkerRuntimeConfig,
+  readSystemsConfigFile,
   resolveHealthFile,
   type WorkerRuntimeConfig,
 } from "../runtime-config.js";
@@ -107,8 +108,10 @@ function installWorkerSignalHandlers(
 
 export async function runWorker(
   env: NodeJS.ProcessEnv = process.env,
-  systemsFactory: (demoEnabled: boolean) => Promise<SystemBinding[]> = async (demoEnabled) =>
-    createRuntimeSystems({ demoEnabled }),
+  systemsFactory: (options: {
+    demoEnabled: boolean;
+    systemsConfig?: Uint8Array;
+  }) => Promise<SystemBinding[]> = async (options) => createRuntimeSystems(options),
   args: string[] = process.argv.slice(2),
   startRuntime: typeof startWorker = startWorker,
 ): Promise<void> {
@@ -136,7 +139,11 @@ export async function runWorker(
       return;
     }
     const signer = await loadAuditSigner(env);
-    const systems = await systemsFactory(config.demoEnabled);
+    const systemsConfig = readSystemsConfigFile(env);
+    const systems = await systemsFactory({
+      demoEnabled: config.demoEnabled,
+      ...(systemsConfig === undefined ? {} : { systemsConfig }),
+    });
     // The worker runs no tool calls, so the core's limit of calls in flight does not apply; its
     // two loops run one round at a time.
     pool = createDatabasePool(

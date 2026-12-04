@@ -34,7 +34,7 @@
 | 阶段 | 目录 | 一句话 | 状态 | 关键决策 |
 |---|---|---|---|---|
 | 0 | `00-baseline` | 记下现状和已被别处依赖的格式，不提新设计 | implemented | 无 |
-| 1 | 待定 | 提议（owner 2026-12-04，还在讨论、没定）：面向技能的统一写入入口，加工厂的两个技能：晨报（只读）、故障诊断并起草保养工单（经审批） | 待定 | 无 |
+| 1 | `docs/features/systems-config`、`docs/features/factory-demo-data`，其余待定 | 提议（owner 2026-12-04，整体还没定）：面向技能的统一写入入口，加工厂的两个技能：晨报（只读）、故障诊断并起草保养工单（经审批）。已开两份（owner 2026-12-04「开 A 和 E」）：按配置文件接系统；演示数据，行业定为半导体封测（owner 2026-12-04「半导体封测」）。这两份放在 features 下、不用两位编号，是为了避开旧用例名占着的编号 | systems-config：implemented；factory-demo-data：implemented | 各自的 decisions.md |
 
 ## 以后再说
 这一节记说好以后回来做的事，每条一行，格式是：什么事 · 谁做 · 什么时候做或挡着什么 · 出处。挡着上线的事，第三栏写「挡上线」，`--status` 会单独列出来。
@@ -54,3 +54,5 @@
 - 从原仓库搬过来时暂时拿掉、还没补回的几项（分层守卫测试；CI 里的登录测试、浏览器测试、突变分片三个 job；Python 检查；`biz_importer` 角色；登录部分的独立评审）各自写成哪份 spec · owner 定，agent 做 · 按用到的时候；提交钩子和 CI 的主体已由 restore-hooks-ci 补回，登录和浏览器两个 job 等登录部分补评审时一起加（restore-hooks-ci 决策卡 D1） · 00-baseline spec.md「开放问题」；owner 2026-12-04「00 改 implemented」
 - CI 的 `spec-check` job 没有数据库，`--mutants` 在里面重放不了门禁是 `test:pg` 的突变：第一份登记这种突变的 heavy spec 会让这个 job 报环境错、PR 合不了（不会放过，只会拦住） · agent 做 · 写那份 spec 时，给 `spec-check` job 加服务容器或把突变拆成单独的 job · restore-hooks-ci 的评审（审过 a6e71e2）
 - 搬来的测试里有 545 条用例名带原仓库的 spec 编号（01、02、03、04、12 的「验收 N」），新 spec 用到这几个编号会被检查当成点名：新 spec 避开这几个编号，或先改用例名 · owner 定，agent 做 · 写第一份新 spec 之前 · 00-baseline spec.md「开放问题」；owner 2026-12-04「00 改 implemented」
+- 00「14. 命令行」写的是 `worker run | health`，但 `packages/server/src/cli/worker.ts` 的 `parseWorkerArgs` 收到 `["run"]` 会抛错，不带参数才是 run：文档和代码哪边改 · owner 定，agent 做 · 下一次改后台进程的命令行或它的文档时 · systems-config log.md「挑刺评审 · 2026-12-04 · 审过 22fa7cf」的既有问题
+- `packages/server/src/cli/systems-check.ts` 入口的子进程测试只走了带 `--` 的写法（`pnpm systems-check -- <文件>`），直接传文件名的写法没有测试 · agent · 下一次改这个命令或它的参数解析时 · systems-config log.md 评审第 2、3 轮的建议
