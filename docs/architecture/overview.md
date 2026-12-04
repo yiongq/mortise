@@ -27,7 +27,7 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 | 身份与令牌 | 调用者令牌、OAuth 访问令牌的验证，映射出租户和角色 | 发放 OAuth 令牌（由 Casdoor 做） | `packages/server/src/token.ts` → `verifyActorIdentity`、`verifyOAuthAccessToken`；`packages/server/src/config.ts` → `loadRequestConfig` |
 | 审批网页 | 登录、待批列表、审批详情、失败投递 | 审批决定本身（调核心） | `packages/server/src/web-routes.ts`、`web-views.ts`、`web-auth.ts`、`web-oidc.ts` |
 | 后台进程 | 循环跑发件箱重试和锚定 | 重试策略的判定（在核心） | `packages/server/src/worker.ts`；入口 `packages/server/src/cli/worker.ts` |
-| 系统配置 | 接哪些系统、每个系统的权限：演示开关打开时接写死的演示系统；设了 `SYSTEMS_CONFIG_FILE` 时再照文件接，文件有错就不启动。服务和后台进程读同一个文件，启动时读一次 | 从文件加载代码（连接器种类只有编进程序的那几种）；连接器的密钥；不重启就生效 | `packages/server/src/systems.ts` → `loadSystemsConfig`、`createRuntimeSystems`、`builtinConnectorTypes`；`packages/server/src/runtime-config.ts` → `readSystemsConfigFile` |
+| 系统配置 | 接哪些系统、每个系统的权限：演示开关打开时接写死的演示系统；设了 `SYSTEMS_CONFIG_FILE` 时再照文件接，文件有错就不启动。每个系统可以带一份 `settings`，原样交给那种连接器自己检查；连接器种类可以声明必需的环境变量，启动时缺了就不启动（检查命令不查）。服务和后台进程读同一个文件，启动时读一次 | 从文件加载代码（连接器种类只有编进程序的那几种）；把密钥写进文件（密钥走环境变量）；不重启就生效 | `packages/server/src/systems.ts` → `loadSystemsConfig`、`createRuntimeSystems`、`builtinConnectorTypes`、`ConnectorType`；`packages/server/src/runtime-config.ts` → `readSystemsConfigFile` |
 | 命令行 | 起服务、起后台进程、生成密钥、签发令牌、导出审计、离线检查系统配置文件（`systems-check`） | — | `packages/server/src/cli/` |
 | 连接器 | RFC 3161 时间戳客户端；合成的演示连接器 | 真实业务系统（还没有） | `packages/connectors/src/tsa.ts` → `createRfc3161Authority`；`packages/connectors/src/demo.ts` → `createDemoConnector` |
 
