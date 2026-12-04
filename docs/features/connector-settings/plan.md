@@ -1,8 +1,8 @@
 # connector-settings · plan
 
 ## 当前 / 需要你
-当前：spec 还是 draft，等 owner 批。
-需要你：读 spec 开头的「给你看的一页」，批 ready。请回一句点名这份的话，比如「connector-settings 改 ready」。
+当前：spec 是 ready（owner 2026-12-05 批），还没开工。下一步是步骤 1。
+需要你：现在没有。
 
 ## 步骤
 - [ ] 1. 文件格式和形状检查：条目认识 `settings`，不是对象按 `invalid_shape` 报。先写验收 1、5 的测试（`tests/server/connector-settings.test.ts`，用例名带「connector-settings 验收 N」），看它红再写实现
