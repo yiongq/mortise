@@ -93,3 +93,7 @@ test("02 验收 17: 演示写入在核心事务接口内绑定租户和主体并
     response: { synthetic: true, outboxId: "synthetic-outbox" },
   });
 });
+
+test("fix-rbac-rows 验收 5: 演示系统的配置照常加载", () => {
+  expect(() => createRuntimeSystems({ demoEnabled: true })).not.toThrow();
+});

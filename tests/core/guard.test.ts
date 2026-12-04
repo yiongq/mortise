@@ -368,3 +368,86 @@ it.each([
 ])("01 验收 17: 配置错字必须在加载时拒绝 %s", (_label, input) => {
   expect(() => loadRbacConfig(input)).toThrow();
 });
+
+const legalRow = { field: "owner", equals: "$self.userId" };
+const loadErrorMessage = (input: unknown): string => {
+  try {
+    loadRbacConfig(input);
+  } catch (error) {
+    return (error as Error).message;
+  }
+  throw new Error("loadRbacConfig 没有抛错");
+};
+
+it("fix-rbac-rows 验收 1: 复现 rows 条目多写 op 键时加载必须报错", () => {
+  const input = {
+    roles: { r: { tools: "*", rows: [{ field: "amount", op: "lt", equals: 1000 }] } },
+  };
+  expect(() => loadRbacConfig(input)).toThrow();
+});
+
+it("fix-rbac-rows 验收 2: 报错里有 roles、角色名、rows、条目下标和键名", () => {
+  const message = loadErrorMessage({
+    roles: { clerk: { tools: "*", rows: [legalRow, { ...legalRow, operator: "lt" }] } },
+  });
+  for (const word of ["roles", "clerk", "rows", "1", "operator"]) expect(message).toContain(word);
+});
+
+it("fix-rbac-rows 验收 3: 多处写错一次全报", () => {
+  const message = loadErrorMessage({
+    roles: {
+      alpha: { tools: "*", rows: [{ ...legalRow, operator: "lt", matchMode: "any" }] },
+      bravo: { tools: "*", rows: [{ ...legalRow, pattern: "x%" }] },
+    },
+  });
+  for (const word of ["alpha", "bravo", "operator", "matchMode", "pattern"])
+    expect(message).toContain(word);
+});
+
+it("fix-rbac-rows 验收 4: 报错不带写错键的值", () => {
+  const message = loadErrorMessage({
+    roles: { r: { tools: "*", rows: [{ ...legalRow, op: "SENTINEL-7f3a" }] } },
+  });
+  expect(message).not.toContain("SENTINEL-7f3a");
+});
+
+it("fix-rbac-rows 验收 5: 写对的配置加载结果和输入相同", () => {
+  const rows = [
+    { field: "owner", equals: "$self.userId" },
+    { field: "state", equals: "open" },
+    { field: "n", equals: 42 },
+  ];
+  expect(loadRbacConfig({ roles: { r: { tools: "*", rows } } }).roles.r.rows).toEqual(rows);
+});
+
+it("fix-rbac-rows 验收 6: JSON 读进来的 __proto__ 键被拒绝", () => {
+  const input: unknown = JSON.parse(
+    '{"roles":{"r":{"tools":"*","rows":[{"field":"a","equals":1,"__proto__":{"x":1}}]}}}',
+  );
+  expect(loadErrorMessage(input)).toContain("__proto__");
+});
+
+const when = { field: "amount", gt: 1 };
+it.each([
+  ["顶层", (extra: object) => ({ roles: { r: { tools: "*" } }, ...extra })],
+  ["角色", (extra: object) => ({ roles: { r: { tools: "*", ...extra } } })],
+  [
+    "rows 的条目",
+    (extra: object) => ({ roles: { r: { tools: "*", rows: [{ ...legalRow, ...extra }] } } }),
+  ],
+  [
+    "写成 { tool, when } 的审批条目",
+    (extra: object) => ({
+      roles: { r: { tools: "*", approval: [{ tool: "refund", when, ...extra }] } },
+    }),
+  ],
+  [
+    "审批条件",
+    (extra: object) => ({
+      roles: { r: { tools: "*", approval: [{ tool: "refund", when: { ...when, ...extra } }] } },
+    }),
+  ],
+])("fix-rbac-rows 规矩: 权限配置的%s多一个不认识的键就拒绝", (_layer, build) => {
+  expect(() => loadRbacConfig(build({}))).not.toThrow();
+  expect(() => loadRbacConfig(build({ unknownKey: 1 }))).toThrow();
+});

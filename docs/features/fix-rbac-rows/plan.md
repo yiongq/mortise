@@ -1,18 +1,18 @@
 # fix-rbac-rows · plan
 
 ## 当前 / 需要你
-当前：owner 2026-12-04 批了 ready（D1 选 A），在做第 1 步。
+当前：第 1、2 步做完（测试先红后绿，`pnpm check` 在沙箱外全绿），在做第 3 步的独立评审。
 需要你：现在不用做什么；第 4 步走查时请你看两个场景。
 
 ## 步骤
-- [ ] 1. 在 `tests/core/guard.test.ts` 写验收 1–6 和那条规矩的测试，验收 5 里 `createRuntimeSystems` 的那一半放 `tests/server/demo.test.ts`；用例名带「fix-rbac-rows 验收 N」，验收 1 的带「复现」；跑一遍，确认验收 1、2、3、4、6 是红的
-- [ ] 2. `packages/core/src/rbac.ts` 的 `rowRuleSchema` 设成严格模式，测试全绿；`packages/core/src/guard.ts` 不动
+- [x] 1. 在 `tests/core/guard.test.ts` 写验收 1–6 和那条规矩的测试，验收 5 里 `createRuntimeSystems` 的那一半放 `tests/server/demo.test.ts`；用例名带「fix-rbac-rows 验收 N」，验收 1 的带「复现」；跑一遍，确认验收 1、2、3、4、6 是红的
+- [x] 2. `packages/core/src/rbac.ts` 的 `rowRuleSchema` 设成严格模式，测试全绿；`packages/core/src/guard.ts` 不动
 - [ ] 3. 跑项目的检查和 `python3 .sdd/spec-check.py`；新上下文里独立评审，带证据的问题按细则分类处置。评审另核两件：`git diff main -- packages/core/src/guard.ts` 为空；已有的行过滤测试没被改弱
 - [ ] 4. 准备走查：带 owner 看两个场景（写错键的配置加载报错、报错里的角色和键名；写对的配置和演示系统照常），每个都有自动测试守着，agent 先自己走通一遍
 - [ ] 5. owner 验收 → 改 Status
 
 ## 交接
-2026-12-04：spec、plan、决策卡、evidence 起草完，探针跑完，挑刺评审和可测性试译的结论在 log.md。代码一行没动。下一步：owner 批 ready 后从第 1 步开始。
+2026-12-04：已完成：owner 批 ready（D1 选 A）；验收 1–6 和规矩的测试写完，先确认验收 1、2、3、4、6 和规矩的 rows 一层是红的，再把 `rowRuleSchema` 设成严格模式，全绿。半成品：无，工作区已提交。下一步：第 3 步独立评审，然后第 4 步走查。
 
 ## Open
 （无）

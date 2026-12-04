@@ -23,20 +23,23 @@ export function withSystemRole(principal: Principal, system: string): Principal 
  * 行级规则：结果集中每一行的 field 必须等于 equals 解出的值。
  * equals 支持 "$self.userId" / "$self.tenantId" 引用提问人，或字面量。
  * 刻意不做表达式 DSL——可求值字符串是注入面，结构化对象不是。
+ * 严格模式：条目里多写的键（如 op）要在加载时拒绝，不能悄悄丢掉后按「等于」生效。
  */
-const rowRuleSchema = z.object({
-  field: z.string().min(1),
-  equals: z.union([
-    z
-      .string()
-      .refine(
-        (value) =>
-          !value.startsWith("$self") || value === "$self.userId" || value === "$self.tenantId",
-        "只支持 $self.userId 和 $self.tenantId",
-      ),
-    z.number(),
-  ]),
-});
+const rowRuleSchema = z
+  .object({
+    field: z.string().min(1),
+    equals: z.union([
+      z
+        .string()
+        .refine(
+          (value) =>
+            !value.startsWith("$self") || value === "$self.userId" || value === "$self.tenantId",
+          "只支持 $self.userId 和 $self.tenantId",
+        ),
+      z.number(),
+    ]),
+  })
+  .strict();
 
 /**
  * 分级审批条件：field 只读调用参数，signal 只读连接器信号，求值为 true 即需审批。
