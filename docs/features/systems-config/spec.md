@@ -4,6 +4,7 @@ Status: implemented
 Tier: heavy — 碰权限：每个系统的权限配置从代码搬到部署的人写的文件里，写错了放出去的权限就和预期不一样；同时新增一个配置文件格式和一个环境变量
 Phase: 1
 Changes: 00 §11. 环境变量和后台进程的配置（增补）；00 §14. 命令行（增补）；00 §15. 连接器包（增补）
+Changed by: connector-settings（§2. 文件格式）；connector-settings（§3. 加载函数）；connector-settings（§4. 检查的先后和报错）
 Approved: ready · 2026-12-04 · 「systems-config 改 ready」 · 对话
 Approved: implemented · 2026-12-04 · 「systems-config 改 implemented」 · 对话
 
