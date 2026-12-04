@@ -5,7 +5,35 @@
 ## 规格一览
 
 - [00](architecture/00-baseline/spec.md) · implemented · 记下这个项目现在的样子，和已经被别处依赖的格式；不提新设计 · 需要你：定阶段 1 做什么。「以后再说」里挡上线的一条是权限配置 `rows` 条目写错键不报错，建议先做它（heavy）；写…
+- [fix-rbac-rows](features/fix-rbac-rows/spec.md) · draft · 权限配置里的 `rows` 是行过滤规则，规定一个角色只能碰哪些行。现在一条规则里多写或写错的键不报错，被悄悄丢掉，剩下的部分照常生效。比如想写「金额小于 1… · 需要你：读 spec 的「给你看的一页」，批 ready。请回一句点名这份的话，比如「fix-rbac-rows 改 read…
 
 ## 被改过的节
 
-（没有）
+- 00 §接口 ← fix-rbac-rows
+  实现位置：packages/core/src/index.ts → 整个文件
+  实现位置：packages/core/src/types.ts → ToolResult`、`Principal`、`ToolSpec`、`ToolCall`、`Tx`、`Connector`、`OutboxDelivery`、`DeliveryOutcome`、`Governance
+  实现位置：packages/core/src/governance.ts → createGovernance
+  实现位置：packages/core/src/approvals.ts → ApprovalDesk`、`DecideResult
+  实现位置：packages/core/src/rbac.ts → loadRbacConfig`、`RbacConfig`、`RoleRule
+  实现位置：packages/core/migrations/0001_init.sql → biz.approvals`、`biz.idempotency_records`、`biz.outbox`、`biz.outbox_attempts`、`biz.audit_records`、`biz.audit_heads`、`biz.audit_anchors
+  实现位置：packages/core/migrations/0002_web_sessions.sql → biz.web_sessions
+  实现位置：packages/core/src/migrate.ts → migrate`（运行时建 `biz.schema_migrations`）
+  实现位置：packages/core/sql/bootstrap-roles.sql → biz_owner`、`biz_app`、`biz_worker`、`biz_importer
+  实现位置：packages/core/src/migrate.ts → migrate`、`MIGRATION_LOCK
+  实现位置：packages/server/src/http.ts → createHttpApp
+  实现位置：packages/server/src/openapi.ts → buildOpenApi
+  实现位置：packages/server/src/tool-results.ts → safeToolResult
+  实现位置：packages/server/src/http.ts → createHttpApp
+  实现位置：packages/server/src/mcp-auth.ts → authenticateMcp
+  实现位置：packages/server/src/token.ts → ActorClaims`、`verifyActorIdentity`、`TENANT_CLAIM`、`ROLE_CLAIM`、`ROLES_CLAIM
+  实现位置：packages/server/src/token.ts → verifyOAuthAccessToken`、`verifyOAuthIdToken
+  实现位置：packages/server/src/config.ts → RequestConfig`、`IntegrationConfig`、`IssuerConfig`、`OAuthResourceConfig`、`OAuthOrganization`、`OAuthRoleMapping`、`parseRequestConfig
+  实现位置：packages/server/src/runtime-config.ts → parseServeRuntimeConfig`、`WorkerRuntimeConfig`、`loadAuditSigner
+  实现位置：packages/server/src/web-security.ts → setWebCookie
+  实现位置：packages/core/src/web-session.ts → createWebSessionStore`、`WebSessionRecord
+  实现位置：packages/core/src/audit-chain.ts → appendAudit`、`AuditSigner
+  实现位置：packages/core/src/audit-export.ts → exportAudit`、`verifyAuditExport`、`VerifyResult
+  实现位置：packages/core/src/canonical-json.ts → canonicalJson
+  实现位置：packages/connectors/src/index.ts → 整个文件（只导出 `createRfc3161Authority`）
+  实现位置：packages/connectors/src/tsa.ts → createRfc3161Authority
+  实现位置：packages/connectors/src/demo.ts → createDemoConnector
