@@ -4,10 +4,26 @@ import type { SystemBinding } from "../../core/src/guard.js";
 import { loadRbacConfig, type RbacConfig } from "../../core/src/rbac.js";
 import type { Connector } from "../../core/src/types.js";
 
+/** One thing a kind of connector found wrong in its settings. It has no room for free text. */
+export interface SettingsProblem {
+  /** Keys and indexes below `settings`; empty when `settings` itself is the problem. */
+  path: readonly (string | number)[];
+  reason: "unknown_key" | "invalid_shape";
+  /** Only with unknown_key: the key that is not known. */
+  key?: string;
+}
 /** A kind of connector a systems file may name. Only kinds compiled into the program exist. */
 export interface ConnectorType {
   name: string;
-  create(): Connector;
+  /**
+   * Leaving this out means the kind takes no settings. Gets undefined when the entry has no
+   * `settings`. Returns an empty array when there is nothing wrong.
+   */
+  checkSettings?(settings: unknown): SettingsProblem[];
+  /** Names that must be set and not empty in the environment when serve or the worker starts. */
+  requiredEnv?: readonly string[];
+  /** Must not throw because of something missing in `env`: the check command passes `{}`. */
+  create(options: { settings: unknown; env: NodeJS.ProcessEnv }): Connector;
 }
 
 export const builtinConnectorTypes: readonly ConnectorType[] = [
@@ -69,6 +85,8 @@ function parse(raw: Uint8Array | string): Record<string, unknown> {
 interface Entry {
   connector: string;
   rbac: RbacConfig;
+  hasSettings: boolean;
+  settings: unknown;
 }
 
 function shape(file: Record<string, unknown>): Entry[] {
@@ -84,7 +102,10 @@ function shape(file: Record<string, unknown>): Entry[] {
     file.systems.forEach((entry: unknown, index) => {
       const path: Path = ["systems", index];
       if (!plainObject(entry)) return void problems.push(problem(path, "invalid_shape"));
-      unknownKeys(entry, ["connector", "rbac"], path);
+      unknownKeys(entry, ["connector", "rbac", "settings"], path);
+      const hasSettings = Object.hasOwn(entry, "settings");
+      if (hasSettings && !plainObject(entry.settings))
+        problems.push(problem([...path, "settings"], "invalid_shape"));
       const connector = entry.connector;
       if (typeof connector !== "string" || connector === "")
         problems.push(problem([...path, "connector"], "invalid_shape"));
@@ -92,7 +113,8 @@ function shape(file: Record<string, unknown>): Entry[] {
         return void problems.push(problem([...path, "rbac"], "invalid_shape"));
       try {
         const rbac = loadRbacConfig(entry.rbac);
-        if (typeof connector === "string") entries.push({ connector, rbac });
+        if (typeof connector === "string")
+          entries.push({ connector, rbac, hasSettings, settings: entry.settings });
       } catch (error) {
         if (!(error instanceof z.ZodError))
           return void problems.push(problem([...path, "rbac"], "invalid_shape"));
@@ -113,18 +135,57 @@ function shape(file: Record<string, unknown>): Entry[] {
   return entries;
 }
 
-function meaning(entries: Entry[], types: readonly ConnectorType[]): SystemBinding[] {
+interface Loaded {
+  systems: SystemBinding[];
+  /** The kind of each entry, in the file's order. */
+  used: ConnectorType[];
+}
+
+function meaning(
+  entries: Entry[],
+  types: readonly ConnectorType[],
+  env: NodeJS.ProcessEnv,
+): Loaded {
   const problems: string[] = [];
   const seen = new Set<string>();
   const systems: SystemBinding[] = [];
+  const used: ConnectorType[] = [];
   entries.forEach((entry, index) => {
     const path: Path = ["systems", index];
     if (seen.has(entry.connector)) problems.push(problem(path, "duplicate_connector"));
     seen.add(entry.connector);
     const type = types.find((candidate) => candidate.name === entry.connector);
     if (!type) return void problems.push(problem([...path, "connector"], "unknown_connector"));
-    const connector = type.create();
-    const tools = new Set(connector.tools().map((tool) => tool.name));
+    const settingsPath: Path = [...path, "settings"];
+    if (!type.checkSettings) {
+      if (entry.hasSettings)
+        return void problems.push(problem(settingsPath, "unexpected_settings"));
+    } else {
+      // Only the path, one of two reason words and a key name are taken from what the kind says.
+      // What it throws may quote a value from the file, so that text is dropped.
+      let found: string[];
+      try {
+        found = type
+          .checkSettings(entry.settings)
+          .map((item) =>
+            item.reason === "unknown_key"
+              ? problem([...settingsPath, ...item.path], "unknown_key", item.key)
+              : problem([...settingsPath, ...item.path], "invalid_shape"),
+          );
+      } catch {
+        return void problems.push(problem(settingsPath, "connector_failed"));
+      }
+      problems.push(...found);
+      if (found.length > 0) return;
+    }
+    let connector: Connector;
+    let tools: Set<string>;
+    try {
+      connector = type.create({ settings: entry.settings, env });
+      tools = new Set(connector.tools().map((tool) => tool.name));
+    } catch {
+      return void problems.push(problem(path, "connector_failed"));
+    }
     for (const [roleName, role] of Object.entries(entry.rbac.roles)) {
       const rolePath: Path = [...path, "rbac", "roles", roleName];
       if (Array.isArray(role.tools))
@@ -137,9 +198,20 @@ function meaning(entries: Entry[], types: readonly ConnectorType[]): SystemBindi
       });
     }
     systems.push({ connector, rbac: entry.rbac });
+    used.push(type);
   });
   if (problems.length > 0) fail(problems);
-  return systems;
+  return { systems, used };
+}
+
+function load(raw: Uint8Array | string, types: readonly ConnectorType[], env: NodeJS.ProcessEnv) {
+  const file = parse(raw);
+  // Counted before anything inside an entry is looked at.
+  if (Array.isArray(file.systems) && file.systems.length > MAX_SYSTEMS) fail(["too_many_systems"]);
+  const reserved: string[] = [];
+  reservedKeys(file, [], reserved);
+  if (reserved.length > 0) fail(reserved);
+  return meaning(shape(file), types, env);
 }
 
 /**
@@ -150,14 +222,9 @@ function meaning(entries: Entry[], types: readonly ConnectorType[]): SystemBindi
 export function loadSystemsConfig(
   raw: Uint8Array | string,
   types: readonly ConnectorType[] = builtinConnectorTypes,
+  env: NodeJS.ProcessEnv = {},
 ): SystemBinding[] {
-  const file = parse(raw);
-  // Counted before anything inside an entry is looked at.
-  if (Array.isArray(file.systems) && file.systems.length > MAX_SYSTEMS) fail(["too_many_systems"]);
-  const reserved: string[] = [];
-  reservedKeys(file, [], reserved);
-  if (reserved.length > 0) fail(reserved);
-  return meaning(shape(file), types);
+  return load(raw, types, env).systems;
 }
 
 function demoBinding(): SystemBinding {
@@ -182,12 +249,29 @@ function demoBinding(): SystemBinding {
   };
 }
 
+/**
+ * `env` given: every kind the file names must find its required variables set and not empty, and
+ * each kind is created with it. Not given: nothing is checked and kinds are created with `{}`.
+ */
 export function createRuntimeSystems(options: {
   demoEnabled: boolean;
   systemsConfig?: Uint8Array | string;
+  env?: NodeJS.ProcessEnv;
+  types?: readonly ConnectorType[];
 }): SystemBinding[] {
-  const fromFile =
-    options.systemsConfig === undefined ? [] : loadSystemsConfig(options.systemsConfig);
+  const env = options.env;
+  const loaded: Loaded =
+    options.systemsConfig === undefined
+      ? { systems: [], used: [] }
+      : load(options.systemsConfig, options.types ?? builtinConnectorTypes, env ?? {});
+  if (env) {
+    // Names only: a value from the environment never goes into the text.
+    const missing = new Set<string>();
+    for (const type of loaded.used)
+      for (const name of type.requiredEnv ?? []) if (!env[name]) missing.add(name);
+    if (missing.size > 0) fail([...missing].map((name) => problem([], "missing_env", name)));
+  }
+  const fromFile = loaded.systems;
   if (options.demoEnabled && fromFile.some((binding) => binding.connector.system === "demo"))
     fail(["demo_conflict"]);
   return [...(options.demoEnabled ? [demoBinding()] : []), ...fromFile];
