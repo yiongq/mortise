@@ -57,3 +57,11 @@
 - 用时（开放问题的后一半）：`checks` 2 分 33 秒，`pg` 1 分 38 秒，`spec-check` 20 秒，`ci-ok` 6 秒，整次约 3 分钟。每个 job 若按整分钟向上取整，一次约 7 分钟，每月 2000 分钟约够 280 次；取整规则官方页面没写，这是估计。够正常开发用，没有去问 owner。
 - 验收 7：临时分支 `tmp-ci-red-check` 在 `tests/repo/commit-hook.test.ts` 加一条必然失败的断言，开草稿 PR yiongq/mortise#3（actions/runs/47260226238）：`checks` 失败（839 条里 1 条失败），`spec-check` 失败，`pg` 成功，`ci-ok` 失败。PR 已关闭、没合并；临时分支本地和远端都还在，没删。
 
+## 验收 · 2026-12-04
+走查：agent 在本机和 GitHub 上跑，原始输出贴在对话里。没有界面，录制是命令和输出的原样留档：`.sdd/local/walkthrough/restore-hooks-ci/run-1.txt`。
+- 场景一 · 暂存一个格式不对的 `.ts` 文件再提交，`format` 失败，没有产生新提交（验收 1）
+- 场景二 · 提交信息 `update stuff` 被 commitlint 拒绝，没有产生新提交；合规的提交照常通过，一次 3.7 秒左右，沙箱里也能跑（验收 2、3）
+- 场景三 · PR yiongq/mortise#2 四项检查全部成功；临时 PR yiongq/mortise#3 弄坏一条测试后 `checks` 和 `ci-ok` 失败（验收 6、7）
+- 验收 8（文档）：请 owner 在 PR 的改动里看 README.md 和 AGENTS.md。
+- owner 的回复：没有逐个场景说对或不对，直接回了「restore-hooks-ci 改 implemented」。当场记下的不对之处：没有。
+
