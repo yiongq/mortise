@@ -289,6 +289,39 @@ test("connector-settings 规矩: 连接器乱写的原因词不进报错", () =>
   expect(message.toLowerCase()).not.toContain("sentinel");
 });
 
+test.each(["checkSettings", "create", "tools"] as const)(
+  "connector-settings 验收 11: 连接器的 %s 抛错时报 connector_failed，不带错误原文",
+  (where) => {
+    const boom = (): never => {
+      throw new Error("SENTINEL-6m7n-thro");
+    };
+    const created = vi.fn();
+    const type: ConnectorType = {
+      name: "bravo",
+      checkSettings: where === "checkSettings" ? boom : () => [],
+      create: (options) => {
+        created(options);
+        if (where === "create") boom();
+        return { system: "bravo", tools: where === "tools" ? boom : () => [], execute: neverRuns };
+      },
+    };
+    const other = S("charlie");
+    const file = {
+      systems: [bravoEntry({ tables: ["x"] }, []), { ...bravoEntry({}, []), connector: "charlie" }],
+    };
+    const message = messageOf(() => loadSystemsConfig(text(file), [type, other.type]));
+    expectParts(message, [
+      where === "checkSettings"
+        ? "systems.0.settings: connector_failed"
+        : "systems.0: connector_failed",
+      // 别的条目的问题仍然一起报。
+      "systems.1.settings.tables: invalid_shape",
+    ]);
+    expect(message.toLowerCase()).not.toContain("sentinel");
+    expect(created).toHaveBeenCalledTimes(where === "checkSettings" ? 0 : 1);
+  },
+);
+
 test("connector-settings 规矩: missing_env 排在加载成功之后、demo_conflict 之前", () => {
   const bravo = S("bravo", ["BRAVO_SECRET"]);
   const wrongTool = text({ systems: [bravoEntry({ tables: ["x"] }, ["bravo_z_read"])] });

@@ -87,11 +87,12 @@ export function createRuntimeSystems(options: {
   1. 这种连接器不提供 `checkSettings`，条目却写了 `settings`：原因 `unexpected_settings`，位置到 `settings`。
   2. 提供了 `checkSettings`：调它一次，返回的每个问题报一条，位置是 `systems`、条目下标、`settings` 再接上问题自己的 `path`，原因是问题的 `reason`，`unknown_key` 另带 `key`。
   3. 调 `create({ settings, env })`，用它返回的连接器的 `tools()` 查 `unknown_tool`，规则和原来相同。
+  这三项里连接器的函数抛了错，按下面说的 `connector_failed` 报。
   这一步里所有条目的所有问题仍然一次报全。
 
 `createRuntimeSystems` 在 `env` 给了的时候，对文件里每个条目的那种连接器查 `requiredEnv`：有哪个名字在 `env` 里没设或是空字符串，就抛错，原因 `missing_env`，`message` 里带那个环境变量的名字；缺了几个报几个。这项检查排在 `loadSystemsConfig` 成功之后、`demo_conflict` 检查之前。
 
-报错的 `message` 仍然不带文件里写的任何值，`settings` 里的值也算。`checkSettings` 返回的 `key` 是键名，可以出现；`SettingsProblem` 里没有别的自由文字；`reason` 不是那两个词时按 `invalid_shape` 报。连接器的 `checkSettings`、`create`、`tools()` 自己抛错时，错误原文会原样穿出去，加载函数不接；所以每种收设置的连接器要在自己的 spec 里保证这三个函数对任何 JSON 值都不抛错。环境变量的值不出现在任何报错里，名字可以出现。
+报错的 `message` 仍然不带文件里写的任何值，`settings` 里的值也算。`checkSettings` 返回的 `key` 是键名，可以出现；`SettingsProblem` 里没有别的自由文字；`reason` 不是那两个词时按 `invalid_shape` 报。`path` 里只放键名和数组下标，这一点靠各连接器自己守。连接器的 `checkSettings`、`create`、`tools()` 抛错时，加载函数接住，报原因 `connector_failed`，错误原文不进报错：`checkSettings` 抛的，位置到 `settings`；`create` 或 `tools()` 抛的，位置到条目。这个条目后面的项不再查，别的条目照查。环境变量的值不出现在任何报错里，名字可以出现。
 
 ### 4. 服务、后台进程、检查命令
 - 服务（`packages/server/src/cli/serve.ts` → `startServe`）和后台进程（`packages/server/src/cli/worker.ts` → `runWorker` 默认的系统工厂）调 `createRuntimeSystems` 时把进程的环境变量传进 `env`。缺环境变量和别的配置错误一样：不启动，服务不建数据库连接池，日志只写一条 `startup_failed`。
@@ -111,7 +112,8 @@ systems-config「4. 检查的先后和报错」：第 5 步认识 `settings` 键
 - systems-config 的验收 1 到 17 对应的现有测试一条不改就全部通过。
 - 把一个 12 个字符以上、别处不会出现的标记串放在 `settings` 里任何一个值的位置上，并让这份文件在那里或别处出错，`loadSystemsConfig` 抛出的 `message` 里都没有这个标记串。
 - `createRuntimeSystems` 抛 `missing_env` 时，`message` 里没有 `env` 里任何一个变量的值。
-- `checkSettings` 返回了问题的条目，`create` 不被调用。
+- `checkSettings` 返回了问题或抛了错的条目，`create` 不被调用。
+- 连接器的函数抛出的错误文字不出现在 `loadSystemsConfig` 抛出的 `message` 里。
 - `packages/core`、`packages/connectors` 的公开导出不变；内置连接器种类清单这次仍然只有 `demo`。
 
 ## 防谁和怎么定级
@@ -139,10 +141,12 @@ S 的 `checkSettings` 规则：收到的不是对象（含 `undefined`），返�
 8. 种类清单里 S(bravo) 另带 `requiredEnv: ["BRAVO_SECRET", "BRAVO_OTHER"]`，文件是验收 2 的那一条。下面都调 `createRuntimeSystems({ demoEnabled: false, systemsConfig: 文件, types: 清单, env })`。`env` 是 `{ BRAVO_SECRET: "SENTINEL-7a8b-envv" }` 时抛错，`message` 里有 `missing_env`、`BRAVO_OTHER`，没有 `BRAVO_SECRET`，没有 `SENTINEL-7a8b-envv`；`env` 是 `{ BRAVO_SECRET: "", BRAVO_OTHER: "v" }` 时抛错，`message` 里有 `missing_env`、`BRAVO_SECRET`；`env` 是 `{ BRAVO_SECRET: "a", BRAVO_OTHER: "b" }` 时成功；不给 `env` 时成功。文件里没有 `bravo` 这一条（`{ "systems": [] }`）、`env` 是空对象时也成功。
 9. `runSystemsCheck` 的参数是一份合法的最小文件的路径、`env` 传 `{}` 时结果是 0；参数是验收 4 那份文件的路径时结果是 1，错误输出里有 `unexpected_settings`。
 10. 服务和后台进程这一侧，测试用模块替换把内置清单换成只有带 `requiredEnv: ["BRAVO_SECRET"]` 的 S(bravo)，`SYSTEMS_CONFIG_FILE` 指向验收 2 那一条的文件。调 `startServe`（其余准备照 systems-config 验收 14）：环境变量里没有 `BRAVO_SECRET` 时返回的 Promise 被拒绝，`message` 里有 `missing_env`，`createPool` 一次都没被调用；加上 `BRAVO_SECRET=v` 后 `createPool` 被调用，S 的 `create` 收到的 `env.BRAVO_SECRET` 是 `v`。调 `runWorker`（其余准备照 systems-config 验收 15）：没有 `BRAVO_SECRET` 时 `startRuntime` 没被调用；加上后 `startRuntime` 被调用，收到的 `systems` 有一项且 `connector.system` 是 `bravo`。同样的替换下，`runSystemsCheck` 检查这份文件、`env` 传 `{}` 时结果是 0。
+11. 自造三种 `bravo`，分别在 `checkSettings`、`create`、`tools()` 里抛 `message` 是 `SENTINEL-6m7n-thro` 的错；文件两条，第 0 条 `bravo` 的 `settings` 是 `{ tables: ["x"] }`，第 1 条 S(charlie) 的 `settings` 是 `{}`。三种各加载一次，都抛错，`message` 里有 `connector_failed`，位置读得出 `systems`、`0`（`checkSettings` 抛的还读得出 `settings`），同时有第 1 条的 `invalid_shape`，不分大小写没有 `sentinel`；`checkSettings` 抛错的那种，`create` 没被调用。
 
 ## 开放问题
 （无）
 
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
-- 2026-12-05 · 接口第 3 节、验收 7 · 独立评审：验收 7 多守两处（`settings` 不是对象、不收设置的连接器），写明 `reason` 乱写时按 `invalid_shape` 报、连接器抛错不由加载函数接（都是收紧或澄清） · 见 log.md 评审记录
+- 2026-12-05 · 接口第 3 节、验收 7 · 独立评审：验收 7 多守两处（`settings` 不是对象、不收设置的连接器），写明 `reason` 乱写时按 `invalid_shape` 报、`path` 只放键名和下标（收紧或澄清） · ee42be2
+- 2026-12-05 · 接口第 3 节、规矩、验收 11 · 新增机制，owner 点名「加载函数接住连接器的错」：连接器的函数抛错时报 `connector_failed`、不带错误原文，取代上一行提交里「加载函数不接」的写法 · 见 log.md 第 2、3 轮评审
