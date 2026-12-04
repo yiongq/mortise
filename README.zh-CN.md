@@ -1,0 +1,149 @@
+<div align="center">
+
+<h1><img src="docs/assets/banner.svg" alt="Mortise" width="100%"></h1>
+
+**AI 技能和企业系统之间的治理底座。**
+
+[![CI](https://github.com/yiongq/mortise/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yiongq/mortise/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+![Node](https://img.shields.io/badge/node-%E2%89%A5%2022.15-339933.svg)
+![Status](https://img.shields.io/badge/status-pre--release-orange.svg)
+
+[English](README.md) · **简体中文**
+
+</div>
+
+AI 技能要读写企业系统时，都先经过 Mortise：按调用者本人的权限判定，写操作先审批，同样的请求不重复执行，每一步进签名审计链。
+
+名字取自榫卯的「卯」：各行业的技能包是榫，插在同一个底座上。
+
+> [!NOTE]
+> Mortise 还没有发布版本，接口可能还会变。
+
+## 它保证什么
+
+| | 保证 | 怎么做到 |
+|---|---|---|
+| 🔐 | **按调用者本人的权限** | 每个请求都带着背后那个人的身份。角色、工具白名单、行级过滤和字段脱敏决定这个人能看什么、能做什么。 |
+| ✋ | **写操作先审批** | 需要审批的写操作不会直接执行，先返回一个审批链接；有人在审批网页上批了才执行。 |
+| ♻️ | **同样的请求只执行一次** | 请求带幂等键。重放返回存下的旧结果；不同的请求用了同一个键，按冲突拒绝。 |
+| 🧾 | **每一步都有记录** | 每个租户一条哈希链式的审计记录，用 Ed25519 签名，定期交给 RFC 3161 时间戳服务盖时间戳，可以离线校验。 |
+
+## 架构
+
+<p align="center">
+  <img src="docs/assets/architecture.zh-CN.svg" alt="Mortise 架构图：AI 客户端调用服务入口，治理核心依次查角色、幂等、归属和审批，在同一个事务里写业务数据、发件箱和签名审计记录，连接器去调企业系统和时间戳服务" width="100%">
+</p>
+
+依赖只朝一个方向：`connectors` 只能依赖 `core`，`server` 可以依赖 `core` 和 `connectors`，`core` 两个都不依赖。`pnpm lint:deps` 会检查。
+
+## 一次写操作怎么走
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Approver as 审批人
+    participant Skill as AI 技能
+    participant Server as 服务入口
+    participant Core as 治理核心
+    participant DB as PostgreSQL
+    participant System as 企业系统
+
+    Skill->>Server: 工具调用 + 幂等键
+    Server->>Server: 验明身份 → 租户和角色
+    Server->>Core: 调用者 + 工具调用
+    Core->>DB: 这个键见过吗？
+    alt 同样的请求已经执行过
+        DB-->>Skill: 返回旧结果，不再执行
+    else 新请求
+        Core->>Core: 角色 → 白名单 → 归属预检
+        Core-->>Skill: 需要审批 + 审批链接
+        Approver->>Server: 在网页上批准
+        Skill->>Server: 同样的调用，同一个键
+        rect rgba(124, 58, 237, 0.08)
+            Note over Core,DB: 同一个事务
+            Core->>DB: 占幂等键 · 消费审批单 · 业务写入
+            Core->>DB: 发件箱消息 · 签名审计记录
+        end
+        Core->>System: 提交后当场投递
+        Note over DB,System: 发不出去就由后台进程按退避重试
+        Core-->>Skill: 结果
+    end
+```
+
+读操作的路更短：验身份、查角色和白名单，连接器在只读的租户事务里执行，结果做行级过滤和字段脱敏，再写一条审计。审计写失败就不返回数据。
+
+## 仓库里有什么
+
+| 目录 | 内容 |
+|---|---|
+| `packages/core` | 权限与行级过滤、审批、幂等、签名审计链、发件箱与投递、时间戳锚定、数据库迁移 |
+| `packages/server` | HTTP 与 MCP 入口、身份与令牌、OAuth 登录（Casdoor）、审批网页、后台进程、命令行工具 |
+| `packages/connectors` | RFC 3161 时间戳客户端、合成的演示连接器 |
+| `tests` | 上面三个包的单元测试、真库测试、浏览器测试和仓库级守卫 |
+
+### 对外的入口
+
+| 入口 | 地址 |
+|---|---|
+| REST 工具调用 | `POST /api/v1/tools/{tool}` |
+| MCP 工具调用 | `/mcp` |
+| OpenAPI 文档 | `/api/openapi-3.1.json`, `/api/openapi-3.0.json` |
+| 审批接口和网页 | `/approvals`, `/login` |
+| 健康检查 | `/health/live`, `/health/ready` |
+
+同时提供 MCP 和 OpenAPI 两种接口，AI 客户端和编排平台都能接，不绑定某一家。
+
+### 校验审计记录
+
+```mermaid
+flowchart LR
+    chain[("每租户一条<br/>审计链")] -->|"audit-export"| file["JSONL 导出文件"]
+    chain -->|"每小时，或每新增 1000 条"| anchor["链头摘要"]
+    anchor --> authority["RFC 3161<br/>时间戳服务"]
+    authority -->|"回执"| chain
+    file --> verify{"离线<br/>校验"}
+    verify -->|"Node"| a["哈希链<br/>和签名"]
+    verify -->|"OpenSSL 3"| b["时间戳<br/>回执"]
+```
+
+导出的审计文件不用连运行中的系统就能校验：哈希链和 Ed25519 签名由 Node 验，时间戳回执由 OpenSSL 3 验。
+
+## 还没有的
+
+- 行业技能包。制造业先做，以 Anthropic 开源的技能包为基础，按国内的法规和业务系统做适配。
+- 面向技能的统一写入入口。
+- 真实业务系统的连接器。计划先接飞书；现在只有一个合成的演示连接器。
+- 安装和部署文档。
+
+## 开发
+
+需要 Node 22.15 以上和 pnpm 10.30。
+
+```sh
+pnpm install
+pnpm exec lefthook install   # 装提交钩子，每个克隆跑一次
+pnpm check                   # 格式、代码检查、类型检查、单元测试
+pnpm test:pg                 # 真库测试，要先用 scripts/pg-test-up.sh 起本机 PostgreSQL
+```
+
+用到 TypeScript、PostgreSQL、Hono、MCP 服务端 SDK、zod 和 OpenTelemetry。版本和每项为什么选，见[架构总览](docs/architecture/overview.md)。
+
+## 文档
+
+项目按规格驱动开发：先写 spec，再实现。
+
+| 文档 | 讲什么 |
+|---|---|
+| [架构总览](docs/architecture/overview.md) | 模块和边界、数据流、技术栈 |
+| [总参考](docs/architecture/master-reference.md) | 目标、不做什么、阶段表 |
+| [spec 索引](docs/README.md) | 每份 spec 和它的状态 |
+| [AGENTS.md](AGENTS.md) | AI 编码 agent 在这个仓库里干活的规矩 |
+
+## 安全
+
+发现漏洞请私下报告，见 [SECURITY.md](SECURITY.md)。
+
+## 许可证
+
+Apache License 2.0，全文见 [LICENSE](LICENSE)。从其他仓库搬入的代码登记在 [NOTICE](NOTICE)。
