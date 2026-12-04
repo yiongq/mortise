@@ -38,7 +38,8 @@
 | `feishu_rejected` | 飞书明确拒绝，比如列名对不上、行数满了 | 看记录里的错误码，改设置或表格 |
 | `feishu_outcome_unknown` | 这条消息入箱超过 1 小时还没投成，不再重发 | 人去飞书表格里核对有没有这一行，没有就重新提一次 |
 | `feishu_unknown_table`、`feishu_invalid_input` | 消息入箱以后设置改了：那张表删了、不再可写，或列对不上了 | 设置改回去也不会重发；按现在的设置重新提一次 |
-| `feishu_wrong_tenant`、`feishu_unknown_operation` | 消息不是这个租户的，或不是连接器认识的操作；正常用不会出现 | 当成程序问题报出来 |
+| `feishu_wrong_tenant` | 消息入发件箱时的租户和现在设置里的 `tenantId` 对不上；发件箱里还有旧消息时改了 `tenantId` 就会出现 | 核对设置里的 `tenantId` 最近有没有改过；没改过再当成程序问题报出来 |
+| `feishu_unknown_operation` | 消息不是连接器认识的操作；正常用不会出现 | 当成程序问题报出来 |
 
 ## 修订
 - 2026-12-05 · 建立，只写了接飞书的配置 · 第一个要配外部系统的连接器 · feishu-connector
