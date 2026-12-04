@@ -1,8 +1,9 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { loadRbacConfig } from "../../packages/core/src/rbac.js";
@@ -153,6 +154,12 @@ test("systems-config 验收 6: 不认识的键、缺键、类型不对都报错"
     messageOf(() => loadSystemsConfig(text({ systems: [{ connector: "demo" }] }))),
     ["systems", "0", "rbac", "invalid_shape"],
   );
+  const rbac = { roles: { clerk: minimalRole() } };
+  for (const entry of [{ rbac }, { connector: 5, rbac }, { connector: "", rbac }])
+    expectParts(
+      messageOf(() => loadSystemsConfig(text({ systems: [entry] }))),
+      ["systems", "0", "connector", "invalid_shape"],
+    );
   expectParts(
     messageOf(() => loadSystemsConfig(text(minimal({ tools: "demo_read" }, "clerk")))),
     ["systems", "0", "rbac", "roles", "clerk", "tools", "invalid_shape"],
@@ -223,6 +230,32 @@ test("systems-config 验收 10: 同一步里多处写错一次全报", () => {
     messageOf(() => loadSystemsConfig(text(shape), alphaBravo)),
     ["rabc", "extraKey"],
   );
+  const sameObject = {
+    systems: [
+      {
+        connector: "alpha",
+        rabc: 1,
+        extraKey: 1,
+        rbac: {
+          roles: {
+            clerk: { tools: ["a_read"], rows: [{ field: "o", equals: "a", operator: 1, zzz: 1 }] },
+            other: { tools: "a_read" },
+          },
+        },
+      },
+    ],
+  };
+  expectParts(
+    messageOf(() => loadSystemsConfig(text(sameObject), alphaBravo)),
+    ["rabc", "extraKey", "operator", "zzz", "other", "invalid_shape"],
+  );
+  // 工具名只按这一条自己的连接器查，别的种类有这个名字不算数。
+  expectParts(
+    messageOf(() =>
+      loadSystemsConfig(text({ systems: [entryFor("alpha", ["b_read"])] }), alphaBravo),
+    ),
+    ["unknown_tool"],
+  );
   const meaning = { systems: [entryFor("nosuch", ["a_read"]), entryFor("bravo", ["b_raed"])] };
   expectParts(
     messageOf(() => loadSystemsConfig(text(meaning), alphaBravo)),
@@ -270,6 +303,31 @@ const sentinelCases: [string, string, string][] = [
       }),
     ),
   ],
+  [
+    "重复的连接器名",
+    "SENTINEL-8b1f-dupl",
+    text({
+      systems: [
+        entryFor("SENTINEL-8b1f-dupl", ["demo_read"]),
+        entryFor("SENTINEL-8b1f-dupl", ["demo_read"]),
+      ],
+    }),
+  ],
+  [
+    "审批里的工具名",
+    "SENTINEL-4e7c-appr",
+    text(minimal({ tools: ["demo_write"], approval: ["SENTINEL-4e7c-appr"] })),
+  ],
+  [
+    "带条件的审批里的工具名",
+    "SENTINEL-3c9a-when",
+    text(
+      minimal({
+        tools: ["demo_write"],
+        approval: [{ tool: "SENTINEL-3c9a-when", when: { field: "amount", gt: 1 } }],
+      }),
+    ),
+  ],
   ["不合法 JSON 里的片段", "SENTINEL-json-5a1c", '{"systems":[{"connector":SENTINEL-json-5a1c}]}'],
 ];
 
@@ -300,6 +358,10 @@ test("systems-config 验收 13: 太大、太多、不是 JSON 都拒绝", () => 
   } finally {
     parse.mockRestore();
   }
+  expect(messageOf(() => loadSystemsConfig("é".repeat(600_000)))).toContain("too_large");
+  // 按 Latin-1 存的文件：字节 0xF6 不是合法的 UTF-8。
+  const latin1 = Buffer.from(text(minimal({ ...minimalRole(), mask: ["größe"] })), "latin1");
+  expect(messageOf(() => loadSystemsConfig(latin1))).toContain("invalid_json");
   expect(messageOf(() => loadSystemsConfig("not json"))).toContain("invalid_json");
   expect(messageOf(() => loadSystemsConfig("[]"))).toContain("invalid_json");
   const many = { systems: Array.from({ length: 33 }, () => ({ connector: "nosuch", rabc: 1 })) };
@@ -361,7 +423,7 @@ test("systems-config 规矩: 权限配置的五层上多一个不认识的键都
 });
 
 test("systems-config 规矩: 连接器只能来自种类清单", () => {
-  for (const name of ["./x.js", "/tmp/x.js", "node:fs"])
+  for (const name of ["./x.js", "/tmp/x.js", "node:fs", "DEMO"])
     expect(
       messageOf(() => loadSystemsConfig(text({ systems: [entryFor(name, ["demo_read"])] }))),
     ).toContain("unknown_connector");
@@ -395,6 +457,13 @@ test("systems-config 验收 14: 文件有错时服务不启动也不连数据库
   });
   await expect(startServe(env(minimalFile), reached as never)).rejects.toThrow();
   expect(reached).toHaveBeenCalledTimes(1);
+  const conflict = vi.fn(() => {
+    throw new Error("synthetic pool");
+  });
+  await expect(
+    startServe({ ...env(minimalFile), SERVER_DEMO_ENABLED: "true" }, conflict as never),
+  ).rejects.toThrow("demo_conflict");
+  expect(conflict).not.toHaveBeenCalled();
   for (const systemsFile of [badFile, "", join(dir, "missing.json")]) {
     const createPool = vi.fn(() => {
       throw new Error("synthetic pool");
@@ -470,7 +539,19 @@ test("systems-config 验收 16: 检查命令的退出码和输出", async () => 
   expect((await check(["--"])).code).toBe(1);
   expect((await check([minimalFile, nosuchFile])).code).toBe(1);
   expect((await check(["systems.json"], { INIT_CWD: dir })).code).toBe(0);
-});
+  // 命令行入口：真起一个进程，看退出码。
+  const entry = fileURLToPath(
+    new URL("../../packages/server/src/cli/systems-check.ts", import.meta.url),
+  );
+  const spawn = (file: string) =>
+    spawnSync(process.execPath, ["--import", "tsx", entry, "--", file], { encoding: "utf8" });
+  const good = spawn(minimalFile);
+  expect([good.status, good.stdout, good.stderr]).toEqual([0, "ok\n", ""]);
+  const bad = spawn(nosuchFile);
+  expect(bad.status).toBe(1);
+  expect(bad.stdout).toBe("");
+  expect(bad.stderr).toContain("unknown_connector");
+}, 30_000);
 
 test("systems-config 验收 17: 读文件只读普通文件，超限就拒绝", async () => {
   const atLimit = join(dir, "at-limit.json");
@@ -485,9 +566,9 @@ test("systems-config 验收 17: 读文件只读普通文件，超限就拒绝", 
       readSystemsConfigFile({ SYSTEMS_CONFIG_FILE: file, ...extra });
   expect(readSystemsConfigFile({})).toBeUndefined();
   expect(read(atLimit)()).toHaveLength(1_048_576);
-  expect(read(overLimit)).toThrow("too_large");
+  expect(messageOf(read(overLimit))).toBe("too_large");
   for (const file of ["", dir, fifo, join(dir, "missing.json")])
-    expect(read(file)).toThrow("unreadable");
+    expect(messageOf(read(file))).toBe("unreadable");
   expect(Buffer.from(read("systems.json", { INIT_CWD: dir })()!).toString()).toBe(text(minimal()));
   const errors: string[] = [];
   const io = { out: () => {}, err: (chunk: string) => void errors.push(chunk) };

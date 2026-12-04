@@ -15,7 +15,7 @@ export const builtinConnectorTypes: readonly ConnectorType[] = [
 ];
 
 /** Most bytes of a systems file, the same cap as MAX_IDENTITY_FILE_BYTES. */
-export const MAX_SYSTEMS_CONFIG_BYTES = 1024 * 1024;
+const MAX_SYSTEMS_CONFIG_BYTES = 1024 * 1024;
 const MAX_SYSTEMS = 32;
 
 type Path = readonly (string | number)[];
@@ -30,7 +30,8 @@ function problem(path: Path, reason: string, detail?: string): string {
 }
 
 function fail(problems: string[]): never {
-  throw new Error(`systems configuration rejected: ${problems.join("; ")}`);
+  // The prefix must not hold a word that is also part of a position, such as "systems".
+  throw new Error(`configuration rejected: ${problems.join("; ")}`);
 }
 
 function plainObject(value: unknown): value is Record<string, unknown> {

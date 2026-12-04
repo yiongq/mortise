@@ -41,7 +41,7 @@
 | 8 | 单元 | systems-config 验收 8: 权限里连接器没有的工具名报错 | test | — |
 | 9 | 单元 | systems-config 验收 9: 名字叫 __proto__ 的键一律拒绝 | test | — |
 | 10 | 单元 | systems-config 验收 10: 同一步里多处写错一次全报 | test | — |
-| 11 | 单元 | systems-config 验收 11、规矩: 报错不带文件里的值（六处各一条） | test | — |
+| 11 | 单元 | systems-config 验收 11、规矩: 报错不带文件里的值（九处各一条） | test | — |
 | 12 | 单元 | systems-config 验收 12: 演示开关和文件同时开 demo 报错 | test | — |
 | 13 | 单元 | systems-config 验收 13: 太大、太多、不是 JSON 都拒绝 | test | — |
 | 14 | 单元 | systems-config 验收 14: 文件有错时服务不启动也不连数据库 | test | — |
