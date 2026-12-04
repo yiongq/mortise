@@ -49,3 +49,4 @@
 - [建议] 复审新看到的，不算进结论：spec「接口」写「新建三个文件，改四个」，修复又新建了 tests/repo/ci-workflow.test.ts，「接口」没列它，也没记修订 · 证据：spec.md「接口」原文；`git diff --stat a6e71e2 9b7ce13` · 不修：只算建议（在「接口」补一行并记修订，属澄清）
 
 退化检查（修复有没有改坏别的）：9b7ce13 没动 ci.yml、lefthook.yml 和生产代码；新测试只读 ci.yml，跑脚本用的 bash 在 CI 的 ubuntu 机器上有；`pnpm check` 本机格式、lint、类型检查全过，单元测试 839 条只红沙箱里已知的 cli.test.ts 那一条，tests/repo 88 条全过；docs/README.md 里 00 那行变了，是 `--index` 按 00-baseline plan.md 的「需要你」重新生成的，和 main 上一致，不是退化。没发现退化。
+单点核对：a1e32bf · spec.md：「接口」把「新建三个文件」改成四个，并列上 tests/repo/ci-workflow.test.ts（9b7ce13 已有的文件），「修订记录」加一行；验收标准和「一直要成立的规矩」没动，属澄清，没有放宽要求 · 通过
