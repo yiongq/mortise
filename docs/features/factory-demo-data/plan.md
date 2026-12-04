@@ -1,7 +1,7 @@
 # factory-demo-data · plan
 
 ## 当前 / 需要你
-当前：第 2–7 步做完并提交（生成器、9 张表、11 处答案、默认种子的数据、AGENTS.md 一行）。正在做第 8 步：独立评审。
+当前：第 8 步。评审第 1 轮不通过（3 条 major 都是测试测不出），已在 aeca83a 处置完，等复审。
 需要你：无。
 
 ## 步骤
@@ -17,7 +17,7 @@
 - [ ] 10. owner 验收 → 改 Status
 
 ## 交接
-2026-12-04：分支 `factory-demo-data`（从 `phase1-specs` 开出来，没推送）。已做：`scripts/factory-demo-data/generate.ts`、`tests/repo/factory-demo-data.test.ts`（验收 1–12、14）、默认种子生成的 `demo-data/`、`pnpm demo-data:factory`、AGENTS.md「开发」加了一行。和 plan 第 2 步不一样的一处：`demo-data` 没有加进 `format` 的路径清单，因为 oxfmt 会改写生成的 JSON，验收 12 就对不上了；只加了 `scripts/factory-demo-data`。这个分支叠在 systems-config 的提交上，`spec-check` 的 `review` 会因此替 systems-config 报拦，等 systems-config 的 PR 合进 main 后把这个分支变基过去就没有了。下一步：第 8 步独立评审，记录进 log.md。
+2026-12-04：分支 `factory-demo-data`（叠在 `phase1-specs` 上，没推送）。评审第 1 轮（审过 213d02b）不通过，处置在 aeca83a：验收 2、7、8、9 收紧，新增验收 15（命令只换自己的两个目录）、16（种子范围）；生成器改了待料和保养的文字、保养计划的上次完成跟工单走、不带 `--out` 固定写仓库根的 `demo-data`；数据已重新生成。和 plan 第 2 步不一样的一处照旧：`demo-data` 不进 `format` 的路径清单。`spec-check` 的 `review` 还会替 systems-config 报拦，等它的 PR 合进 main 后把这个分支变基过去。下一步：复审通过后做第 9 步走查准备。
 
 ## Open
 （无）
