@@ -1,8 +1,9 @@
 # fix-rbac-rows
 
-Status: draft
+Status: ready
 Tier: heavy — 碰权限：行过滤规则写错键被悄悄丢掉，放出去的数据和写配置的人以为的不一样
 Changes: 00 §接口（增补）
+Approved: ready · 2026-12-04 · 「fix-rbac-rows 改 ready，D1=A」 · 对话
 
 ## 给你看的一页
 做什么：权限配置里的 `rows` 是行过滤规则，规定一个角色只能碰哪些行。现在一条规则里多写或写错的键不报错，被悄悄丢掉，剩下的部分照常生效。比如想写「金额小于 1000」，写成 `{ field: "amount", op: "lt", equals: 1000 }`，系统读成「金额等于 1000」，没有任何提示。这次改成：规则里出现不认识的键，加载配置时就报错。根因是 `packages/core/src/rbac.ts` 里 `rowRuleSchema` 没设成严格模式；同一份配置的其它几层都设了，只漏了这一层。

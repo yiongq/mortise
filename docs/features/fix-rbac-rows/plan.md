@@ -1,8 +1,8 @@
 # fix-rbac-rows · plan
 
 ## 当前 / 需要你
-当前：spec 还是 draft，等 owner 批。
-需要你：读 spec 的「给你看的一页」，批 ready。请回一句点名这份的话，比如「fix-rbac-rows 改 ready」。
+当前：owner 2026-12-04 批了 ready（D1 选 A），在做第 1 步。
+需要你：现在不用做什么；第 4 步走查时请你看两个场景。
 
 ## 步骤
 - [ ] 1. 在 `tests/core/guard.test.ts` 写验收 1–6 和那条规矩的测试，验收 5 里 `createRuntimeSystems` 的那一半放 `tests/server/demo.test.ts`；用例名带「fix-rbac-rows 验收 N」，验收 1 的带「复现」；跑一遍，确认验收 1、2、3、4、6 是红的
