@@ -38,4 +38,4 @@ pnpm test:pg          # 真库测试，要先用 scripts/pg-test-up.sh 起本机
 
 ## 许可证
 
-待定。
+Apache License 2.0，全文见 [LICENSE](LICENSE)。从其他仓库搬入的代码登记在 [NOTICE](NOTICE)。

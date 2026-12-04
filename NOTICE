@@ -1,0 +1,43 @@
+Mortise
+Copyright 2026 yiongq
+
+本项目按 Apache License 2.0 授权，全文见 LICENSE。
+
+从其他仓库搬入的代码（逐条登记：本仓库的文件 ← 来源仓库 · 原路径 · 提交号 · 原许可证）：
+- 整个底座（packages/core、packages/server、packages/connectors 和对应的测试）← biz-agent-kit · 提交 e8dfa4b · Apache-2.0（同一位版权人）
+- packages/core/src/approvals.ts ← mcp-foundry · packages/core/src/approvals.ts · 5a53f06 · MIT
+- packages/core/src/audit-chain.ts ← mcp-foundry · packages/core/src/audit-chain.ts · 5a53f06 · MIT
+- packages/core/src/audit-export.ts ← mcp-foundry · packages/core/src/audit-chain.ts · 5a53f06（摘要与签名校验） · MIT
+- packages/core/src/canonical-json.ts ← mcp-foundry · packages/core/src/audit.ts · 5a53f06 · MIT
+- packages/core/src/guard.ts ← mcp-foundry · packages/core/src/guard.ts · 5a53f06 · MIT
+- packages/core/src/rbac.ts ← mcp-foundry · packages/core/src/rbac.ts · 5a53f06 · MIT
+- packages/server/src/jwks.ts ← mcp-foundry · packages/server/src/jwks.ts · 5a53f06 · MIT
+- packages/server/src/token.ts ← mcp-foundry · packages/server/src/token.ts · 5a53f06 · MIT
+- tests/core/audit-export.test.ts ← mcp-foundry · packages/core/src/audit-chain.test.ts · 5a53f06（篡改场景） · MIT
+- tests/core/guard.approval.test.ts ← mcp-foundry · packages/core/src/guard.approval.test.ts · 5a53f06 · MIT
+- tests/core/guard.test.ts ← mcp-foundry · packages/core/src/guard.test.ts · 5a53f06 · MIT
+- tests/core/roles.test.ts ← mcp-foundry · packages/core/src/roles.test.ts · 5a53f06 · MIT
+
+上面来自 mcp-foundry 的文件按下面的 MIT 许可证取得（同一位版权人），在本仓库里改写过；每个文件的第一行写着它的来源。
+
+MIT License
+
+Copyright (c) 2026 yiongq
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
