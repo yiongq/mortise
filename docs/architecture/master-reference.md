@@ -5,7 +5,7 @@
 ## 目标和不做
 定位：Mortise 是企业 Agent 治理底座，管住 AI 在企业系统里能做什么。底座是核心：按调用者本人权限判定、写操作先审批、同样的请求不重复执行、每一步进签名审计链。给公司用，按产品做，不是演示。
 
-技能包：插在底座上，以 Anthropic 开源的技能包为基础，按国内法规准则和业务系统做适配，不是简单翻译成中文。owner 点名的两个来源：`anthropics/knowledge-work-plugins`（2026-12-04 核实：公开，Apache-2.0）和 Claude for Manufacturing（2026-12-04 核实：Anthropic 2026-11-12 发布的官方插件，只在 claude.ai 插件目录里，不在 GitHub，没有声明开源许可证，所以不能拿来改编，只能参考它公开介绍的功能自己写；GitHub 上同名的第三方仓库 `gp187/Claude-for-manufacturing` 没有许可证，也不能用）。其它可改编的官方仓库：`anthropics/financial-services`、`claude-for-legal`、`claude-for-financial-advisors`（Apache-2.0）。
+技能包：插在底座上，以 Anthropic 开源的技能包为基础，按国内法规准则和业务系统做适配，不是简单翻译成中文。owner 点名的两个来源：`anthropics/knowledge-work-plugins`（2026-12-04 核实：公开，Apache-2.0）和 Claude for Manufacturing（2026-12-04 核实：开源，Apache-2.0，在 `anthropics/claude-plugins-official` 仓库的 `plugins/claude-for-manufacturing/` 目录下，2026-11-12 加入，带独立的 LICENSE 文件；不是一个单独的仓库，所以按仓库名查不到。README 写明它是参考实现、不维护、不收贡献）。其它可改编的官方仓库：`anthropics/financial-services`、`claude-for-legal`、`claude-for-financial-advisors`（Apache-2.0）。抄进来时保留原文件头并列进 `NOTICE`（AGENTS.md 硬规矩）。
 
 接入：同时提供 MCP 和 OpenAPI 两种接口，AI 客户端和 Dify 这类编排平台都能接，不绑定某一家。Codex、WorkBuddy 已实测；Dify 在本仓库还没测，原仓库的 Dify 适配没搬过来。
 
