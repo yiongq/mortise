@@ -66,3 +66,13 @@
 - [建议] `checkSettings` 返回的东西不成样子时也被接住，这一点没有测试守，spec 也只写了「抛错时」 · 证据：第 3 轮存活突变 X7 · 已修 b67f17b：加一条用例，接口第 3 节写明这种情形也算
 - [建议] 修订记录第 1 行在 57a89ba 里被改写了，和 ee42be2 当时的原文不一样 · 证据：`git show ee42be2:docs/features/connector-settings/spec.md` 里没有「只放键名」 · 已修 b67f17b：第 1 行还原，那句挪到第 2 行
 单点核对：b67f17b · 看了 `git diff 57a89ba b67f17b`（只改 spec 和测试，没碰生产代码）：修订记录第 1 行和 ee42be2 逐字节相同；新用例通过，20 条全过，X7 被它杀死；接口第 3 节新加的括号把已有的行为写明，没有放宽 · 通过
+
+## 验收 · 2026-12-05
+走查：agent 在 owner 本机、提交 0b894e7 上当面跑命令，命令和原始输出留在 `.sdd/local/walkthrough/connector-settings/recording-2026-12-05.txt`（不进仓库）。走了三个场景：
+- 场景 1（验收 1、4、9）：旧写法的文件 `systems-check` 说 ok；给演示连接器的条目加 `settings`，报 `systems.0.settings: unexpected_settings`、退出码 1，不带写的值。
+- 场景 2（验收 2、3、6）：用临时造的种类 `sheets`，设置里写两张表就有两个工具；设置减成一张表而权限里还写着另一张的工具，报 `unknown_tool`；键拼成 `tabels`，两个问题一次报全。
+- 场景 3（验收 8）：`sheets` 声明要 `SHEETS_SECRET`，没设或是空字符串都报 `missing_env SHEETS_SECRET`，设了就接上；离线检查不查环境变量。
+场景 2、3 调的是加载函数，没有真起服务；真起服务和后台进程的路径由验收 10 的自动测试守着，走查时已向 owner 说明。
+第一遍只贴了命令和输出，owner 说「没看懂」；用平常话把三个场景各在证明什么重讲了一遍，没有重跑。
+owner 原话：「1 对，2 对，3 对」。没有记下不对之处。
+
