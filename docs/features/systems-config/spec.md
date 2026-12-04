@@ -126,7 +126,7 @@ systemsFactory: (options: { demoEnabled: boolean; systemsConfig?: Uint8Array }) 
 2. 解析：不是合法的 UTF-8 或 JSON，或顶层不是对象，原因 `invalid_json`。
 3. 保留键：文件里任何一层对象有名字叫 `__proto__` 的键，原因 `reserved_key`，位置到那个对象为止。
 4. 条数：`systems` 是数组且超过 32 条，原因 `too_many_systems`。这一步之前不看任何条目的内容。
-5. 形状：顶层和每个条目上不认识的键、缺键、类型不对；每条 `rbac` 交给 `loadRbacConfig`。不认识的键，原因 `unknown_key`，并带上那个键名；其它形状问题，原因 `invalid_shape`。这一步里所有条目的所有问题一次报全。
+5. 形状：顶层和每个条目上不认识的键、缺键、类型不对；每条 `rbac` 交给 `loadRbacConfig`。不认识的键，原因 `unknown_key`，并带上那个键名；其它形状问题，原因 `invalid_shape`。这一步里所有条目的所有问题一次报全。形状检查不看 `approval` 里的工具名在不在同一个角色的 `tools` 里；审批条件里 `gt`、`gte`、`lt`、`lte` 的值不是数字算 `invalid_shape`。
 6. 含义，对每个条目：
    - `connector` 不在种类清单里，原因 `unknown_connector`；
    - 和前面某条写的是同一个 `connector` 名字，原因 `duplicate_connector`，位置是后出现的那条；
@@ -178,12 +178,12 @@ export function runSystemsCheck(
 00「15. 连接器包」：演示连接器除了在演示开关打开时注册（服务的 `SERVER_DEMO_ENABLED=true`，后台进程配置里的 `demoEnabled`），也可以在系统配置文件里写一条 `connector` 为 `demo` 的条目来注册，这时它的权限配置来自文件；两边同时开，启动失败。
 
 ## 一直要成立的规矩
-- 不给 `systemsConfig` 时，`createRuntimeSystems` 的返回值和这份 spec 之前相同；现有测试不改就通过。
-- 把一个 12 个字符以上、别处不会出现的标记串放在文件里任何一个值的位置上（连接器名、工具名、行规则的值、审批条件里的名字、多余键的值、不合法 JSON 里的片段），`loadSystemsConfig` 抛出的 `message` 里都没有这个标记串。
-- 文件里的每个系统，权限配置里是对象的每一层（顶层、角色、`rows` 的条目、`{ tool, when }` 的审批条目、审批条件）上多一个不认识的键，`loadSystemsConfig` 都抛错。
-- 连接器只能来自传给 `loadSystemsConfig` 的种类清单；文件里的内容不会被当成模块路径或代码去加载。
-- `packages/server/src/safe-log.ts` 的 `SafeEventCategory` 不增加成员，`logEvent` 输出的字段不变。
-- `packages/core`、`packages/connectors` 的公开导出不变；connectors 仍然只依赖 core。
+- 不给 `systemsConfig` 时，`createRuntimeSystems` 的返回值和这份 spec 之前相同（由验收 1 守）；现有的测试用例一条不改就全部通过。`systemsConfig` 给了空字符串或零字节算给了，按 `invalid_json` 抛错。
+- 把一个 12 个字符以上、别处不会出现的标记串放在文件里任何一个值的位置上，并让这份文件在那里或别处出错，`loadSystemsConfig` 抛出的 `message` 里都没有这个标记串。要测的位置就是验收 11 列的六处。
+- 在最小文件那一条的 `rbac` 里，是对象的五层（`rbac` 自己、角色、`rows` 的条目、`{ tool, when }` 的审批条目、审批条件）各自多加一个不认识的键，`loadSystemsConfig` 都抛错。条目和文件顶层的多余键由验收 6 守。
+- 连接器只能来自传给 `loadSystemsConfig` 的种类清单：`connector` 写成 `./x.js`、`/tmp/x.js`、`node:fs` 时都按 `unknown_connector` 抛错；种类清单只有 T(alpha, a_read) 时，`connector` 写 `demo` 也按 `unknown_connector` 抛错。
+- `packages/server/src/safe-log.ts` 的 `SafeEventCategory` 不增加成员，`logEvent` 输出的字段不变。这是类型，不写运行时测试：`SafeEventCategory` 现在的七个成员是 `startup_failed`、`worker_delivery_failed`、`worker_anchor_failed`、`worker_health_failed`、`shutdown_failed`、`export_failed`、`database_connection_lost`，`logEvent` 输出 `time`、`category`、`traceId` 三个字段；评审对着这次的差异核对这个文件没被改。
+- `packages/core`、`packages/connectors` 的公开导出不变；connectors 仍然只依赖 core。由现有的 `tests/repo/baseline-guards.test.ts` 和依赖方向检查守着，这次不改它们，也不另写用例。
 
 ## 防谁和怎么定级
 - 保护什么：每个系统的权限（哪个角色能调哪些工具、能碰哪些行、哪些字段要抹掉、哪些写操作要审批），怕被写错；检查命令的输出和服务日志，怕带出配置里的值。
@@ -197,7 +197,7 @@ export function runSystemsCheck(
   - 建议：报错文字的措辞和格式；只有手拼对象或自造种类清单才出现的情形；检查命令的输出排版。
 
 ## 验收标准
-下面说的「种类 T(名字, 工具名…)」是测试里造的连接器种类：`name` 是那个名字，`create` 返回一个 `system` 等于名字、`tools()` 返回这些工具名（都是读工具）的连接器。没写种类清单的验收用内置清单。「改成」「加」都是指在最小文件上只做这一处改动。测试怎么调起被测的函数（直接调还是起子进程）不规定。
+下面说的「种类 T(名字, 工具名…)」是测试里造的连接器种类：`name` 是那个名字，`create` 返回一个符合 `packages/core/src/types.ts` 的 `Connector` 的对象：`system` 等于名字；`tools()` 给每个工具名返回一项 `{ name, description: "", input: z.strictObject({}), output: z.unknown(), effect: "read" }`；`execute` 直接抛错；别的成员不写。没写种类清单的验收用内置清单。「改成」「加」都是指在最小文件上只做这一处改动。测试怎么调起被测的函数（直接调还是起子进程）不规定。
 
 1. `createRuntimeSystems({ demoEnabled: false })` 返回空数组；`createRuntimeSystems({ demoEnabled: true })` 返回一项，`connector.system` 是 `demo`，`rbac` 和 `loadRbacConfig(「接口」第 3 节抄的那份写死的权限配置)` 深度相等。
 2. `createRuntimeSystems({ demoEnabled: false, systemsConfig: 最小文件 })` 返回一项，`connector.system` 是 `demo`，`rbac` 和 `loadRbacConfig({ roles: { r: { tools: ["demo_read"] } } })` 深度相等。
@@ -212,8 +212,8 @@ export function runSystemsCheck(
 11. 下面六处各做一次，每次抛出的 `message` 里都没有对应的标记串：条目加键 `rabc`，值是 `"SENTINEL-7f3a-rabc"`；`connector` 改成 `"SENTINEL-9c1d-conn"`；`tools` 改成 `["sentinel_tool_5b2e_x"]`；角色加 `rows: [{ field: "owner", equals: "SENTINEL-2d8e-rows" }, { field: "owner", bad: 1, equals: "a" }]`；`tools` 改成 `["demo_write"]` 并加 `approval: [{ tool: "demo_write", when: { field: "SENTINEL-6a0b-cond", gt: "x" } }]`；输入是文本 `{"systems":[{"connector":SENTINEL-json-5a1c}]}`（不合法的 JSON）。
 12. `createRuntimeSystems({ demoEnabled: true, systemsConfig: 最小文件 })` 抛错，`message` 里有 `demo_conflict`。
 13. 四种输入各自抛错：长度 1,048,577 字节、内容全是字母 `x` 的输入，`message` 里有 `too_large`，而且这次调用里 `JSON.parse` 一次都没被调用；内容是 `not json` 的输入，有 `invalid_json`；内容是 `[]` 的输入，有 `invalid_json`；`systems` 有 33 条、每条都是 `{ "connector": "nosuch", "rabc": 1 }` 的文件，有 `too_many_systems`，没有 `rabc`，也没有 `unknown_connector`。`{ "systems": [] }` 加载成功，返回空数组。
-14. 调 `packages/server/src/cli/serve.ts` 的 `startServe`，传进去一个记录调用次数的 `createPool`。先做对照：环境里各项配置合法、`SYSTEMS_CONFIG_FILE` 指向最小文件、演示关着时，`createPool` 被调用了。然后只改 `SYSTEMS_CONFIG_FILE` 这一项，下面三种情形返回的 Promise 都被拒绝，`createPool` 一次都没被调用：指向一份条目多了键 `rabc` 的文件；设成空字符串；指向不存在的文件。
-15. 调 `packages/server/src/cli/worker.ts` 的 `runWorker`，命令行参数是空数组（表示 `run`），传进去一个记录调用的 `startRuntime`。先做对照：环境和后台配置合法、演示关着、`SYSTEMS_CONFIG_FILE` 指向最小文件时，`startRuntime` 被调用，收到的 `systems` 有一项且 `connector.system` 是 `demo`。然后只改 `SYSTEMS_CONFIG_FILE` 这一项，下面两种情形 `startRuntime` 都没被调用：指向一份条目多了键 `rabc` 的文件；设成空字符串。再做一种：后台配置里 `demoEnabled` 是 true、`SYSTEMS_CONFIG_FILE` 指向最小文件，`startRuntime` 没被调用。
+14. 调 `packages/server/src/cli/serve.ts` 的 `startServe(env, createPool)`，`createPool` 传一个记录调用次数的函数；环境变量和假连接池照 `tests/server/serve.test.ts` 里现有用例的做法准备，演示关着指不设 `SERVER_DEMO_ENABLED`。先做对照：`SYSTEMS_CONFIG_FILE` 指向最小文件时，`createPool` 被调用了（之后 `startServe` 成不成功不管）。然后只改 `SYSTEMS_CONFIG_FILE` 这一项，下面三种情形返回的 Promise 都被拒绝，`createPool` 一次都没被调用：指向一份条目多了键 `rabc` 的文件；设成空字符串；指向不存在的文件。
+15. 调 `packages/server/src/cli/worker.ts` 的 `runWorker(env, systemsFactory, args, startRuntime)`：`systemsFactory` 传 `undefined` 用默认的，`args` 是空数组（表示 `run`），`startRuntime` 传一个记录调用的函数。环境变量和后台配置文件（`WORKER_CONFIG_FILE` 指向的 JSON，演示开关是里面的 `demoEnabled` 键）照 `tests/server/worker.test.ts` 里现有用例的做法准备。`runWorker` 失败时不拒绝，所以只看 `startRuntime` 有没有被调用。先做对照：演示关着、`SYSTEMS_CONFIG_FILE` 指向最小文件时，`startRuntime` 被调用，收到的那个对象的 `systems` 有一项且 `connector.system` 是 `demo`。然后只改 `SYSTEMS_CONFIG_FILE` 这一项，下面两种情形 `startRuntime` 都没被调用：指向一份条目多了键 `rabc` 的文件；设成空字符串。再做一种：后台配置里 `demoEnabled` 是 true、`SYSTEMS_CONFIG_FILE` 指向最小文件，`startRuntime` 没被调用。
 16. 调 `runSystemsCheck`，下面说的「输出」「错误输出」是传进去的 `io.out`、`io.err` 收到的全部文本，路径都用绝对路径：参数是 `[最小文件的路径]` 时结果是 0、输出是 `ok` 加一个换行、错误输出为空；参数是 `["--", 最小文件的路径]` 时结果也是 0；参数是一份 `connector` 为 `nosuch` 的文件的路径时结果是 1、错误输出里有 `unknown_connector`、`systems`、`0`；路径不存在时结果是 1、错误输出里有 `unreadable`；参数是空数组、`["--"]`、或有两个路径时结果是 1。另外，`env` 传 `{ INIT_CWD: 最小文件所在的目录 }`、参数是最小文件的文件名（相对路径）时结果是 0。
 
 ## 开放问题

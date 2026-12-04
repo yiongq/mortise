@@ -1,15 +1,15 @@
 # systems-config · plan
 
 ## 当前 / 需要你
-当前：Status 是 draft。五张卡 owner 2026-12-04 都定了 A。挑刺评审做完并处置（log.md），spec 按它改过；可测性试译已派，结果没回来。
-需要你：试译处置完后，读「给你看的一页」，回一句「systems-config 改 ready」。
+当前：Status 是 draft。五张卡都定了 A；挑刺评审和可测性试译都做完并处置，记录在 log.md。
+需要你：读 spec.md 的「给你看的一页」，确认「怎么算做完」写对了，回一句「systems-config 改 ready」。
 
 ## 步骤
 - [x] 1. owner 回四张卡；按结果改 spec
-- [ ] 2. 挑刺评审，带证据的发现修进 spec；再做可测性试译，清单逐条处置；都记进 log.md
+- [x] 2. 挑刺评审，带证据的发现修进 spec；再做可测性试译，清单逐条处置；都记进 log.md
   - [x] 2.1 挑刺评审和处置
   - [x] 2.2 owner 回 D5
-  - [ ] 2.3 可测性试译和处置
+  - [x] 2.3 可测性试译和处置
 - [ ] 3. owner 批 ready
 - [ ] 4. 写验收 1–16 和六条规矩的测试，用例名带「systems-config 验收 N」；跑一遍，确认新行为的用例是红的
 - [ ] 5. 实现 `packages/server/src/systems.ts` 的 `loadSystemsConfig`、`builtinConnectorTypes`，改 `createRuntimeSystems`
@@ -21,7 +21,7 @@
 - [ ] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-04：草稿在分支 `phase1-specs` 上，已提交、没推送。已做：spec、decisions、evidence 起草；owner 定了 D1–D4；挑刺评审和处置（log.md）。半成品：可测性试译已派、没回。下一步：处置试译清单并记进 log.md，等 owner 批 ready。同一分支上另有 `docs/features/factory-demo-data/` 的草稿，是另一份 spec。
+2026-12-04：草稿在分支 `phase1-specs` 上，已提交、没推送。已做：spec、decisions、evidence 起草；owner 定了 D1–D5；挑刺评审、可测性试译和处置（log.md）。半成品：无。下一步：等 owner 批 ready，然后从第 4 步写测试开始。同一分支上另有 `docs/features/factory-demo-data/` 的草稿，是另一份 spec。
 
 ## Open
 - CI 的 `spec-check` job 没有数据库：这份 spec 如果登记了门禁是 `test:pg` 的突变，那个 job 会报环境错。第 4 步定测试分层时能定：验收都能在单元层测就不碰这个问题，否则先处理总参考「以后再说」里对应的那一条。
