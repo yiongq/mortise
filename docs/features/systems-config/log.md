@@ -867,3 +867,22 @@ options.systemsConfig === undefined ? [] : loadSystemsConfig(options.systemsConf
 ```
 首跑：红（规矩「给了空内容算给了」）
 来源：突变 M24
+
+## 评审 · 2026-12-04 · 审过 ce66bb0
+结论：通过    评审：第 2 轮复审，增量：只看 11015ef..ce66bb0。新派的子 agent（Opus），没看过作者的对话；读了评审包、上一轮记录和它的突变块、作者的处置清单，以及 11015ef..ce66bb0 里 packages、tests 和 spec.md 的差异（中间的 58ee05d、290d9ac 只改 factory-demo-data，f59cddf 只有上一轮记录）。生产代码只改了 `packages/server/src/systems.ts` 两处：`fail` 的前缀、`MAX_SYSTEMS_CONFIG_BYTES` 去掉 `export`；处置清单对这两处写了改了什么、新风险、边界怎么验，其余各条只加断言，新风险由清单开头一句统一交代。spec 的改动（验收 6、10、11、13、14、16，规矩 2、4，修订记录一行）逐条对过接口第 4、5 节，都是给已写明的行为补情形，没放宽、没新增机制，ready 期可直接改。测试差异只加用例，验收 17 两处 `toThrow` 子串改成 `toBe`，是加严，没有削弱。`pnpm run typecheck` 通过；未开自动合并：还没有 PR
+突变：在 ce66bb0 的临时 worktree 里跑 `tests/server/systems-config.test.ts`（没打突变时 28 条全绿），没变红的再跑全量 unit。共跑 29 个：上一轮登记为首跑存活的 17 块（M7、M12、M13、M15、M16、M19、M23、M35、M40、M43、M45、M48、M49、M50、M52、M53、M54）按块原样重打，复跑全红，旧块不改；处置清单列了其中 16 个编号（写的是 15 个），漏了 M50，它和 M16 同一处同一改法，复跑也红。上一轮没登记的 3 个建议级存活照描述重建，全红。对增量新出 9 个，8 红，1 个存活（入口参数多切一位，见最后一条发现），全量 unit 也没多出红，定建议，不登记块：CI 的 `--mutants` 遇到存活就拦，不该由建议来拦。58 块的原文在 ce66bb0 上都正好出现一次，没有过期的。全量 unit 在这个 worktree 里没打突变时就有 4 条红（`cli.test.ts` 已知的 `~/.npmrc` 那条；`core-exports`、`http-tools`、`http-tools-core` 三条因为 node_modules 软链到主工作区，把 systems.ts 和测试换回 11015ef 也一样红），突变判定以这 4 条为基线
+发现：
+- [major] 「报错不带值」只按验收 11 的六处测了：重复的连接器名、`approval` 里（字符串条目和 `{ tool, when }` 条目）的未知工具名带进报错，测试仍全绿 · 证据：上一轮存活突变 M15、M16（M50 和 M16 是同一处） · 已修 ce66bb0，已复审：验收 11 补了三个标记串用例，M15 复跑红在「审批里的工具名」「带条件的审批里的工具名」，M16、M50 红在「重复的连接器名」；另打「未知连接器带上名字」也红；规矩 2、验收 11 由六处改九处，只收紧
+- [major] 同一处有多个错时只报第一个（同一对象的几个多余键、一条 `rbac` 里 zod 的几个问题），测试测不出 · 证据：上一轮存活突变 M12、M13、M48、M49 · 已修 ce66bb0，已复审：验收 10 加了条目多两个键、行规则多两个键、另一个角色 `tools` 类型不对的那份文件，四块复跑都红在验收 10
+- [major] 报错前缀 `systems configuration rejected: ` 自带 `systems`，「`message` 里有 `systems`」的断言恒真 · 证据：上一轮存活突变 M43、M45 · 已修 ce66bb0，已复审：`fail` 的前缀改成 `configuration rejected: `，M43 复跑红在验收 4、5、8、16，M45 红在验收 6、7；新前缀里没有测试查的任何位置词、原因词或数字；全仓库除 log.md 外没有地方匹配旧前缀，检查命令原样打印 `message`，接口第 4 节不规定格式，不算退化
+- [major] 命令行入口 `systems-check` 没有测试，去掉 `process.exitCode` 的赋值后有错也退出 0 · 证据：上一轮存活突变 M23 · 已修 ce66bb0，已复审：验收 16 加了用 node 起入口的子进程用例，M23 复跑红；另打「入口把输出写到错误输出」「失败时退出码写成 2」也红；入口代码这次没改
+- [major] 验收 17 要求 `message` 等于 `unreadable` / `too_large`，测试只判子串 · 证据：上一轮存活突变 M40 · 已修 ce66bb0，已复审：两处改成 `toBe`，M40 复跑红在验收 17
+- [major] 接口第 4 节第 2 步「不是合法的 UTF-8 → `invalid_json`」没有测试 · 证据：上一轮存活突变 M19、M54 · 已修 ce66bb0，已复审：验收 13 加了按 Latin-1 编码的字节输入，M19、M54 复跑红在验收 13；另打「解码换成 `Buffer#toString`」也红
+- [major] 条目缺 `connector` 或 `connector` 不是字符串时该报 `invalid_shape`，没有测试 · 证据：上一轮存活突变 M7 · 已修 ce66bb0，已复审：验收 6 加了缺键、数字、空串三种，M7 复跑红在验收 6；另打「位置里少了 `connector`」「只查缺键」也红
+- [major] D：`systems.ts` 多导出了 `MAX_SYSTEMS_CONFIG_BYTES`，哪条验收都没要求 · 证据：那处代码和 grep 结果 · 已修 ce66bb0，已复审：去掉 `export`，grep 只剩 systems.ts 自己用，`pnpm run typecheck` 通过
+- [建议] 字符串输入按 UTF-16 长度算上限，测试抓不到 · 证据：上一轮存活突变 M35、M53 · 已修 ce66bb0，已复审：验收 13 加 60 万个 `é` 的字符串，M35、M53 复跑红在验收 13；另打「按 latin1 算字节数」也红
+- [建议] 服务一侧的 `demo_conflict` 没有测试 · 证据：上一轮存活突变 M52 · 已修 ce66bb0，已复审：验收 14 加了 `SERVER_DEMO_ENABLED=true` 加最小文件的情形，M52 复跑红在验收 14；另打「服务的演示开关写死 false」也红
+- [建议] `unknown_tool` 改成按所有种类的工具名查也全绿 · 证据：上一轮没登记的存活突变 · 已修 ce66bb0，已复审：照描述重建（工具名取所有种类 `create().tools()` 的并集），红在验收 10「工具名只按这一条自己的连接器查」
+- [建议] `connector` 为空串时报成 `unknown_connector` 也全绿 · 证据：上一轮没登记的存活突变 · 已修 ce66bb0，已复审：重建（去掉 `connector === ""`），红在验收 6
+- [建议] 连接器名大小写不敏感也全绿 · 证据：上一轮没登记的存活突变 · 已修 ce66bb0，已复审：重建（两边都 `toLowerCase`），红在规矩「连接器只能来自种类清单」
+- [建议] 验收 16 新加的入口用例只用带 `--` 的参数起进程：把 `packages/server/src/cli/systems-check.ts` 入口里的 `runSystemsCheck(process.argv.slice(2), {` 改成 `slice(3)`，00「14. 命令行」写的用法 `pnpm systems-check <文件>`（不带 `--`）对合法文件只打印 usage、退出 1，测试仍全绿。复审新看到的：入口代码这次没改，11015ef 上入口没有任何测试，不是这次修复造成的退化；后果是拒收合法文件，不带值、不放宽权限，不到 blocker；验收 16 只要求带 `--` 的写法 · 证据：存活突变，本文件 28 条全过，全量 unit 的红和没打突变时一样；打上后在 packages/server 里跑 `pnpm systems-check <最小文件>` 输出 `usage: systems-check <file>`、退出 1，没打时输出 `ok`、退出 0；`pnpm systems-check -- <最小文件>` 两边都输出 `ok` · 不修：只算建议，进「以后再说」（入口用例补一种不带 `--` 的参数就能杀掉）
