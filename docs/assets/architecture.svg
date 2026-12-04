@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 770" role="img" aria-labelledby="t d" font-family="-apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif">
+<title id="t">Mortise architecture</title>
+<desc id="d">AI clients call the server entry; the governance core checks roles, idempotency, ownership and approval, then writes business rows, outbox and a signed audit record in one transaction; connectors reach enterprise systems and a timestamp authority.</desc>
+<style>
+:root { --bg:#ffffff; --ink:#0f172a; --muted:#64748b; --line:#94a3b8; --frame:#e2e8f0;
+  --entry:#0284c7; --entryBg:#f0f9ff; --entryChip:#e0f2fe;
+  --gov:#7c3aed; --govBg:#f5f3ff; --govChip:#ede9fe;
+  --conn:#16a34a; --connBg:#f0fdf4; --connChip:#dcfce7;
+  --store:#d97706; --storeChip:#fef3c7; --ext:#475569; --extChip:#f1f5f9; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --ink:#e6edf3; --muted:#8b949e; --line:#6e7681; --frame:#30363d;
+  --entry:#38bdf8; --entryBg:#0b2030; --entryChip:#0c3148;
+  --gov:#a78bfa; --govBg:#1a1530; --govChip:#2a2050;
+  --conn:#4ade80; --connBg:#0d2417; --connChip:#123a22;
+  --store:#fbbf24; --storeChip:#3a2a08; --ext:#9ca3af; --extChip:#1c2128; } }
+.bg { fill:var(--bg); stroke:var(--frame); }
+.label { fill:var(--ink); font-size:15px; font-weight:600; }
+.sub { fill:var(--muted); font-size:12.5px; }
+.bandName { font-size:13px; font-weight:700; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.role { font-weight:500; font-family:inherit; fill:var(--muted); }
+.edgeLabel { fill:var(--muted); font-size:12.5px; }
+.band { stroke-width:1.5; stroke-dasharray:5 5; }
+.chip { stroke-width:1.5; }
+.entry .band { fill:var(--entryBg); stroke:var(--entry); } .entry .chip { fill:var(--entryChip); stroke:var(--entry); } .entry .bandName { fill:var(--entry); }
+.gov .band { fill:var(--govBg); stroke:var(--gov); } .gov .chip { fill:var(--govChip); stroke:var(--gov); } .gov .bandName { fill:var(--gov); }
+.conn .band { fill:var(--connBg); stroke:var(--conn); } .conn .chip { fill:var(--connChip); stroke:var(--conn); } .conn .bandName { fill:var(--conn); }
+.store .chip { fill:var(--storeChip); stroke:var(--store); }
+.ext .chip { fill:var(--extChip); stroke:var(--ext); }
+.badge { fill:var(--gov); } .badgeText { fill:var(--bg); font-size:12px; font-weight:700; }
+.edge { fill:none; stroke:var(--line); stroke-width:1.5; }
+.arrowHead { fill:var(--line); }
+.flow { fill:none; stroke:var(--gov); stroke-width:2.5; stroke-linecap:round; stroke-dasharray:2 22; animation:flow 1.2s linear infinite; }
+.flow.slow { stroke:var(--store); animation-duration:2.4s; }
+.flow.up { stroke:var(--entry); }
+.pulse { fill:none; stroke:var(--gov); stroke-width:2; transform-box:fill-box; transform-origin:center; animation:pulse 2.4s ease-out infinite; }
+.runner { fill:var(--gov); animation:run 6s cubic-bezier(.45,0,.55,1) infinite; }
+.glow { fill:var(--gov); opacity:.25; animation:run 6s cubic-bezier(.45,0,.55,1) infinite; }
+@keyframes flow { to { stroke-dashoffset:-24; } }
+@keyframes pulse { 0% { opacity:.9; transform:scale(1); } 70%,100% { opacity:0; transform:scale(1.12,1.4); } }
+@keyframes run { 0% { transform:translateX(0); opacity:0; } 6% { opacity:1; } 62% { transform:translateX(600px); } 70% { transform:translateX(600px); } 94% { opacity:1; } 100% { transform:translateX(976px); opacity:0; } }
+@media (prefers-reduced-motion: reduce) { .flow, .pulse, .runner, .glow { animation:none; } .runner, .glow, .pulse { display:none; } }
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="arrowHead" d="M0 0 10 5 0 10z"/></marker>
+<marker id="arrowBack" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="arrowHead" d="M10 0 0 5 10 10z"/></marker>
+</defs>
+<rect class="bg" x="0.5" y="0.5" width="1199" height="769" rx="20"/>
+
+<g class="ext"><rect class="chip" x="330" y="28" width="400" height="72" rx="12"/><text class="label" x="530.0" y="61.0" text-anchor="middle">AI clients and platforms</text><text class="sub" x="530.0" y="80.0" text-anchor="middle">MCP clients · orchestration platforms</text></g>
+<g class="ext"><rect class="chip" x="800" y="28" width="200" height="72" rx="12"/><text class="label" x="900.0" y="61.0" text-anchor="middle">Approver</text><text class="sub" x="900.0" y="80.0" text-anchor="middle">a person signs off</text></g>
+<path class="edge up" d="M530 100 V148" marker-end="url(#arrow)"/><path class="flow up" d="M530 100 V148"/><text class="edgeLabel" x="542" y="129" text-anchor="start">tool call + caller identity</text>
+<path class="edge up" d="M900 100 V188" marker-end="url(#arrow)"/><path class="flow up" d="M900 100 V188"/><text class="edgeLabel" x="912" y="129" text-anchor="start">approve or reject</text>
+
+<g class="entry"><rect class="band" x="140" y="150" width="920" height="112" rx="18"/><text class="bandName" x="162" y="178">packages/server<tspan class="role" dx="8">entry</tspan></text></g>
+<g class="entry"><rect class="chip" x="180" y="190" width="240" height="56" rx="12"/><text class="label" x="300.0" y="223.0" text-anchor="middle">HTTP + MCP endpoints</text></g>
+<g class="entry"><rect class="chip" x="480" y="190" width="240" height="56" rx="12"/><text class="label" x="600.0" y="223.0" text-anchor="middle">Identity and tokens</text></g>
+<g class="entry"><rect class="chip" x="780" y="190" width="240" height="56" rx="12"/><text class="label" x="900.0" y="223.0" text-anchor="middle">Approval web page</text></g>
+<path class="edge " d="M600 262 V310" marker-end="url(#arrow)"/><path class="flow " d="M600 262 V310"/><text class="edgeLabel" x="612" y="291" text-anchor="start">caller + tool call</text>
+
+<g class="gov"><rect class="band" x="60" y="312" width="1080" height="124" rx="18"/><text class="bandName" x="82" y="340">packages/core<tspan class="role" dx="8">governance</tspan></text></g>
+<g class="gov"><rect class="chip" x="112" y="358" width="176" height="56" rx="12"/><circle class="badge" cx="132" cy="386.0" r="11"/><text class="badgeText" x="132" y="390.0" text-anchor="middle">1</text><text class="label" x="210.0" y="383.0" text-anchor="middle">Roles</text><text class="sub" x="210.0" y="402.0" text-anchor="middle">tool allowlist</text></g><g class="gov"><rect class="chip" x="312" y="358" width="176" height="56" rx="12"/><circle class="badge" cx="332" cy="386.0" r="11"/><text class="badgeText" x="332" y="390.0" text-anchor="middle">2</text><text class="label" x="410.0" y="383.0" text-anchor="middle">Idempotency</text><text class="sub" x="410.0" y="402.0" text-anchor="middle">replay or conflict</text></g><g class="gov"><rect class="chip" x="512" y="358" width="176" height="56" rx="12"/><circle class="badge" cx="532" cy="386.0" r="11"/><text class="badgeText" x="532" y="390.0" text-anchor="middle">3</text><text class="label" x="610.0" y="383.0" text-anchor="middle">Ownership</text><text class="sub" x="610.0" y="402.0" text-anchor="middle">row filters</text></g><g class="gov"><rect class="chip" x="712" y="358" width="176" height="56" rx="12"/><circle class="badge" cx="732" cy="386.0" r="11"/><text class="badgeText" x="732" y="390.0" text-anchor="middle">4</text><text class="label" x="810.0" y="383.0" text-anchor="middle">Approval</text><text class="sub" x="810.0" y="402.0" text-anchor="middle">wait for sign-off</text></g><g class="gov"><rect class="chip" x="912" y="358" width="176" height="56" rx="12"/><circle class="badge" cx="932" cy="386.0" r="11"/><text class="badgeText" x="932" y="390.0" text-anchor="middle">5</text><text class="label" x="1010.0" y="383.0" text-anchor="middle">Audit chain</text><text class="sub" x="1010.0" y="402.0" text-anchor="middle">signed record</text></g>
+<path class="edge" d="M288 386 H310" marker-end="url(#arrow)"/><path class="edge" d="M488 386 H510" marker-end="url(#arrow)"/><path class="edge" d="M688 386 H710" marker-end="url(#arrow)"/><path class="edge" d="M888 386 H910" marker-end="url(#arrow)"/>
+<rect class="pulse" x="712" y="358" width="176" height="56" rx="12"/>
+<circle class="glow" cx="112" cy="424" r="9"/>
+<circle class="runner" cx="112" cy="424" r="4.5"/>
+
+<path class="edge " d="M210 436 V512" marker-end="url(#arrow)" marker-start="url(#arrowBack)"/><path class="flow " d="M210 436 V512"/><text class="edgeLabel" x="222" y="479" text-anchor="start">one transaction</text>
+<g class="store"><path class="chip" d="M60 536 a150 22 0 0 1 300 0 v78 a150 22 0 0 1 -300 0z"/><path class="chip" fill="none" d="M60 536 a150 22 0 0 0 300 0" style="fill:none"/>
+<text class="label" x="210" y="578" text-anchor="middle">PostgreSQL</text><text class="sub" x="210" y="598" text-anchor="middle">business rows · outbox</text><text class="sub" x="210" y="615" text-anchor="middle">idempotency · audit chain</text></g>
+<path class="edge slow" d="M210 638 V662" marker-end="url(#arrow)"/><path class="flow slow" d="M210 638 V662"/>
+<g class="store"><rect class="chip" x="60" y="664" width="300" height="72" rx="12"/><text class="label" x="210.0" y="697.0" text-anchor="middle">Background worker</text><text class="sub" x="210.0" y="716.0" text-anchor="middle">delivery retries · anchoring</text></g>
+
+<g class="conn"><rect class="band" x="500" y="512" width="380" height="224" rx="18"/><text class="bandName" x="522" y="540">packages/connectors</text></g>
+<g class="conn"><rect class="chip" x="524" y="556" width="332" height="56" rx="12"/><text class="label" x="690.0" y="589.0" text-anchor="middle">System connectors</text></g>
+<g class="conn"><rect class="chip" x="524" y="656" width="332" height="56" rx="12"/><text class="label" x="690.0" y="689.0" text-anchor="middle">Timestamp client</text></g>
+<path class="edge " d="M690 436 V554" marker-end="url(#arrow)"/><path class="flow " d="M690 436 V554"/><text class="edgeLabel" x="702" y="479" text-anchor="start">execute and deliver</text>
+<path class="edge slow" d="M360 684 C440 684 430 590 522 586" marker-end="url(#arrow)"/><path class="flow slow" d="M360 684 C440 684 430 590 522 586"/><text class="edgeLabel" x="384" y="622" text-anchor="start">retry</text>
+<path class="edge slow" d="M360 706 C420 706 450 686 522 686" marker-end="url(#arrow)"/><path class="flow slow" d="M360 706 C420 706 450 686 522 686"/><text class="edgeLabel" x="374" y="732" text-anchor="start">anchor chain head</text>
+
+<g class="ext"><rect class="chip" x="940" y="548" width="220" height="72" rx="12"/><text class="label" x="1050.0" y="581.0" text-anchor="middle">Enterprise systems</text><text class="sub" x="1050.0" y="600.0" text-anchor="middle">ERP · MES · office suites</text></g>
+<g class="ext"><rect class="chip" x="940" y="648" width="220" height="72" rx="12"/><text class="label" x="1050.0" y="681.0" text-anchor="middle">Timestamp authority</text><text class="sub" x="1050.0" y="700.0" text-anchor="middle">RFC 3161</text></g>
+<path class="edge " d="M856 584 H938" marker-end="url(#arrow)"/><path class="flow " d="M856 584 H938"/>
+<path class="edge slow" d="M856 684 H938" marker-end="url(#arrow)"/><path class="flow slow" d="M856 684 H938"/>
+</svg>

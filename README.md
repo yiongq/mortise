@@ -1,41 +1,149 @@
-# Mortise
+<div align="center">
 
-给 AI 技能包用的治理底座：技能要读写企业系统时都经过这里，按调用者本人的权限判定，写操作先审批，同样的请求不重复执行，每一步进签名审计链。
+<h1><img src="docs/assets/banner.svg" alt="Mortise" width="100%"></h1>
 
-名字取自榫卯的「卯」：各行业的技能包是榫，插在同一个底座上。
+**The governance layer between AI skills and enterprise systems.**
 
-## 现状
+[![CI](https://github.com/yiongq/mortise/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yiongq/mortise/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+![Node](https://img.shields.io/badge/node-%E2%89%A5%2022.15-339933.svg)
+![Status](https://img.shields.io/badge/status-pre--release-orange.svg)
 
-2026-11-28 从 biz-agent-kit（提交 e8dfa4b）搬入底座，尚未发布。
+**English** · [简体中文](README.zh-CN.md)
 
-| 目录 | 内容 |
-|---|---|
-| `packages/core` | 权限与行级过滤、审批、幂等、签名审计链、发件箱、时间戳锚定、数据库迁移 |
-| `packages/server` | HTTP 与 MCP 入口、身份与令牌、OAuth 登录（Casdoor）、审批网页、后台投递进程 |
-| `packages/connectors` | 时间戳客户端、合成演示连接器 |
-| `tests` | 上面三个包的单元测试、真库测试、浏览器测试和仓库级守卫 |
+</div>
 
-还没有的：行业技能包、面向技能的统一写入入口、国内系统的连接器、安装文档。
+When an AI skill reads from or writes to an enterprise system, the call goes through Mortise. Every call is checked against the caller's own permissions, writes wait for a human to approve them, the same request never runs twice, and every step lands in a signed audit chain.
 
-## 开发
+The name comes from the mortise-and-tenon joint (榫卯). Skill packs for each industry are the tenons; this is the mortise they all fit into.
 
-```sh
-pnpm install          # Node >= 22.15，pnpm 10.30
-pnpm exec lefthook install   # 装提交钩子，每个克隆跑一次
-pnpm check            # 格式、代码检查、类型检查、单元测试
-pnpm test:pg          # 真库测试，要先用 scripts/pg-test-up.sh 起本机 PostgreSQL
+> [!NOTE]
+> Mortise is pre-release. There are no published versions yet and interfaces may still change.
+
+## What it guarantees
+
+| | Guarantee | How |
+|---|---|---|
+| 🔐 | **The caller's own permissions** | Each request carries the identity of the person behind it. Roles, a tool allowlist, row filters and field masking decide what that person may see and do. |
+| ✋ | **Writes wait for approval** | A write that needs sign-off returns an approval link instead of running. It runs only after someone approves it in the approval page. |
+| ♻️ | **The same request runs once** | Requests carry an idempotency key. A replay returns the stored result; a different request reusing the key is rejected as a conflict. |
+| 🧾 | **Everything is on the record** | Each tenant has a hash-chained audit log signed with Ed25519, periodically anchored to an RFC 3161 timestamp authority, and verifiable offline. |
+
+## Architecture
+
+<p align="center">
+  <img src="docs/assets/architecture.svg" alt="Mortise architecture: AI clients call the server entry, the governance core checks roles, idempotency, ownership and approval, then writes business rows, outbox and a signed audit record in one transaction; connectors reach enterprise systems and a timestamp authority" width="100%">
+</p>
+
+Dependencies point one way: `connectors` may depend only on `core`, `server` may depend on `core` and `connectors`, and `core` depends on neither. `pnpm lint:deps` enforces this.
+
+## Life of a write
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Approver
+    participant Skill as AI skill
+    participant Server as server
+    participant Core as core
+    participant DB as PostgreSQL
+    participant System as Enterprise system
+
+    Skill->>Server: tool call + idempotency key
+    Server->>Server: verify identity → tenant and role
+    Server->>Core: caller + tool call
+    Core->>DB: seen this key before?
+    alt same request already ran
+        DB-->>Skill: stored result, nothing runs again
+    else new request
+        Core->>Core: role → allowlist → ownership check
+        Core-->>Skill: approval required + link
+        Approver->>Server: approve in the web page
+        Skill->>Server: same call, same key
+        rect rgba(124, 58, 237, 0.08)
+            Note over Core,DB: one transaction
+            Core->>DB: claim key · consume approval · business write
+            Core->>DB: outbox message · signed audit record
+        end
+        Core->>System: deliver right after commit
+        Note over DB,System: on failure the worker retries with backoff
+        Core-->>Skill: result
+    end
 ```
 
-## 搬迁时暂时拿掉的东西
+Reads take a shorter path: identity, role and allowlist, then the connector runs in a read-only tenant transaction, the result is row-filtered and field-masked, and an audit record is written. If the audit write fails, no data is returned.
 
-下面这些在 biz-agent-kit 里有，搬过来时因为依赖旧的目录结构先拿掉了，要按新结构补回：
+## What's in the box
 
-- 分层边界的守卫测试（`boundaries`、`workspace`）。依赖方向检查本身还在，`pnpm lint:deps` 照常跑。
-- CI 里的登录测试、浏览器测试和突变分片这三个 job，以及检查它们的测试（`oauth-gate`、`mutants-ci`）。提交钩子和 CI 的其余部分已经补回。
-- Python 侧的检查（`py-gate`），等仓库里有 Python 代码时再加。
-- 数据库角色 `biz_importer` 还留在 `packages/core/sql/bootstrap-roles.sql` 里，对应的导入器已经不带了，要在一次迁移里清掉。
-- 登录这部分（OAuth、桌面客户端接入）在原仓库只完成了实现和测试，最后一轮独立评审没做，要在这里补。
+| Path | Contents |
+|---|---|
+| `packages/core` | Permissions and row filters, approvals, idempotency, the signed audit chain, outbox and delivery, timestamp anchoring, database migrations |
+| `packages/server` | HTTP and MCP endpoints, identity and tokens, OAuth sign-in (Casdoor), the approval web page, the background worker, command-line tools |
+| `packages/connectors` | RFC 3161 timestamp client and a synthetic demo connector |
+| `tests` | Unit tests, real-database tests, browser tests and repository-level guards for the three packages |
 
-## 许可证
+### Interfaces
 
-Apache License 2.0，全文见 [LICENSE](LICENSE)。从其他仓库搬入的代码登记在 [NOTICE](NOTICE)。
+| Interface | Where |
+|---|---|
+| Tool calls over REST | `POST /api/v1/tools/{tool}` |
+| Tool calls over MCP | `/mcp` |
+| OpenAPI documents | `/api/openapi-3.1.json`, `/api/openapi-3.0.json` |
+| Approval API and web page | `/approvals`, `/login` |
+| Health checks | `/health/live`, `/health/ready` |
+
+MCP and OpenAPI are both first-class, so AI clients and orchestration platforms can connect without Mortise being tied to any one of them.
+
+### Verifying the audit trail
+
+```mermaid
+flowchart LR
+    chain[("Per-tenant<br/>audit chain")] -->|"audit-export"| file["JSONL export"]
+    chain -->|"hourly, or every 1000 records"| anchor["Chain head digest"]
+    anchor --> authority["RFC 3161<br/>timestamp authority"]
+    authority -->|"receipt"| chain
+    file --> verify{"Offline<br/>verification"}
+    verify -->|"Node"| a["Hash chain<br/>and signatures"]
+    verify -->|"OpenSSL 3"| b["Timestamp<br/>receipts"]
+```
+
+An exported audit file can be checked without access to the running system: Node verifies the hash chain and the Ed25519 signatures, and OpenSSL 3 verifies the timestamp receipts.
+
+## Not there yet
+
+- Industry skill packs. Manufacturing comes first, adapted from Anthropic's open-source skill packs to local regulations and business systems.
+- A unified write entry point for skills.
+- Connectors for real business systems. Feishu (Lark) is the first one planned; today there is only a synthetic demo connector.
+- Installation and deployment docs.
+
+## Development
+
+Requires Node 22.15 or later and pnpm 10.30.
+
+```sh
+pnpm install
+pnpm exec lefthook install   # install the commit hooks, once per clone
+pnpm check                   # format, lint, type check, unit tests
+pnpm test:pg                 # real-database tests; start a local PostgreSQL first with scripts/pg-test-up.sh
+```
+
+Built with TypeScript, PostgreSQL, Hono, the MCP server SDK, zod and OpenTelemetry. Versions and the reasons behind each choice are in the [architecture overview](docs/architecture/overview.md).
+
+## Documentation
+
+The project is developed spec-first, and the design documents are written in Chinese.
+
+| Document | What it covers |
+|---|---|
+| [Architecture overview](docs/architecture/overview.md) | Modules and their boundaries, data flow, tech stack |
+| [Master reference](docs/architecture/master-reference.md) | Goals, non-goals and the phase plan |
+| [Spec index](docs/README.md) | Every spec and its status |
+| [AGENTS.md](AGENTS.md) | Rules for AI coding agents working in this repository |
+
+## Security
+
+Please report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE). Code brought in from other repositories is listed in [NOTICE](NOTICE).
