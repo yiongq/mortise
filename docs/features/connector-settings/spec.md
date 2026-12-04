@@ -92,7 +92,7 @@ export function createRuntimeSystems(options: {
 
 `createRuntimeSystems` 在 `env` 给了的时候，对文件里每个条目的那种连接器查 `requiredEnv`：有哪个名字在 `env` 里没设或是空字符串，就抛错，原因 `missing_env`，`message` 里带那个环境变量的名字；缺了几个报几个。这项检查排在 `loadSystemsConfig` 成功之后、`demo_conflict` 检查之前。
 
-报错的 `message` 仍然不带文件里写的任何值，`settings` 里的值也算。`checkSettings` 返回的 `key` 是键名，可以出现；`SettingsProblem` 里没有别的自由文字；`reason` 不是那两个词时按 `invalid_shape` 报。`path` 里只放键名和数组下标，这一点靠各连接器自己守。连接器的 `checkSettings`、`create`、`tools()` 抛错时，加载函数接住，报原因 `connector_failed`，错误原文不进报错：`checkSettings` 抛的，位置到 `settings`；`create` 或 `tools()` 抛的，位置到条目。这个条目后面的项不再查，别的条目照查。环境变量的值不出现在任何报错里，名字可以出现。
+报错的 `message` 仍然不带文件里写的任何值，`settings` 里的值也算。`checkSettings` 返回的 `key` 是键名，可以出现；`SettingsProblem` 里没有别的自由文字；`reason` 不是那两个词时按 `invalid_shape` 报。`path` 里只放键名和数组下标，这一点靠各连接器自己守。连接器的 `checkSettings`、`create`、`tools()` 抛错时（`checkSettings` 返回的东西不合 `SettingsProblem[]`、处理时出错也算），加载函数接住，报原因 `connector_failed`，错误原文不进报错：`checkSettings` 抛的，位置到 `settings`；`create` 或 `tools()` 抛的，位置到条目。这个条目后面的项不再查，别的条目照查。环境变量的值不出现在任何报错里，名字可以出现。
 
 ### 4. 服务、后台进程、检查命令
 - 服务（`packages/server/src/cli/serve.ts` → `startServe`）和后台进程（`packages/server/src/cli/worker.ts` → `runWorker` 默认的系统工厂）调 `createRuntimeSystems` 时把进程的环境变量传进 `env`。缺环境变量和别的配置错误一样：不启动，服务不建数据库连接池，日志只写一条 `startup_failed`。
@@ -148,5 +148,5 @@ S 的 `checkSettings` 规则：收到的不是对象（含 `undefined`），返�
 
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
-- 2026-12-05 · 接口第 3 节、验收 7 · 独立评审：验收 7 多守两处（`settings` 不是对象、不收设置的连接器），写明 `reason` 乱写时按 `invalid_shape` 报、`path` 只放键名和下标（收紧或澄清） · ee42be2
-- 2026-12-05 · 接口第 3 节、规矩、验收 11 · 新增机制，owner 点名「加载函数接住连接器的错」：连接器的函数抛错时报 `connector_failed`、不带错误原文，取代上一行提交里「加载函数不接」的写法 · 见 log.md 第 2、3 轮评审
+- 2026-12-05 · 接口第 3 节、验收 7 · 独立评审：验收 7 多守两处（`settings` 不是对象、不收设置的连接器），写明 `reason` 乱写时按 `invalid_shape` 报、连接器抛错不由加载函数接（都是收紧或澄清） · 见 log.md 评审记录
+- 2026-12-05 · 接口第 3 节、规矩、验收 11 · 新增机制，owner 点名「加载函数接住连接器的错」：连接器的函数抛错时报 `connector_failed`、不带错误原文，取代上一行里「加载函数不接」的写法；同时写明 `path` 只放键名和下标、`checkSettings` 返回的东西处理时出错也按抛错算（澄清） · 见 log.md 第 2、3 轮评审
