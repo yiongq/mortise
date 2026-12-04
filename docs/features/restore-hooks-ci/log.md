@@ -50,3 +50,10 @@
 
 退化检查（修复有没有改坏别的）：9b7ce13 没动 ci.yml、lefthook.yml 和生产代码；新测试只读 ci.yml，跑脚本用的 bash 在 CI 的 ubuntu 机器上有；`pnpm check` 本机格式、lint、类型检查全过，单元测试 839 条只红沙箱里已知的 cli.test.ts 那一条，tests/repo 88 条全过；docs/README.md 里 00 那行变了，是 `--index` 按 00-baseline plan.md 的「需要你」重新生成的，和 main 上一致，不是退化。没发现退化。
 单点核对：a1e32bf · spec.md：「接口」把「新建三个文件」改成四个，并列上 tests/repo/ci-workflow.test.ts（9b7ce13 已有的文件），「修订记录」加一行；验收标准和「一直要成立的规矩」没动，属澄清，没有放宽要求 · 通过
+
+## 实施 · 2026-12-04 · CI 真跑
+- 推送：`gh` 的令牌缺 `workflow` 权限，owner 跑 `gh auth refresh -h github.com -s workflow` 授权；`git push` 自己用的钥匙串凭据仍没有这个权限，推送时用 `git -c credential.helper= -c credential.helper='!gh auth git-credential' push` 让它走 `gh` 的令牌。
+- 验收 6：PR yiongq/mortise#2 第一次运行（actions/runs/47257658524，提交 c0690f9）`checks`、`pg`、`spec-check`、`ci-ok` 四项全部成功。
+- 用时（开放问题的后一半）：`checks` 2 分 33 秒，`pg` 1 分 38 秒，`spec-check` 20 秒，`ci-ok` 6 秒，整次约 3 分钟。每个 job 若按整分钟向上取整，一次约 7 分钟，每月 2000 分钟约够 280 次；取整规则官方页面没写，这是估计。够正常开发用，没有去问 owner。
+- 验收 7：临时分支 `tmp-ci-red-check` 在 `tests/repo/commit-hook.test.ts` 加一条必然失败的断言，开草稿 PR yiongq/mortise#3（actions/runs/47260226238）：`checks` 失败（839 条里 1 条失败），`spec-check` 失败，`pg` 成功，`ci-ok` 失败。PR 已关闭、没合并；临时分支本地和远端都还在，没删。
+
