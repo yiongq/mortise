@@ -1,18 +1,18 @@
 # fix-rbac-rows · plan
 
 ## 当前 / 需要你
-当前：前四步做完。评审（审过 21de5b3）结论通过；走查的两个场景 agent 已自己走通，录制在 `.sdd/local/walkthrough/fix-rbac-rows/run-1.txt`。只剩 owner 验收。
-需要你：两件。一、看走查的两个场景（写错键的配置报错；写对的配置照常），各回一句对或不对，然后回一句点名的话，比如「fix-rbac-rows 改 implemented」。二、评审报了一条碰安全的既有问题，不在这份 spec 范围内：角色上把 `rows` 这个键本身拼错、而错键是代码里刻意构造的不可枚举键或 Symbol 键时，配置能加载，这个角色没有行过滤；从配置文件读出来的对象不会是这种。已记进总参考「以后再说」，请知悉，要不要提前处理由你定。
+当前：五步全部完成，owner 2026-12-04 走查并验收，spec 已是 implemented，正文冻结。
+需要你：这份没有要你做的了。评审报的那条碰安全的既有问题（刻意构造的隐藏键能让角色失去行过滤）记在总参考「以后再说」，要不要提前处理由你定。
 
 ## 步骤
 - [x] 1. 在 `tests/core/guard.test.ts` 写验收 1–6 和那条规矩的测试，验收 5 里 `createRuntimeSystems` 的那一半放 `tests/server/demo.test.ts`；用例名带「fix-rbac-rows 验收 N」，验收 1 的带「复现」；跑一遍，确认验收 1、2、3、4、6 是红的
 - [x] 2. `packages/core/src/rbac.ts` 的 `rowRuleSchema` 设成严格模式，测试全绿；`packages/core/src/guard.ts` 不动
 - [x] 3. 跑项目的检查和 `python3 .sdd/spec-check.py`；新上下文里独立评审，带证据的问题按细则分类处置。评审另核两件：`git diff main -- packages/core/src/guard.ts` 为空；已有的行过滤测试没被改弱
 - [x] 4. 准备走查：带 owner 看两个场景（写错键的配置加载报错、报错里的角色和键名；写对的配置和演示系统照常），每个都有自动测试守着，agent 先自己走通一遍
-- [ ] 5. owner 验收 → 改 Status
+- [x] 5. owner 验收 → 改 Status
 
 ## 交接
-2026-12-04：已完成：第 1–4 步。实现是 `packages/core/src/rbac.ts` 的 `rowRuleSchema` 加严格模式；评审一轮通过（记录在 log.md，M1–M11 已登记），一条 major 和三条建议都已修（ae3c241、a61327b）。半成品：无，工作区已提交，分支 `fix-rbac-rows` 没推送。下一步：等 owner 看走查并验收，然后改 Status、把验收记进 log.md、总参考那一行按规则处理。
+2026-12-04：这份做完了。已做：owner 看了走查的两个场景，回「都对」，再回「fix-rbac-rows 改 implemented」；Status 和 Approved 已改，验收记进 log.md，总参考「以后再说」里这一行已拿掉。半成品：无。分支 `fix-rbac-rows` 在本地，没推送、没合并，等 owner 说怎么合。下一步：按 owner 定的顺序，补提交钩子和 CI（先写 spec）。
 
 ## Open
 （无）

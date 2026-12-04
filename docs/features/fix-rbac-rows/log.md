@@ -247,3 +247,11 @@ export function loadRbacConfig(input: unknown): RbacConfig {
 ```
 这是写成 `{ tool, when }` 的审批条目去掉 `.strict()`。
 首跑：红（规矩「写成 { tool, when } 的审批条目」）
+
+## 验收 · 2026-12-04
+走查：agent 在本机、提交 b036bd1 上当着 owner 跑命令，原始输出贴在对话里。没有界面，录制是命令和输出的原样留档：`.sdd/local/walkthrough/fix-rbac-rows/run-1.txt`（脚本是同目录的 `walk.ts`）。
+- 场景一 · 写错键的配置加载报错，报错里有角色、第几条、键名，多处写错一次报全，不带出键的值，`__proto__` 键同样被拒（验收 1、2、3、4、6）· owner：「都对」
+- 场景二 · 写对的配置原样加载，演示系统自带的配置照常加载（验收 5）· owner：「都对」
+- 当场记下的不对之处：没有。
+- owner 的批准：第一句「都对，改 implemented」没点名这份 spec，被 approval 检查拦下；owner 随后回「fix-rbac-rows 改 implemented」。
+

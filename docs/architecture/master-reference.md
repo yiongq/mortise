@@ -43,7 +43,6 @@
 
 - `Dockerfile` 里 COPY 的 `LICENSE`、`NOTICE`、`adapters/` 仓库里没有，镜像应该构建不出来（没实际构建过） · agent · 要跑演示 compose 之前 · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「先记进以后再说」
 - 对外的名字还带原仓库的 `biz` 前缀（令牌头 `biz-actor+jwt`、三个 Cookie 名、导出格式 `biz-audit/1`、数据库模式和四个角色名），要不要改名 · owner 定，agent 做 · 第一次对外发布之前，之后改就是破坏性变更 · 00-baseline log.md 同一节；owner 2026-12-04「先记进以后再说」
-- [fix-rbac-rows](../features/fix-rbac-rows/spec.md)：权限配置里 `rows` 条目写错键不报错 · agent · 挡上线 · owner 2026-12-04「先做 rows」
 - 连接器没给前像时（`packages/core/src/guard.ts` → `checkPreimage` 收到 undefined），写操作不做行归属预检、直接执行，`rows` 只过滤返回结果；00 没写明这一点，要不要收紧或至少写进文档 · agent · 第一个真实系统的写连接器接入之前 · fix-rbac-rows log.md「挑刺评审 · 2026-12-04 · 审过 05e651e」的既有问题
 - 权限配置里角色名正好叫 `__proto__`（从 JSON 读进来）时，这个角色被校验库悄悄跳过，它下面的内容不校验；后果是这个角色不存在、请求按未知角色拒绝，只少给不多给。要不要改成加载时报错 · agent · 下一次改 `packages/core/src/rbac.ts` 的校验时 · fix-rbac-rows log.md「评审 · 2026-12-04 · 审过 21de5b3」的既有问题
 - 角色上把 `rows` 这个键本身拼错、而错键是代码里刻意构造的不可枚举键或 Symbol 键时，权限配置能加载，这个角色的行过滤变成空；从配置文件读出来的对象不会是这种。要不要在加载时把这类键也查出来 · owner 定，agent 做 · 接第一个不是本仓库写的配置来源之前 · fix-rbac-rows log.md「评审 · 2026-12-04 · 审过 21de5b3」的既有问题
