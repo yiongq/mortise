@@ -52,3 +52,11 @@
 - 规矩「行数不超过 limit」 · 飞书多返回却没说有下一页时怎样 · 改了：第 4 节第 4 步加「返回的行比 `limit` 多也报 `feishu_too_many_rows`」
 - 规矩「公开导出不变」 · 没有验收 · 改了：写明不写测试，靠分层检查和评审
 - 验收 19 · 真跑用哪份设置、经哪个入口 · 改了：表和列见 evidence.md，查询直接调连接器
+
+## 评审 · 2026-12-05 · 审过 57a89ba
+结论：通过    评审：这份目前只有文档和 `research/` 下两个不进生产的小程序，没有生产代码；和 connector-settings 的第 2、3 轮复审是同一个新上下文的 Opus 子 agent，只读。`queue-model.mjs` 只用 Node 内置，`jsonb-key-order.mjs` 只用 PGlite 内存库；两个文件都不连网、不读密钥和环境变量、不写文件，`packages`、`tests`、`scripts` 里没有引用；各跑一次都正常退出。`queue-model.mjs` 抄的重试间隔和 `packages/core/src/delivery.ts` 一致。spec 在 ee42be2、57a89ba 里的改动（接口第 2 节一句、压缩措辞、修订记录）逐处看过，没有放宽。第 3 轮维持结论。未开自动合并：还没有 PR
+突变：无（没有生产代码）
+发现：
+- [建议] `queue-model.mjs` 是按 0b31c02 的 spec 写的，现在跑出来的部分 VIOLATION 和现行 spec 不一致（1254608 已按 D11 算已投递，分界是 3 到 7 分钟不是 10 分钟） · 证据：它的输出里仍有「→ rejected feishu_rejected」 · 不修：它是挑刺评审当时的证据，上面「挑刺评审」一节写明了审的是 0b31c02、每条的处置都在那张表里；现行 spec 只引用 `jsonb-key-order.mjs`。评审同意
+单点核对：b67f17b · 看了 `git diff 57a89ba b67f17b`：只改了 connector-settings 的 spec 和测试，没动这份的文件，也没碰生产代码 · 通过
+
