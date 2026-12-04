@@ -1,8 +1,8 @@
 # systems-config · plan
 
 ## 当前 / 需要你
-当前：草稿写完，Status 是 draft。owner 2026-12-04 回了四张卡都按推荐：D2、D4 已定；D1、D3 选错难退，还差各一行点名。挑刺评审已派（审的是提交 22fa7cf），结果没回来；可测性试译没做。
-需要你：另回两行：「systems-config D1=A」「systems-config D3=A」（选错难退的卡按规矩要单独点名）。评审和试译的发现改完后，再请你读「给你看的一页」批 ready。
+当前：草稿写完，Status 是 draft。四张卡 owner 2026-12-04 都定了 A。挑刺评审已派（审的是提交 22fa7cf），结果没回来；可测性试译没做。
+需要你：评审和试译的发现改完后，请你读「给你看的一页」，回一句「systems-config 改 ready」。
 
 ## 步骤
 - [ ] 1. owner 回四张卡；按结果改 spec
