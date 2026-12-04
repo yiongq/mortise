@@ -1,12 +1,12 @@
 # feishu-connector · plan
 
 ## 当前 / 需要你
-当前：spec 是 draft。探针 P1、P3、P4、P5 都做完；挑刺评审和可测性试译做完并处置完，记录在 log.md；决策卡 12 张 owner 都定了。
-需要你：一是批 ready（connector-settings 和 feishu-connector 各点名一句）；二是飞书测试表里的测试行要你手删（evidence.md P3、P5 列了哪几行）。
+当前：spec 是 ready（owner 2026-12-05 批）。探针、挑刺评审、可测性试译都做完，记录在 evidence.md 和 log.md。下一步是步骤 3：先做完前置的 connector-settings。
+需要你：飞书测试表里的测试行要你手删（evidence.md P3、P5 列了哪几行）。
 
 ## 步骤
 - [x] 1. 探针 P1 到 P4（evidence.md）：在开发者后台勾权限、发版，建「Mortise 试验」多维表格并把应用加为文档应用，真调飞书；每个探针的实际结果填进 evidence.md，照「结果是 X 就改什么」改 spec，「开放问题」里的四条逐条了结
-- [ ] 2. 挑刺评审和可测性试译，带证据的发现修进 spec，记录进 log.md；之后请 owner 批 ready
+- [x] 2. 挑刺评审和可测性试译，带证据的发现修进 spec，记录进 log.md；之后请 owner 批 ready
 - [ ] 3. 前置：connector-settings 做完并合入（系统配置文件的 `settings` 键、必需环境变量）
 - [ ] 4. 设置校验：`checkFeishuSettings`。先写验收 1、2 的测试（`tests/connectors/feishu.test.ts`，用例名带「feishu-connector 验收 N」），看它红再写实现
 - [ ] 5. 令牌：换令牌、按有效期缓存、失效自动换一次。先写验收 13、14 的测试，再实现
@@ -20,7 +20,7 @@
 - [ ] 13. owner 验收 → 改 Status
 
 ## 交接
-2026-12-05：分支 `feishu-connector`，没推送。b9c8995 之后又改了：evidence 加了 P3 的 1 小时补测，spec 和 decisions 加了 D12（入箱超过 1 小时不再重发）。没做的：月调用量上限要在飞书管理后台看；等 owner 批 connector-settings 和 feishu-connector 改 ready，然后从步骤 3 做起。
+2026-12-05：分支 `feishu-connector`，没推送。b9c8995 之后又改了：evidence 加了 P3 的 1 小时补测，spec 和 decisions 加了 D12（入箱超过 1 小时不再重发）。没做的：月调用量上限要在飞书管理后台看；两份 spec 都已批 ready，从步骤 3（先做 connector-settings）做起。
 
 ## Open
 - 查询出错时调用方只看到「工具执行失败」，分不出是超上限还是飞书故障（挑刺评审 M1）。要透出连接器的原因词得改核心（`packages/core/src/call-audit.ts` → `classifyError`），不在这份 spec 里；要不要另开一份，等 owner 定。

@@ -1,8 +1,9 @@
 # connector-settings
 
-Status: draft
+Status: ready
 Tier: standard — 改了别处要依赖的格式：系统配置文件多一个键，连接器种类的接口多两项
 Changes: systems-config §2. 文件格式（增补）；systems-config §3. 加载函数（增补）；systems-config §4. 检查的先后和报错（增补）
+Approved: ready · 2026-12-05 · 「connector-settings 改 ready，feishu-connector 改 ready」 · 对话
 
 ## 给你看的一页
 做什么：系统配置文件里每个系统现在只能写「用哪种连接器」和「权限表」。飞书连接器还要知道接哪个多维表格、哪几张表，没地方写。这次给每个系统加一项「设置」，文件加载时原样交给那种连接器自己检查；连接器要的密钥仍然走环境变量，这次顺带让连接器能声明「我需要哪几个环境变量」，缺了就不启动。
