@@ -1,8 +1,8 @@
 # factory-demo-data · plan
 
 ## 当前 / 需要你
-当前：spec 是 draft，6 张决策卡等你定。D6 选 A 的话，批 ready 之前先做第 1 步的调研，改完 spec 再请你批。
-需要你：读 spec.md 的「给你看的一页」和 decisions.md 的 6 张卡。D1 选错难退，要单独回一行，比如「D1=A」；其余可以整批回，比如「factory-demo-data D2–D6 按推荐」。卡定了以后（D6 选 A 就等调研改完 spec），回一句「factory-demo-data 改 ready」。
+当前：spec 是 draft。owner 2026-12-04 回了六张卡都按推荐：D2–D6 已定；D1 选错难退，还差一行点名。按 D6 的结果，封测内容的调研子 agent 已派，结果没回来。
+需要你：另回一行：「factory-demo-data D1=A」。调研结论改进 spec 之后，再请你读「给你看的一页」，回一句「factory-demo-data 改 ready」。
 
 ## 步骤
 - [ ] 1. 按 D6 的结果定封测内容：选 A，批 ready 之前派调研子 agent 和核查 agent，结论改进 spec 的「表和列」「答案」两节和开放问题，调研记录进 log.md；选 C，等 owner 给清单再照着改；选 B，跳过
