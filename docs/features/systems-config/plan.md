@@ -1,8 +1,8 @@
 # systems-config · plan
 
 ## 当前 / 需要你
-当前：实现和两轮独立评审做完，第 2 轮结论是通过（log.md，审过 ce66bb0）。只剩走查和验收。
-需要你：验收 systems-config。走查三个场景：一、文件里写的系统被接上（要起服务和数据库，本机 Docker 没起，agent 没走通这一个，由验收 2、14、15 的测试守着）；二、写错的文件，`pnpm --filter @mortise/server run systems-check <文件>` 报出位置、退出 1（agent 走通过）；三、不设 `SYSTEMS_CONFIG_FILE` 时和原来一样（验收 1，现有测试一条没改）。同意就回「systems-config 改 implemented」。
+当前：做完了。owner 2026-12-04 回「systems-config 改 implemented」，Status 和 Approved 已改。
+需要你：无。两件没验证的事你知道一下：走查的第一个场景（起真的服务和数据库，文件里写的系统被接上）agent 没走通，本机 Docker 没起；`pnpm test:pg` 本地没跑过，等推上去由 CI 跑。
 
 ## 步骤
 - [x] 1. owner 回四张卡；按结果改 spec
@@ -18,10 +18,10 @@
 - [x] 8. 同一个 PR 里更新文档：`docs/architecture/overview.md`（配置和信任边界）、README 的配置说明、`.env.example`（有的话）（00 页头的 `Changed by` 已在草稿提交里加了）
 - [x] 9. 跑 `pnpm check`、`pnpm test:pg` 和 `python3 .sdd/spec-check.py`；新上下文里多视角评审，按细则处置
 - [x] 10. 准备走查：三个场景（文件里写的系统被接上并且改权限后重启生效；写错的文件服务起不来、检查命令报出位置；不设环境变量时和现在一样），每个都有自动测试守着，agent 先自己走通一遍
-- [ ] 11. owner 验收 → 改 Status
+- [x] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-04：分支 `phase1-specs`，没推送。已做：实现（11015ef）、第 1 轮评审（不通过，8 条 major，都是测试缺口）、修复（ce66bb0）、第 2 轮复审（通过，1a617fc）。没做：`pnpm test:pg` 本机没有数据库，等推送后 CI 的 `pg` job 跑；走查的第一个场景没有真起服务。ce66bb0 之后分支上有 factory-demo-data 的文档提交（d393354），`review` 检查因此会拦，开 PR 之前请复审补一行单点核对，或者把两份 spec 拆成两个 PR。复审另提了一条建议：检查命令的入口测试只用了带 `--` 的写法，不带 `--` 的没测，记在这里，没修。下一步：等 owner 验收。
+2026-12-04：这份做完了。分支 `phase1-specs`，还没推送、没有 PR。两轮独立评审，第 2 轮通过（审过 ce66bb0）；owner 验收后 Status 改成 implemented。没验证的：走查第一个场景（真服务加数据库）没走，`pnpm test:pg` 本地没跑，推上去后看 CI 的 `pg`。评审留的一条建议没修：命令行入口的测试只走了带 `--` 的写法。下一步：owner 说推就推，开 PR 合进 main；之后 `factory-demo-data` 分支变基过去。
 
 ## Open
 - （已定）验收 1–17 都在单元层测，门禁都是 `test`，不碰 CI 的 `spec-check` job 没有数据库那个问题。
