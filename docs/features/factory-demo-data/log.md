@@ -32,3 +32,17 @@
 - E10：换型归哪个状态没有直接来源，一处示例归计划停机、一处归工程时间。spec 没用 E10 状态名，不改。
 - 仍然查不到：K 和 KK 作产量单位（只在 LED 行业见到 KK）、车间日报看哪个良率、保养周期。
 
+## 评审 · 2026-12-04 · 审过 213d02b
+结论：不通过    评审：standard，全面视角，新派的子 agent（Opus），没看过作者的对话；读了评审包 `.sdd/local/review-pack-factory-demo-data-213d02b.md`，另通读 `demo-data/factory/` 的 9 张 CSV 和 manifest，对照「外部依据」读了契约原文（插件提交 e0ab6e5 的 `consolidated-dataset.md`「Entity tabs」、`README.md` 规则 7、`downtime-record.md` 停机字段），表名、粒度、停机字段和 spec 一致，spec 写明的偏离（每个键只一列、不生成合并时才算的列）不算发现。tamper 没标出削弱；门禁文件没改；AGENTS.md 只在「开发」加了一行 demo-data 的说明，没动「硬规矩」。没改存盘格式和迁移，只新增文件；没新增检查脚本。在 213d02b 的临时 worktree 里，目标测试 13 条全绿，`format:check`、`lint`、`typecheck` 通过；spec-check 拦这份的只有「没有评审记录」，替 systems-config 报的不在范围内；未开自动合并：还没有 PR
+突变：在临时 worktree 里跑 `tests/repo/factory-demo-data.test.ts`（没打突变时 13 条全绿），共 18 个，验收 1–12、14 每条至少一个（13 是人工）。11 个被验收 12 以外的用例打红。存活 7 个：M2、M15 全绿，连验收 12 也绿；M9、M10a–d 只有验收 12 红，按存活算。没有等价突变。另用种子 0–999 各生成一次，跑测试里的 `expectAnswersHold`，11 条在 1000 个种子上全部成立
+发现：
+- [major] 验收 2 只比 UTC 和 Asia/Shanghai 两个时区，都不在 UTC 以西；生成器的日期都落在 UTC 零点，用本地时区拼日期的写法在这两个时区下结果一样，测不出，违反「一直要成立的规矩」第 1 条「不读机器时区」。补一个 UTC 以西的时区就能测住，算收紧 · 证据：突变 M2，把 `scripts/factory-demo-data/generate.ts` 的 `date` 改成用 `getFullYear`/`getMonth`/`getDate` 拼日期，13 条全绿，验收 12 也绿（本机时区 Asia/Singapore；CI 是 UTC，同样测不出）；同一突变在 `TZ=America/Los_Angeles` 下跑命令，`plan.csv` 第一行的日期变成 2026-10-26，6 个 CSV 和 manifest 都和 UTC 下不同；原代码在洛杉矶和 UTC 下输出逐字节相同 · 待处置
+- [major] 答案文件的 refs 只有 ANS-07、08、11 核对了「就是埋点那几行」，其余 8 条只查行存在。spec「接口·文件」写 refs 是「埋在哪几行」，现在 refs 指错、漏行都测不出，跑一遍生成命令，验收 12 就把错的 refs 一起固化进仓库 · 证据：四个突变都只有验收 12 红。M10a：ANS-09 的 `vagueStops` 漏了 `stop.code === null` 那一支，refs 少了原因代码为空的 7 行；M10b：ANS-02 的 refs 指成 `siblingStop`；M10c：ANS-10 的过滤写成 `DRIFT_PART`；M10d：ANS-01 漏了 `capillaryPlan` · 待处置
+- [major] spec「接口·生成器」写命令「只覆盖它下面的 `factory/` 和 `factory-answers/`」，没有测试守着。改成先删整个输出目录，测试全绿；这样改会删掉用户的文件，`--out .` 删的就是当前目录 · 证据：突变 M15，把 `runGenerate` 里对两个子目录的 `rmSync(join(directory, name), …)` 改成 `rmSync(directory, …)`，13 条全绿；在放了 `keep.txt` 的目录上跑改坏的命令，`keep.txt` 没了，原代码会留着它 · 待处置
+- [建议] 停机原因的文字只有「故障」类按机台分了，待料、保养两类的文字对所有机台随机抽，和机台、时间对不上：`downtime_events/1` 的磨片机是第一道工序，没有上道，却写「待料：上道工序来料不足」；`/14` 的切筋机写「待料：引线框架没到」，引线框架是在粘片时投入的；`/27`、`/34`、`/35` 的「班前点检超时」开始于 03:32、17:11、19:48，都不在 08:00、20:00 换班前后；`/7`、`/33` 编带机、磨片机记了「周保养」，`pm_plans` 里这两台没有 7 天周期的项目。技能可能把这些当成异常报出来，答案里却没有，评估时会多出噪声；归验收 13 人工走查定 · 证据：上面这几行原文；`generate.ts` 的 `REASONS` 里只有 `GZ` 按 `FAULT_TEXTS` 分了机台 · 待处置
+- [建议] `pm_plans.last_done_date` 是单独抽的随机数，和维修保养工单对不上：PM-001 磨片机上次完成写 11-02，对应的工单 MWO-2610-002 是 10-31 做的，11-02 没有工单；PM-019 编带机 14 天一次，工单 11-24 做过，计划里又写 11-26；PM-015 2#塑封机 7 天一次、上次 11-27，11-29 又开了一张清模工单；WB-04 的 PM-011、PM-012 写着 11-18、11-26 做过保养，和 ANS-03「本机没有历史」相抵。诊断技能会同时读保养计划和工单，这些没登记的矛盾会变成答案以外的「发现」 · 证据：上面这几行原文；`generate.ts` 里 `last_done_date` 由 `int(1, …)` 单独生成，不看工单 · 待处置
+- [建议] `data_as_of` 只验了格式。少加一天会早于最后一天夜班的产量行和那条还没结束的停机，测试测不出 · 证据：突变 M9（`stamp(LAST + 1, 8 * 60)` 改成 `stamp(LAST, 8 * 60)`），只有验收 12 红 · 待处置
+- [建议] 在子目录里跑 `pnpm demo-data:factory`、不带 `--out` 时，默认的 `demo-data` 按 `INIT_CWD` 解析，写到了子目录下，仓库里的 `demo-data/` 没更新。AGENTS.md 写的是改了生成器就跑这条命令 · 证据：在 `docs/` 下跑 `pnpm demo-data:factory`，多出未跟踪的 `docs/demo-data/factory/`、`docs/demo-data/factory-answers/` · 待处置
+- [建议] `--seed` 接受最多 10 位的数，进生成器时 `seed >>> 0` 会对 2^32 取模，不同的种子可能生成一样的数据 · 证据：`--seed 1` 和 `--seed 4294967297` 的输出只有 `manifest.json` 的 `seed` 不同，9 个 CSV 完全一样 · 待处置
+- [建议] 「给你看的一页」说 CSV「用表格软件能直接打开」，「文件」又定了 UTF-8、不带 BOM。Windows 版 Excel 双击打开不带 BOM 的 UTF-8 CSV，会按系统编码去读，中文可能乱码。这是 spec 两处之间的张力，代码是照 spec 做的 · 无证据 · 不修：只算建议
+
