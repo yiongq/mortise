@@ -59,6 +59,7 @@ export async function startServe(
   const systems = createRuntimeSystems({
     demoEnabled: runtime.demoEnabled,
     ...(systemsConfig === undefined ? {} : { systemsConfig }),
+    env,
   });
   const connectors = systems.map((binding) => binding.connector);
   const registry = compileToolRegistry(connectors);
