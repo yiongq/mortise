@@ -51,4 +51,5 @@
 - 核心公开函数用到的 `VerifyOptions`、`InFlightLimits` 没从 `packages/core/src/index.ts` 导出，调用方拿不到这两个类型的名字 · agent · 第一个要在 core 之外写这两个类型的 spec · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「00 改 implemented」
 - 写调用撞了幂等键时 HTTP 返回 409，MCP 上只是一条普通的错误结果，客户端分不出是不是幂等冲突 · agent · 第一个经 MCP 做写操作的技能包接入之前 · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「00 改 implemented」
 - README「搬迁时暂时拿掉的东西」还剩的几项（分层守卫测试；CI 里的登录测试、浏览器测试、突变分片三个 job；Python 检查；`biz_importer` 角色；登录部分的独立评审）各自写成哪份 spec · owner 定，agent 做 · 按用到的时候；提交钩子和 CI 的主体已由 restore-hooks-ci 补回，登录和浏览器两个 job 等登录部分补评审时一起加（restore-hooks-ci 决策卡 D1） · 00-baseline spec.md「开放问题」；owner 2026-12-04「00 改 implemented」
+- CI 的 `spec-check` job 没有数据库，`--mutants` 在里面重放不了门禁是 `test:pg` 的突变：第一份登记这种突变的 heavy spec 会让这个 job 报环境错、PR 合不了（不会放过，只会拦住） · agent 做 · 写那份 spec 时，给 `spec-check` job 加服务容器或把突变拆成单独的 job · restore-hooks-ci 的评审（审过 a6e71e2）
 - 搬来的测试里有 545 条用例名带原仓库的 spec 编号（01、02、03、04、12 的「验收 N」），新 spec 用到这几个编号会被检查当成点名：新 spec 避开这几个编号，或先改用例名 · owner 定，agent 做 · 写第一份新 spec 之前 · 00-baseline spec.md「开放问题」；owner 2026-12-04「00 改 implemented」
