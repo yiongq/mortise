@@ -5,9 +5,9 @@
 需要你：读 spec 的「给你看的一页」，批 ready。请回一句点名这份的话，比如「fix-rbac-rows 改 ready」。
 
 ## 步骤
-- [ ] 1. 在 `tests/core/guard.test.ts` 写验收 1–6 的测试和三条规矩的测试，用例名带「fix-rbac-rows 验收 N」，验收 1 的带「复现」；跑一遍，确认验收 1、2、3、4、6 是红的
+- [ ] 1. 在 `tests/core/guard.test.ts` 写验收 1–6 和那条规矩的测试，验收 5 里 `createRuntimeSystems` 的那一半放 `tests/server/demo.test.ts`；用例名带「fix-rbac-rows 验收 N」，验收 1 的带「复现」；跑一遍，确认验收 1、2、3、4、6 是红的
 - [ ] 2. `packages/core/src/rbac.ts` 的 `rowRuleSchema` 设成严格模式，测试全绿；`packages/core/src/guard.ts` 不动
-- [ ] 3. 跑项目的检查和 `python3 .sdd/spec-check.py`；新上下文里独立评审，带证据的问题按细则分类处置
+- [ ] 3. 跑项目的检查和 `python3 .sdd/spec-check.py`；新上下文里独立评审，带证据的问题按细则分类处置。评审另核两件：`git diff main -- packages/core/src/guard.ts` 为空；已有的行过滤测试没被改弱
 - [ ] 4. 准备走查：带 owner 看两个场景（写错键的配置加载报错、报错里的角色和键名；写对的配置和演示系统照常），每个都有自动测试守着，agent 先自己走通一遍
 - [ ] 5. owner 验收 → 改 Status
 
@@ -26,5 +26,5 @@
 | 2 | 单元 | fix-rbac-rows 验收 2: 报错里有角色名、rows、条目下标和键名 | test | — |
 | 3 | 单元 | fix-rbac-rows 验收 3: 多处写错一次全报 | test | — |
 | 4 | 单元 | fix-rbac-rows 验收 4: 报错不带写错键的值 | test | — |
-| 5 | 单元 | fix-rbac-rows 验收 5: 写对的配置和演示系统照常加载 | test | — |
+| 5 | 单元 | fix-rbac-rows 验收 5: 写对的配置加载结果和输入相同；fix-rbac-rows 验收 5: 演示系统的配置照常加载 | test | — |
 | 6 | 单元 | fix-rbac-rows 验收 6: JSON 读进来的 __proto__ 键被拒绝 | test | — |

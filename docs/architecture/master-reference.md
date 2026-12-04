@@ -25,6 +25,7 @@
 - `Dockerfile` 里 COPY 的 `LICENSE`、`NOTICE`、`adapters/` 仓库里没有，镜像应该构建不出来（没实际构建过） · agent · 要跑演示 compose 之前 · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「先记进以后再说」
 - 对外的名字还带原仓库的 `biz` 前缀（令牌头 `biz-actor+jwt`、三个 Cookie 名、导出格式 `biz-audit/1`、数据库模式和四个角色名），要不要改名 · owner 定，agent 做 · 第一次对外发布之前，之后改就是破坏性变更 · 00-baseline log.md 同一节；owner 2026-12-04「先记进以后再说」
 - [fix-rbac-rows](../features/fix-rbac-rows/spec.md)：权限配置里 `rows` 条目写错键不报错 · agent · 挡上线 · owner 2026-12-04「先做 rows」
+- 连接器没给前像时（`packages/core/src/guard.ts` → `checkPreimage` 收到 undefined），写操作不做行归属预检、直接执行，`rows` 只过滤返回结果；00 没写明这一点，要不要收紧或至少写进文档 · agent · 第一个真实系统的写连接器接入之前 · fix-rbac-rows log.md「挑刺评审 · 2026-12-04 · 审过 05e651e」的既有问题
 - 公开入口的守卫测试只比导出的「名字 + 声明处数」，把纯数据接口（如 `Principal`）换成 `declare class` 查不出；修法是在 `tests/repo/baseline-guards.test.ts` → `exportsOf` 里把符号种类也一起比，或换成 API Extractor 的接口报告 · agent · 下一次改 `packages/core/src/index.ts` 或 `types.ts` 的导出之前 · 00-baseline log.md「评审 · 2026-12-04 · 审过 b40ce3f」；owner 2026-12-04「升级完后 00 按新规则收口」
 - `.dependency-cruiser.cjs` 里有几条规则指向本仓库没有的目录（`adapters/`、`clients/`、`packages/domain-*`、`packages/eval`），现在空转，要不要删 · agent · 下一次改依赖方向规则或加新包时 · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「00 改 implemented」
 - 核心公开函数用到的 `VerifyOptions`、`InFlightLimits` 没从 `packages/core/src/index.ts` 导出，调用方拿不到这两个类型的名字 · agent · 第一个要在 core 之外写这两个类型的 spec · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「00 改 implemented」
