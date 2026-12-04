@@ -37,6 +37,10 @@
 - [既有] 安全视角报：从 JSON 读进来、角色名就叫 `__proto__` 的角色，zod 的 record 解析会悄悄跳过（`Reflect.ownKeys` 循环里遇到 `__proto__` 直接 continue），它的 rows 根本不校验，带 `op` 也能加载。效果是这个角色消失：`guard.ts` 里 `findRole` 用 `Object.hasOwn` 查角色，查不到就按 unknown_role 拒绝，只会少给，不会多给 · 证据：probe2 的「role NAME __proto__ (record key) w/ bad row」在 e24158e 和 21de5b3 上都是 `ACCEPT roles=[]`
 - [既有] 安全视角报：角色层把 `rows` 拼错时，如果这个错键是不可枚举的或 Symbol 键，照样能加载，角色得到 `rows=[]`，等于没有行过滤。属于刻意构造 · 证据：probe2 的「non-enumerable rwos」和「Symbol rows key」在 e24158e 和 21de5b3 上都是 ACCEPT
 
+docs-sync 的警告：overview.md 只在模块表里写了 `packages/core/src/rbac.ts` → `loadRbacConfig`，没写 rows 条目遇到不认识的键怎么处理，不用改（对照 spec、安全两个视角都核过）。
+单点核对：ae3c241 · tests/core/guard.test.ts：五层规矩用例里「审批条件」那一行换成审批条件十种写法各一条（field、signal 各配 gt、gte、lt、lte，加 anyOf、allOf），删掉的那行和新的「field gt」同形，没有改弱；副本上重打 M8、M9 各被新用例打红 · 通过
+单点核对：a61327b · spec.md 的「代价和已知限制」「不防什么」各补一句刻意构造的对象不在检查范围内、修订记录记一行，和定级表「建议」那一行一致，属澄清；tests/core/guard.test.ts 新增「同一个角色里两条写错的规则都报」和多余键的值为 true、false、null、0、{}、[] 的六条，只增不删，同类突变都打红；master-reference.md 只在「以后再说」加一行 · 通过
+
 ### 突变 M1 · fix-rbac-rows 验收 1 · 门禁 test
 文件：packages/core/src/rbac.ts
 原文：
