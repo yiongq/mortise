@@ -78,6 +78,8 @@ PostgreSQL：每租户一条审计链 ──► 锚定 ──► connectors ─�
 | Casdoor | v4.30.0（演示 compose 里的镜像） | OAuth 登录的身份提供方 | 沿用原仓库 |
 | vitest | 5.1.0 | 单元测试和真库测试 | 沿用原仓库 |
 | Playwright | 1.65.0 | 浏览器测试 | 沿用原仓库 |
+| lefthook | 2.2.4 | 提交钩子：格式、lint、类型检查、spec-check 的暂存检查、提交信息格式 | restore-hooks-ci |
+| GitHub Actions | `.github/workflows/ci.yml` | CI：`checks`、`pg`、`spec-check`，汇总成 `ci-ok` | restore-hooks-ci |
 | oxlint / oxfmt | 1.93.0 / 0.78.0 | 代码检查和格式 | 沿用原仓库 |
 | dependency-cruiser | 18.7.2 | 依赖方向检查 | 沿用原仓库 |
 

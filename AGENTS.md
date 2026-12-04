@@ -32,7 +32,7 @@ spec 怎么写、怎么改、怎么评审，见 docs/spec-driven-dev.md。各阶
 ## 开发
 - 包管理器：pnpm 10.30.2（workspace）。运行时：Node 22.15 以上。
 - 目录布局：`packages/core`（治理核心）、`packages/server`（HTTP 与 MCP 入口）、`packages/connectors`（连接器）；测试都在仓库根的 `tests/`，按包分目录。依赖方向：connectors 只能依赖 core，server 可以依赖 core 和 connectors，见 `config/workspace-layers.json`。
-- 说做完之前跑：`pnpm check`（格式检查、lint、类型检查、单元测试），再跑 `python3 .sdd/spec-check.py`。碰数据库的改动另跑 `pnpm test:pg`。提交钩子和 CI 搬迁时拿掉了、还没补回（见 README「搬迁时暂时拿掉的东西」），现在没有自动关卡，全靠提交前自己跑；补回之后，提交时跑 spec-check 和格式检查、lint、类型检查，全量测试交给 CI。不许绕过钩子（`--no-verify`、`LEFTHOOK=0`）。
+- 说做完之前跑：`pnpm check`（格式检查、lint、类型检查、单元测试），再跑 `python3 .sdd/spec-check.py`。碰数据库的改动另跑 `pnpm test:pg`。提交钩子（lefthook）跑 spec-check 的暂存检查、格式检查、lint、类型检查和提交信息格式，不跑测试；新克隆要先跑一次 `pnpm exec lefthook install`，在 Claude 的沙箱里这条命令写不了 `.git/hooks`，要到沙箱外跑。CI（`.github/workflows/ci.yml`）在每个 PR 和推到 `main` 时跑全量：`checks`、`pg`、`spec-check`，最后汇总成 `ci-ok`。这个仓库现在设不了必需检查（私有仓库加免费套餐），所以 `ci-ok` 不绿不合，靠人和 agent 守。不许绕过钩子（`--no-verify`、`LEFTHOOK=0`）。
 - 测试是回归保护，不是脚手架。只提交长期有用的测试：用户看得见的行为、写进文档的契约、持久化与迁移、并发、恢复、安全边界。
 - 做最小的正确改动；没有真实需要，不加抽象，不加依赖。
 - 保留工作区里不相关的改动；不跑破坏性的 git 命令（`reset --hard`、`push --force`、删分支），除非被明确要求。
