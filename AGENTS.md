@@ -39,6 +39,7 @@ spec 怎么写、怎么改、怎么评审，见 docs/spec-driven-dev.md。各阶
 - 保留工作区里不相关的改动；不跑破坏性的 git 命令（`reset --hard`、`push --force`、删分支），除非被明确要求。
 - 在 Claude 的 Bash 沙箱里，pnpm 读 `~/.npmrc` 会报 EPERM 警告，这会让 `tests/server/cli.test.ts` 的「正式静默pnpm失败出口不回显参数、kid或文件路径」失败；其余用例不受影响。要看全绿，到沙箱外跑 `pnpm test`。
 - oxfmt 的检查范围是 `package.json` 里 `format`、`format:check` 写死的路径清单，新建顶层目录或配置文件要同时加进这两条。
+- GitHub 仓库在 2026-12-04 重建过，PR 从 1 重新编号。这一天及之前的 log、plan 里写的 `yiongq/mortise#1` 到 `#5` 和 Actions 运行号指的是旧仓库，已经打不开；看到同号的新 PR 不要当成它们。
 - 踩过的坑写在这一节：实施中发现、下个会话还要用的事实（工具的怪脾气、命令的顺序、密钥在钥匙串里叫什么），一条一行，写成能直接照做的话；不要只写在 log、交接或 auto memory 里。版本约束不写在这里，写进 docs/architecture/overview.md 技术栈表的「为什么选」一列。这个文件快到 200 行时，把踩过的坑拆到 docs/architecture/dev-notes.md，这里留一行链接。
 
 ## 多个 agent 一起干活
