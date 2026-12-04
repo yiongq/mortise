@@ -13,61 +13,60 @@ import {
   installForTest,
 } from "../../packages/core/test/postgres.js";
 
-// 从 biz-agent-kit 搬迁时 CI 工作流还没建；建好 .github/workflows/ci.yml 后去掉 skip。
-test.skip("01 验收 19: CI 真库门禁跑在服务容器上，没配库时失败不跳过", async () => {
-  const ci = parse(await readFile(".github/workflows/ci.yml", "utf8"));
-  const job = ci.jobs.pg;
+type CiJob = {
+  name?: string;
+  needs?: string[];
+  if?: string;
+  "runs-on"?: string;
+  services?: { postgres?: { image: string; env: unknown; options: string } };
+  steps: {
+    run?: string;
+    uses?: string;
+    env?: Record<string, string>;
+    with?: Record<string, unknown>;
+  }[];
+};
+
+test("01 验收 19 · restore-hooks-ci 验收 5: CI 真库门禁跑在服务容器上，没配库时失败不跳过", async () => {
+  const text = await readFile(".github/workflows/ci.yml", "utf8");
+  const ci = parse(text) as { on: Record<string, unknown>; jobs: Record<string, CiJob> };
+  expect(Object.keys(ci.jobs)).toEqual(["checks", "pg", "spec-check", "ci-ok"]);
+  const job = ci.jobs.pg!;
   expect(job["runs-on"]).toBe("ubuntu-24.04");
-  expect(job.services.postgres.image).toBe("postgres:18.6");
-  expect(await readFile("scripts/pg-test-up.sh", "utf8")).toContain(
-    `PG_IMAGE="${job.services.postgres.image}"`,
-  );
-  expect(job.services.postgres.options).toContain("--health-cmd");
-  expect(job.services.postgres.options).toContain("pg_isready");
-  expect(job.services.postgres.env).toEqual({ POSTGRES_HOST_AUTH_METHOD: "trust" });
-  // 分片突变重放 test:pg，用独立真库；所有服务容器与本机脚本同一个标签
-  const services = Object.entries(
-    ci.jobs as Record<string, { services?: { postgres?: { image: string } } }>,
-  )
-    .filter(([, j]) => j.services?.postgres)
-    .map(([name, j]) => [name, j.services!.postgres!.image]);
-  expect(services).toEqual([
-    ["pg", "postgres:18.6"],
-    ["oauth", "postgres:18.6"],
-    ["browser", "postgres:18.6"],
-    ["mutants", "postgres:18.6"],
-  ]);
-  const mutants = ci.jobs.mutants.steps.find((s: { run?: string }) =>
-    s.run?.includes("--cache .sdd/local/mutants-cache.json"),
-  );
-  expect(mutants.env.TEST_DATABASE_URL).toBe(
-    job.steps.find((s: { run?: string }) => s.run === "pnpm run test:pg").env.TEST_DATABASE_URL,
-  );
-  expect(job.steps).toContainEqual(expect.objectContaining({ run: "pnpm run test:pg" }));
-  // 突变评审 M34–M36：job 或那一步加 continue-on-error、if 就悄悄不拦了，所以键集合钉死
+  const postgres = job.services!.postgres!;
+  expect(postgres.image).toBe("postgres:18.6");
+  expect(await readFile("scripts/pg-test-up.sh", "utf8")).toContain(`PG_IMAGE="${postgres.image}"`);
+  expect(postgres.options).toContain("--health-cmd");
+  expect(postgres.options).toContain("pg_isready");
+  expect(postgres.env).toEqual({ POSTGRES_HOST_AUTH_METHOD: "trust" });
+  // job 或那一步加 continue-on-error、if 就悄悄不拦了，所以键集合钉死
   expect(Object.keys(job).sort()).toEqual(["name", "runs-on", "services", "steps"]);
-  const runStep = job.steps.find((s: { run?: string }) => s.run === "pnpm run test:pg");
+  const runStep = job.steps.find((s) => s.run === "pnpm run test:pg")!;
   expect(Object.keys(runStep).sort()).toEqual(["env", "run"]);
-  for (const step of job.steps.filter((s: { run?: string }) => s !== runStep))
-    expect(step["continue-on-error"], JSON.stringify(step)).toBeUndefined();
+  for (const step of job.steps.filter((s) => s !== runStep))
+    expect(
+      (step as Record<string, unknown>)["continue-on-error"],
+      JSON.stringify(step),
+    ).toBeUndefined();
   // pg 的报告要被 spec-check 那一步的 pattern 下载到
-  const upload = job.steps.find((s: { uses?: string }) =>
-    s.uses?.startsWith("actions/upload-artifact"),
-  );
-  expect(matchesGlob(upload.with.name, "test-reports*")).toBe(true);
+  const upload = job.steps.find((s) => s.uses?.startsWith("actions/upload-artifact"))!;
+  expect(matchesGlob(upload.with!.name as string, "test-reports*")).toBe(true);
   // 本机脚本起的容器带超级用户口令，只绑回环地址
   expect(await readFile("scripts/pg-test-up.sh", "utf8")).toContain(
     '--publish "127.0.0.1:$PG_TEST_PORT:5432"',
   );
-  expect(ci.jobs["ci-ok"].needs).toContain("pg");
-  // 浏览器安全门禁（03 验收 8、12、13）失败必须让总闸变红
-  expect(ci.jobs["ci-ok"].needs).toContain("browser");
-  expect(ci.jobs["spec-check"].needs).toContain("pg");
-  expect(ci.jobs["spec-check"].steps).toContainEqual(
+  expect(ci.jobs["spec-check"]!.needs).toContain("pg");
+  expect(ci.jobs["spec-check"]!.steps).toContainEqual(
     expect.objectContaining({
       with: expect.objectContaining({ pattern: "test-reports*", "merge-multiple": true }),
     }),
   );
+  // 总闸等齐其它每一个 job，自己只在被取消时不跑；整个工作流不按路径跳过
+  const others = Object.keys(ci.jobs).filter((name) => name !== "ci-ok");
+  expect([...ci.jobs["ci-ok"]!.needs!].sort()).toEqual([...others].sort());
+  expect(ci.jobs["ci-ok"]!.if).toBe("${{ !cancelled() }}");
+  expect(Object.keys(ci.on).sort()).toEqual(["pull_request", "push"]);
+  expect(text).not.toMatch(/paths(-ignore)?:/);
   const previous = process.env.TEST_DATABASE_URL;
   delete process.env.TEST_DATABASE_URL;
   try {

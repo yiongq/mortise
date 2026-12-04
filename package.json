@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "format:check": "oxfmt --check .dependency-cruiser.cjs config/workspace-layers.json package.json pnpm-workspace.yaml tsconfig.base.json tsconfig.json packages tests scripts/check-pg-report.mjs vitest.config.ts",
-    "format": "oxfmt --write .dependency-cruiser.cjs config/workspace-layers.json package.json pnpm-workspace.yaml tsconfig.base.json tsconfig.json packages tests scripts/check-pg-report.mjs vitest.config.ts",
+    "format:check": "oxfmt --check .dependency-cruiser.cjs .github lefthook.yml config/workspace-layers.json package.json pnpm-workspace.yaml tsconfig.base.json tsconfig.json packages tests scripts/check-pg-report.mjs vitest.config.ts",
+    "format": "oxfmt --write .dependency-cruiser.cjs .github lefthook.yml config/workspace-layers.json package.json pnpm-workspace.yaml tsconfig.base.json tsconfig.json packages tests scripts/check-pg-report.mjs vitest.config.ts",
     "lint": "oxlint --deny-warnings --ignore-pattern \".claude/**\" . && pnpm run lint:deps",
     "lint:deps": "depcruise --config .dependency-cruiser.cjs packages tests scripts .dependency-cruiser.cjs commitlint.config.js vitest.config.ts",
     "typecheck": "tsc --noEmit && pnpm -r run typecheck",
@@ -25,6 +25,7 @@
     "ajv": "8.20.0",
     "dependency-cruiser": "^18.7.2",
     "fast-glob": "^3.3.3",
+    "lefthook": "2.2.4",
     "oxfmt": "^0.78.0",
     "oxlint": "^1.93.0",
     "tsx": "^4.23.15",

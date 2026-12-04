@@ -1,0 +1,21 @@
+# 提交前的检查。门禁一律经 spec-check 的 --run 来跑（它顺便记耗时），不在这里直接写项目命令。
+# 本地钩子能被 LEFTHOOK=0 或 --no-verify 跳过，真正兜底的是 CI；不要跳。
+# 提交时不跑测试：全量测试交给 CI（restore-hooks-ci 的决策卡「agent 自定」）。
+# 这份文件被 tests/repo/commit-hook.test.ts 整份钉死，改这里要同时改那条测试。
+
+pre-commit:
+  piped: true
+  jobs:
+    - name: sdd
+      run: python3 .sdd/spec-check.py --staged
+    - name: format
+      run: python3 .sdd/spec-check.py --run format:check
+    - name: lint
+      run: python3 .sdd/spec-check.py --run lint
+    - name: typecheck
+      run: python3 .sdd/spec-check.py --run typecheck
+
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: pnpm exec commitlint --edit {1}

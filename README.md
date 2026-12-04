@@ -21,6 +21,7 @@
 
 ```sh
 pnpm install          # Node >= 22.15，pnpm 10.30
+pnpm exec lefthook install   # 装提交钩子，每个克隆跑一次
 pnpm check            # 格式、代码检查、类型检查、单元测试
 pnpm test:pg          # 真库测试，要先用 scripts/pg-test-up.sh 起本机 PostgreSQL
 ```
@@ -30,7 +31,7 @@ pnpm test:pg          # 真库测试，要先用 scripts/pg-test-up.sh 起本机
 下面这些在 biz-agent-kit 里有，搬过来时因为依赖旧的目录结构先拿掉了，要按新结构补回：
 
 - 分层边界的守卫测试（`boundaries`、`workspace`）。依赖方向检查本身还在，`pnpm lint:deps` 照常跑。
-- 提交钩子和 CI 工作流，以及检查它们的测试（`commit-hook`、`oauth-gate`、`mutants-ci`；`pg-gate` 里有一条标了 skip）。
+- CI 里的登录测试、浏览器测试和突变分片这三个 job，以及检查它们的测试（`oauth-gate`、`mutants-ci`）。提交钩子和 CI 的其余部分已经补回。
 - Python 侧的检查（`py-gate`），等仓库里有 Python 代码时再加。
 - 数据库角色 `biz_importer` 还留在 `packages/core/sql/bootstrap-roles.sql` 里，对应的导入器已经不带了，要在一次迁移里清掉。
 - 登录这部分（OAuth、桌面客户端接入）在原仓库只完成了实现和测试，最后一轮独立评审没做，要在这里补。

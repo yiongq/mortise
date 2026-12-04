@@ -1,0 +1,117 @@
+# 四个 job：checks（格式、lint、类型检查、单元测试）、pg（真库测试）、spec-check（sdd 的检查）、
+# ci-ok（汇总）。结构被 tests/repo/pg-gate.test.ts 钉住，改这里要同时改那条测试。
+# 不在这个工作流上按路径跳过：整个工作流被跳过时，汇总检查不会出结果。
+name: ci
+
+on:
+  pull_request: {}
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # 钩子不在 CI 里跑；CI 直接跑同样的命令。
+  LEFTHOOK: "0"
+
+jobs:
+  checks:
+    name: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run format:check
+      - run: pnpm run lint
+      - run: pnpm run typecheck
+      - run: pnpm run test
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: test-reports
+          path: reports
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # 真库门禁：job 和跑测试的那一步上都不许有 if、continue-on-error，没配库时失败而不是跳过。
+  pg:
+    name: pg
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:18.6
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run test:pg
+        env:
+          TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: test-reports-pg
+          path: reports
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # sdd 的检查：不带模式的那一步，pull_request 和 push 事件都跑；--red-on-base 和 --mutants
+  # 只在 pull_request 事件里跑，这个 PR 所属的 spec 不是 heavy 时直接通过。
+  # 要拉全部历史，否则算不出这个分支和目标分支的分叉点；装依赖是因为这两步要跑测试。
+  spec-check:
+    name: spec-check
+    needs: [checks, pg]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      # 前面的 job 失败时可能没有报告；下载失败不让这个 job 失败，缺报告的事由 spec-check 自己报。
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: test-reports*
+          merge-multiple: true
+          path: reports
+      - run: python3 .sdd/spec-check.py
+      - if: ${{ github.event_name == 'pull_request' }}
+        run: python3 .sdd/spec-check.py --red-on-base
+      - if: ${{ github.event_name == 'pull_request' }}
+        run: python3 .sdd/spec-check.py --mutants
+
+  # 汇总检查。GitHub 把被跳过的 job 当成通过，所以这里要求前面每个 job 都真的成功。
+  # 仓库能设必需检查之后，只把这一个设成必需；名字不要改。
+  ci-ok:
+    name: ci-ok
+    needs: [checks, pg, spec-check]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "needs: $RESULTS"
+          for r in $RESULTS; do
+            [ "$r" = "success" ] || { echo "有 job 没成功（含被跳过）"; exit 1; }
+          done

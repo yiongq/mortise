@@ -30,7 +30,7 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 | 命令行 | 起服务、起后台进程、生成密钥、签发令牌、导出审计 | — | `packages/server/src/cli/` |
 | 连接器 | RFC 3161 时间戳客户端；合成的演示连接器 | 真实业务系统（还没有） | `packages/connectors/src/tsa.ts` → `createRfc3161Authority`；`packages/connectors/src/demo.ts` → `createDemoConnector` |
 
-依赖方向：connectors 只能依赖 core，server 可以依赖 core 和 connectors，core 谁都不依赖（`config/workspace-layers.json`）。`pnpm lint:deps` 按它检查；现在没有钩子和 CI，只有手动跑 `pnpm lint` 或 `pnpm check` 时才查。演示连接器没从 connectors 的入口导出，`packages/server/src/systems.ts` 按相对路径引它。
+依赖方向：connectors 只能依赖 core，server 可以依赖 core 和 connectors，core 谁都不依赖（`config/workspace-layers.json`）。`pnpm lint:deps` 按它检查；提交钩子和 CI 的 `checks` job 都跑 `pnpm lint`，会带上它。演示连接器没从 connectors 的入口导出，`packages/server/src/systems.ts` 按相对路径引它。
 
 ## 数据流
 下面三段在 00-baseline 第 1 步逐条对过代码，核对记录见 `docs/architecture/00-baseline/log.md`。
@@ -61,7 +61,7 @@ PostgreSQL：每租户一条审计链 ──► 锚定 ──► connectors ─�
 ```
 
 ## 技术栈
-版本取自 2026-12-04 本机 `node_modules` 里装的。「在哪定的」一列：这些都是从原仓库带过来的，本仓库还没有对应的 spec。
+版本取自 2026-12-04 本机 `node_modules` 里装的。「在哪定的」一列：写「沿用原仓库」的是从原仓库带过来的，本仓库还没有对应的 spec；其余写的是本仓库定它的那份 spec。
 
 | 技术 | 版本 | 为什么选 | 在哪定的 |
 |---|---|---|---|
@@ -78,9 +78,12 @@ PostgreSQL：每租户一条审计链 ──► 锚定 ──► connectors ─�
 | Casdoor | v4.30.0（演示 compose 里的镜像） | OAuth 登录的身份提供方 | 沿用原仓库 |
 | vitest | 5.1.0 | 单元测试和真库测试 | 沿用原仓库 |
 | Playwright | 1.65.0 | 浏览器测试 | 沿用原仓库 |
+| lefthook | 2.2.4 | 提交钩子：格式、lint、类型检查、spec-check 的暂存检查、提交信息格式 | restore-hooks-ci |
+| GitHub Actions | `.github/workflows/ci.yml` | CI：`checks`、`pg`、`spec-check`，汇总成 `ci-ok` | restore-hooks-ci |
 | oxlint / oxfmt | 1.93.0 / 0.78.0 | 代码检查和格式 | 沿用原仓库 |
 | dependency-cruiser | 18.7.2 | 依赖方向检查 | 沿用原仓库 |
 
 ## 修订
 - 2026-12-04 · 建立 · 接入 sdd 时按代码和原仓库的总览写的现状
 - 2026-12-04 · 模块和边界、数据流、结构图 · 对代码后改掉四处不准的说法（依赖方向、检查不是自动的、校验不只靠 OpenSSL、定时循环在 server） · 00-baseline
+- 2026-12-04 · 模块和边界、技术栈 · 提交钩子和 CI 补回：依赖方向检查改成自动跑，技术栈表加 lefthook 和 GitHub Actions 两行 · restore-hooks-ci
