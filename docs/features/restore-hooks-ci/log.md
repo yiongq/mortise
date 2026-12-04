@@ -34,3 +34,18 @@
 - C17 spec-check 的 needs 去掉 pg → 红；C18 pg 的产物名改成 `pg-reports` → 红；C19 checks 的产物名改成 `unit-reports` → 存活；C20 下载目录改成 `report` → 存活
 - C21 pull_request 加 `types: [opened, reopened]` → 存活；C22 `push.branches` 改成 master → 存活；C23 写成 `{ "paths": [...] }` → 存活；C24 test:pg 那一步写成 `pnpm test:pg` → 红；C25 服务镜像改成 `postgres:18` → 红
 - L1 pre-commit 加 `skip: true` → 红；L2 lint job 加 `skip: merge` → 红；L3 删 typecheck job → 红；L4 `piped: false` → 红；L5 加一个 `--run test` 的 job → 红；L6 commitlint 后加 `|| true` → 红；L7 sdd job 加 `only` → 红
+
+## 评审 · 2026-12-04 · 审过 9b7ce13
+结论：通过    评审：复审，第 2 轮；增量：只看 a6e71e2..9b7ce13；由第一轮的评审 agent 接着做（Opus 5.5，claude-opus-5-5），带着上一轮的上下文，没换新上下文；读了上一轮的发现、`git diff a6e71e2 9b7ce13`、派评审的会话转来的作者处置清单；处置清单没带风险清单（改了哪些函数、新风险、边界怎么验的），这段只新增测试和改文档，调用方由评审自己核过；未开自动合并：改了门禁文件（`.github/workflows/ci.yml`、`lefthook.yml`），而且还没有 PR
+突变：没出新突变。重跑上一轮存活的 10 个（C12–C16、C19–C23），命令 `pnpm exec vitest run --project unit tests/repo`，全部变红：C12、C13 被「restore-hooks-ci 验收 7: 汇总检查在任何一个 job 不是 success 时失败…」打红；C14、C15、C19 被「验收 5: checks 里四项门禁各占一步…」打红；C16、C20 被「验收 5: spec-check 那一步不许带 if 或 continue-on-error…」打红；C21、C22、C23 被「验收 5: 每个 PR 和推到 main 都触发…」打红。每个跑完即还原，结束时 `git status --short` 为空
+发现：
+- [major] `ci-ok` 的判断脚本没有测试守 · 证据：上一轮 C12、C13 首跑和全量都存活 · 已修 9b7ce13（tests/repo/ci-workflow.test.ts「restore-hooks-ci 验收 7」钉住那一步的键和 env，再用 bash 真跑脚本：success×3 退出 0，含 failure、skipped、cancelled 退出 1），复审重跑 C12、C13 都红，修好了
+- [major] `checks` 跑单元测试的那一步、`spec-check` 主检查的那一步没有测试守 · 证据：上一轮 C14、C15、C16 首跑和全量都存活 · 已修 9b7ce13（同一文件两条「验收 5」：checks 的 run 步骤整列相等、job 键钉死；spec-check 的三个 run 步骤整列相等、job 键钉死），复审重跑 C14、C15、C16 都红，修好了
+- [major] overview.md 没跟上 · 证据：上一轮引的「现在没有钩子和 CI，只有手动跑…」原句和缺的「## 修订」行 · 已修 9b7ce13（「模块和边界」改成钩子和 CI 的 `checks` 都跑 `pnpm lint`；「技术栈」引言分开「沿用原仓库」和本仓库 spec 两种写法；「## 修订」加一行），复审逐处对过，和现状一致，修好了
+- [建议] 报告接线只守了 pg 那一半 · 证据：上一轮 C19、C20 存活 · 已修 9b7ce13（checks 上传的 name、path 和 spec-check 下载的 with 整个相等），复审重跑 C19、C20 都红
+- [建议] 触发条件只守了键名 · 证据：上一轮 C21、C22、C23 存活 · 已修 9b7ce13（`on` 整个相等），复审重跑三个都红
+- [建议] `--mutants` 跑在没有数据库的 `spec-check` job 里 · 证据：上一轮引的 `mode_mutants`「基线上门禁 %s 就不绿…中止」那段 · 不修：只会拦住、不会放过，已记进总参考「以后再说」并写明触发点（第一份登记 test:pg 突变的 heavy spec），复审核对属实，照录
+- [建议] 过程记录没跟上 · 证据：上一轮引的 plan.md「步骤」「交接」原文 · 已修 9b7ce13（plan 第 1–4、6 步打勾，「当前」「交接」重写；log.md「实施」补了「测试改动：tests/repo/pg-gate.test.ts …」一行），复审对过
+- [建议] 复审新看到的，不算进结论：spec「接口」写「新建三个文件，改四个」，修复又新建了 tests/repo/ci-workflow.test.ts，「接口」没列它，也没记修订 · 证据：spec.md「接口」原文；`git diff --stat a6e71e2 9b7ce13` · 不修：只算建议（在「接口」补一行并记修订，属澄清）
+
+退化检查（修复有没有改坏别的）：9b7ce13 没动 ci.yml、lefthook.yml 和生产代码；新测试只读 ci.yml，跑脚本用的 bash 在 CI 的 ubuntu 机器上有；`pnpm check` 本机格式、lint、类型检查全过，单元测试 839 条只红沙箱里已知的 cli.test.ts 那一条，tests/repo 88 条全过；docs/README.md 里 00 那行变了，是 `--index` 按 00-baseline plan.md 的「需要你」重新生成的，和 main 上一致，不是退化。没发现退化。

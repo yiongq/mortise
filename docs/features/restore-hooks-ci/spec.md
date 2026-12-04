@@ -34,7 +34,7 @@ Approved: ready · 2026-12-04 · 「restore-hooks-ci 改 ready，D1=A」 · 对�
 - 起点是两份现成文件：sdd skill 的 `assets/templates/standard/ci.yml`、`lefthook.yml`，和原仓库 biz-agent-kit 的 `.github/workflows/ci.yml`、`lefthook.yml`（Apache-2.0，同一个 owner）。
 
 ## 接口
-新建三个文件，改四个。
+新建四个文件，改四个。
 
 `lefthook.yml`（新建），完整内容：
 
@@ -73,6 +73,7 @@ ci-ok       needs checks、pg、spec-check；前三个有一个不是 success �
 - `package.json`：`devDependencies` 加 `lefthook`；`format`、`format:check` 的路径清单加上 `lefthook.yml` 和 `.github`。
 - `tests/repo/pg-gate.test.ts`：去掉「01 验收 19」那条的 `skip`，断言改成对上面四个 job（原来还要求 `oauth`、`browser`、`mutants` 三个 job，这次没有）。
 - `tests/repo/commit-hook.test.ts`（新建）：把 `lefthook.yml` 整份钉死。
+- `tests/repo/ci-workflow.test.ts`（新建）：钉死触发条件、`checks` 和 `spec-check` 里拦人的步骤，并把 `ci-ok` 的判断脚本真跑一遍。
 - `README.md`、`AGENTS.md`：见验收 8。
 
 ### 迁移和回退
@@ -100,3 +101,4 @@ ci-ok       needs checks、pg、spec-check；前三个有一个不是 success �
 
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
+- 2026-12-04 · 接口 · 评审指出汇总检查和另外两处门禁步骤没有测试守，补了一个测试文件，这里列上（澄清，不改要求） · 9b7ce13
