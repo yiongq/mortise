@@ -14,7 +14,7 @@
 
 | 阶段 | 目录 | 一句话 | 状态 | 关键决策 |
 |---|---|---|---|---|
-| 0 | `00-baseline` | 记下现状和已被别处依赖的格式，不提新设计 | ready | 无 |
+| 0 | `00-baseline` | 记下现状和已被别处依赖的格式，不提新设计 | implemented | 无 |
 | 1 | 待定 | 等 00 验收后与 owner 定 | 待定 | 无 |
 
 ## 以后再说
@@ -26,3 +26,8 @@
 - 对外的名字还带原仓库的 `biz` 前缀（令牌头 `biz-actor+jwt`、三个 Cookie 名、导出格式 `biz-audit/1`、数据库模式和四个角色名），要不要改名 · owner 定，agent 做 · 第一次对外发布之前，之后改就是破坏性变更 · 00-baseline log.md 同一节；owner 2026-12-04「先记进以后再说」
 - 权限配置里 `rows` 条目写错或不支持的键不报错、被悄悄丢掉（`packages/core/src/rbac.ts` → `rowRuleSchema` 不是严格模式），行过滤会比写配置的人以为的宽；修的时候走 heavy · agent · 挡上线 · 00-baseline log.md「评审 · 2026-12-04 · 审过 b271f2a」的既有问题；owner 2026-12-04「都按推荐」（推荐项：记进以后再说，标挡上线）
 - 公开入口的守卫测试只比导出的「名字 + 声明处数」，把纯数据接口（如 `Principal`）换成 `declare class` 查不出；修法是在 `tests/repo/baseline-guards.test.ts` → `exportsOf` 里把符号种类也一起比，或换成 API Extractor 的接口报告 · agent · 下一次改 `packages/core/src/index.ts` 或 `types.ts` 的导出之前 · 00-baseline log.md「评审 · 2026-12-04 · 审过 b40ce3f」；owner 2026-12-04「升级完后 00 按新规则收口」
+- `.dependency-cruiser.cjs` 里有几条规则指向本仓库没有的目录（`adapters/`、`clients/`、`packages/domain-*`、`packages/eval`），现在空转，要不要删 · agent · 下一次改依赖方向规则或加新包时 · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「00 改 implemented」
+- 核心公开函数用到的 `VerifyOptions`、`InFlightLimits` 没从 `packages/core/src/index.ts` 导出，调用方拿不到这两个类型的名字 · agent · 第一个要在 core 之外写这两个类型的 spec · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「00 改 implemented」
+- 写调用撞了幂等键时 HTTP 返回 409，MCP 上只是一条普通的错误结果，客户端分不出是不是幂等冲突 · agent · 第一个经 MCP 做写操作的技能包接入之前 · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「00 改 implemented」
+- README「搬迁时暂时拿掉的东西」列的五项（分层守卫测试、提交钩子和 CI、Python 检查、`biz_importer` 角色、登录部分的独立评审）各自写成哪份 spec · owner 定，agent 做 · 提交钩子和 CI 在阶段 1 开工前定，其余按用到的时候 · 00-baseline spec.md「开放问题」；owner 2026-12-04「00 改 implemented」
+- 搬来的测试里有 545 条用例名带原仓库的 spec 编号（01、02、03、04、12 的「验收 N」），新 spec 用到这几个编号会被检查当成点名：新 spec 避开这几个编号，或先改用例名 · owner 定，agent 做 · 写第一份新 spec 之前 · 00-baseline spec.md「开放问题」；owner 2026-12-04「00 改 implemented」
