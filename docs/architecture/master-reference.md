@@ -7,6 +7,8 @@
 
 技能包：插在底座上，以 Anthropic 开源的技能包为基础，按国内法规准则和业务系统做适配，不是简单翻译成中文。owner 点名的两个来源：`anthropics/knowledge-work-plugins`（2026-12-04 核实：公开，Apache-2.0）和 Claude for Manufacturing（2026-12-04 核实：开源，Apache-2.0，在 `anthropics/claude-plugins-official` 仓库的 `plugins/claude-for-manufacturing/` 目录下，2026-11-12 加入，带独立的 LICENSE 文件；不是一个单独的仓库，所以按仓库名查不到。README 写明它是参考实现、不维护、不收贡献）。其它可改编的官方仓库：`anthropics/financial-services`、`claude-for-legal`、`claude-for-financial-advisors`（Apache-2.0）。抄进来时保留原文件头并列进 `NOTICE`（AGENTS.md 硬规矩）。
 
+技能包的范围：不是只做其中一两个技能，是把整套 Claude for Manufacturing（17 个技能目录和它们共用的文档）分批改编、在底座上打通。分几批、每批哪些，写阶段表时定。出处：owner 2026-12-04 对话「我不止要实现晨报和故障诊断这两个功能 是分批把整套打通」。
+
 接入：同时提供 MCP 和 OpenAPI 两种接口，AI 客户端和 Dify 这类编排平台都能接，不绑定某一家。Codex、WorkBuddy 已实测；Dify 在本仓库还没测，原仓库的 Dify 适配没搬过来。
 
 搬迁范围：从原仓库 biz-agent-kit 搬过来的只有底座。下面四块没搬；它们不是「永远不做」，这个方向确实需要其中哪一块时，可以再搬或重写，到时写 spec：
