@@ -76,3 +76,5 @@
 第一遍只贴了命令和输出，owner 说「没看懂」；用平常话把三个场景各在证明什么重讲了一遍，没有重跑。
 owner 原话：「1 对，2 对，3 对」。没有记下不对之处。
 
+CI：草稿 PR yiongq/mortise#6（提交 c0507d4）四项检查全过，`pg` 在内。
+owner 原话：「connector-settings 改 implemented」。Status 改成 implemented。

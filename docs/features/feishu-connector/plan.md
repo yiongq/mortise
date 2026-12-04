@@ -1,7 +1,7 @@
 # feishu-connector · plan
 
 ## 当前 / 需要你
-当前：spec 是 ready（owner 2026-12-05 批）。探针、挑刺评审、可测性试译都做完，记录在 evidence.md 和 log.md。下一步是步骤 3：先做完前置的 connector-settings。
+当前：spec 是 ready（owner 2026-12-05 批）。探针、挑刺评审、可测性试译都做完，记录在 evidence.md 和 log.md。前置的 connector-settings 已做完并批了 implemented（owner 2026-12-05），在草稿 PR yiongq/mortise#6 上，还没合入；合入后从步骤 4 做起。
 需要你：飞书测试表里的测试行要你手删（evidence.md P3、P5 列了哪几行）。
 
 ## 步骤
