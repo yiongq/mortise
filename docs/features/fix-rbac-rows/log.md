@@ -24,3 +24,222 @@
 - 规矩 · 审批条目和审批条件的合法形状没有 · 改了 spec：见「接口」补的完整形状
 - 规矩 · 「带 `when` 的审批条目」和 00 增补里的「审批条目」说法不一 · 改了 spec：两处统一成「写成 `{ tool, when }` 的审批条目」
 - 规矩 · 五层是穷举还是举例没说，`mask` 算不算 · 改了 spec：写明一共五层，`mask` 的条目和字符串审批条目不是对象、不在其内
+
+## 评审 · 2026-12-04 · 审过 21de5b3
+结论：通过    评审：三个视角各派一个新上下文的子 agent，只读评审包：对照 spec（Opus）、安全（Opus）、突变（Sonnet）；汇总评审 Opus 5.5（claude-opus-5-5），读评审包、三个视角的回复原文和作者的处置，用 git show 核对了 ae3c241、a61327b，在 $TMPDIR 的 git archive 副本里重打了相关突变；主工作区 a61327b 上 guard.test.ts、demo.test.ts 78 条全过；没有 PR，未开自动合并
+突变：突变视角出 11 个（M1–M11，块登记在下面），首跑存活 2 个（M8、M9；首跑只跑了 guard.test.ts 和 demo.test.ts 共 62 条），其余 9 个首跑即红。处理：作者在 ae3c241 补了审批条件十种写法的用例；汇总评审在 a61327b 的副本上重打 M8、M9，分别被「审批条件写成 signal lt」「审批条件写成 anyOf」两条新用例打红。另在 21de5b3 的副本上跑全量 unit，M8 被 roles.test.ts「01 验收 17: 加载 signal lt 条件要求来源唯一、非空且拒绝未知键」、M9 被 guard.approval.test.ts「01 验收 17: anyOf 审批条件拒绝多余字段」打红，按全量算本来就不存活（其余 4 条失败是副本环境造成的，打突变前后相同）。安全视角自己出了 15 个（它编号的 M7 是等价突变，M8 和删布尔键那个存活，a61327b 补了用例，汇总评审重打同类写法都红），对照 spec 视角自己出了 16 个（rbac.ts 15 个、演示配置 1 个，全红）；这两个视角没按登记格式给出块，不登记，它们的编号和下面登记的 M 号无关
+发现：
+- [major] 突变视角报：「审批条件」这一层的严格只被测了十个分支里的一个。规矩测试里 `when` 固定是 `{ field: "amount", gt: 1 }`，只碰到 `{field, gt}`；`{field, gte|lt|lte}`、`{signal, gt|gte|lt|lte}`、`anyOf`、`allOf` 这九支去掉 `.strict()` 都不会变红。加新分支时抄漏 `.strict()` 是正常维护会犯的错，按定级表算「审批条件变成不拒绝不认识的键」。行为上已核实：M8 下 `{signal:"s", lt:1, unknownKey:1}` 加载成功，输出里 `unknownKey` 被悄悄丢掉；M9 下 `{anyOf:[...], unknownKey:1}` 加载成功。未变异的代码对这两种输入都拒绝 · 证据：M8、M9 首跑存活（`guard.test.ts` 与 `demo.test.ts` 共 62 条全过） · 已修 ae3c241（tests/core/guard.test.ts 新增一组用例，把审批条件的十种写法各试一遍）；核对：重打 M8、M9 各被新用例打红，见「突变：」行
+- [建议] 安全视角报：刻意构造的多余内容仍能通过 `loadRbacConfig`，并被悄悄丢掉：自有或原型上的不可枚举键、Symbol 键、Proxy 的 ownKeys 或属性描述 trap、类原型上的 getter 或方法、Map 条目。spec 的「代价和已知限制」只写了「不经过 loadRbacConfig 手拼」，没写这种经过它的情况，建议补一行 · 证据：探针 probe.ts 里 C-nonenum、D-symbol、G-proxy、F-class proto getter/method、B-proto non-enum、F-exotic Map 这几行在 HEAD 都是 `ACCEPT [["field","equals"]]` · 已修 a61327b（spec 的「代价和已知限制」和「不防什么」各补一句，记了修订记录）
+- [建议] 安全视角报：验收 3 的测试每个角色只放一处错。把报错改成「每个角色只留第一条 issue」的突变 M8（安全视角自己的编号，不是下面登记的 M8）能存活，而它会吞掉同一角色里的第二条错规则，正是「多处写错只报一部分」 · 证据：M8 下 184 个用例全过；探针 probe4：同一角色两条错规则，message 里有 `opA`，没有 `opB` · 已修 a61327b（新增用例：同一个角色里两条写错的规则都报）；核对：同类突变被「fix-rbac-rows 验收 3: 同一个角色里两条写错的规则都报」打红
+- [建议] 安全视角报：测试里多余键的值只用过字符串、数字和对象。一个突变先删掉值为布尔的键再做严格校验，能存活，会把 `{ field: "status", equals: "closed", negate: true }` 读成「status 等于 closed」，和本意正相反 · 证据：这个突变（rbac-mb.ts）下 184 个用例全过；探针 probe3 输出 `ACCEPT [{"field":"status","equals":"closed"}]`，HEAD 是拒的 · 已修 a61327b（新增一组用例：多余键的值是 true、false、null、0、{}、[] 时一样报错）；核对：同类突变被其中值为 true、false 的两条打红
+既有问题：
+- [既有] 安全视角报：从 JSON 读进来、角色名就叫 `__proto__` 的角色，zod 的 record 解析会悄悄跳过（`Reflect.ownKeys` 循环里遇到 `__proto__` 直接 continue），它的 rows 根本不校验，带 `op` 也能加载。效果是这个角色消失：`guard.ts` 里 `findRole` 用 `Object.hasOwn` 查角色，查不到就按 unknown_role 拒绝，只会少给，不会多给 · 证据：probe2 的「role NAME __proto__ (record key) w/ bad row」在 e24158e 和 21de5b3 上都是 `ACCEPT roles=[]`
+- [既有] 安全视角报：角色层把 `rows` 拼错时，如果这个错键是不可枚举的或 Symbol 键，照样能加载，角色得到 `rows=[]`，等于没有行过滤。属于刻意构造 · 证据：probe2 的「non-enumerable rwos」和「Symbol rows key」在 e24158e 和 21de5b3 上都是 ACCEPT
+
+### 突变 M1 · fix-rbac-rows 验收 1 · 门禁 test
+文件：packages/core/src/rbac.ts
+原文：
+```ts
+  })
+  .strict();
+
+/**
+ * 分级审批条件：
+```
+改成：
+```ts
+  });
+
+/**
+ * 分级审批条件：
+```
+这是 `rowRuleSchema` 去掉 `.strict()`，同时盯着规矩里「rows 的条目」那一层。
+首跑：红（6 条：验收 1、2、3、4、6，以及规矩「rows 的条目」）
+
+### 突变 M2 · fix-rbac-rows 验收 2 · 门禁 test
+文件：packages/core/src/rbac.ts
+原文：
+```ts
+export function loadRbacConfig(input: unknown): RbacConfig {
+  return rbacConfigSchema.parse(input);
+}
+```
+改成：
+```ts
+export function loadRbacConfig(input: unknown): RbacConfig {
+  const result = rbacConfigSchema.safeParse(input);
+  if (!result.success) {
+    const lines = result.error.issues.map((issue) => {
+      const where = issue.path.filter((segment) => typeof segment === "string").join(".");
+      return `${where}: ${issue.message}`;
+    });
+    throw new Error(lines.join("\n"));
+  }
+  return result.data;
+}
+```
+报错里的位置只丢掉数组下标。
+首跑：红（验收 2）
+
+### 突变 M3 · fix-rbac-rows 验收 3 · 门禁 test
+文件：packages/core/src/rbac.ts
+原文：
+```ts
+export function loadRbacConfig(input: unknown): RbacConfig {
+  return rbacConfigSchema.parse(input);
+}
+```
+改成：
+```ts
+export function loadRbacConfig(input: unknown): RbacConfig {
+  const result = rbacConfigSchema.safeParse(input);
+  if (!result.success) throw new Error(JSON.stringify(result.error.issues.slice(0, 1)));
+  return result.data;
+}
+```
+只报第一条问题。
+首跑：红（验收 3）
+
+### 突变 M4 · fix-rbac-rows 验收 4 · 门禁 test
+文件：packages/core/src/rbac.ts
+原文：
+```ts
+export function loadRbacConfig(input: unknown): RbacConfig {
+  return rbacConfigSchema.parse(input);
+}
+```
+改成：
+```ts
+export function loadRbacConfig(input: unknown): RbacConfig {
+  const result = rbacConfigSchema.safeParse(input);
+  if (!result.success) {
+    throw new Error(`${result.error.message}\n配置内容：${JSON.stringify(input)}`);
+  }
+  return result.data;
+}
+```
+报错里附上整份输入。
+首跑：红（验收 4）
+
+### 突变 M5 · fix-rbac-rows 验收 5 · 门禁 test
+文件：packages/core/src/rbac.ts
+原文：
+```ts
+  })
+  .strict();
+
+/**
+ * 分级审批条件：
+```
+改成：
+```ts
+  })
+  .strict()
+  .transform((row) => ({ field: row.field, equals: String(row.equals) }));
+
+/**
+ * 分级审批条件：
+```
+合法配置加载后，`equals` 里的数字被改成字符串。
+首跑：红（验收 5「写对的配置加载结果和输入相同」）
+
+### 突变 M6 · fix-rbac-rows 验收 6 · 门禁 test
+文件：packages/core/src/rbac.ts
+原文：
+```ts
+export function loadRbacConfig(input: unknown): RbacConfig {
+  return rbacConfigSchema.parse(input);
+}
+```
+改成：
+```ts
+function copyConfig(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(copyConfig);
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value)) {
+      out[key] = copyConfig((value as Record<string, unknown>)[key]);
+    }
+    return out;
+  }
+  return value;
+}
+
+export function loadRbacConfig(input: unknown): RbacConfig {
+  return rbacConfigSchema.parse(copyConfig(input));
+}
+```
+解析前先做一次防御性深拷贝，拷贝时 `out["__proto__"] = ...` 变成设原型，自有键被丢掉。
+首跑：红（验收 6）
+
+### 突变 M7 · fix-rbac-rows 规矩 · 门禁 test
+文件：packages/core/src/rbac.ts
+原文：
+```ts
+    approver: z.boolean().default(false),
+  })
+  .strict();
+```
+改成：
+```ts
+    approver: z.boolean().default(false),
+  });
+```
+这是 `roleRuleSchema` 去掉 `.strict()`。
+首跑：红（规矩「角色」；旧用例「配置错字必须在加载时拒绝」的 `aproval`、`rwos` 也红）
+
+### 突变 M8 · fix-rbac-rows 规矩 · 门禁 test
+文件：packages/core/src/rbac.ts
+原文：
+```ts
+    z.object({ signal: z.string().min(1), lt: z.number() }).strict(),
+```
+改成：
+```ts
+    z.object({ signal: z.string().min(1), lt: z.number() }),
+```
+审批条件的 `{ signal, lt }` 这一支去掉 `.strict()`。
+首跑：存活（62 条全过，退出码 0）
+
+### 突变 M9 · fix-rbac-rows 规矩 · 门禁 test
+文件：packages/core/src/rbac.ts
+原文：
+```ts
+    z.object({ anyOf: z.array(approvalConditionSchema).min(1) }).strict(),
+```
+改成：
+```ts
+    z.object({ anyOf: z.array(approvalConditionSchema).min(1) }),
+```
+审批条件的 `anyOf` 这一支去掉 `.strict()`。
+首跑：存活（62 条全过）
+
+### 突变 M10 · fix-rbac-rows 规矩 · 门禁 test
+文件：packages/core/src/rbac.ts
+原文：
+```ts
+    roles: z.record(z.string().min(1), roleRuleSchema),
+  })
+  .strict();
+```
+改成：
+```ts
+    roles: z.record(z.string().min(1), roleRuleSchema),
+  });
+```
+这是 `rbacConfigSchema` 去掉 `.strict()`。
+首跑：红（规矩「顶层」；旧用例「顶层多余字段」也红）
+
+### 突变 M11 · fix-rbac-rows 规矩 · 门禁 test
+文件：packages/core/src/rbac.ts
+原文：
+```ts
+  z.object({ tool: z.string().min(1), when: approvalConditionSchema }).strict(),
+```
+改成：
+```ts
+  z.object({ tool: z.string().min(1), when: approvalConditionSchema }),
+```
+这是写成 `{ tool, when }` 的审批条目去掉 `.strict()`。
+首跑：红（规矩「写成 { tool, when } 的审批条目」）
