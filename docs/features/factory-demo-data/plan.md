@@ -1,11 +1,11 @@
 # factory-demo-data · plan
 
 ## 当前 / 需要你
-当前：spec 是 draft。六张卡 owner 2026-12-04 都定了 A。按 D6 的结果，封测内容的调研子 agent 已派，结果没回来。
-需要你：调研结论改进 spec 之后，请你读「给你看的一页」，回一句「factory-demo-data 改 ready」。
+当前：spec 是 draft。六张卡 owner 2026-12-04 都定了 A。封测调研和核查做完，结论已改进 spec，记录在 log.md。等 owner 批 ready。
+需要你：读 spec 的「给你看的一页」，回一句「factory-demo-data 改 ready」。
 
 ## 步骤
-- [ ] 1. 按 D6 的结果定封测内容：选 A，批 ready 之前派调研子 agent 和核查 agent，结论改进 spec 的「表和列」「答案」两节和开放问题，调研记录进 log.md；选 C，等 owner 给清单再照着改；选 B，跳过
+- [x] 1. 按 D6 的结果定封测内容：选 A，批 ready 之前派调研子 agent 和核查 agent，结论改进 spec 的「表和列」「答案」两节和开放问题，调研记录进 log.md；选 C，等 owner 给清单再照着改；选 B，跳过
 - [ ] 2. 生成器骨架：`scripts/factory-demo-data/generate.ts` → `generateFactoryDemoData`，带种子的随机数，命令行参数 `--seed`、`--out`；`package.json` 加 `demo-data:factory`，并把 `scripts/factory-demo-data` 和 `demo-data` 加进 `format`、`format:check` 的路径清单。先写验收 1–3 的测试（`tests/repo/factory-demo-data.test.ts`，用例名带「factory-demo-data 验收 N」），看它红再写实现。命令行的测试用 node 加 tsx 直接起，不经 pnpm（沙箱里 pnpm 读 `~/.npmrc` 会报 EPERM）
 - [ ] 3. 按「接口」生成 9 张表和 `manifest.json`：先写验收 4–7、14 的测试，再实现
 - [ ] 4. 埋 11 处，写 `answers.json`：先写验收 9、10 的测试，再实现
@@ -17,7 +17,7 @@
 - [ ] 10. owner 验收 → 改 Status
 
 ## 交接
-2026-12-04：spec、plan、决策卡的草稿都写完了，行业按 owner 当天定的「半导体封测」改过。没写代码，也没生成数据。下一步：等 owner 回 6 张卡；D6 选 A 就先做第 1 步的调研，再请批 ready。
+2026-12-04：spec、plan、决策卡写完，六张卡都定了；封测调研和核查的结论改进了 spec（机台叫法、演示产品改成 SOP8、单位冲突改成「万颗」、外部依据补来源）。在分支 `phase1-specs` 上，没推送。没写代码，也没生成数据。下一步：owner 批 ready 后从第 2 步开始。
 
 ## Open
 （无）
