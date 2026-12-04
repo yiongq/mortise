@@ -7,6 +7,7 @@
 - [00](architecture/00-baseline/spec.md) · implemented · 记下这个项目现在的样子，和已经被别处依赖的格式；不提新设计 · 需要你：定阶段 1 做什么。「以后再说」里挡上线的一条是权限配置 `rows` 条目写错键不报错，建议先做它（heavy）；写…
 - [fix-rbac-rows](features/fix-rbac-rows/spec.md) · implemented · 权限配置里的 `rows` 是行过滤规则，规定一个角色只能碰哪些行。现在一条规则里多写或写错的键不报错，被悄悄丢掉，剩下的部分照常生效。比如想写「金额小于 1… · 需要你：这份没有要你做的了。评审报的那条碰安全的既有问题（刻意构造的隐藏键能让角色失去行过滤）记在总参考「以后再说」，要不要提…
 - [restore-hooks-ci](features/restore-hooks-ci/spec.md) · implemented · 把搬迁时拿掉的两道自动检查补回来。一道在提交时跑（钩子）：格式、lint、类型检查、spec-check、提交信息格式，几秒钟。一道在 GitHub 上跑（C… · 需要你：合 PR yiongq/mortise#2（改了门禁文件，不开自动合并）；临时分支 `tmp-ci-red-check…
+- [systems-config](features/systems-config/spec.md) · draft · 现在服务接哪些系统、每个系统的权限怎么配，是写死在 `packages/server/src/systems.ts` 里的，只有一个演示系统，想接新系统或改一… · 需要你：先回四张卡（D1 文件放哪、D2 报错怎么看、D3 演示开关、D4 写错工具名怎么办），都有推荐项，按推荐就回「sys…
 
 ## 被改过的节
 
@@ -35,6 +36,13 @@
   实现位置：packages/core/src/audit-chain.ts → appendAudit`、`AuditSigner
   实现位置：packages/core/src/audit-export.ts → exportAudit`、`verifyAuditExport`、`VerifyResult
   实现位置：packages/core/src/canonical-json.ts → canonicalJson
+  实现位置：packages/connectors/src/index.ts → 整个文件（只导出 `createRfc3161Authority`）
+  实现位置：packages/connectors/src/tsa.ts → createRfc3161Authority
+  实现位置：packages/connectors/src/demo.ts → createDemoConnector
+- 00 §11. 环境变量和后台进程的配置 ← systems-config
+  实现位置：packages/server/src/runtime-config.ts → parseServeRuntimeConfig`、`WorkerRuntimeConfig`、`loadAuditSigner
+- 00 §14. 命令行 ← systems-config
+- 00 §15. 连接器包 ← systems-config
   实现位置：packages/connectors/src/index.ts → 整个文件（只导出 `createRfc3161Authority`）
   实现位置：packages/connectors/src/tsa.ts → createRfc3161Authority
   实现位置：packages/connectors/src/demo.ts → createDemoConnector

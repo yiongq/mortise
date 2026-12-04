@@ -6,6 +6,7 @@ Phase: 0
 Approved: ready · 2026-12-04 · 「00 改 ready」· 对话
 Approved: implemented · 2026-12-04 · 「00 改 implemented」 · 对话
 Changed by: fix-rbac-rows（§接口）
+Changed by: systems-config（§11. 环境变量和后台进程的配置）；systems-config（§14. 命令行）；systems-config（§15. 连接器包）
 
 ## 给你看的一页
 做什么：记下这个项目现在的样子，和已经被别处依赖的格式；不提新设计
