@@ -23,7 +23,7 @@
 | 验收号 | 层 | 测试用例名 | 门禁命令 | 突变 |
 |---|---|---|---|---|
 | 1 | 单元 | fix-rbac-rows 验收 1: 复现 rows 条目多写 op 键时加载必须报错 | test | — |
-| 2 | 单元 | fix-rbac-rows 验收 2: 报错里有角色名、rows、条目下标和键名 | test | — |
+| 2 | 单元 | fix-rbac-rows 验收 2: 报错里有 roles、角色名、rows、条目下标和键名 | test | — |
 | 3 | 单元 | fix-rbac-rows 验收 3: 多处写错一次全报 | test | — |
 | 4 | 单元 | fix-rbac-rows 验收 4: 报错不带写错键的值 | test | — |
 | 5 | 单元 | fix-rbac-rows 验收 5: 写对的配置加载结果和输入相同；fix-rbac-rows 验收 5: 演示系统的配置照常加载 | test | — |
