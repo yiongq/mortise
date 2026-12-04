@@ -1,26 +1,26 @@
 # feishu-connector · plan
 
 ## 当前 / 需要你
-当前：spec 是 ready（owner 2026-12-05 批）。探针、挑刺评审、可测性试译都做完，记录在 evidence.md 和 log.md。前置的 connector-settings 已做完并批了 implemented（owner 2026-12-05），在草稿 PR yiongq/mortise#6 上，还没合入；合入后从步骤 4 做起。
-需要你：飞书测试表里的测试行要你手删（evidence.md P3、P5 列了哪几行）。
+当前：步骤 3 到 10 做完，都在分支 `feishu-connector-impl`（基于合入 PR yiongq/mortise#6 之后的 `main`），还没提交。连接器、三份测试、文档都写了；`pnpm check` 在沙箱里除已知的 `cli.test.ts` 一条外全过。下一步是步骤 11：提交后在新上下文里独立评审。
+需要你：说一声提交，agent 再派独立评审。飞书测试表里的测试行要你手删（evidence.md P3、P5 列了哪几行）。
 
 ## 步骤
 - [x] 1. 探针 P1 到 P4（evidence.md）：在开发者后台勾权限、发版，建「Mortise 试验」多维表格并把应用加为文档应用，真调飞书；每个探针的实际结果填进 evidence.md，照「结果是 X 就改什么」改 spec，「开放问题」里的四条逐条了结
 - [x] 2. 挑刺评审和可测性试译，带证据的发现修进 spec，记录进 log.md；之后请 owner 批 ready
-- [ ] 3. 前置：connector-settings 做完并合入（系统配置文件的 `settings` 键、必需环境变量）
-- [ ] 4. 设置校验：`checkFeishuSettings`。先写验收 1、2 的测试（`tests/connectors/feishu.test.ts`，用例名带「feishu-connector 验收 N」），看它红再写实现
-- [ ] 5. 令牌：换令牌、按有效期缓存、失效自动换一次。先写验收 13、14 的测试，再实现
-- [ ] 6. 读：查询工具、条件和上限、值的翻译、租户检查。先写验收 4、5、6、7 的测试，再实现
-- [ ] 7. 写：新增工具入发件箱，`deliver` 带防重值调飞书，应答分类，同一个多维表格的写排队，时限。先写验收 9、10、11、12、16、17 的测试，再实现
-- [ ] 8. 密钥和令牌不外泄、请求只发到写死的地址：先写验收 15 的测试，再补实现
-- [ ] 9. 接进内置连接器清单；和真的核心一起测行规则、抹字段、审批全流程：验收 3、8、18
-- [ ] 10. 同一个 PR 里更新文档：`docs/architecture/overview.md`（连接器、信任边界、技术栈不加依赖的说明）、`docs/reference/` 里飞书的能力表（从 evidence.md 抄现行的事实，带核实日期）、`.env.example` 加 `FEISHU_APP_SECRET`、运维手册加「飞书应用怎么配、表格怎么加协作者」；总参考阶段表加这一份；重新生成 `docs/README.md`
+- [x] 3. 前置：connector-settings 做完并合入（系统配置文件的 `settings` 键、必需环境变量）
+- [x] 4. 设置校验：`checkFeishuSettings`。先写验收 1、2 的测试（`tests/connectors/feishu.test.ts`，用例名带「feishu-connector 验收 N」），看它红再写实现
+- [x] 5. 令牌：换令牌、按有效期缓存、失效自动换一次。先写验收 13、14 的测试，再实现
+- [x] 6. 读：查询工具、条件和上限、值的翻译、租户检查。先写验收 4、5、6、7 的测试，再实现
+- [x] 7. 写：新增工具入发件箱，`deliver` 带防重值调飞书，应答分类，同一个多维表格的写排队，时限。先写验收 9、10、11、12、16、17 的测试，再实现
+- [x] 8. 密钥和令牌不外泄、请求只发到写死的地址：先写验收 15 的测试，再补实现
+- [x] 9. 接进内置连接器清单；和真的核心一起测行规则、抹字段、审批全流程：验收 3、8、18
+- [x] 10. 同一个 PR 里更新文档：`docs/architecture/overview.md`（连接器、信任边界、技术栈不加依赖的说明）、`docs/reference/` 里飞书的能力表（从 evidence.md 抄现行的事实，带核实日期）、`.env.example` 加 `FEISHU_APP_SECRET`、运维手册加「飞书应用怎么配、表格怎么加协作者」；总参考阶段表加这一份；重新生成 `docs/README.md`
 - [ ] 11. 跑 `pnpm check`、`pnpm test:pg` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审，带证据的问题按细则分类处置，突变编号补进验收矩阵
 - [ ] 12. 准备走查：带 owner 看三个场景，确认每个都有自动测试守着（第三个是 live）。一是配置写错一处，`systems-check` 说出位置和原因；二是用假飞书演示限流后重试、同一个防重值；三是真调飞书：查停机记录、提一条保养工单、主管批准、飞书表格里出现一行（验收 19）。agent 先自己开着录制走通一遍
 - [ ] 13. owner 验收 → 改 Status
 
 ## 交接
-2026-12-05：分支 `feishu-connector`，没推送。b9c8995 之后又改了：evidence 加了 P3 的 1 小时补测，spec 和 decisions 加了 D12（入箱超过 1 小时不再重发）。没做的：月调用量上限要在飞书管理后台看；两份 spec 都已批 ready，从步骤 3（先做 connector-settings）做起。
+2026-12-05：实现做到步骤 10，没提交，没评审。代码在 `packages/connectors/src/feishu.ts`，接进了 `packages/server/src/systems.ts` 的 `builtinConnectorTypes`；测试在 `tests/connectors/feishu.test.ts`（假飞书，验收 1、2、4 到 7、9 到 17）和 `tests/connectors/feishu.core.test.ts`（真核心，验收 3、8、18），假飞书在 `tests/support/fake-feishu.ts`。文档新建了 `docs/reference/feishu.md`、`docs/ops/runbook.md`，改了 `docs/architecture/overview.md`、`.env.example`。没做的：`pnpm test:pg` 本地没跑；步骤 11 的独立评审和突变；步骤 12 的走查（第三个场景要真调飞书，每次调用前要问 owner）；月调用量上限没查。实施中自定的几处见 log.md「实施」。
 
 ## Open
 - 查询出错时调用方只看到「工具执行失败」，分不出是超上限还是飞书故障（挑刺评审 M1）。要透出连接器的原因词得改核心（`packages/core/src/call-audit.ts` → `classifyError`），不在这份 spec 里；要不要另开一份，等 owner 定。
