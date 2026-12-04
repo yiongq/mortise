@@ -10,31 +10,31 @@ Phase: 1
 - 系统配置文件里加一条 `feishu`，写上应用编号和表的清单，重启后工具列表里出现 `feishu_<表别名>_search`、`feishu_<表别名>_create`。
 - 有权限的人调查询工具，拿到表里的行，列名是配置里起的英文名；权限表里的行规则和要抹掉的字段照常生效。
 - 调新增工具先停在待审批；主管在 Mortise 审批页批准后，飞书表格里出现这一条，调用结果里带飞书的记录编号。
-- 飞书限流、超时、一时写冲突，后台自己重试；飞书明确拒绝（没权限、列名不对、行数满了）就标成失败。失败的原因词记在投递记录里；调用方只看到「失败」，这是 Mortise 核心现有的做法。
-- 没设密钥的环境变量，服务和后台进程都不启动。
+- 飞书限流、超时、一时写冲突，后台自己重试；飞书明确拒绝（没权限、列名不对、行数满了）就标成失败。失败的原因词记在投递记录里；调用方只看到「失败」，这是核心现有的做法。
+- 没设密钥的环境变量，服务和后台进程不启动。
 不做：
-- 不做更新和删除记录，第一版写操作只有新增。
+- 不做更新和删除记录，写操作只有新增。
 - 不按每个用户自己的飞书身份调，只用应用身份；飞书表格自己的行列权限不起作用。
 - 不做审批通知发到飞书，那是下一份 spec。
 - 只支持文本、数字、单选、日期四种列，不支持附件、人员、关联、公式。
-- 不做翻页：一次查询最多 500 行。不引入飞书官方的 SDK。
+- 不做翻页：一次查询最多 500 行。不用飞书官方 SDK。
 代价和已知限制：
 - 飞书的操作记录写的是应用，不是发起人；谁提的、谁批的只在 Mortise 的审计链里。
-- 一次查询匹配的行超过 500 时直接报错，不返回前 500 行，要调用方加条件缩小范围。大表要带条件查。
-- 读不做缓存，每次读占一次飞书的月调用量。免费版的月上限文档写的是 1 万次，这个月实际是多少要看管理后台。超了以后读直接报错，写标成失败、不重试。
+- 一次查询匹配的行超过 500 时直接报错，不返回前 500 行。大表要带条件查。
+- 读不做缓存，每次读占一次飞书的月调用量（免费版文档写每月 1 万次）。超了以后读直接报错，写标成失败、不重试。
 - 读的时候 Mortise 会占着一条数据库连接等飞书返回，最长 10 秒。
 - 日期条件按天算，以表格自己的时区为准。Mortise 发的是那一天 UTC 中午 12 点，表格时区在 UTC+12 及更东时会被归到后一天，按天过滤偏一天；其余时区不受影响。
-- 查询出错时调用方只看到「工具执行失败」，分不出是匹配的行超过上限还是飞书出了故障。要透出原因得改 Mortise 核心，不在这份 spec 里。
+- 查询出错时调用方只看到「工具执行失败」，分不出是超上限还是飞书故障；要透出原因得改核心，不在这份 spec 里。
 - 一个部署里飞书数据只归一个租户。别的租户也看得到这些工具，调查询直接失败，调新增要到批了以后再调才失败。
-- 排队只管本进程发出的请求。前一条在时限上被中止后飞书可能还在处理，下一条照发；服务和后台进程也各排各的队。撞上飞书的并发冲突时靠重试兜住。
-- 查询条件是原样发给飞书的，行规则和抹字段在结果回来后才做，所以只有设置里标了「能当条件」的列才能写进查询条件。要抹掉的列不要标，否则被抹的人能用条件把它猜出来。另外「超过上限就报错」会让只能看部分行的人知道整张表大概多少行，这点不防。
-- 只核对列名，不核对列的类型：飞书里把列的类型改了，要到读出来的值翻不成配置的类型时才报错。
-- 放在知识库里的多维表格也能接：`appToken` 填地址栏里 `/wiki/` 后面那一串。这是实测能用，飞书文档没写；飞书哪天改了，这种表会调不通，要换成多维表格自己的编号。同一个表格的几张表要写同一个 `appToken`：一处写节点编号、一处写它自己的编号，写的排队会当成两个表格。
+- 排队只管本进程发出的请求。前一条在时限上被中止后飞书可能还在处理，下一条照发；服务和后台进程也各排各的队。撞上并发冲突时靠重试兜住。
+- 查询条件是原样发给飞书的，行规则和抹字段在结果回来后才做，所以只有设置里标了「能当条件」的列才能写进查询条件；要抹掉的列不要标，否则能用条件猜出来。另外「超过上限就报错」会让只能看部分行的人知道整张表大概多少行，这点不防。
+- 只核对列名，不核对类型：飞书里改了列的类型，要到读出的值翻不成配置的类型时才报错。
+- 放在知识库里的多维表格也能接：`appToken` 填地址栏里 `/wiki/` 后面那一串。这是实测能用，文档没写；飞书哪天改了，要换成多维表格自己的编号。同一个表格的几张表要写同一个 `appToken`：一处写节点编号、一处写它自己的编号，写的排队会当成两个表格。
 - 表里一格都没填的空行，飞书也当一行返回，每一列都是 `null`，也占 500 行的额度。
 - 单选列的选项要在设置里列出来，不在清单里的值 Mortise 直接拒绝：实测飞书遇到没有的选项不报错，会自动给表格加一个。飞书里加了选项要同步改设置。
-- 密钥在环境变量里，令牌只在内存里。能读到进程环境变量或内存的人不防。
-- 飞书的防重参数实测有效，但重发的应答有两种：头 3 分钟内重发，飞书返回原来那条记录；7 分钟以后重发，飞书报「重复提交」（1254608），不带记录编号。两种都没写出第二行。Mortise 把「重复提交」也算已投递，结果里没有记录编号；万一飞书在没写进去时也报这个码（没见过），这一条会被当成写成了。它一共管多久文档没写，还在测，见「开放问题」。
-要你定的：11 张卡，你都选了推荐项。其中 2 张选错难退（设置写在哪、工具做成什么样），你已各补一句点名；日期条件的键名也有点难退。后 5 张是探针和挑刺评审后出的：知识库里的表格放开、单选选项在设置里列出、日期条件用 `from` 和 `before`、哪些列能当查询条件在设置里标出、飞书报「重复提交」算已投递。agent 另外自定了 19 项，见决策卡文件，你可以推翻。其中一项和卡上写的不一样：列名不在启动时核对，改成每次查询都带上列名，飞书里没有这一列就报错。原因：启动时连飞书，飞书一出故障服务就重启不了。
+- 密钥在环境变量里，令牌只在内存里；能读到这两处的人不防。
+- 飞书的防重参数实测有效，但重发的应答有两种：头 3 分钟内重发，飞书返回原来那条记录；7 分钟以后重发，飞书报「重复提交」（1254608），不带记录编号。两种都没写出第二行。Mortise 把「重复提交」也算已投递，没有记录编号；万一飞书没写进去也报这个码（没见过），会被当成写成了。它一共管多久文档没写，实测到 1 小时还有效。所以一条写入箱超过 1 小时还没投成就不再重发，标成失败、原因「结果不明」，要人去表里核对；飞书故障超过 1 小时，期间的写都会这样。
+要你定的：12 张卡，前 11 张你选了推荐项，最后一张你选了按 1 小时加时限。其中 2 张选错难退（设置写在哪、工具做成什么样），你已各补一句点名；日期条件的键名也有点难退。后 6 张是探针和挑刺评审后出的：知识库里的表格放开、单选选项在设置里列出、日期条件用 `from` 和 `before`、哪些列能当查询条件在设置里标出、飞书报「重复提交」算已投递、入箱超过 1 小时不再重发。agent 另外自定了 19 项，见决策卡文件，你可以推翻。其中一项和卡上写的不一样：列名不在启动时核对（飞书一出故障服务就起不来），改成每次查询都带上列名，飞书里没有就报错。
 怎么算做完：
 1. 配置对了，工具按表生成；配置错了说得出位置和原因（验收 1、2、3）
 2. 查询返回的行是配置里的列名和约定的值格式，条件和上限照约定来（验收 4、5、6）
@@ -52,9 +52,8 @@ Phase: 1
 - 权限、发版、应用要是表格的协作者：E3、E6、E7。
 - 新增记录接口和防重参数：E4。查询记录接口、一页上限、日期是毫秒时间戳：E5。
 - 同一张表不能并发写：E8。判成败看响应体的 `code`：E9。
-- 月调用量和频控：E10、E11。哪些错误码文档建议重试：E12。令牌和权限的通用错误码：E13。行数上限：E14。
-- 不用官方 SDK 的依据：E15。
-- 本仓库的现状：`packages/core/src/types.ts` 的 `Connector`、`OutboxDelivery`、`DeliveryOutcome`；发件箱给每次投递生成的 `idempotencyKey` 是 UUIDv4（`packages/core/src/governance.ts` 入发件箱处）；行规则只对「行的数组」或「单个对象」生效（`packages/core/src/guard.ts` → `applyRowRules`）。
+- 月调用量和频控：E10、E11。哪些错误码文档建议重试：E12。令牌和权限的通用错误码：E13。行数上限：E14。不用官方 SDK：E15。
+- 本仓库的现状：`packages/core/src/types.ts` 的 `Connector`、`OutboxDelivery`、`DeliveryOutcome`；发件箱给每次投递生成的 `idempotencyKey` 是 UUIDv4（`packages/core/src/governance.ts` 入发件箱处）。
 - 配置文件里 `settings` 这个位置和必需环境变量的机制，来自 connector-settings「接口」。
 
 ## 接口
@@ -99,7 +98,7 @@ export function createFeishuConnector(options: {
   settings: unknown; // 已经过 checkFeishuSettings
   env: NodeJS.ProcessEnv; // 只取 FEISHU_APP_SECRET
   fetch?: typeof fetch; // 不给就用全局的；测试用它换成假的飞书
-  now?: () => number; // 毫秒，只管令牌到期；时限用计时器。不给就用 Date.now
+  now?: () => number; // 毫秒，管令牌到期和入箱时间；时限用计时器。不给就用 Date.now
 }): Connector;
 ```
 
@@ -165,19 +164,19 @@ before  → { field_name, operator: "isLess", value: ["ExactDate", "<毫秒数>"
 from    → 不进 conditions，进 children：{ conjunction: "or", conditions: [同一天的 is, 同一天的 isGreater] }
 ```
 
-- `page_size` 是地址里的查询参数，不在请求体里；放错了飞书按默认的 20 行一页（research/bitable-records.md 查询一节）。
+- `page_size` 在地址里，不在请求体里；放错了飞书按默认 20 行一页。
 - 毫秒数是那一天 UTC 中午 12 点的时刻，写成字符串。飞书按表格时区把它归到当天零点。
-- `conditions` 里的顺序跟 `where` 的顺序；每个 `from` 一组，`children` 里的顺序也跟 `where`。没有 `from` 时不带 `children`。
-- 飞书的 `isGreater` 是严格晚于那天零点，单用会漏掉正好在零点的行，所以 `from` 要两个条件「或」起来（evidence.md P3）。
+- `conditions` 和 `children` 里的顺序都跟 `where`；每个 `from` 一组，没有 `from` 就不带 `children`。
+- 飞书的 `isGreater` 严格晚于那天零点，单用会漏掉零点整的行，所以 `from` 是两个条件的「或」（evidence.md P3）。
 
 整个 `execute` 的时限是 10 秒，换令牌和重发都算在里面。出错时抛的 `Error`，`message` 就是上面或第 7 节的原因词，后面可以接一个空格和飞书的错误码数字，不带别的内容，也就是匹配 `^feishu_[a-z_]+( \d+)?$`。
 
 ### 5. 写怎么执行
-`execute` 收到新增工具时：前两步同上；然后调 `tx.enqueue({ system: "feishu", operation: "bitable.create", payload: { table: T, fields: 输入里给了的列 } })`，返回 `{ data: 输出 }`。这一步不调飞书。
+`execute` 收到新增工具时：前两步同上；然后调 `tx.enqueue({ system: "feishu", operation: "bitable.create", payload: { table: T, fields: 输入里给了的列, enqueued_at: now() 的毫秒数 } })`，返回 `{ data: 输出 }`。这一步不调飞书。
 
 `deliver` 收到发件箱消息时：
 
-1. `message.tenantId` 不等于设置的 `tenantId`，或 `operation` 不是 `bitable.create`，或 `payload.table` 不是现在配置里标了可写的表，或 `payload.fields` 不合现在的配置：结果 `rejected`，原因依次是 `feishu_wrong_tenant`、`feishu_unknown_operation`、`feishu_unknown_table`、`feishu_invalid_input`，不发请求。
+1. `message.tenantId` 不等于设置的 `tenantId`，或 `operation` 不是 `bitable.create`，或 `payload.table` 不是现在配置里标了可写的表，或 `payload.fields` 不合现在的配置（`enqueued_at` 不是数字也算）：结果 `rejected`，原因依次是 `feishu_wrong_tenant`、`feishu_unknown_operation`、`feishu_unknown_table`、`feishu_invalid_input`，不发请求。`now()` 减 `enqueued_at` 超过 1 小时：结果 `rejected`、原因 `feishu_outcome_unknown`，不发请求。飞书的防重只实测到 1 小时（evidence.md P3，决策卡 D12）。
 2. 取令牌，调新增记录接口：`POST https://open.feishu.cn/open-apis/bitable/v1/apps/<appToken>/tables/<tableId>/records?client_token=<值>`，请求体 `{ fields: { <飞书列名>: 值 } }`。`client_token` 是 `message.idempotencyKey`，原样传。文本和单选发字符串，数字发数字，日期翻成毫秒时间戳的数字（飞书不收日期字符串，evidence.md P3）。
 3. 请求体里的列按设置里 `fields` 的顺序排，不按 `payload.fields` 的键序。原因：同一条消息在服务里投递和后台从数据库读出来投递，`payload` 的键序不一样（research/jsonb-key-order.mjs）。
 4. 从请求发出起算，时限取 15 秒和 `o.deadline` 里更早的那个；`o.signal` 中止时请求跟着中止。
@@ -208,10 +207,10 @@ from    → 不进 conditions，进 children：{ conjunction: "or", conditions: 
 
 写失败时 `response` 是 `{ reason, code?, log_id? }`，只有这三个键，`reason` 是原因词；`message` 也写原因词。核心只把 `response` 存进投递记录，不存 `message`（`packages/core/src/delivery.ts` → `attemptDelivery`）。飞书应答里的 `msg`、`error.message` 和别的内容不放进结果。读的时候不自己重试；写的重试由 Mortise 的发件箱按它现有的间隔和次数做，每次重试的 `client_token` 都是同一个值。
 
-1254608 算已投递是决策卡 D11：实测里收到它时表里都已有这一行（evidence.md P3、P5）。另一个防重相关的码 1255006（文档写的是防重值冲突）没实测到过，归在「其它 `code`」。
+1254608 算已投递是决策卡 D11：实测里收到它时表里都已有这一行（evidence.md P3、P5）。1255006（文档写的是防重值冲突）没实测到过，归「其它 `code`」。
 
 ### 迁移和回退
-只加不改：不写 `feishu` 这一条的部署不受影响，不用设 `FEISHU_APP_SECRET`。没有数据库迁移，没有存盘格式。回退就是从系统配置文件里删掉 `feishu` 这一条、换回旧版本。回不去的点：发件箱里还有没投递完的飞书消息时删掉这一条，那些消息会一直留着不发（systems-config「代价和已知限制」写过的情形）；先等它们投完或失败再删。改可写表的设置（列的 `column`、`options`、`required`，删列）也一样，先等这张表的消息投完再改：不然重试的请求体和上一次不同，飞书会拒绝，而表里可能已有上一次写的那一行。上线不算这份 spec 的完成条件。
+只加不改：不写 `feishu` 这一条的部署不受影响，不用设 `FEISHU_APP_SECRET`。没有数据库迁移，没有存盘格式。回退就是从系统配置文件里删掉 `feishu` 这一条、换回旧版本。回不去的点：发件箱里还有没投递完的飞书消息时删掉这一条，那些消息会一直留着不发（systems-config「代价和已知限制」写过的情形）；先等它们投完或失败再删。改可写表的设置（列的 `column`、`options`、`required`，删列）也一样，先等这张表的消息投完再改：不然重试的请求体和上一次不同，飞书会拒绝，而表里可能已有上一次写的那一行。
 
 ## 一直要成立的规矩
 - `FEISHU_APP_SECRET` 的值只出现在发往 `https://accounts.feishu.cn/oauth/v3/token` 的请求里；令牌只出现在发往 `https://open.feishu.cn` 的请求的 `Authorization` 头里。两者都不出现在工具结果、投递结果、抛出的错误、日志里。
@@ -234,7 +233,7 @@ from    → 不进 conditions，进 children：{ conjunction: "or", conditions: 
 - 定级表：
   - blocker：密钥或令牌出现在结果、报错或日志里；请求发到了写死的两个地址之外；别的租户读到或写进了数据；没经审批的写到了飞书；同一条消息的重试用了不同的防重值；匹配的行超过上限时悄悄少返回。
   - major：该重试的判成失败或反过来；飞书的 `msg` 被带进结果；令牌失效后不会自动换；同一个多维表格并发发了写请求；请求没有时限；设置写错时加载成功或读不出位置；验收写得测不出它要守的行为。
-  - 建议：报错词的措辞；工具说明的文字；只有假飞书才造得出的应答组合。
+  - 建议：报错词的措辞；工具说明的文字。
 
 ## 验收标准
 除验收 18、19 外，都用一个假的飞书（传给 `createFeishuConnector` 的 `fetch`）跑，它记下收到的每个请求，按测试的安排应答。下面说的「标准设置」是：
@@ -291,11 +290,11 @@ from    → 不进 conditions，进 children：{ conjunction: "or", conditions: 
    - 假飞书对查询应答失败、`msg` 是 `SENTINEL-msg-4d1b`、`error.message` 是 `SENTINEL-detail-8e2c` 时：抛出的错误 `message` 匹配 `^feishu_[a-z_]+( \d+)?$`，两个哨兵都不在 `message` 和 `stack` 里。
 7. 调用者的 `tenantId` 是 `t2` 时，调查询和调新增都抛错，`message` 是 `feishu_wrong_tenant`；`deliver` 一条 `tenantId` 是 `t2` 的消息，结果是 `rejected`、`message` 是 `feishu_wrong_tenant`。三种情形假飞书都没收到任何请求，换令牌的也没有。
 8. 用真的核心（`packages/core/test/pglite.ts` 的做法）把这个连接器和下面的权限配置绑在一起：角色 `r` 能用 `feishu_downtime_search`，行规则是 `asset_id` 等于 `BG-01`，抹掉 `reason`。假飞书应答三行，`asset_id` 依次是 `BG-01`、`DA-02`、`BG-01`。经治理入口调查询，结果是 `ok`，`data` 有两行，都是 `BG-01`，两行都没有 `reason` 这个键。再经治理入口调查询、参数 `{ where: [{ field: "reason", equals: "设备故障" }] }`：结果不是 `ok`，假飞书没多收到查询请求（`reason` 没标 `filterable`，被抹的人不能拿它当条件）。
-9. 调 `feishu_work_orders_create`、参数 `{ asset_id: "BG-01", summary: "更换劈刀" }`（`tx` 用一个记录 `enqueue` 的假事务）：`enqueue` 正好被调用一次，参数是 `{ system: "feishu", operation: "bitable.create", payload: { table: "work_orders", fields: { asset_id: "BG-01", summary: "更换劈刀" } } }`；返回的 `data` 是 `{ asset_id: "BG-01", summary: "更换劈刀", due: null }`；假飞书没收到任何请求。
+9. 调 `feishu_work_orders_create`、参数 `{ asset_id: "BG-01", summary: "更换劈刀" }`（`tx` 用一个记录 `enqueue` 的假事务）：`enqueue` 正好被调用一次，参数是 `{ system: "feishu", operation: "bitable.create", payload: { table: "work_orders", fields: { asset_id: "BG-01", summary: "更换劈刀" }, enqueued_at: T } }`，`T` 是传进去的 `now()` 的值；返回的 `data` 是 `{ asset_id: "BG-01", summary: "更换劈刀", due: null }`；假飞书没收到任何请求。
    - 下面每种参数都抛错 `feishu_invalid_input`，`enqueue` 没被调用：缺 `summary`；`summary` 是 `null`；`due` 是 `null`；`summary` 是空字符串；多一个键 `status`；`due` 写成 `2026-12-05`（不是完整的时刻）；`asset_id` 是数字。
    - `feishu_downtime_create` 这个工具不存在：调它抛错（什么错不限），`enqueue` 没被调用。
    - 把标准设置的 `downtime` 表也标成可写以后：调 `feishu_downtime_create`、`reason` 写 `没有这个选项`，抛错 `feishu_invalid_input`，`enqueue` 没被调用；`reason` 写 `换型`，`enqueue` 被调用一次。
-10. `deliver` 一条消息 `{ outboxId: "o1", tenantId: "t1", system: "feishu", operation: "bitable.create", payload: { table: "work_orders", fields: { asset_id: "BG-01", summary: "更换劈刀", due: "2026-12-05T00:00:00.000Z" } }, idempotencyKey: "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b", attempt: 1 }`，假飞书应答成功、记录编号 `recXYZ`、响应头 `x-tt-logid: L1`：结果是 `{ kind: "delivered", response: { record_id: "recXYZ", log_id: "L1" } }`。
+10. `deliver` 一条消息 `{ outboxId: "o1", tenantId: "t1", system: "feishu", operation: "bitable.create", payload: { table: "work_orders", fields: { asset_id: "BG-01", summary: "更换劈刀", due: "2026-12-05T00:00:00.000Z" }, enqueued_at: T }, idempotencyKey: "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b", attempt: 1 }`，假飞书应答成功、记录编号 `recXYZ`、响应头 `x-tt-logid: L1`：结果是 `{ kind: "delivered", response: { record_id: "recXYZ", log_id: "L1" } }`。
     - 假飞书收到的新增请求：方法 POST，地址正好是 `https://open.feishu.cn/open-apis/bitable/v1/apps/bascnBBBB2222/tables/tblBBBB2222/records?client_token=3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b`。
     - 请求体深度等于 `{ "fields": { "设备编号": "BG-01", "工单内容": "更换劈刀", "计划日期": 1796428800000 } }`。
 11. 对验收 10 的消息，假飞书依次给下面每种应答（都带响应头 `x-tt-logid: L1`），`deliver` 的结果各是：
@@ -304,7 +303,8 @@ from    → 不进 conditions，进 children：{ conjunction: "or", conditions: 
     - `code` 99991403（HTTP 429）：`rejected`、`feishu_quota_exceeded`。`code` 99991672、1254302：`rejected`、`feishu_forbidden`。`code` 1254045、HTTP 200 且响应体是空对象：`rejected`、`feishu_rejected`。
     - `code` 1254608（HTTP 403）：结果正好是 `{ kind: "delivered", response: { duplicate: true, log_id: "L1" } }`。`code` 1255006（HTTP 400）：`rejected`、`feishu_rejected`、`response.code` 是 1255006。
     - 每种失败的结果里，`message` 和 `response.reason` 都正好是上面的原因词，`response` 只有 `reason`、`code`、`log_id` 三种键。假飞书应答的 `msg` 写成 `SENTINEL-msg-4d1b`、`error.message` 写成 `SENTINEL-detail-8e2c`，它们不出现在任何结果里。
-    - 消息的 `operation` 改成 `bitable.update`、`payload.table` 改成 `downtime`、`payload.fields` 多一个没配置的列，结果依次是 `rejected` 加 `feishu_unknown_operation`、`feishu_unknown_table`、`feishu_invalid_input`，假飞书都没收到新增请求。
+    - 消息的 `operation` 改成 `bitable.update`、`payload.table` 改成 `downtime`、`payload.fields` 多一个没配置的列、去掉 `enqueued_at`，结果依次是 `rejected` 加 `feishu_unknown_operation`、`feishu_unknown_table`、`feishu_invalid_input`、`feishu_invalid_input`，假飞书都没收到新增请求。
+    - `now()` 比 `enqueued_at` 晚 3,600,001 毫秒：`rejected`、`feishu_outcome_unknown`，假飞书没收到任何请求；正好晚 3,600,000 毫秒：照常发出。
 12. 对同一条消息连续 `deliver` 三次（`attempt` 是 1、2、3），假飞书前两次应答 1254607、第三次成功：三次新增请求的地址和请求体字节完全相同，第三次的结果是 `delivered`。第 1 次的 `payload.fields` 键序是 `asset_id, due, summary`，后两次是 `due, summary, asset_id`（从数据库读回来的顺序）。
     - 读这一侧：查询时假飞书应答 1254607，抛错 `feishu_busy 1254607` 或 `feishu_busy`，假飞书只收到一次查询请求（读不重试）；应答 99991403 抛 `feishu_quota_exceeded`；应答 1254302 抛 `feishu_forbidden`；超时抛 `feishu_unreachable`。
 13. 连续调两次查询：假飞书只收到一次换令牌的请求，地址是 `https://accounts.feishu.cn/oauth/v3/token`，请求体里有应用编号、密钥和 `client_credentials`；两次查询请求的 `Authorization` 头都是 `Bearer t-SENTINEL-token-7c2e`。把 `now` 往后拨 6,901 秒（离到期不到 5 分钟）再调一次查询，假飞书收到第二次换令牌的请求。同时发起 5 个查询、此前没有令牌时，假飞书只收到一次换令牌的请求。
@@ -333,8 +333,7 @@ from    → 不进 conditions，进 children：{ conjunction: "or", conditions: 
     - 应用没有删除权限，测试写的那一行由 owner 手删。
 
 ## 开放问题
-- 防重一共管多久：发件箱最晚在第一次投递后 4 小时 3 分还会重发同一个防重值（research/queue-model.mjs），实测只做到 1 小时以内，超过防重时长的重发会写出第二行。实测不到 4 小时的话，在「接口」第 5 节加「消息入发件箱超过实测时长就不再发，结果 `rejected`、原因 `feishu_outcome_unknown`」，并补验收。
-- 月调用量上限还没在管理后台看。
+- 月调用量上限还没在后台看。
 
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
