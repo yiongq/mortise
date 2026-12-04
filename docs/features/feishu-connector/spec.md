@@ -337,4 +337,4 @@ from    → 不进 conditions，进 children：{ conjunction: "or", conditions: 
 - 月调用量上限未查
 
 ## 修订记录
-- 2026-12-05 · 接口第 2 节 · 写明三个函数不抛错（收紧，加载函数不接连接器的错） · connector-settings 的 log.md
+- 2026-12-05 · 接口第 2 节 · 写明三个函数不抛错（收紧）；多处压缩措辞守字数上限，不改要求 · ee42be2

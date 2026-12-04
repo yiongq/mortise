@@ -162,17 +162,30 @@ function meaning(
         return void problems.push(problem(settingsPath, "unexpected_settings"));
     } else {
       // Only the path, one of two reason words and a key name are taken from what the kind says.
-      const found = type.checkSettings(entry.settings);
-      for (const item of found)
-        problems.push(
-          item.reason === "unknown_key"
-            ? problem([...settingsPath, ...item.path], "unknown_key", item.key)
-            : problem([...settingsPath, ...item.path], "invalid_shape"),
-        );
+      // What it throws may quote a value from the file, so that text is dropped.
+      let found: string[];
+      try {
+        found = type
+          .checkSettings(entry.settings)
+          .map((item) =>
+            item.reason === "unknown_key"
+              ? problem([...settingsPath, ...item.path], "unknown_key", item.key)
+              : problem([...settingsPath, ...item.path], "invalid_shape"),
+          );
+      } catch {
+        return void problems.push(problem(settingsPath, "connector_failed"));
+      }
+      problems.push(...found);
       if (found.length > 0) return;
     }
-    const connector = type.create({ settings: entry.settings, env });
-    const tools = new Set(connector.tools().map((tool) => tool.name));
+    let connector: Connector;
+    let tools: Set<string>;
+    try {
+      connector = type.create({ settings: entry.settings, env });
+      tools = new Set(connector.tools().map((tool) => tool.name));
+    } catch {
+      return void problems.push(problem(path, "connector_failed"));
+    }
     for (const [roleName, role] of Object.entries(entry.rbac.roles)) {
       const rolePath: Path = [...path, "rbac", "roles", roleName];
       if (Array.isArray(role.tools))
