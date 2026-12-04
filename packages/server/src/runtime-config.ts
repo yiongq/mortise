@@ -2,6 +2,7 @@ import { createPrivateKey } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { AuditSigner } from "@mortise/core";
+import { readRegularFile } from "./config.js";
 import { assertIdentifier, decodeJsonObject, identifier, object, strictKeys } from "./identity.js";
 
 export interface WorkerRuntimeConfig {
@@ -101,6 +102,24 @@ export async function loadAuditSigner(env: NodeJS.ProcessEnv): Promise<AuditSign
   if (privateKey.type !== "private" || privateKey.asymmetricKeyType !== "ed25519")
     throw new Error("audit signer configuration rejected");
   return { keyId, privateKey };
+}
+
+/**
+ * The content of the systems file SYSTEMS_CONFIG_FILE names, or undefined when it is not set. A
+ * relative path is resolved like SERVER_CONFIG_FILE. Throws "too_large" for a file past the cap
+ * and "unreadable" for everything else (set but empty, missing, not a regular file); the file
+ * system's own error text is dropped.
+ */
+export function readSystemsConfigFile(env: NodeJS.ProcessEnv): Uint8Array | undefined {
+  const file = env.SYSTEMS_CONFIG_FILE;
+  if (file === undefined) return undefined;
+  let tooLarge = false;
+  try {
+    if (file !== "") return readRegularFile(resolve(env.INIT_CWD || process.cwd(), file));
+  } catch (error) {
+    tooLarge = error instanceof Error && error.message === "File too large.";
+  }
+  throw new Error(tooLarge ? "too_large" : "unreadable");
 }
 
 /** Health files must be outside a repository and may not be routed through a symlink. */

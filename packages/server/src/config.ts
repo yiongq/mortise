@@ -438,7 +438,7 @@ export const MAX_IDENTITY_FILE_BYTES = 1024 * 1024;
  * regular file. The read itself is bounded too (one byte past the cap, so a file that grows after
  * fstat is refused): a device such as /dev/zero must never be read without end.
  */
-function readRegularFile(file: string): Buffer {
+export function readRegularFile(file: string): Buffer {
   const fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     if (!fstatSync(fd).isFile()) throw new Error("Not a regular file.");

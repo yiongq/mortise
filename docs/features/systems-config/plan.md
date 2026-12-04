@@ -1,7 +1,7 @@
 # systems-config · plan
 
 ## 当前 / 需要你
-当前：owner 2026-12-04 批了 ready。正在做第 4 步：写验收和规矩的测试。
+当前：第 4–8 步做完并提交，正在做第 9 步：全量检查和独立评审。
 需要你：无。
 
 ## 步骤
@@ -11,20 +11,20 @@
   - [x] 2.2 owner 回 D5
   - [x] 2.3 可测性试译和处置
 - [x] 3. owner 批 ready
-- [ ] 4. 写验收 1–16 和六条规矩的测试，用例名带「systems-config 验收 N」；跑一遍，确认新行为的用例是红的
-- [ ] 5. 实现 `packages/server/src/systems.ts` 的 `loadSystemsConfig`、`builtinConnectorTypes`，改 `createRuntimeSystems`
-- [ ] 6. 接线：`packages/server/src/runtime-config.ts` 加 `readSystemsConfigFile`；`packages/server/src/cli/serve.ts`、`worker.ts` 在建连接池之前调它，`runWorker` 的 `systemsFactory` 改签名
-- [ ] 7. 加 `packages/server/src/cli/systems-check.ts` 和 `package.json` 里的脚本
-- [ ] 8. 同一个 PR 里更新文档：`docs/architecture/overview.md`（配置和信任边界）、README 的配置说明、`.env.example`（有的话）（00 页头的 `Changed by` 已在草稿提交里加了）
+- [x] 4. 写验收 1–16 和六条规矩的测试，用例名带「systems-config 验收 N」；跑一遍，确认新行为的用例是红的
+- [x] 5. 实现 `packages/server/src/systems.ts` 的 `loadSystemsConfig`、`builtinConnectorTypes`，改 `createRuntimeSystems`
+- [x] 6. 接线：`packages/server/src/runtime-config.ts` 加 `readSystemsConfigFile`；`packages/server/src/cli/serve.ts`、`worker.ts` 在建连接池之前调它，`runWorker` 的 `systemsFactory` 改签名
+- [x] 7. 加 `packages/server/src/cli/systems-check.ts` 和 `package.json` 里的脚本
+- [x] 8. 同一个 PR 里更新文档：`docs/architecture/overview.md`（配置和信任边界）、README 的配置说明、`.env.example`（有的话）（00 页头的 `Changed by` 已在草稿提交里加了）
 - [ ] 9. 跑 `pnpm check`、`pnpm test:pg` 和 `python3 .sdd/spec-check.py`；新上下文里多视角评审，按细则处置
 - [ ] 10. 准备走查：三个场景（文件里写的系统被接上并且改权限后重启生效；写错的文件服务起不来、检查命令报出位置；不设环境变量时和现在一样），每个都有自动测试守着，agent 先自己走通一遍
 - [ ] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-04：草稿在分支 `phase1-specs` 上，已提交、没推送。已做：spec、decisions、evidence 起草；owner 定了 D1–D5；挑刺评审、可测性试译和处置（log.md）。半成品：无。下一步：等 owner 批 ready，然后从第 4 步写测试开始。同一分支上另有 `docs/features/factory-demo-data/` 的草稿，是另一份 spec。
+2026-12-04：分支 `phase1-specs`，已提交、没推送。已做：验收 1–17 和规矩的测试（`tests/server/systems-config.test.ts`）、加载器、接线、检查命令、overview。实现时收到挑刺评审 agent 追加的四条发现，都按收紧或澄清改进了 spec（见 spec「修订记录」），其中第 3、4 步对调改了检查顺序，要 owner 知道。README 没有配置说明一节、仓库里没有 `.env.example`，所以第 8 步只改了 overview。半成品：无。下一步：第 9 步的独立评审记进 log.md，然后准备走查。同一分支上另有 `docs/features/factory-demo-data/` 的草稿，是另一份 spec。
 
 ## Open
-- CI 的 `spec-check` job 没有数据库：这份 spec 如果登记了门禁是 `test:pg` 的突变，那个 job 会报环境错。第 4 步定测试分层时能定：验收都能在单元层测就不碰这个问题，否则先处理总参考「以后再说」里对应的那一条。
+- （已定）验收 1–17 都在单元层测，门禁都是 `test`，不碰 CI 的 `spec-check` job 没有数据库那个问题。
 
 ## 验收矩阵
 每行一条验收，说明这条验收最低要在哪一层测、由哪个门禁拦、被哪个突变盯着。门禁是必须通过的检查，用 `.sdd/config.json` 的 gates 里的通用名写，比如 test、test:e2e。突变是故意改坏一处生产代码、看测试会不会变红；这一列写 log.md 里评审登记的突变编号，评审还没出时先空着，写 `—`。层从下到上是：单元、集成、e2e、live。
@@ -41,9 +41,10 @@
 | 8 | 单元 | systems-config 验收 8: 权限里连接器没有的工具名报错 | test | — |
 | 9 | 单元 | systems-config 验收 9: 名字叫 __proto__ 的键一律拒绝 | test | — |
 | 10 | 单元 | systems-config 验收 10: 同一步里多处写错一次全报 | test | — |
-| 11 | 单元 | systems-config 验收 11: 报错不带文件里的值 | test | — |
+| 11 | 单元 | systems-config 验收 11、规矩: 报错不带文件里的值（六处各一条） | test | — |
 | 12 | 单元 | systems-config 验收 12: 演示开关和文件同时开 demo 报错 | test | — |
 | 13 | 单元 | systems-config 验收 13: 太大、太多、不是 JSON 都拒绝 | test | — |
 | 14 | 单元 | systems-config 验收 14: 文件有错时服务不启动也不连数据库 | test | — |
 | 15 | 单元 | systems-config 验收 15: 后台进程照文件接系统，文件有错不启动 | test | — |
 | 16 | 单元 | systems-config 验收 16: 检查命令的退出码和输出 | test | — |
+| 17 | 单元 | systems-config 验收 17: 读文件只读普通文件，超限就拒绝 | test | — |

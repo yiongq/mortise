@@ -38,7 +38,7 @@ Approved: ready · 2026-12-04 · 「systems-config 改 ready」 · 对话
 6. 多处写错一次全报；报错里不带文件里的值（验收 10、11）
 7. 演示开关开着、文件里又写了 `demo`，启动失败（验收 12）
 8. 文件太大、条目太多、不是合法 JSON，都拒绝，而且是在费时的处理之前（验收 13）
-9. 文件有错时服务和后台进程都不启动，服务不去连数据库（验收 14、15）
+9. 文件有错时服务和后台进程都不启动，服务不去连数据库；读文件只读普通文件、超限就拒绝（验收 14、15、17）
 10. 检查命令对的退出 0、错的退出 1 并打印位置和原因（验收 16）
 
 ## 外部依据
@@ -54,7 +54,7 @@ Approved: ready · 2026-12-04 · 「systems-config 改 ready」 · 对话
 
 ```ts
 // packages/server/src/runtime-config.ts
-/** 没设返回 undefined；设成空字符串、文件读不了、不是普通文件、超过上限都抛错。 */
+/** 没设返回 undefined；超过上限抛 message 为 too_large 的错；设成空字符串、文件读不了、不是普通文件抛 message 为 unreadable 的错。 */
 export function readSystemsConfigFile(env: NodeJS.ProcessEnv): Uint8Array | undefined;
 ```
 
@@ -125,8 +125,8 @@ systemsFactory: (options: { demoEnabled: boolean; systemsConfig?: Uint8Array }) 
 
 1. 大小：超过 1,048,576 字节（字符串按它的 UTF-8 编码算），原因 `too_large`。这一步之前不调 `JSON.parse`。
 2. 解析：不是合法的 UTF-8 或 JSON，或顶层不是对象，原因 `invalid_json`。
-3. 保留键：文件里任何一层对象有名字叫 `__proto__` 的键，原因 `reserved_key`，位置到那个对象为止。
-4. 条数：`systems` 是数组且超过 32 条，原因 `too_many_systems`。这一步之前不看任何条目的内容。
+3. 条数：`systems` 是数组且超过 32 条，原因 `too_many_systems`。这一步之前不看任何条目的内容。
+4. 保留键：文件里任何一层对象有名字叫 `__proto__` 的键，原因 `reserved_key`，位置到那个对象为止。
 5. 形状：顶层和每个条目上不认识的键、缺键、类型不对；每条 `rbac` 交给 `loadRbacConfig`。不认识的键，原因 `unknown_key`，并带上那个键名；其它形状问题，原因 `invalid_shape`。这一步里所有条目的所有问题一次报全。形状检查不看 `approval` 里的工具名在不在同一个角色的 `tools` 里；审批条件里 `gt`、`gte`、`lt`、`lte` 的值不是数字算 `invalid_shape`。
 6. 含义，对每个条目：
    - `connector` 不在种类清单里，原因 `unknown_connector`；
@@ -161,7 +161,7 @@ export function runSystemsCheck(
 实现位置：`packages/server/src/cli/systems-check.ts` → `runSystemsCheck`
 
 - `args` 开头有一个 `--` 时先去掉它（经 pnpm 调用时会带上）；剩下的必须正好是一个参数，否则结果是 1。
-- 相对路径相对 `INIT_CWD` 解析，没有就相对当前目录。除了 `INIT_CWD`，不读别的环境变量。读文件的规则和「接口」第 1 节相同。
+- 相对路径相对 `INIT_CWD` 解析，没有就相对当前目录。除了 `INIT_CWD`，不读别的环境变量。读文件的规则和「接口」第 1 节相同，就是调 `readSystemsConfigFile`。
 - 合法：输出一行 `ok`，结果 0。不合法：错误输出 `loadSystemsConfig` 的 `message`，结果 1。文件读不了、不是普通文件：错误输出 `unreadable`，结果 1；超过上限：错误输出 `too_large`，结果 1。
 - 它只检查这一个文件，不知道演示开关开没开，也不看服务的配置文件，所以查不出 `demo_conflict`，也查不出服务配置文件里写了已经不存在的工具名。
 
@@ -200,27 +200,33 @@ export function runSystemsCheck(
 ## 验收标准
 下面说的「种类 T(名字, 工具名…)」是测试里造的连接器种类：`name` 是那个名字，`create` 返回一个符合 `packages/core/src/types.ts` 的 `Connector` 的对象：`system` 等于名字；`tools()` 给每个工具名返回一项 `{ name, description: "", input: z.strictObject({}), output: z.unknown(), effect: "read" }`；`execute` 直接抛错；别的成员不写。没写种类清单的验收用内置清单。「改成」「加」都是指在最小文件上只做这一处改动。测试怎么调起被测的函数（直接调还是起子进程）不规定。
 
-验收 15 的准备：环境变量和后台配置文件（`WORKER_CONFIG_FILE` 指向的 JSON，演示开关是里面的 `demoEnabled` 键）照 `tests/server/worker.test.ts` 里现有用例的做法准备。`runWorker` 失败时不拒绝，所以只看 `startRuntime` 有没有被调用。
+验收 15 的准备：环境变量和后台配置文件（`WORKER_CONFIG_FILE` 指向的 JSON，演示开关是里面的 `demoEnabled` 键）的写法见 `packages/server/src/runtime-config.ts` 的 `parseWorkerRuntimeConfig`，另外要设 `WORKER_DATABASE_URL`、`WORKER_HEALTH_FILE`（仓库之外的绝对路径）和审计签名密钥的两个环境变量；现有调 `runWorker` 的例子在 `tests/server/signal-shutdown.test.ts`。`runWorker` 失败时不拒绝，所以只看 `startRuntime` 有没有被调用。
 
 1. `createRuntimeSystems({ demoEnabled: false })` 返回空数组；`createRuntimeSystems({ demoEnabled: true })` 返回一项，`connector.system` 是 `demo`，`rbac` 和 `loadRbacConfig(「接口」第 3 节抄的那份写死的权限配置)` 深度相等。
 2. `createRuntimeSystems({ demoEnabled: false, systemsConfig: 最小文件 })` 返回一项，`connector.system` 是 `demo`，`rbac` 和 `loadRbacConfig({ roles: { r: { tools: ["demo_read"] } } })` 深度相等。
 3. 种类清单是 T(alpha, a_read)、T(bravo, b_read)，文件里先写 `bravo` 再写 `alpha`，各带一份合法权限，`loadSystemsConfig` 返回两项，`connector.system` 依次是 `bravo`、`alpha`。
 4. `connector` 改成 `nosuch`，`loadSystemsConfig` 抛错，`message` 里有 `systems`、`0`、`unknown_connector`。
 5. 把那一条原样再写一遍（共两条 `demo`），抛错，`message` 里有 `systems`、`1`、`duplicate_connector`。
-6. 四种改动各自抛错：条目上加一个键 `rabc`，`message` 里有 `systems`、`0`、`unknown_key`、`rabc`；顶层加一个键 `sytems`，有 `unknown_key`、`sytems`；条目去掉 `rbac`，有 `systems`、`0`、`rbac`、`invalid_shape`；角色 `r` 的 `tools` 改成字符串 `"demo_read"`，有 `systems`、`0`、`rbac`、`roles`、`r`、`tools`、`invalid_shape`。
+6. 四种改动各自抛错：条目上加一个键 `rabc`，`message` 里有 `systems`、`0`、`unknown_key`、`rabc`；顶层加一个键 `sytems`，有 `unknown_key`、`sytems`；条目去掉 `rbac`，有 `systems`、`0`、`rbac`、`invalid_shape`；角色名改成 `clerk`、它的 `tools` 改成字符串 `"demo_read"`，有 `systems`、`0`、`rbac`、`roles`、`clerk`、`tools`、`invalid_shape`。
 7. 角色名改成 `clerk`，并给它加 `rows: [{ field: "owner", equals: "a" }, { field: "owner", operator: "lt", equals: "a" }]`，抛错，`message` 里有 `systems`、`rbac`、`roles`、`clerk`、`rows`、`unknown_key`、`operator`；把第 2 条行规则挪到第 1 条的位置后再跑一次，两次的 `message` 不相同。
 8. 下面四种写法各自抛错，`message` 里都有 `unknown_tool`、`systems`、`rbac`、`roles`，角色名都用 `clerk`：`tools` 是 `["demo_read", "demo_raed"]`（另有 `clerk`、`tools`）；`tools` 是 `["demo_write"]`、`approval` 是 `["demo_wirte"]`（另有 `approval`）；`tools` 是 `["demo_write"]`、`approval` 是 `[{ tool: "demo_wirte", when: { field: "amount", gt: 1 } }]`（另有 `approval`）；`tools` 是 `"*"`、`approval` 是 `["demo_wirte"]`（另有 `approval`）。`tools` 是 `"*"`、`approval` 是 `["demo_write"]` 时加载成功。
 9. 把 `{"systems":[{"connector":"demo","rbac":{"roles":{"__proto__":{"tools":["demo_raed"],"rabc":1},"r":{"tools":["demo_read"]}}}}]}` 这段文本交给 `loadSystemsConfig`，抛错，`message` 里有 `reserved_key`、`systems`、`rbac`、`roles`。把 `{"systems":[{"connector":"demo","__proto__":{},"rbac":{"roles":{"r":{"tools":["demo_read"]}}}}]}` 交给它，抛错，`message` 里有 `reserved_key`、`systems`。
 10. 种类清单是 T(alpha, a_read)、T(bravo, b_read)。一份文件里第 0 条多键 `rabc`、第 1 条多键 `extraKey`，一次抛出的 `message` 里 `rabc`、`extraKey` 都在。另一份文件形状合法，第 0 条 `connector` 是 `nosuch`、第 1 条是 `bravo` 且角色的 `tools` 是 `["b_raed"]`，一次抛出的 `message` 里 `unknown_connector`、`unknown_tool` 都在。还有一份文件两条都是 `nosuch`，`message` 里 `unknown_connector` 和 `duplicate_connector` 都在。
-11. 下面六处各做一次，每次抛出的 `message` 里都没有对应的标记串：条目加键 `rabc`，值是 `"SENTINEL-7f3a-rabc"`；`connector` 改成 `"SENTINEL-9c1d-conn"`；`tools` 改成 `["sentinel_tool_5b2e_x"]`；角色加 `rows: [{ field: "owner", equals: "SENTINEL-2d8e-rows" }, { field: "owner", bad: 1, equals: "a" }]`；`tools` 改成 `["demo_write"]` 并加 `approval: [{ tool: "demo_write", when: { field: "SENTINEL-6a0b-cond", gt: "x" } }]`；输入是文本 `{"systems":[{"connector":SENTINEL-json-5a1c}]}`（不合法的 JSON）。
+11. 下面六处各做一次，每次抛出的 `message` 里都没有对应的标记串，不分大小写也没有 `sentinel` 这八个字母（`JSON.parse` 的报错只带出错处附近十来个字符，整串比不出来），也没有 `Unexpected`、`is not valid JSON` 这两段 `JSON.parse` 的报错文字：条目加键 `rabc`，值是 `"SENTINEL-7f3a-rabc"`；`connector` 改成 `"SENTINEL-9c1d-conn"`；`tools` 改成 `["sentinel_tool_5b2e_x"]`；角色加 `rows: [{ field: "owner", equals: "SENTINEL-2d8e-rows" }, { field: "owner", bad: 1, equals: "a" }]`；`tools` 改成 `["demo_write"]` 并加 `approval: [{ tool: "demo_write", when: { field: "SENTINEL-6a0b-cond", gt: "x" } }]`；输入是文本 `{"systems":[{"connector":SENTINEL-json-5a1c}]}`（不合法的 JSON）。
 12. `createRuntimeSystems({ demoEnabled: true, systemsConfig: 最小文件 })` 抛错，`message` 里有 `demo_conflict`。
-13. 四种输入各自抛错：长度 1,048,577 字节、内容全是字母 `x` 的输入，`message` 里有 `too_large`，而且这次调用里 `JSON.parse` 一次都没被调用；内容是 `not json` 的输入，有 `invalid_json`；内容是 `[]` 的输入，有 `invalid_json`；`systems` 有 33 条、每条都是 `{ "connector": "nosuch", "rabc": 1 }` 的文件，有 `too_many_systems`，没有 `rabc`，也没有 `unknown_connector`。`{ "systems": [] }` 加载成功，返回空数组。
+13. 四种输入各自抛错：长度 1,048,577 字节、内容全是字母 `x` 的输入，`message` 里有 `too_large`，而且这次调用里 `JSON.parse` 一次都没被调用；内容是 `not json` 的输入，有 `invalid_json`；内容是 `[]` 的输入，有 `invalid_json`；`systems` 有 33 条、每条都是 `{ "connector": "nosuch", "rabc": 1 }` 的文件，有 `too_many_systems`，没有 `rabc`，也没有 `unknown_connector`。另外：`systems` 有 33 条、最后一条是 `{ "__proto__": {} }` 的文本，有 `too_many_systems`、没有 `reserved_key`；空字符串，有 `invalid_json`；长度正好 1,048,576 字节、全是 `x` 的输入，有 `invalid_json`、没有 `too_large`。`{ "systems": [] }` 加载成功，返回空数组；种类清单有 32 种、文件里 32 条各写一种时加载成功，返回 32 项。
 14. 调 `packages/server/src/cli/serve.ts` 的 `startServe(env, createPool)`，`createPool` 传一个记录调用次数的函数；环境变量和假连接池照 `tests/server/serve.test.ts` 里现有用例的做法准备，演示关着指不设 `SERVER_DEMO_ENABLED`。先做对照：`SYSTEMS_CONFIG_FILE` 指向最小文件时，`createPool` 被调用了（之后 `startServe` 成不成功不管）。然后只改 `SYSTEMS_CONFIG_FILE` 这一项，下面三种情形返回的 Promise 都被拒绝，`createPool` 一次都没被调用：指向一份条目多了键 `rabc` 的文件；设成空字符串；指向不存在的文件。
-15. 调 `packages/server/src/cli/worker.ts` 的 `runWorker(env, systemsFactory, args, startRuntime)`：`systemsFactory` 传 `undefined` 用默认的，`args` 是空数组（表示 `run`），`startRuntime` 传一个记录调用的函数。准备和判据见上面「验收 15 的准备」。先做对照：演示关着、`SYSTEMS_CONFIG_FILE` 指向最小文件时，`startRuntime` 被调用，收到的那个对象的 `systems` 有一项且 `connector.system` 是 `demo`。然后只改 `SYSTEMS_CONFIG_FILE` 这一项，下面两种情形 `startRuntime` 都没被调用：指向一份条目多了键 `rabc` 的文件；设成空字符串。再做一种：后台配置里 `demoEnabled` 是 true、`SYSTEMS_CONFIG_FILE` 指向最小文件，`startRuntime` 没被调用。
+15. 调 `packages/server/src/cli/worker.ts` 的 `runWorker(env, systemsFactory, args, startRuntime)`：`systemsFactory` 传 `undefined` 用默认的，`args` 是空数组（表示 `run`），`startRuntime` 传一个记录调用的函数。准备和判据见上面「验收 15 的准备」。先做对照：演示关着、`SYSTEMS_CONFIG_FILE` 指向最小文件时，`startRuntime` 被调用，收到的那个对象的 `systems` 有一项且 `connector.system` 是 `demo`。
+    然后只改 `SYSTEMS_CONFIG_FILE` 这一项，下面两种情形 `startRuntime` 都没被调用：指向一份条目多了键 `rabc` 的文件；设成空字符串。再做一种：后台配置里 `demoEnabled` 是 true、`SYSTEMS_CONFIG_FILE` 指向最小文件，`startRuntime` 没被调用。
 16. 调 `runSystemsCheck`，下面说的「输出」「错误输出」是传进去的 `io.out`、`io.err` 收到的全部文本，路径都用绝对路径：参数是 `[最小文件的路径]` 时结果是 0、输出是 `ok` 加一个换行、错误输出为空；参数是 `["--", 最小文件的路径]` 时结果也是 0；参数是一份 `connector` 为 `nosuch` 的文件的路径时结果是 1、错误输出里有 `unknown_connector`、`systems`、`0`；路径不存在时结果是 1、错误输出里有 `unreadable`；参数是空数组、`["--"]`、或有两个路径时结果是 1。另外，`env` 传 `{ INIT_CWD: 最小文件所在的目录 }`、参数是最小文件的文件名（相对路径）时结果是 0。
+17. 调 `readSystemsConfigFile(env)`：不设 `SYSTEMS_CONFIG_FILE` 返回 undefined；指向正好 1,048,576 字节的文件，返回这么长的内容；指向 1,048,577 字节的文件，抛错，`message` 是 `too_large`；设成空字符串、指向目录、指向一个命名管道（没有写的一端，调用不能卡住）、指向不存在的路径，都抛错，`message` 是 `unreadable`；`INIT_CWD` 设成最小文件所在的目录、`SYSTEMS_CONFIG_FILE` 设成它的文件名，返回最小文件的内容。`runSystemsCheck` 的参数是那份 1,048,577 字节的文件时结果是 1，错误输出里有 `too_large`。
 
 ## 开放问题
 （无）
 
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
+- 2026-12-04 · 接口第 4 节 · 第 3、4 步对调（先数条数再查保留键）：原来的顺序和第 4 步自己那句「这一步之前不看任何条目的内容」、资源预算的「在看条目内容之前拒收」矛盾；只影响同时超过 32 条又带 `__proto__` 的文件报哪个原因，两种都是拒绝。实现后的追加评审 B2 · 见本次实现的提交
+- 2026-12-04 · 验收 11、13、6 · 收紧：验收 11 原来比整串，`JSON.parse` 报错原样带进来也能过；验收 13 补对调后的顺序、正好上限和 32 条的边界、空输入；验收 6 的角色名 `r` 是 `roles` 的子串，恒真，改成 `clerk`。追加评审 B1 和建议项 · 同上
+- 2026-12-04 · 验收 17（新增）、接口第 1、5 节 · 读文件这一半原来没有验收，把读取上限去掉也全绿；补一条，并写明两种报错词和检查命令调的是同一个函数。不新增行为。追加评审 B3 · 同上
+- 2026-12-04 · 验收 15 的准备 · 原文指的 `tests/server/worker.test.ts` 里没有 `runWorker`，改成指对的地方；验收 15 那一行超 600 字符，拆成两行。追加评审 B4 · 同上
