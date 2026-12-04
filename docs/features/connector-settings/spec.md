@@ -91,7 +91,7 @@ export function createRuntimeSystems(options: {
 
 `createRuntimeSystems` 在 `env` 给了的时候，对文件里每个条目的那种连接器查 `requiredEnv`：有哪个名字在 `env` 里没设或是空字符串，就抛错，原因 `missing_env`，`message` 里带那个环境变量的名字；缺了几个报几个。这项检查排在 `loadSystemsConfig` 成功之后、`demo_conflict` 检查之前。
 
-报错的 `message` 仍然不带文件里写的任何值，`settings` 里的值也算。`checkSettings` 返回的 `key` 是键名，可以出现；`SettingsProblem` 里没有别的自由文字，连接器没有办法把值带进报错。环境变量的值不出现在任何报错里，名字可以出现。
+报错的 `message` 仍然不带文件里写的任何值，`settings` 里的值也算。`checkSettings` 返回的 `key` 是键名，可以出现；`SettingsProblem` 里没有别的自由文字；`reason` 不是那两个词时按 `invalid_shape` 报。连接器的 `checkSettings`、`create`、`tools()` 自己抛错时，错误原文会原样穿出去，加载函数不接；所以每种收设置的连接器要在自己的 spec 里保证这三个函数对任何 JSON 值都不抛错。环境变量的值不出现在任何报错里，名字可以出现。
 
 ### 4. 服务、后台进程、检查命令
 - 服务（`packages/server/src/cli/serve.ts` → `startServe`）和后台进程（`packages/server/src/cli/worker.ts` → `runWorker` 默认的系统工厂）调 `createRuntimeSystems` 时把进程的环境变量传进 `env`。缺环境变量和别的配置错误一样：不启动，服务不建数据库连接池，日志只写一条 `startup_failed`。
@@ -135,7 +135,7 @@ S 的 `checkSettings` 规则：收到的不是对象（含 `undefined`），返�
 4. 最小文件的那一条加 `settings: {}`（内置清单，`demo` 不收设置），抛错，`message` 里有 `unexpected_settings`、`systems`、`0`、`settings`。
 5. 种类清单是 S(bravo)。条目的 `settings` 依次写成字符串 `"x"`、数字 5、数组 `[]`、`null`，各自抛错，`message` 里有 `invalid_shape`、`systems`、`0`、`settings`，而且 S 的 `checkSettings` 和 `create` 都没被调用。条目不写 `settings` 时也抛错，`message` 里有 `invalid_shape`、`systems`、`0`、`settings`，`checkSettings` 被调用一次、收到 `undefined`，`create` 没被调用。
 6. 种类清单是 S(bravo)、S(charlie)。一份文件两条：第 0 条 `bravo` 的 `settings` 是 `{ tables: ["x", 7], tabels: 1 }`，第 1 条 `charlie` 的 `settings` 是 `{ tables: [] }`，两条的 `rbac` 都是 `{ roles: { r: { tools: [] } } }`。一次抛出的 `message` 里 `unknown_key`、`tabels`、`invalid_shape` 都在，位置里读得出 `systems`、`0`、`settings`、`tables`、`1`，也读得出 `systems`、`1`、`settings`、`tables`；两种的 `create` 都没被调用。
-7. 种类清单是 S(bravo)。下面三处各做一次，每次抛出的 `message` 里都没有对应的标记串，不分大小写也没有 `sentinel` 这八个字母：`settings` 是 `{ tables: ["x"], extra: "SENTINEL-1a2b-sett" }`；`settings` 是 `{ tables: "SENTINEL-3c4d-tabl" }`；`settings` 是 `{ tables: ["SENTINEL5e6f"] }` 且角色的 `tools` 是 `["bravo_nosuch_read"]`。
+7. 种类清单是 S(bravo)。下面五处各做一次，每次抛出的 `message` 里都没有对应的标记串，不分大小写也没有 `sentinel` 这八个字母：`settings` 是 `{ tables: ["x"], extra: "SENTINEL-1a2b-sett" }`；`settings` 是 `{ tables: "SENTINEL-3c4d-tabl" }`；`settings` 是 `{ tables: ["SENTINEL5e6f"] }` 且角色的 `tools` 是 `["bravo_nosuch_read"]`；`settings` 是字符串 `"SENTINEL-9g0h-shap"`；内置清单下 `demo` 条目的 `settings` 是 `{ k: "SENTINEL-2i3j-unex" }`。
 8. 种类清单里 S(bravo) 另带 `requiredEnv: ["BRAVO_SECRET", "BRAVO_OTHER"]`，文件是验收 2 的那一条。下面都调 `createRuntimeSystems({ demoEnabled: false, systemsConfig: 文件, types: 清单, env })`。`env` 是 `{ BRAVO_SECRET: "SENTINEL-7a8b-envv" }` 时抛错，`message` 里有 `missing_env`、`BRAVO_OTHER`，没有 `BRAVO_SECRET`，没有 `SENTINEL-7a8b-envv`；`env` 是 `{ BRAVO_SECRET: "", BRAVO_OTHER: "v" }` 时抛错，`message` 里有 `missing_env`、`BRAVO_SECRET`；`env` 是 `{ BRAVO_SECRET: "a", BRAVO_OTHER: "b" }` 时成功；不给 `env` 时成功。文件里没有 `bravo` 这一条（`{ "systems": [] }`）、`env` 是空对象时也成功。
 9. `runSystemsCheck` 的参数是一份合法的最小文件的路径、`env` 传 `{}` 时结果是 0；参数是验收 4 那份文件的路径时结果是 1，错误输出里有 `unexpected_settings`。
 10. 服务和后台进程这一侧，测试用模块替换把内置清单换成只有带 `requiredEnv: ["BRAVO_SECRET"]` 的 S(bravo)，`SYSTEMS_CONFIG_FILE` 指向验收 2 那一条的文件。调 `startServe`（其余准备照 systems-config 验收 14）：环境变量里没有 `BRAVO_SECRET` 时返回的 Promise 被拒绝，`message` 里有 `missing_env`，`createPool` 一次都没被调用；加上 `BRAVO_SECRET=v` 后 `createPool` 被调用，S 的 `create` 收到的 `env.BRAVO_SECRET` 是 `v`。调 `runWorker`（其余准备照 systems-config 验收 15）：没有 `BRAVO_SECRET` 时 `startRuntime` 没被调用；加上后 `startRuntime` 被调用，收到的 `systems` 有一项且 `connector.system` 是 `bravo`。同样的替换下，`runSystemsCheck` 检查这份文件、`env` 传 `{}` 时结果是 0。
@@ -145,3 +145,4 @@ S 的 `checkSettings` 规则：收到的不是对象（含 `undefined`），返�
 
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
+- 2026-12-05 · 接口第 3 节、验收 7 · 独立评审：验收 7 多守两处（`settings` 不是对象、不收设置的连接器），写明 `reason` 乱写时按 `invalid_shape` 报、连接器抛错不由加载函数接（都是收紧或澄清） · 见 log.md 评审记录

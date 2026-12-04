@@ -111,7 +111,7 @@ export async function runWorker(
   systemsFactory: (options: {
     demoEnabled: boolean;
     systemsConfig?: Uint8Array;
-  }) => Promise<SystemBinding[]> = async (options) => createRuntimeSystems(options),
+  }) => Promise<SystemBinding[]> = async (options) => createRuntimeSystems({ ...options, env }),
   args: string[] = process.argv.slice(2),
   startRuntime: typeof startWorker = startWorker,
 ): Promise<void> {
