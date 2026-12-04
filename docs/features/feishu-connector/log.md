@@ -60,3 +60,21 @@
 - [建议] `queue-model.mjs` 是按 0b31c02 的 spec 写的，现在跑出来的部分 VIOLATION 和现行 spec 不一致（1254608 已按 D11 算已投递，分界是 3 到 7 分钟不是 10 分钟） · 证据：它的输出里仍有「→ rejected feishu_rejected」 · 不修：它是挑刺评审当时的证据，上面「挑刺评审」一节写明了审的是 0b31c02、每条的处置都在那张表里；现行 spec 只引用 `jsonb-key-order.mjs`。评审同意
 单点核对：b67f17b · 看了 `git diff 57a89ba b67f17b`：只改了 connector-settings 的 spec 和测试，没动这份的文件，也没碰生产代码 · 通过
 
+## 实施 · 2026-12-05
+分支 `feishu-connector-impl`，步骤 4 到 10。每一步先写测试看它红，再写实现：步骤 4 的 28 条先因模块不存在而红；步骤 5、6 加的 48 条、步骤 7、8 加的 55 条都先红后绿。步骤 9 的集成测试（验收 3、8、18）和接进内置清单是一起写的，没有单独看过红，留给评审的突变去验。
+
+写入这一侧第一次跑有 2 条不过，是测试辅助函数写错了（给默认参数传 `undefined` 会取到默认值），改的是测试，实现没动。
+
+spec 没写、实施时自定的几处（都往严的方向，可推翻）：
+- `createFeishuConnector` 收到没过检查的设置时抛 `feishu_invalid_settings`；加载函数会把它报成 `connector_failed`。spec 只说了设置过了检查时不抛错。
+- 没设 `FEISHU_APP_SECRET` 时取令牌直接算 `feishu_auth_failed`，不发请求。
+- 一张表没有任何列标 `filterable` 时，查询工具的输入里没有 `where` 这个键（服务端的模式编译器不收空的枚举）；连接器自己的校验照样拒绝。
+- 数字列的 `equals` 只收 `-?数字(.数字)?`，整数和小数部分各最多 20 位；不收指数写法。
+- 发件箱消息的 `payload` 多出 `table`、`fields`、`enqueued_at` 之外的键，算 `feishu_invalid_input`。
+- 飞书应答 `code` 0 但没有记录编号时仍算已投递，`response` 里不带 `record_id`。
+- 查询应答里某条记录没有 `record_id`、或 `items` 不是数组，算 `feishu_bad_value`。
+- `client_token` 用 `encodeURIComponent` 编码后放进地址；UUID 编码前后一样，所以和「原样传」不冲突，只是防别的字符改写地址。
+- 写的 15 秒从这条消息轮到它时起算，换令牌的时间算在里面。
+- 只有 `from` 没有别的条件时，发给飞书的 `conditions` 是空数组加 `children`。这种组合没在真飞书上测过（P5 测的是直接条件加嵌套一起用），走查时要补测。
+
+检查：`pnpm check` 在沙箱里 1040 条过、1 条不过，不过的是 AGENTS.md 记着的那条 `cli.test.ts`（沙箱读不到 `~/.npmrc`）。`pnpm test:pg` 没跑。
