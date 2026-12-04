@@ -25,3 +25,4 @@
 - `Dockerfile` 里 COPY 的 `LICENSE`、`NOTICE`、`adapters/` 仓库里没有，镜像应该构建不出来（没实际构建过） · agent · 要跑演示 compose 之前 · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「先记进以后再说」
 - 对外的名字还带原仓库的 `biz` 前缀（令牌头 `biz-actor+jwt`、三个 Cookie 名、导出格式 `biz-audit/1`、数据库模式和四个角色名），要不要改名 · owner 定，agent 做 · 第一次对外发布之前，之后改就是破坏性变更 · 00-baseline log.md 同一节；owner 2026-12-04「先记进以后再说」
 - 权限配置里 `rows` 条目写错或不支持的键不报错、被悄悄丢掉（`packages/core/src/rbac.ts` → `rowRuleSchema` 不是严格模式），行过滤会比写配置的人以为的宽；修的时候走 heavy · agent · 挡上线 · 00-baseline log.md「评审 · 2026-12-04 · 审过 b271f2a」的既有问题；owner 2026-12-04「都按推荐」（推荐项：记进以后再说，标挡上线）
+- 公开入口的守卫测试只比导出的「名字 + 声明处数」，把纯数据接口（如 `Principal`）换成 `declare class` 查不出；修法是在 `tests/repo/baseline-guards.test.ts` → `exportsOf` 里把符号种类也一起比，或换成 API Extractor 的接口报告 · agent · 下一次改 `packages/core/src/index.ts` 或 `types.ts` 的导出之前 · 00-baseline log.md「评审 · 2026-12-04 · 审过 b40ce3f」；owner 2026-12-04「升级完后 00 按新规则收口」
