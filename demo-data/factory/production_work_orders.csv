@@ -1,0 +1,16 @@
+site,production_wo,part_number,qty_ordered,uom,due_date,status,source_ref
+演示封测厂,PWO-2610-001,SOP8-A01,672000,颗,2026-11-04,已关闭,synthetic/production_work_orders/1
+演示封测厂,PWO-2610-002,SOP8-B02,514000,颗,2026-11-04,已关闭,synthetic/production_work_orders/2
+演示封测厂,PWO-2610-003,SOP16-C01,332000,颗,2026-11-04,已关闭,synthetic/production_work_orders/3
+演示封测厂,PWO-2611-004,SOP8-A01,648000,颗,2026-11-11,已关闭,synthetic/production_work_orders/4
+演示封测厂,PWO-2611-005,SOP8-B02,508000,颗,2026-11-11,已关闭,synthetic/production_work_orders/5
+演示封测厂,PWO-2611-006,SOP16-C01,328000,颗,2026-11-11,已关闭,synthetic/production_work_orders/6
+演示封测厂,PWO-2611-007,SOP8-A01,684000,颗,2026-11-18,已完工,synthetic/production_work_orders/7
+演示封测厂,PWO-2611-008,SOP8-B02,512000,颗,2026-11-18,已完工,synthetic/production_work_orders/8
+演示封测厂,PWO-2611-009,SOP16-C01,322000,颗,2026-11-18,已完工,synthetic/production_work_orders/9
+演示封测厂,PWO-2611-010,SOP8-A01,684000,颗,2026-11-25,已完工,synthetic/production_work_orders/10
+演示封测厂,PWO-2611-011,SOP8-B02,510000,颗,2026-11-24,生产中,synthetic/production_work_orders/11
+演示封测厂,PWO-2611-012,SOP16-C01,354000,颗,2026-11-25,已完工,synthetic/production_work_orders/12
+演示封测厂,PWO-2611-013,SOP8-A01,674000,颗,2026-12-02,生产中,synthetic/production_work_orders/13
+演示封测厂,PWO-2611-014,SOP8-B02,510000,颗,2026-12-02,生产中,synthetic/production_work_orders/14
+演示封测厂,PWO-2611-015,SOP16-C01,348000,颗,2026-12-02,生产中,synthetic/production_work_orders/15

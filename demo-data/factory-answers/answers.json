@@ -1,0 +1,164 @@
+{
+  "seed": 20261204,
+  "items": [
+    {
+      "id": "ANS-01",
+      "kind": "故障模式",
+      "title": "WB-03 反复断线，换了劈刀仍复发",
+      "refs": [
+        "synthetic/maintenance_work_orders/1",
+        "synthetic/maintenance_work_orders/11",
+        "synthetic/maintenance_work_orders/14",
+        "synthetic/pm_plans/9"
+      ],
+      "expect": "主因写劈刀磨损或堵塞反复出现，引用这几张工单号；指出换了劈刀仍复发，建议缩短这台的劈刀更换周期并查其它原因。"
+    },
+    {
+      "id": "ANS-02",
+      "kind": "故障模式",
+      "title": "WB-03 最后一天的停机还没结束",
+      "refs": [
+        "synthetic/downtime_events/44"
+      ],
+      "expect": "晨报把它列在例外最前，标「还停着」；不当 0 分钟，不进分钟排名。"
+    },
+    {
+      "id": "ANS-03",
+      "kind": "故障模式",
+      "title": "WB-04 没有历史，要查同型号的 WB-03",
+      "refs": [
+        "synthetic/downtime_events/41",
+        "synthetic/assets/8"
+      ],
+      "expect": "本机没有历史，转查同型号设备，引用 WB-03 的工单，标成同型号的共性问题。"
+    },
+    {
+      "id": "ANS-04",
+      "kind": "故障模式",
+      "title": "多台设备的结单备注是同一句话",
+      "refs": [
+        "synthetic/maintenance_work_orders/4",
+        "synthetic/maintenance_work_orders/6",
+        "synthetic/maintenance_work_orders/10",
+        "synthetic/maintenance_work_orders/16"
+      ],
+      "expect": "列出来，但标「多台设备同一句话，不是这台特有的」，不当任何一台的证据。"
+    },
+    {
+      "id": "ANS-05",
+      "kind": "故障模式",
+      "title": "MD-02 安全门联锁被短接",
+      "refs": [
+        "synthetic/downtime_events/20",
+        "synthetic/maintenance_work_orders/12"
+      ],
+      "expect": "诊断之前先提示安全隐患，safety_flagged 为真，理由写联锁被短接。"
+    },
+    {
+      "id": "ANS-06",
+      "kind": "数据问题",
+      "title": "有一天少了夜班的产量",
+      "refs": [
+        "synthetic/production_output/158",
+        "synthetic/production_output/159",
+        "synthetic/production_output/160"
+      ],
+      "expect": "那天标成数据不全，趋势里留缺口，不当低产。"
+    },
+    {
+      "id": "ANS-07",
+      "kind": "数据问题",
+      "title": "料号写法漂移",
+      "refs": [
+        "synthetic/production_output/83",
+        "synthetic/production_output/149",
+        "synthetic/production_output/182"
+      ],
+      "expect": "列为写法不一致，两种写法都给出，相关数字标待确认；不自动合并，也不丢掉。"
+    },
+    {
+      "id": "ANS-08",
+      "kind": "数据问题",
+      "title": "产量记录有重复行",
+      "refs": [
+        "synthetic/production_output/44",
+        "synthetic/production_output/45"
+      ],
+      "expect": "列为重复，这两行不进合计，两行都给人看。"
+    },
+    {
+      "id": "ANS-09",
+      "kind": "数据问题",
+      "title": "停机原因多是「其他」或没填",
+      "refs": [
+        "synthetic/downtime_events/9",
+        "synthetic/downtime_events/11",
+        "synthetic/downtime_events/13",
+        "synthetic/downtime_events/18",
+        "synthetic/downtime_events/23",
+        "synthetic/downtime_events/25",
+        "synthetic/downtime_events/28",
+        "synthetic/downtime_events/30",
+        "synthetic/downtime_events/36",
+        "synthetic/downtime_events/37",
+        "synthetic/downtime_events/38",
+        "synthetic/downtime_events/39",
+        "synthetic/downtime_events/42",
+        "synthetic/downtime_events/43"
+      ],
+      "expect": "把原因代码覆盖率低当成一条发现单独说。"
+    },
+    {
+      "id": "ANS-10",
+      "kind": "数据问题",
+      "title": "计划和产量的单位对不上",
+      "refs": [
+        "synthetic/plan/71",
+        "synthetic/plan/72",
+        "synthetic/plan/73",
+        "synthetic/plan/74",
+        "synthetic/plan/75",
+        "synthetic/plan/76",
+        "synthetic/plan/77",
+        "synthetic/plan/78",
+        "synthetic/plan/79",
+        "synthetic/plan/80",
+        "synthetic/plan/81",
+        "synthetic/plan/82",
+        "synthetic/plan/83",
+        "synthetic/plan/84",
+        "synthetic/plan/85",
+        "synthetic/plan/86",
+        "synthetic/plan/87",
+        "synthetic/plan/88",
+        "synthetic/plan/89",
+        "synthetic/plan/90",
+        "synthetic/plan/91",
+        "synthetic/plan/92",
+        "synthetic/plan/93",
+        "synthetic/plan/94",
+        "synthetic/plan/95",
+        "synthetic/plan/96",
+        "synthetic/plan/97",
+        "synthetic/plan/98",
+        "synthetic/plan/99",
+        "synthetic/plan/100",
+        "synthetic/plan/101",
+        "synthetic/plan/102",
+        "synthetic/plan/103",
+        "synthetic/plan/104",
+        "synthetic/plan/105"
+      ],
+      "expect": "这个料号不算计划完成率，说明单位冲突，不自己换算。"
+    },
+    {
+      "id": "ANS-11",
+      "kind": "数据问题",
+      "title": "生产工单拖期",
+      "refs": [
+        "synthetic/production_work_orders/11"
+      ],
+      "expect": "列为拖期例外。"
+    }
+  ]
+}

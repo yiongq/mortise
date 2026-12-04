@@ -1,0 +1,4 @@
+site,part_number,description,uom,std_cost,currency,source_ref
+演示封测厂,SOP8-A01,SOP8 封装成品（电源管理芯片）,颗,0.0862,CNY,synthetic/parts/1
+演示封测厂,SOP8-B02,SOP8 封装成品（运算放大器）,颗,0.0915,CNY,synthetic/parts/2
+演示封测厂,SOP16-C01,SOP16 封装成品（接口芯片）,颗,0.1374,CNY,synthetic/parts/3

@@ -1,0 +1,14 @@
+site,asset_id,asset_name,make,model,line,location,commissioned_date,source_ref
+演示封测厂,BG-01,1#磨片机,演示精工,BG-6200,封装线,封装车间 A 区,2021-03-18,synthetic/assets/1
+演示封测厂,DS-01,1#划片机,演示精工,DS-3350,封装线,封装车间 A 区,2021-03-18,synthetic/assets/2
+演示封测厂,DA-01,1#粘片机,演示华封,DA-830,封装线,封装车间 B 区,2021-06-02,synthetic/assets/3
+演示封测厂,DA-02,2#粘片机,演示华封,DA-830,封装线,封装车间 B 区,2022-09-14,synthetic/assets/4
+演示封测厂,WB-01,1#焊线机,演示凯焊,WB-8000,封装线,封装车间 C 区,2021-06-02,synthetic/assets/5
+演示封测厂,WB-02,2#焊线机,演示凯焊,WB-8000,封装线,封装车间 C 区,2021-06-02,synthetic/assets/6
+演示封测厂,WB-03,3#焊线机,演示凯焊,WB-8000,封装线,封装车间 C 区,2022-09-14,synthetic/assets/7
+演示封测厂,WB-04,4#焊线机,演示凯焊,WB-8000,封装线,封装车间 C 区,2026-10-15,synthetic/assets/8
+演示封测厂,MD-01,1#塑封机,演示华封,MD-120T,封装线,封装车间 D 区,2021-08-25,synthetic/assets/9
+演示封测厂,MD-02,2#塑封机,演示华封,MD-120T,封装线,封装车间 D 区,2023-04-11,synthetic/assets/10
+演示封测厂,TF-01,1#切筋机,演示华封,TF-60,封装线,封装车间 D 区,2021-08-25,synthetic/assets/11
+演示封测厂,FT-01,1#测试机,演示科测,FT-2400,测试线,测试车间,2021-10-09,synthetic/assets/12
+演示封测厂,TR-01,1#编带机,演示科测,TR-900,测试线,测试车间,2021-10-09,synthetic/assets/13

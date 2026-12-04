@@ -1,0 +1,2 @@
+site,timezone,day_start,shift_pattern,cross_midnight_rule,currency,source_ref
+演示封测厂,Asia/Shanghai,08:00,白班 08:00-20:00；夜班 20:00-次日08:00,夜班算开始那天,CNY,synthetic/site_profile/1

@@ -1,0 +1,20 @@
+site,maintenance_wo,asset_id,type,description,opened_date,closed_date,status,technician,close_out_note,source_ref
+演示封测厂,MWO-2610-001,WB-03,故障维修,焊线频繁断线，报警停机,2026-10-30,2026-10-30,已完成,演示维修工-09,检查发现劈刀磨损，更换劈刀后试焊正常。,synthetic/maintenance_work_orders/1
+演示封测厂,MWO-2610-002,BG-01,计划保养,月度保养：更换磨轮并校平,2026-10-31,2026-10-31,已完成,演示维修工-06,磨轮已更换，厚度抽检合格。,synthetic/maintenance_work_orders/2
+演示封测厂,MWO-2611-003,DA-01,计划保养,清洁点胶头和吸嘴,2026-11-02,2026-11-02,已完成,演示维修工-09,点胶头、吸嘴已清洁，胶量确认正常。,synthetic/maintenance_work_orders/3
+演示封测厂,MWO-2611-004,WB-03,故障维修,轨道卡料，引线框架送不进,2026-11-06,2026-11-06,已完成,演示维修工-10,已处理，恢复生产。,synthetic/maintenance_work_orders/4
+演示封测厂,MWO-2611-005,DS-01,计划保养,更换划片刀,2026-11-07,2026-11-08,已完成,演示维修工-09,划片刀已更换，切割道检查正常。,synthetic/maintenance_work_orders/5
+演示封测厂,MWO-2611-006,MD-01,故障维修,上料机械手报警,2026-11-10,2026-11-11,已完成,演示维修工-12,已处理，恢复生产。,synthetic/maintenance_work_orders/6
+演示封测厂,MWO-2611-007,MD-01,计划保养,清模并润模,2026-11-10,2026-11-11,已完成,演示维修工-12,清模 3 模、润模 2 模，首模外观合格。,synthetic/maintenance_work_orders/7
+演示封测厂,MWO-2611-008,WB-01,计划保养,更换劈刀，清洁线夹,2026-11-10,2026-11-10,已完成,演示维修工-12,按计划更换劈刀，拉力测试合格。,synthetic/maintenance_work_orders/8
+演示封测厂,MWO-2611-009,DS-01,故障维修,切割水流量报警,2026-11-12,2026-11-12,已完成,演示维修工-07,水路过滤器堵塞，清洗后流量恢复。,synthetic/maintenance_work_orders/9
+演示封测厂,MWO-2611-010,FT-01,故障维修,测试座接触不良，良率偏低,2026-11-12,2026-11-13,已完成,演示维修工-09,已处理，恢复生产。,synthetic/maintenance_work_orders/10
+演示封测厂,MWO-2611-011,WB-03,故障维修,又是断线报警，一个班停了好几次,2026-11-13,2026-11-13,已完成,演示维修工-05,还是劈刀的问题，又换了一支劈刀，暂时恢复。,synthetic/maintenance_work_orders/11
+演示封测厂,MWO-2611-012,MD-02,故障维修,安全门联锁报警；检查发现联锁开关被短接，安全门没关到位也能合模,2026-11-14,2026-11-15,已完成,演示维修工-01,拆除短接线，更换联锁开关，功能测试正常。已通知安全员。,synthetic/maintenance_work_orders/12
+演示封测厂,MWO-2611-013,WB-02,故障维修,打火杆不打火,2026-11-17,2026-11-18,已完成,演示维修工-03,打火杆积碳，清洁并调整间距后正常。,synthetic/maintenance_work_orders/13
+演示封测厂,MWO-2611-014,WB-03,故障维修,断线报警，二焊点拉不住,2026-11-17,2026-11-18,已完成,演示维修工-06,跟上次一样，劈刀堵了，更换劈刀。建议排查线夹和打火杆。,synthetic/maintenance_work_orders/14
+演示封测厂,MWO-2611-015,TF-01,故障维修,切筋后引脚有毛刺,2026-11-19,2026-11-19,已完成,演示维修工-05,刀具刃口磨损，更换下刀后毛刺消失。,synthetic/maintenance_work_orders/15
+演示封测厂,MWO-2611-016,DA-02,故障维修,点胶量不稳,2026-11-22,2026-11-23,已完成,演示维修工-05,已处理，恢复生产。,synthetic/maintenance_work_orders/16
+演示封测厂,MWO-2611-017,TR-01,计划保养,清洁封带轮和压刀,2026-11-24,2026-11-24,已完成,演示维修工-08,封带轮已清洁，剥离力测试合格。,synthetic/maintenance_work_orders/17
+演示封测厂,MWO-2611-018,MD-02,计划保养,清模并润模,2026-11-29,,待处理,,,synthetic/maintenance_work_orders/18
+演示封测厂,MWO-2611-019,WB-03,故障维修,焊线报警停机，待查,2026-11-30,,处理中,演示维修工-06,,synthetic/maintenance_work_orders/19
