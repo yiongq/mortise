@@ -1,10 +1,8 @@
 # morning-brief · plan
 
 ## 当前 / 需要你
-当前：spec 是 draft，档位 heavy。owner 2026-12-06 定了 D1–D4 全选 A，D2 转告的那条也确认了，记在 decisions.md；「演示数据装进飞书」登记进了总参考「以后再说」。探针 P1 做完了，评审都过了，记在 log.md。
-需要你：
-1. 约个时间在场跑探针 P2（Claude Code）、P3（Codex）：要用你本机的 Claude Code 账号和 Codex。
-2. P2/P3 跑完、spec 照结果改好后，回一句「morning-brief 改 ready」。
+当前：spec 是 ready（owner 2026-12-06「morning-brief 改 ready」），档位 heavy，D1–D4 全选 A。下一步是步骤 2：探针 P2、P3。
+需要你：约个时间在场跑 P2（Claude Code）、P3（Codex），要用你本机的账号。P2 若发现插件的 `headers` 不展开环境变量，按 evidence.md 要改成插件的 `userConfig`；这算改机制，到时先请你点名批准再改 spec。
 
 ## 步骤
 - [x] 1. owner 回决策卡和档位；按回答改 spec。D2 选 A 时，在总参考「以后再说」或新 spec 里登记「演示数据装进飞书」
@@ -20,7 +18,7 @@
 - [ ] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-06：owner 定了 D1–D4 全选 A、档位 heavy，记进 decisions.md；推荐方案本来就是 spec 的写法，正文不用改。合了 main。下一步：和 owner 约时间跑 P2、P3，结果填进 evidence.md。
+2026-12-06：owner 把 spec 批成 ready（P2、P3 之前）。之后改 spec 都在「修订记录」记一行；放宽要求、新增机制要先请 owner 点名批准。下一步：和 owner 约时间跑 P2、P3，结果填进 evidence.md；之后从步骤 4 开工。
 
 ## Open
 1. 计算脚本自检不过的退出码 2 和 Python 参数错的退出码相同（复审建议）：实施改编 `pulse_compute.py` 时看要不要换成专用退出码，换了就在修订记录里记一行。

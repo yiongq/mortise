@@ -1,6 +1,7 @@
 # morning-brief
 
-Status: draft
+Status: ready
+Approved: ready · 2026-12-06 · 「morning-brief 改 ready」 · 对话
 Tier: heavy — 推荐方案里技能自带的取数脚本要拿调用者本人的 Mortise 凭据去取数（碰凭据），客户端怎么装、怎么带凭据要先实测
 Phase: 1
 
