@@ -17,7 +17,11 @@
 什么时候重核：同 E1。
 
 ### E3 · 上游计算脚本的输入输出
-结论：`pulse_compute.py` 只用 Python 标准库（文档字符串写 3.9+），读一个放 CSV 或 XLSX 的文件夹，按表头认文件（`ROLES`、`ALIASES`），认不出的表头可以用 `--manifest` 指定；写 `figures.csv`（每个数一行，算不出的写 `not computable`）、`pulse_model.json`（键有 `context`、`freshness`、`normalizations`、`today`、`periods`、`downtime`、`data_problems`、`exceptions` 等）、`day_records.json`；自检不过退出码 2。`downtime` 下按窗口分（`day`、`week`、`month`、`window`），每个窗口里有 `ongoing`、`uncoded_events`；`data_problems` 里有 `numbered`、`count`、`waiting_on_decision.unit_conflicts`；`exceptions` 里有 `late_jobs`；每一天的完整性 `data_complete` 在 `day_records.json`，`pulse_model.json` 的 `freshness` 只管出晨报的那一天。上游输出里没有 `source_ref` 一类的回指，`source_refs` 是本仓库加的。`run_time` 不给时取当前时间，拖期认定跟着变。金额单位写死 `USD`。
+结论：`pulse_compute.py` 只用 Python 标准库（文档字符串写 3.9+），读一个放 CSV 或 XLSX 的文件夹，按表头认文件（`ROLES`、`ALIASES`），认不出的表头可以用 `--manifest` 指定。
+
+写 `figures.csv`（每个数一行，算不出的写 `not computable`）、`pulse_model.json`（键有 `context`、`freshness`、`normalizations`、`today`、`periods`、`downtime`、`data_problems`、`exceptions` 等）、`day_records.json`；自检不过退出码 2。
+
+`downtime` 下按窗口分（`day`、`week`、`month`、`window`），每个窗口里有 `ongoing`、`uncoded_events`；`data_problems` 里有 `numbered`、`count`、`waiting_on_decision.unit_conflicts`；`exceptions` 里有 `late_jobs`；每一天的完整性 `data_complete` 在 `day_records.json`，`pulse_model.json` 的 `freshness` 只管出晨报的那一天。上游输出里没有 `source_ref` 一类的回指，`source_refs` 是本仓库加的。`run_time` 不给时取当前时间，拖期认定跟着变。金额单位写死 `USD`。
 一手来源：同 E1，`skills/morning-plant-pulse/scripts/pulse_compute.py` 文件头、`ALIASES`、`ROLES`；`skills/morning-plant-pulse/reference/compute-engine.md`。
 核查：同 E1；探针 P1 实际跑过。
 什么时候重核：同 E1。
