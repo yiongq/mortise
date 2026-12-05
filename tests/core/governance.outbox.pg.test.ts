@@ -148,7 +148,18 @@ test("01 验收 8: 当场投递成功带回执，超时返回 queued 后台补�
   expect((await rows(timeout.p.tenantId, "idempotency_records"))[0]!.writes).toEqual([
     queued(outbox.id),
   ]);
-  expect(await timeout.invoke()).toMatchObject({ kind: "replayed", writes: [queued(outbox.id)] });
+  // The stored record keeps the inline snapshot; a replay reads the outbox row as it is now.
+  expect(await timeout.invoke()).toMatchObject({
+    kind: "replayed",
+    writes: [
+      {
+        outboxId: outbox.id,
+        system: "outbox-test",
+        status: "delivered",
+        response: maskedGovernanceReceipt,
+      },
+    ],
+  });
   expect(timeout.received).toHaveLength(2);
 });
 
