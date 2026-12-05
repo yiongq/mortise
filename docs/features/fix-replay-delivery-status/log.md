@@ -45,3 +45,5 @@
 ## 走查 · 2026-12-06
 在 4370f25 的代码上（之后只动过 log、plan）。agent 操作，owner 看输出；脚本和录下的输出在 `.sdd/local/walkthrough/fix-replay-delivery-status/`（`walk.ts`、`walk-4370f25.txt`，不进仓库）。真的核心加真的后台进程（`createOutboxWorker`），内存数据库，外部系统用替身。
 - 场景（验收 1）：提一条写入时外部系统连不上，结果 `ok`、投递 `queued`；同值再调仍是 `queued`；外部系统恢复、过一分钟后台投一轮（投成 1 条）；同值再调是 `replayed`，投递 `delivered`，带回执 `{"record_id":"rec-walk-001"}`。有自动测试守着：`tests/core/replay-delivery-status.pg.test.ts` 的「验收 1、7」。owner：「场景对」。
+
+单点核对：a111fa5 · 看了 docs/architecture/overview.md「写调用」补的半句「其中每条投递的状态是重放时现查发件箱得到的」，对照 packages/core/src/governance.ts → lookupWrite 和 spec「接口」第 1–4 条：存下是 queued 的才现查，delivered、failed 是终态、和发件箱一致，查不到行时照存的返回，按结果说法成立；4370f25..a111fa5 其余改动只在 log.md（只增）、plan.md、spec 页头 Status 和 Approved、总参考状态列和「以后再说」、重新生成的 docs/README.md，代码和门禁文件没动 · 通过
