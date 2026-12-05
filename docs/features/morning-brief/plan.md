@@ -3,7 +3,7 @@
 ## 当前 / 需要你
 当前：spec 是 draft，档位 heavy。owner 2026-12-06 整批按推荐：D2、D3 定为 A，D2 的「演示数据装进飞书」登记进总参考「以后再说」。探针 P1 做完了，评审都过了，记在 log.md。
 需要你：
-1. D1、D4 选错难退，按规则各回一行：「D1=A」「D4=A」。
+1. D1、D4 选错难退，按规则各回一行：「D1=A」「D4=A」；顺带确认 D2 里「保养工单已选导进飞书」。
 2. 约个时间在场跑探针 P2（Claude Code）、P3（Codex）：要用你本机的 Claude Code 账号和 Codex。
 3. P2/P3 跑完、spec 照结果改好后，回一句「morning-brief 改 ready」。
 
