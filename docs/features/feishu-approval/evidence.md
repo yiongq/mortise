@@ -8,79 +8,98 @@
 
 `research/approval-practices.md`（2026-12-04）分两部分：
 
-- 第一部分「业界做法」：只当出卡的背景（在聊天里批要先把聊天账号和产品账号对上、审批人身份要来自服务端会话），spec 不依赖其中任何一条，不重核。
-- 第二部分「飞书」：第 5 节（机器人发消息）和第 9 节（月调用量）这份 spec 直接依赖，已逐条重读原文，结论记成下面的 E1 到 E6，和调研稿一致，另补了几条调研稿没有的（发群的前提、错误码的 HTTP 状态、消息体上限、防泄漏审查）。第 6 节（卡片按钮回调）、第 7 节（open_id 的作用域和映射）、第 8 节（飞书审批中心）只在决策卡选了「在飞书里批」或「私信给个人」时才用得上，这次没有重核；选了那些项时，开工前按这里的规矩补核，不直接引用调研稿。
+- 第一部分「业界做法」：当出卡的背景（在聊天里批很常见，但都要先对上账号、不能自批、由服务端判定审批人；高风险的再加一道验证）。spec 不直接依赖其中某一条，不重核。
+- 第二部分「飞书」：第 8 节（飞书审批的开放能力）这份直接依赖，已逐页重读原文，结论记成下面的 E1 到 E7，和调研稿一致，另补了调研稿没有的（回调响应格式没写、回调不带时间戳和签名、发起人可以不是真实用户、单据摘要的条数和长度、审批中心自己只按天聚合提醒）。第 9 节（月调用量）重读后记成 E9。第 5 节（机器人发普通消息）、第 6 节（自己做卡片回调）这份不再用到。第 7 节（用户编号）重读后记成 E8。
 
 ## 事实
 
-### E1 · 用应用身份发消息的接口和权限
-结论：`POST https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type=<类型>`，`receive_id_type` 可以是 `open_id`、`union_id`、`user_id`、`email`、`chat_id`。应用身份发消息开通 `im:message`、`im:message:send_as_bot`、`im:message:send` 任一即可，其中 `im:message:send` 标了「历史版本」。请求头 `Authorization: Bearer <tenant_access_token>`，令牌就是飞书连接器现在换的那个应用令牌。应用要先开启机器人能力，开启后要发布版本才生效。
-一手来源：[发送消息](https://open.feishu.cn/document/server-docs/im-v1/message/create)（「前提条件」「请求」两节）、[如何启用机器人能力](https://open.feishu.cn/document/uAjLw4CM/ugTN1YjL4UTN24CO1UjN/trouble-shooting/how-to-enable-bot-ability)
+### E1 · 三方审批：流程留在 Mortise，飞书只管展示、状态和通知
+结论：飞书审批的「三方审批」让外部系统把审批任务推到飞书审批应用；「飞书审批中心不负责审批流程的流转，只负责审批的展示、状态操作、消息通知」。自助集成的流程是：建三方审批定义 → 同步实例和任务 → 发审批机器人消息 → 状态变了再同步实例 → 用「校验三方审批实例」确认已同步。在审批中心里打开的仍是外部系统的单据页。
+一手来源：[三方审批接入指南](https://open.feishu.cn/document/ukTMukTMukTM/uAzNyYjLwcjM24CM3IjN)（「方式二」「流程概述」「常见问题」）、[创建三方审批定义](https://open.feishu.cn/document/server-docs/approval-v4/external_approval/create)（「注意事项」）
 核查：（待对抗核查）
-什么时候重核：开工写代码之前；P1 跑完时。
+什么时候重核：开工写代码之前。
 
-### E2 · 发给群和发给个人的前提不同
-结论：发给群（`chat_id`，以 `oc_` 开头）要求「机器人需要在该群组中，且在群组内拥有发言权限」；发给个人要求「用户需要在机器人的可用范围内」。可用范围每次修改都要提交版本审核，企业管理员可以在管理后台直接改。群编号可以在飞书客户端的群设置页看到（客户端 7.60 及以上），也可以在 API 调试台里选群复制。发群时群成员要不要在应用可用范围内，文档没写，未核实，由 P3 看。
-一手来源：同 E1 的「前提条件」和 `receive_id` 字段说明；[群 ID 说明](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1/chat-id-description)；[配置应用可用范围](https://open.feishu.cn/document/home/introduction-to-scope-and-authorization/availability)
+### E2 · 建三方审批定义
+结论：`POST https://open.feishu.cn/open-apis/approval/v4/external_approvals`，权限 `approval:approval` 或 `approval:external_approval` 任一，1000 次/分钟、50 次/秒。`approval_code` 是自定义的，匹配到已有的就更新，匹配不到就新建并「返回新建的审批定义真实的 approval_code（并非通过该参数传入的值）」。`external.action_callback_url` 是审批人点同意或拒绝后审批中心调用的地址，`action_callback_token` 随回调带回、用来验证来源，`action_callback_key` 配了就加密回调参数。名称、说明这类文字都要写成 `@i18n@` 开头的键，再在 `i18n_resources` 里给值。基础免费版、未认证企业能不能用三方审批，文档没写，未核实，由 P1 看。
+一手来源：同 E1 第二个链接的「请求」「请求体」两节
 核查：（待对抗核查）
-什么时候重核：P3 跑完时；决策卡 D2 选了私信时。
+什么时候重核：P1 跑完时。
 
-### E3 · 去重参数只管 1 小时
-结论：请求体可带 `uuid`，最长 50 个字符，「持有相同 uuid 的请求，在 1 小时内至多成功发送一条消息」。同一个 `uuid` 重发时返回原消息还是报错，文档没写，未核实，由 P2 测。
-一手来源：同 E1 的「请求体」表 `uuid` 一行
+### E3 · 同步实例和任务
+结论：`POST https://open.feishu.cn/open-apis/approval/v4/external_instances`，权限 `approval:approval` 或 `approval:external_instance` 任一，1000 次/分钟、50 次/秒。要点：
+- `instance_id` 自定义，在企业和应用内唯一；实例 `status` 取 PENDING、APPROVED、REJECTED、CANCELED、DELETED、HIDDEN、TERMINATED。
+- `links.pc_link` 必填（`mobile_link` 可选），是跳回外部系统看详情的地址；`display_method` 取 BROWSER（系统浏览器）、SIDEBAR（飞书侧边抽屉）、NORMAL（飞书内嵌页）、TRUSTEESHIP。
+- 发起人可以不是真实用户：不传 `user_id`、`open_id`，用 `user_name` 传一个名字。
+- `form` 在审批列表里展示，「最多展示前 3 个，长度不超过 2048 字符」。
+- `task_list` 最多 300 条，每条要审批人的 `user_id` 或 `open_id`、自定义 `task_id`、`links`、`status`（PENDING、APPROVED、REJECTED、TRANSFERRED、DONE）、`create_time`、`end_time`。
+- `update_mode` 默认 REPLACE（以这次推送为准，删掉不在这次里的任务）；UPDATE 时只增改，且只有 `update_time` 变大才更新，用来防旧数据盖新数据。
+- 任务级 `action_configs` 配快捷审批（APPROVE、REJECT），「快捷审批目前仅支持在飞书移动端操作」；`is_need_reason` 为 true 时操作后还要跳转填意见。
+- 错误码表没逐条核，要等 P2 看真实应答。
+一手来源：[同步三方审批实例](https://open.feishu.cn/document/server-docs/approval-v4/external_instance/create)（「请求体」）
 核查：（待对抗核查）
 什么时候重核：P2 跑完时。
 
-### E4 · 限频、消息体上限和错误码
-结论：
-- 限频：接口 1000 次/分钟、50 次/秒；向同一个人 5 QPS，向同一个群「群内机器人共享 5 QPS」，超了报 230020。通用的频控是 HTTP 429、`code` 99991400，响应头 `x-ogw-ratelimit-reset` 给出要等的秒数。
-- 卡片消息请求体最大 30 KB，超了报 230025。
-- 发消息接口的错误码表里每一行都标 HTTP 400（和多维表格接口业务失败多是 HTTP 200 不同），所以判成败照旧看响应体的 `code`。
-- 会让这条消息永远发不出的：230002 机器人不在群里、230006 没开机器人能力、230013 用户不在可用范围或已离职、230034 接收者编号无效、232009 群已解散、230035 没有发言权限、230018 群设置禁止、230053 用户屏蔽了机器人、230029 用户已离职。
-- 和内容有关的：230022 内容含敏感信息、230028「消息的数据防泄漏审查未通过」，文档举的例子是内容里有明文电话号码、明文邮箱地址；230099 卡片内容建不出来。
-- 230049「消息正在发送中，请稍后」。
-一手来源：同 E1 的「使用限制」「错误码」两节；[频控策略](https://open.feishu.cn/document/server-docs/api-call-guide/frequency-control)
-核查：（待对抗核查）。实际 HTTP 状态码没实测，由 P1、P3 顺带看。
-什么时候重核：实现应答分类之前。
-
-### E5 · 卡片按钮可以只是打开一个链接
-结论：消息类型 `interactive` 的 `content` 是序列化后的卡片 JSON，可以直接写卡片 JSON（`schema` 为 `2.0`），不用先建模板。按钮组件的 `behaviors` 里写 `{"type": "open_url", "default_url": ...}` 就是点了打开链接，不回调服务端；另有 `pc_url`、`ios_url`、`android_url` 按端覆盖。链接在飞书里怎么打开（内置浏览器还是系统浏览器）、登录态能不能带上，文档没写，未核实，由 P4 人工看。
-一手来源：[发送消息内容](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/im-v1/message/create_json)「卡片 interactive」节的「方式三：使用卡片 JSON 发送」；[按钮组件](https://open.feishu.cn/document/uAjLw4CM/ukzMukzMukzM/feishu-cards/card-json-v2-components/interactive-components/button)
+### E4 · 快捷审批回调：靠固定口令和可选加密验证来源，没有时间戳和签名
+结论：配了 `action_callback_url` 后，审批人同意或拒绝时飞书 POST 到这个地址，参数有 `action_type`（APPROVE 或 REJECT）、操作人的 `user_id`、`approval_code`、`instance_id`、`task_id`（列表操作时必填）、`message_id`（卡片操作时必填）、`action_context`、`reason`、`token`（等于定义里配的 `action_callback_token`）。配了 `action_callback_key` 时以上参数加密后放在 `encrypt` 里，示例解密代码是 AES-256-CBC、密钥取 key 的 SHA-256。参数表里没有时间戳、随机数或签名，所以同一个请求被截下来可以原样重放，未见文档说防重放。回调超时 10 秒，超时卡片报错、不更新。成功时响应体要写成什么样文档没写，只写了「HTTP code > 400 时」可以带 `message`、`without_prefix` 返回错误信息，未核实，由 P3 看。
+一手来源：[三方快捷审批回调](https://open.feishu.cn/document/ukTMukTMukTM/ukjNyYjL5YjM24SO2IjN/quick-approval-callback)（「使用说明」「回调参数」「回调示例」）
 核查：（待对抗核查）
-什么时候重核：P1、P4 跑完时。
+什么时候重核：P3 跑完时。
 
-### E6 · 发消息占月调用量
-结论：基础免费版下，一个企业所有自建应用合计有月调用量上限，每月 1 号刷新；页面现在写的数是「2026 年 6 月份限时 100 万次」，2024-11-13 那段写的是 10,000 次/月，12 月的数没写，未核实。超了返回 `99991403`。不计量的清单里有「认证及授权」「通讯录」「事件订阅」等，没有消息（im），所以每发一条通知占一次。飞书连接器换令牌用的 `accounts.feishu.cn/oauth/v3/token` 算不算「认证及授权」，页面没写，未核实。
+### E5 · 审批机器人消息
+结论：`POST https://open.feishu.cn/open-apis/approval/v1/message/send`，权限 `approval:approval:readonly`，1000 次/分钟、50 次/秒。收件人传 `user_id` 或 `open_id`；`uuid` 最长 64，「UUID 相同的请求，1 小时内只会发送一次」。模板 1028「收到审批待办（无审批发起人）」支持快捷审批参数（`action_callback` 里的地址、口令、密钥，`action_configs`）。`summaries` 最多 5 条，支持 Markdown；`actions` 第一个按钮固定是「查看详情」（`action_name` 为 DETAIL，带各端链接）。成功返回 `message_id`。页首写：推送成功却没收到，可能是开了审批机器人的聚合推送。卡片上的快捷审批在电脑端能不能按，文档没写，未核实，由 P3 看。
+一手来源：[发送审批 Bot 消息](https://open.feishu.cn/document/ukTMukTMukTM/ugDNyYjL4QjM24CO0IjN)（「通用模板请求体」「模板列表」）
+核查：（待对抗核查）
+什么时候重核：P3 跑完时。
+
+### E6 · 校验三方审批实例
+结论：`POST https://open.feishu.cn/open-apis/approval/v4/external_instances/check`，权限 `approval:approval`、`approval:approval:readonly`、`approval:external_instance` 任一，1000 次/分钟、50 次/秒；指南把它放在流程最后，用来确认最新状态已同步到审批中心。
+一手来源：[校验三方审批实例](https://open.feishu.cn/document/server-docs/approval-v4/external_instance/check)；E1 指南「流程概述」第 4 步
+核查：（待对抗核查）
+什么时候重核：开工写代码之前。
+
+### E7 · 审批中心自己的提醒是按天聚合的
+结论：指南写「集成后的待办审批任务会通过 bot 消息聚合后推送每日待办」；要有新单就马上提醒，按「流程概述」第 3 步另调 E5 发审批机器人消息。
+一手来源：E1 指南「接入价值」「流程概述」
+核查：（待对抗核查）
+什么时候重核：P2 跑完时（看同步实例后审批人有没有马上收到提醒）。
+
+### E8 · user_id 是企业内的身份，open_id 每个应用不同
+结论：`user_id`（也叫 employee_id）在同一个企业内对所有应用都一样；`open_id` 是用户在某个应用里的身份，同一个人在不同应用里不同。快捷审批回调只给操作人的 `user_id`（E4），所以名单按 `user_id` 写。`user_id` 可以在管理后台的成员详情里看到，或用通讯录接口按邮箱、手机号换（通讯录接口要另申请权限）。
+一手来源：[用户身份概述](https://open.feishu.cn/document/home/user-identity-introduction/introduction)；[批量获取用户 ID](https://open.feishu.cn/document/server-docs/contact-v3/user/batch_get_id)
+核查：（待对抗核查）
+什么时候重核：D2 选了 B 或 C 时。
+
+### E9 · 审批接口占月调用量
+结论：基础免费版下一个企业所有自建应用合计有月调用量上限，每月 1 号刷新；页面现在写「2026 年 6 月份限时 100 万次」，2024-11-13 那段写 10,000 次/月，12 月的数没写，未核实。超了返回 `99991403`。不计量清单里没有审批，所以同步实例、发机器人消息都计量。按这份 spec，一张单大约是 1 次同步 + 每个审批人 1 条消息 + 1 次结果同步。
 一手来源：[自建应用 API 调用量上限调整说明](https://open.feishu.cn/document/platform-notices/platform-updates-/custom-app-api-call-limit)
 核查：（待对抗核查）。和 feishu-connector 的 evidence.md 里 E10 是同一页，结论一致。
 什么时候重核：owner 在管理后台「费用中心 > 权益数据」查到数以后。
 
-### E7 · 已发的卡片可以改，但要多存消息编号、多调一次
-结论：更新已发送的卡片要有消息编号（发消息成功时返回的 `message_id`），更新前后的卡片都要声明 `"update_multi": true`，只能改 14 天内发的消息，单条消息 5 QPS。这一条只在决策卡 D4 选了「批完更新卡片」时用得上。
-一手来源：[更新应用发送的消息卡片](https://open.feishu.cn/document/server-docs/im-v1/message-card/patch)；发消息成功的响应体见 E1 页面的「响应」节
-核查：（待对抗核查）
-什么时候重核：D4 选了 B 时。
-
 ## 探针
 
-探针都用 owner 的自建应用「Mortise」真调飞书，要用钥匙串里的 App Secret（取法见 AGENTS.md「开发」一节，只传进程的环境变量，不打印、不落盘）。每个探针跑之前单独问 owner。不花钱，但占月调用量，四个探针合计不超过 50 次调用。P1 要 owner 先在开发者后台做两件事：开启机器人能力并发布新版本、开通 `im:message:send_as_bot`；再建一个测试群，把机器人拉进去。
+探针都用 owner 的自建应用「Mortise」真调飞书，要用钥匙串里的 App Secret（取法见 AGENTS.md「开发」一节，只传进程的环境变量，不打印、不落盘）。每个探针跑之前单独问 owner。不花钱，但占月调用量，五个探针合计不超过 60 次调用。测试用的审批定义只对 owner 一人可见。
 
-### P1 · 发一张卡片到群里，看真实应答
-做什么：按 E1、E5，用应用令牌向测试群发一张卡片（标题、三行文字、一个打开链接的按钮，链接用一个不存在的本机地址），记下 HTTP 状态码、`code`、响应体的键、`x-tt-logid`；再用同样内容但把按钮链接换成 `javascript:` 开头发一次，看飞书收不收。
-结果是 X 就改什么：开通 `im:message:send_as_bot` 要审核、owner 自己点不了 → spec「代价和已知限制」写明等待步骤，运维手册加这一步。成功时 HTTP 不是 200 或响应体结构和文档不同 → 改「接口」第 4 节的应答分类。飞书收下 `javascript:` 链接 → 不改（Mortise 只会放自己生成的 https 链接），只记一句。
+### P1 · 免费版能不能建三方审批定义（能不能做的关口）
+做什么：owner 在开发者后台给应用开通 `approval:external_approval`、`approval:external_instance`、`approval:approval:readonly`，看要不要审核、发版后多久生效；然后调 E2 建一个测试定义（回调地址先填一个不存在的 https 地址），记下 HTTP 状态码、`code`、返回的 `approval_code` 和传进去的是不是同一个。
+结果是 X 就改什么：免费版或未认证企业建不了 → 停下，回到 owner 重新选在哪批（这份 spec 整体要改）。权限要审核且 owner 自己点不了 → 「代价和已知限制」写明等待步骤，运维手册加这一步。返回的编号和传入的不同 → 维持「setup 命令打印编号、owner 写进配置」。
 实际结果：（还没跑）
 
-### P2 · 去重参数重发时返回什么
-做什么：同一个 `uuid`、同样内容，紧接着重发一次；隔 10 分钟再发一次；看群里有几条消息、每次的 `code` 和 `message_id`。
-结果是 X 就改什么：重发返回原消息或明确的重复错误码、群里只有一条 → 「接口」第 4 节把那个错误码归成「已送达」。重发又出了一条 → spec 写明「结果不明的重发可能多发一条」，并把后台重试改成：投递超时（结果不明）的通知不再重试，直接标成失败。
+### P2 · 同步一张单，看待办和状态更新
+做什么：用 P1 的定义同步一个 PENDING 实例，任务给 owner 自己（按 owner 的 `user_id`），带一条 `action_configs`；看 PC 和手机的待办里出现没有、显示了哪些字段、owner 有没有马上收到提醒。再用 UPDATE 模式依次同步成 APPROVED（任务改 APPROVED）、再用更小的 `update_time` 同步回 PENDING，看待办怎么变、旧数据会不会盖掉新数据；另建一张同步成 TERMINATED，看待办是不是消失。
+结果是 X 就改什么：更小的 `update_time` 盖掉了新状态 → 结果同步改成每次带「当前时间」而不是决定时间，并在规矩里写明。TERMINATED 后还留在待办里 → 过期时改同步成 HIDDEN 或把任务改 DONE，以实测为准。同步后没有马上提醒 → 维持另发审批机器人消息。
 实际结果：（还没跑）
 
-### P3 · 群里有不在应用可用范围内的人时能不能发
-做什么：测试群里加一个不在应用可用范围内的成员（或 owner 另一个账号），向群发一条；再把机器人移出群发一条，看是不是 230002、HTTP 状态码是多少。
-结果是 X 就改什么：发群也要求所有成员在可用范围内 → D2 的推荐项改写代价，运维手册写明要先扩大可用范围（会要审核）。机器人不在群时不是 230002 → 改应答分类。
+### P3 · 快捷审批的回调长什么样、要回什么
+做什么：owner 在本机起一个只记录请求的小服务，用临时隧道暴露成 https 地址，填进测试定义的回调地址，配上口令和加密密钥。给 owner 发一条模板 1028 的审批机器人消息（带快捷审批），分别在电脑端和手机端按「同意」；再在手机端待办列表里按一次「拒绝」。记下回调的请求头、解密后的参数、`task_id` 和 `message_id` 有没有；小服务依次回 HTTP 200 空体、200 加 `{"code":0}`、500，看卡片怎么变。
+结果是 X 就改什么：电脑端卡片上没有快捷按钮 → 「代价和已知限制」写明电脑上要点详情去审批页批。成功响应要特定格式 → 写进「接口」第 5 节。请求头里有签名或时间戳 → 加上校验，并把 E4「没有时间戳和签名」改掉。
 实际结果：（还没跑）
 
-### P4 · 在飞书里点按钮能不能打开审批页并批（人工）
-做什么：本机起 Mortise 服务（审批页地址要飞书客户端能打开，比如同一台机器上的桌面客户端打开 `http://localhost`），P1 那样发一张卡片，按钮链到一张真实的待批单。owner 分别在飞书桌面端和手机端点按钮，看是在飞书里打开还是跳系统浏览器、要不要重新登录、登录后能不能回到那张单并批。
-结果是 X 就改什么：飞书内置浏览器里登录走不通 → 卡片按钮的 `pc_url` 改成让飞书用系统浏览器打开（文档写法另查），或在卡片上加一行「复制链接到浏览器打开」。手机端打不开本机地址 → 不改 spec，只在「代价和已知限制」写明手机端要等有公网地址的部署。
+### P4 · 摘要里的格式符号和敏感内容会不会出事
+做什么：同步实例的 `form` 和机器人消息的 `summaries` 里分别放带 Markdown 链接写法、换行、手机号、邮箱的文字，看在飞书里显示成什么，会不会被拒。
+结果是 X 就改什么：Markdown 被渲染成可点的链接 → 规矩里写明的转义要盖住这几种符号，验收 3 加这些用例。含手机号、邮箱被拒 → 「代价和已知限制」写明，并把这种拒绝归成「明确拒绝」。
+实际结果：（还没跑）
+
+### P5 · 在飞书侧边栏里打开审批页能不能登录并批（人工）
+做什么：本机起 Mortise 服务，P2 那样同步一张真实待批单，`pc_link` 指向它的审批页。owner 在飞书电脑端点「查看详情」，看侧边栏里能不能走完登录、回到那张单并批；手机端照样试一次。
+结果是 X 就改什么：侧边栏里登录走不通 → `display_method` 改 BROWSER。手机端打不开本机地址 → 不改 spec，「代价和已知限制」写明手机端要等有公网地址。
 实际结果：（还没跑）
