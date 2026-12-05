@@ -67,3 +67,710 @@ owner 原话：「write-entry 改 ready」（对话）。批之前 agent 在对�
 - 步骤 8：`docs/architecture/overview.md`、`docs/architecture/master-reference.md`「以后再说」、`docs/README.md` 已更新。
 - 检查：`pnpm check` 在沙箱里 1068 条过 1067 条，没过的是 AGENTS.md 记的 `tests/server/cli.test.ts` 那条沙箱已知失败。`pnpm test:pg` 没跑（要本机数据库）。
 
+## 评审 · 2026-12-05 · 审过 9f1f2f2
+结论：不通过    评审：heavy，三个视角各派一个新子 agent，只读评审包：对照 spec（Opus）、安全（Opus）、突变（Opus）；汇总评审 Opus 5.5（claude-opus-5-5），新上下文，只读评审包和三个视角的回复原文，没派反驳者。汇总评审另在 9f1f2f2 上跑了 `write-entry.test.ts`、`write-entry.core.test.ts`、`http.test.ts` 三个文件，24 条全过。三个视角都核对了 tamper（`http.test.ts` 的 +8/-2 只是两处 `listTools` 期望补上 `mortise_approval_status`，仍是精确相等，不算改弱）、门禁文件和 AGENTS.md 硬规矩（没改）、`packages/core`（差异里没改）；`--red-on-base` 脚本都因目标分支上已知的 `cli.test.ts` 沙箱失败中止，对照 spec 和突变视角手工把新测试放到 73cd17a 的代码上跑，仍绿的是守「行为不变」的验收 3、5、7、8，新测试名里没有「复现」。不通过的原因：3 条带证据的 major 都还没有处置（各视角写的是「待处置」「处置待作者」，三种合法开头都不适用，处置栏照原样写「待处置」，作者给出处置清单后由复审补上）；验收 8 的测试没照 spec 原文断言（原文在代码上不成立），验收 13 在全量里偶发超时，「每条验收都有测试而且全绿」不成立。未开自动合并：结论不通过，而且还没有 PR（分支 write-entry 只在本地）
+突变：三个视角共出 63 个（对照 spec 22、安全 20、突变 21），首跑存活 6 个（对照 spec 的 M2，突变的 M41、M42、M45、M56、M59），安全 0 个；对照 spec 的 M1、M7、M8、M12 首跑在默认 5 秒超时下因负载超时被误判成杀死，加 `--testTimeout=60000` 重跑后都存活，其中 M7、M8 是等价突变，不算存活；M10 只在 [2026-12-05T03:00Z, 2026-12-06T00:00Z) 的时钟窗口里存活，真实时钟下被验收 10 杀死。真存活 8 个（M1、M2、M12、M41、M42、M45、M56、M59，外加窗口里的 M10），都没补测试，已写成下面的发现：M1、M2、M41、M42 合成一条 major，其余是建议。登记 56 块，原样追加：对照 spec 15 块（只登记确定变红的，存活的和 M10、M17 没登记）；安全 20 块（M21–M40，其中 M21、M22、M23 和对照 spec 撞号，改成 M62、M63、M64，块末写了原编号）；突变 21 块（M41–M61，含存活的 M41、M42、M45、M56、M59，登记后 `--mutants` 会拦）
+发现：
+- [major] 验收 8 的测试和 spec 原文对不上，spec 的「修订记录」是空的（对照 spec、突变两个视角都报了，两边都定 major；汇总：两边引的 AGENTS.md 核心第 4 条在「规格驱动开发」一节，不在「硬规矩」里，不按违反成文规则升 blocker）。对照 spec：spec 原文：「两份文档的文本里都没有 `idempotency_key`、`mortise_approval_status`、`idempotency_conflict` 这三个词」；这句在旧代码和新代码上都不成立：OpenAPI 的 409 响应描述本来就是 `idempotency_conflict`（`packages/server/src/openapi.ts` 里的状态码映射，73cd17a 就有）；用例 `write-entry 验收 8` 自己改成只查 `components.schemas`，只在代码注释里说明，没进 spec；违反 AGENTS.md 核心第 4 条：从 ready 起每次改动要在「修订记录」记一行。按底线「违反一条验收至少 major」定级。突变：验收 8 写的是「两份文档的文本里都没有 `idempotency_key`、`mortise_approval_status`、`idempotency_conflict`」，测试实际只查了 `components.schemas` 里没有 `idempotency_conflict`，代码注释说 409 响应里一直有这个词。按字面，这条验收在代码上不成立，测试也没照字面断言。被审的提交里 spec 的「修订记录」是空的，没记这处澄清（AGENTS.md 第 4 条要求从 ready 起每次改动记一行）。按底线「违反验收至少 major」，处置多半是给 spec 补一行澄清 · 证据：对照 spec：在 9f1f2f2 上起 `createHttpApp`，GET 两份文档，文本里都找到 `"409":{"description":"idempotency_conflict",...`；测试原文是 `expect(JSON.stringify(schemas)).not.toContain("idempotency_conflict")`，前面有一行注释说明。突变：起服务请求 `/api/openapi-3.1.json` 和 `/api/openapi-3.0.json`，`idempotency_conflict` 各出现 4 次，另外两个词都是 0 次 · 待处置（对照 spec：处置待作者。建议改 spec 验收 8 的措辞，只查结果格式里不出现它，再记一行修订；代码不用改）
+- [major] 验收 1 只钉住了列出来的格式里的一部分键（对照 spec、突变两个视角都报了：对照 spec 报成一条建议，突变报成两条 major，合成这一条）。对照 spec：有两个突变存活（同一类，合成一条）：M1：写工具列出的 `inputSchema` 改成重新拼的 `{ type: "object", properties }`，丢掉 `required: ["note"]` 和 `additionalProperties: false`；M2：`MCP_TOOL_RESULT_SCHEMA` 的 error 那一种的 `required` 漏掉 `traceId`；「接口」第 1、2 节的意思是除了多一项、其余不变，但验收 1 只查 properties 的键、`code` 和「不进 required」；服务端校验不受影响，按定级表「没有后果的测试缺口」定级。突变（一）：列出的写工具 `inputSchema` 只比了 `properties`，丢掉 `required` 和 `additionalProperties` 也测不出来。验收 1 的用例写的是 `w.inputSchema.required ?? []`，`required` 整个没了照样过。M41 把 `withKeyArgument` 里的 `...schema` 换成手写的 `type: "object"`，所有客户端看到的 W 格式就少了 `required: ["note"]`、`additionalProperties: false`、`$schema`。这和「接口」第 1 节说的「properties 多一项」不符。定级：表里没有对应的行，按三级定为 major，理由是对所有客户端（包括不填防重值的）宣告的输入格式错了。突变（二）：MCP 结果格式里 `kind` 为 `error` 的那种只比了键名和 `code`，`message`、`traceId` 的取值和 `required` 都没比。M42 把这一种的 `message` 枚举收窄成只有「工具执行失败」，全部测试仍绿。但旧版客户端（`@modelcontextprotocol/sdk` 1.32.2）会照 outputSchema 校验，于是任何一次「参数错误」都从拿到结果变成抛异常，不带防重值的调用也一样。定级依据表里 major 行「不填防重值时的行为变了」。汇总定级：两边定级不同，按定级表 major 行「不填防重值时的行为变了」定 major：error 那一种没深比，正常收窄一个枚举（M42）就让旧版 SDK 客户端在不带防重值时把参数错误变成抛异常，正是这一行；合成后整条按这一行定 · 证据：对照 spec：M1、M2 两个突变全量都绿（只剩已知的 cli 失败）。突变：M41 存活；突变视角写的探针 B（列出的 inputSchema 除 properties 外应等于 `compileToolInput(W).jsonSchema`）在未改动的代码上绿、在 M41 下红，差的正是上面三个键；M42 存活；探针 A（旧客户端不带防重值、`{ note: 1 }` 调 W）在未改动的代码上绿，在 M42 下抛 `McpError -32602: Structured content does not match the tool's output schema` · 待处置（对照 spec：处置待作者。建议断言 W 的 `inputSchema` 深度等于原格式加上那一项，error 那一种深度等于 `TOOL_RESULT_SCHEMA` 的 error 加上 `code`）
+- [major] 「write-entry 验收 13: 提交到执行的完整流程」在 `pnpm test` 全量里会超时（突变视角；安全视角跑突变时也见过它在 6 个文件一起跑、默认 5 秒下超时，没当发现报）。unit 这一组没设 `testTimeout`，默认 5 秒；这条用例单独跑约 0.6 秒，全量里约 2.9 秒，有时超过 5 秒。它进的是必需检查 `ci-ok`，而且是「发起人能查到自己的审批单」在真核心上唯一的守卫（M60 只有它能杀掉）。定级：表里没有对应的行，按三级定 major · 证据：在未改动的 9f1f2f2 上连跑 4 次全量，第 1 次（共 4 次里的 1 次）报 `Error: Test timed out in 5000ms`（5621ms），另外几次 2.9 秒左右通过；带着不影响它的突变（M46、M56、M59）跑全量时，又超时了 4 次（5056–6951ms）。这些是本机数据，CI 机器可能不同 · 待处置
+- [建议] 验收 12 的「`getApproval` 被调了正好一次」只在审批台返回 null 时测了（对照 spec）。M12：先查一次看在不在，再取一次；查到单子时就调两次。验收 10、13 都不数调用次数。后果只是多一次只读查询，对不上「资源预算：每次调用一条只读查询」。写法有点凑（已经拿到返回值还再取一次），所以只算建议 · 证据：M12 打上后全量绿 · 待处置（处置待作者）
+- [建议] 验收 10 能分出 `options.now` 和系统时钟，靠的是夹具日期正好贴着写测试的这一天（对照 spec）。M10：把 `options.now` 换成 `Date.now()`。存活窗口是 [2026-12-05T03:00Z, 2026-12-06T00:00Z)，过了这个窗口就一直会被杀死 · 证据：在真实时钟（2026-12-05T01:5xZ）下被验收 10 杀死；用预加载的假时钟把进程时间拨到 2026-12-05T12:00Z 后，相关测试全绿；全量里唯一的红是 `tests/core/audit-time.test.ts` 的证书过期用例，它在没打突变的代码上也因为假时钟变红 · 待处置（处置待作者。建议把 `now` 设到离真实日期远的地方）
+- [建议] 验收 6 里旧客户端那一半是空的（对照 spec）。`@modelcontextprotocol/sdk` 1.32.2 的 `Client.callTool` 只用 `listTools()` 缓存下来的校验器去校验结构化结果（`cacheToolMetadata`、`getToolOutputValidator`）。测试里旧客户端没调 `listTools` 就直接 `callTool`，所以根本不校验。探针 P1 发现的「旧客户端不认没声明的 `code`」这件事没被测到。M17 整体会被验收 1 杀死，所以没有后果 · 证据：M17（`tools/list` 给连接器工具列出 `TOOL_RESULT_SCHEMA`）打上后，验收 6 仍绿。同一个突变下给旧客户端先加一句 `await legacy.listTools()`，验收 6 变红，报 "Structured content does not match the tool's output schema"。不打突变时加这句仍绿 · 待处置（处置待作者）
+- [建议] 防重值字符范围在 0x2b（`+`）这个边界上没有测试（突变）。M45 把 `\x21-\x2b` 改成 `\x21-\x2a`，带 `+` 的防重值（比如 base64）会被当成参数错误拒掉，测试照样全绿。这个失败是显式的参数错误，不会多写、也不会吞掉请求，表里 major 各行都对不上。其余几个边界（逗号、空格、`!`、`~`、`-`、DEL）都有测试守着 · 证据：M45 存活 · 不修：只算建议
+- [建议] 验收 10 里没有「已拒绝且已用掉」（denied 加 consumedAt）的情形（突变）。M56 把 `consumed` 改成只在 approved 时才可能为 true，测试仍绿。接口第 3 节要求有 `consumedAt` 就回 `true`；这种单的下一步本来就是重新提交，所以后果很小 · 证据：M56 存活 · 不修：只算建议
+- [建议] 验收 12 要求 `getApproval` 收到的是 `approval_id` 原样，但测试用的 `"id-9"` 不带空白，M59（`id.trim()`）测不出来（突变）。这是有意做的规范化，不是无心之失；能不能看见审批单仍由核心决定，不影响安全 · 证据：M59 存活 · 不修：只算建议
+- [建议] `approval_id` 的长度按 UTF-16 码元数，`inputSchema` 的 `maxLength` 按码点数（对照 spec）。代码是 `id.length > 64`。比如 33 个 emoji 符合 `inputSchema`，却会得到参数错误。审批单编号都是 ASCII，没有后果 · 无证据（读代码） · 不修：只算建议
+- [建议] `mortise_approval_status` 不受连接上配的工具清单约束。OAuth 调用者原来没有任何读审批单的入口，现在第一次有了，而且不受 `resource.oauth.tools` 限制（安全）。依据：`packages/server/src/http.ts` → `createHttpApp` 的 `tools/call` 里写的是 `name === STATUS_TOOL.name ? undefined : allowed().get(name)`，跳过了 `auth.tools`；OAuth 时 `auth.tools` 来自 `authenticateMcp` 返回的 `resource.oauth.tools`。对比：00-baseline「HTTP 接口」里 `GET /api/v1/approvals/{id}` 只认平台凭证。看到的仍只是本人能看的单（发起人或审批人），所以按定级表不算泄露别人的单。多假设了什么：运维给 OAuth 或某个集成配的工具清单本意也要挡住读审批单。HTTP 的审批路由同样不看 `integration.tools`，spec 的 decisions.md 也写明了「所有验明身份的调用者」都能用 · 无证据 · 不修：只算建议
+- [建议] 状态工具的说明会把审批人的模型引到多写一次（安全）。说明原文：「状态是 approved 且 consumed 为 false 时，用原来的参数和原来的 idempotency_key 再调一次那个写工具，才会执行」。能查到单子的除了发起人还有审批人。审批人的模型照这句去做，而审批人的角色恰好能直接调这个写工具、不用审批时：核心 `approvalGate` 按发起人匹配审批单，所以这次会以审批人身份直接执行；发起人之后再调又执行一次，同一件事写了两次。定级依据：表里「建议：工具说明的文字」那一行。多假设了什么：审批人有这个工具的直接写权限，而且模型从上下文里知道原来的参数（状态结果不带参数）。改法提示：说明里点明「发起人本人」再调 · 无证据 · 不修：只算建议
+既有问题：
+- [既有] HTTP 的 `Idempotency-Key` 请求头在 `+` 这个边界上同样没有测试。这次改动让请求头和 MCP 参数共用 `IDEMPOTENCY_KEY` 这个常量，所以 M45 会同时改坏两条路，只有 MCP 那一半是这次新出现的（突变） · 证据：在 73cd17a 上把请求头校验里的内联正则改成 `\x21-\x2a`，`pnpm test` 1053 条通过，只有已知的 cli 用例失败
+
+### 突变 M18 · write-entry 验收 1 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+? `${item.spec.description}\n${KEY_ARGUMENT_NOTE}`
+```
+改成：
+```ts
+? `${item.spec.description} ${KEY_ARGUMENT_NOTE}`
+```
+
+### 突变 M3 · write-entry 验收 2 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+              idempotencyKey = key;
+              input = rest;
+```
+改成：
+```ts
+              idempotencyKey = key;
+```
+
+### 突变 M4 · write-entry 验收 3 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+                  ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+```
+改成：
+```ts
+                  idempotencyKey,
+```
+
+### 突变 M5 · write-entry 验收 4 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+if (typeof key !== "string" || key.length > 128 || !IDEMPOTENCY_KEY.test(key))
+```
+改成：
+```ts
+if (typeof key !== "string" || !IDEMPOTENCY_KEY.test(key))
+```
+
+### 突变 M6 · write-entry 验收 5 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+              args = item.compiled.parse(input);
+            } catch {
+              return invalid();
+            }
+```
+改成：
+```ts
+              args = item.compiled.parse(input);
+            } catch {
+              args = input as Record<string, unknown>;
+            }
+```
+
+### 突变 M16 · write-entry 验收 6 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+error instanceof IdempotencyConflictError ? "idempotency_conflict" : undefined,
+```
+改成：
+```ts
+"idempotency_conflict",
+```
+
+### 突变 M15 · write-entry 验收 6 · 门禁 test
+文件：packages/server/src/tool-results.ts
+原文：
+```ts
+const safe = code !== undefined && checked.kind === "error" ? { ...checked, code } : checked;
+```
+改成：
+```ts
+const safe = checked;
+```
+
+### 突变 M22 · write-entry 验收 7 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+            if (
+              item.spec.effect === "write" &&
+              input !== null &&
+```
+改成：
+```ts
+            if (
+              input !== null &&
+```
+
+### 突变 M20 · write-entry 验收 8 · 门禁 test
+文件：packages/server/src/tool-results.ts
+原文：
+```ts
+const errorFields = {
+  message: { enum: [FAILED_MESSAGE, INPUT_MESSAGE] },
+  traceId: { type: "string" },
+};
+```
+改成：
+```ts
+const errorFields = {
+  message: { enum: [FAILED_MESSAGE, INPUT_MESSAGE] },
+  traceId: { type: "string" },
+  code: { const: "idempotency_conflict" },
+};
+```
+
+### 突变 M9 · write-entry 验收 9 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+      (item.spec.effect === "write" &&
+        Object.hasOwn(properties(item.compiled.jsonSchema), KEY_ARGUMENT))
+```
+改成：
+```ts
+      Object.hasOwn(properties(item.compiled.jsonSchema), KEY_ARGUMENT)
+```
+
+### 突变 M23 · write-entry 验收 10 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+new Date(view.expiresAt).getTime() <= (options.now?.() ?? new Date()).getTime();
+```
+改成：
+```ts
+new Date(view.expiresAt).getTime() < (options.now?.() ?? new Date()).getTime();
+```
+
+### 突变 M11 · write-entry 验收 11 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+                Object.keys(input ?? {}).some((key) => key !== "approval_id") ||
+                typeof id !== "string" ||
+```
+改成：
+```ts
+                typeof id !== "string" ||
+```
+
+### 突变 M21 · write-entry 验收 12 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+const view = await approvals.getApproval(auth.principal, id);
+                if (!view)
+```
+改成：
+```ts
+const view =
+                  (await approvals.getApproval(auth.principal, id)) ??
+                  (await approvals.getApproval(auth.principal, id));
+                if (!view)
+```
+
+### 突变 M13 · write-entry 验收 13 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+const consumed = view.consumedAt !== undefined;
+```
+改成：
+```ts
+const consumed = view.decidedAt !== undefined;
+```
+
+### 突变 M14 · write-entry 验收 14 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+              idempotencyKey = key;
+              input = rest;
+```
+改成：
+```ts
+              input = rest;
+```
+
+### 突变 M62 · write-entry 验收 7 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+              item.spec.effect === "write" &&
+              input !== null &&
+```
+改成：
+```ts
+              input !== null &&
+```
+（杀死：write-entry 验收 7）
+（原编号：安全视角 M21，和对照 spec 视角登记的 M21 撞号，改号）
+
+### 突变 M63 · write-entry 验收 4 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+if (typeof key !== "string" || key.length > 128 || !IDEMPOTENCY_KEY.test(key))
+```
+改成：
+```ts
+if ((key as string).length > 128 || !IDEMPOTENCY_KEY.test(key as string))
+```
+（杀死：write-entry 验收 4）
+（原编号：安全视角 M22，和对照 spec 视角登记的 M22 撞号，改号）
+
+### 突变 M64 · write-entry 验收 4 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+const IDEMPOTENCY_KEY = /^[\x21-\x2b\x2d-\x7e]+$/;
+```
+改成：
+```ts
+const IDEMPOTENCY_KEY = /[\x21-\x2b\x2d-\x7e]+$/;
+```
+（杀死：write-entry 验收 4；03 验收 3「幂等头去首尾 HTTP 空白…」）
+（原编号：安全视角 M23，和对照 spec 视角登记的 M23 撞号，改号）
+
+### 突变 M24 · write-entry 验收 4 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+              if (typeof key !== "string" || key.length > 128 || !IDEMPOTENCY_KEY.test(key))
+                return invalid();
+              idempotencyKey = key;
+```
+改成：
+```ts
+              if (typeof key === "string" && key.length <= 128 && IDEMPOTENCY_KEY.test(key))
+                idempotencyKey = key;
+```
+（杀死：write-entry 验收 4）
+
+### 突变 M25 · write-entry 验收 2 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+              idempotencyKey = key;
+              input = rest;
+```
+改成：
+```ts
+              idempotencyKey = key;
+```
+（杀死：write-entry 验收 2、4、6、13、14）
+
+### 突变 M26 · write-entry 验收 2 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+              idempotencyKey = key;
+              input = rest;
+```
+改成：
+```ts
+              idempotencyKey = `${name}:${key}`;
+              input = rest;
+```
+（杀死：write-entry 验收 2、4、13）
+
+### 突变 M27 · write-entry 验收 9 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+      name === STATUS_TOOL.name ||
+```
+改成：
+```ts
+```
+（整行删掉。杀死：write-entry 验收 9）
+
+### 突变 M28 · write-entry 验收 9 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+Object.hasOwn(properties(item.compiled.jsonSchema), KEY_ARGUMENT))
+```
+改成：
+```ts
+Object.hasOwn(item.compiled.jsonSchema, KEY_ARGUMENT))
+```
+（杀死：write-entry 验收 9）
+
+### 突变 M29 · write-entry 验收 10 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+...(view.decidedAt === undefined ? {} : { decidedAt: view.decidedAt }),
+```
+改成：
+```ts
+...(view.decidedAt === undefined ? {} : { decidedAt: view.decidedAt, approverId: view.approverId }),
+```
+（杀死：write-entry 验收 10）
+
+### 突变 M30 · write-entry 验收 10 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+new Date(view.expiresAt).getTime() <= (options.now?.() ?? new Date()).getTime();
+```
+改成：
+```ts
+new Date(view.expiresAt).getTime() < (options.now?.() ?? new Date()).getTime();
+```
+（杀死：write-entry 验收 10）
+
+### 突变 M31 · write-entry 验收 10 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+                  view.status === "approved" &&
+                  !consumed &&
+```
+改成：
+```ts
+                  view.status === "approved" &&
+```
+（杀死：write-entry 验收 10）
+
+### 突变 M32 · write-entry 验收 11 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+                Object.keys(input ?? {}).some((key) => key !== "approval_id") ||
+```
+改成：
+```ts
+```
+（整行删掉。杀死：write-entry 验收 11）
+
+### 突变 M33 · write-entry 验收 11 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+                id.length < 1 ||
+                id.length > 64
+```
+改成：
+```ts
+                id.length < 1
+```
+（杀死：write-entry 验收 11）
+
+### 突变 M34 · write-entry 验收 12 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+          if (!item && name !== STATUS_TOOL.name)
+```
+改成：
+```ts
+          if (!item && name !== STATUS_TOOL.name && !registry.has(name))
+```
+（已注册但调用者看不见的工具名会掉进查状态的分支。杀死它的只有 03 验收 1「两入口拒绝跨租户/跨集成/坏签名/过期令牌，Cookie 不能提供身份」，没有 write-entry 的用例变红）
+
+### 突变 M35 · write-entry 验收 6 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+error instanceof IdempotencyConflictError ? "idempotency_conflict" : undefined,
+```
+改成：
+```ts
+"idempotency_conflict",
+```
+（杀死：write-entry 验收 6）
+
+### 突变 M36 · write-entry 验收 8 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+if (trimmed && (trimmed.length > 128 || !IDEMPOTENCY_KEY.test(trimmed))) {
+```
+改成：
+```ts
+if (trimmed && !IDEMPOTENCY_KEY.test(trimmed)) {
+```
+（杀死它的只有 03 验收 3「幂等头去首尾 HTTP 空白且只在写工具传核心…」）
+
+### 突变 M37 · write-entry 验收 13 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+const view = await approvals.getApproval(auth.principal, id);
+                if (!view)
+```
+改成：
+```ts
+const view = await approvals.getApproval(auth.principal, id, { approversOnly: true });
+                if (!view)
+```
+（杀死：write-entry 验收 13。只有真核心那条能发现）
+
+### 突变 M38 · write-entry 验收 14 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+                  ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+                }),
+```
+改成：
+```ts
+                }),
+```
+（杀死：write-entry 验收 2、4、13、14）
+
+### 突变 M39 · write-entry 验收 5 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+              args = item.compiled.parse(input);
+```
+改成：
+```ts
+              args = idempotencyKey === undefined ? item.compiled.parse(input) : (input as Record<string, unknown>);
+```
+（杀死：write-entry 验收 5）
+
+### 突变 M40 · write-entry 验收 1 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+              const write = item.spec.effect === "write";
+```
+改成：
+```ts
+              const write = true;
+```
+（杀死：write-entry 验收 1）
+
+### 突变 M41 · write-entry 验收 1 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+    ...(schema as Record<string, unknown>),
+    properties: { ...properties(schema), [KEY_ARGUMENT]: KEY_ARGUMENT_SCHEMA },
+```
+改成：
+```ts
+    type: "object",
+    properties: { ...properties(schema), [KEY_ARGUMENT]: KEY_ARGUMENT_SCHEMA },
+```
+
+### 突变 M42 · write-entry 验收 1 · 门禁 test
+文件：packages/server/src/tool-results.ts
+原文：
+```ts
+      ? variant("error", { ...errorFields, code: { const: "idempotency_conflict" } }, [
+```
+改成：
+```ts
+      ? variant("error", { ...errorFields, message: { enum: [FAILED_MESSAGE] }, code: { const: "idempotency_conflict" } }, [
+```
+
+### 突变 M43 · write-entry 验收 2 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+              idempotencyKey = key;
+              input = rest;
+```
+改成：
+```ts
+              input = rest;
+```
+
+### 突变 M44 · write-entry 验收 3 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+                  ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+```
+改成：
+```ts
+                  idempotencyKey,
+```
+
+### 突变 M45 · write-entry 验收 4 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+const IDEMPOTENCY_KEY = /^[\x21-\x2b\x2d-\x7e]+$/;
+```
+改成：
+```ts
+const IDEMPOTENCY_KEY = /^[\x21-\x2a\x2d-\x7e]+$/;
+```
+
+### 突变 M46 · write-entry 验收 4 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+const IDEMPOTENCY_KEY = /^[\x21-\x2b\x2d-\x7e]+$/;
+```
+改成：
+```ts
+const IDEMPOTENCY_KEY = /^[\x21-\x2b\x2d-\x7f]+$/;
+```
+
+### 突变 M47 · write-entry 验收 4 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+if (typeof key !== "string" || key.length > 128 || !IDEMPOTENCY_KEY.test(key))
+```
+改成：
+```ts
+if (typeof key !== "string" || key.length > 129 || !IDEMPOTENCY_KEY.test(key))
+```
+
+### 突变 M48 · write-entry 验收 5 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+              args = item.compiled.parse(input);
+```
+改成：
+```ts
+              args = idempotencyKey === undefined ? item.compiled.parse(input) : (input as Record<string, unknown>);
+```
+
+### 突变 M49 · write-entry 验收 6 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+                error instanceof IdempotencyConflictError ? "idempotency_conflict" : undefined,
+```
+改成：
+```ts
+                undefined,
+```
+
+### 突变 M50 · write-entry 验收 6 · 门禁 test
+文件：packages/server/src/tool-results.ts
+原文：
+```ts
+export const MCP_TOOL_RESULT_SCHEMA: Record<string, unknown> = {
+  ...TOOL_RESULT_SCHEMA,
+```
+改成：
+```ts
+export const MCP_TOOL_RESULT_SCHEMA: Record<string, unknown> = {
+```
+
+### 突变 M51 · write-entry 验收 7 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+              item.spec.effect === "write" &&
+              input !== null &&
+```
+改成：
+```ts
+              input !== null &&
+```
+
+### 突变 M52 · write-entry 验收 8 · 门禁 test
+文件：packages/server/src/tool-results.ts
+原文：
+```ts
+const errorFields = {
+  message: { enum: [FAILED_MESSAGE, INPUT_MESSAGE] },
+  traceId: { type: "string" },
+};
+```
+改成：
+```ts
+const errorFields = {
+  message: { enum: [FAILED_MESSAGE, INPUT_MESSAGE] },
+  traceId: { type: "string" },
+  code: { const: "idempotency_conflict" },
+};
+```
+
+### 突变 M53 · write-entry 验收 9 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+        Object.hasOwn(properties(item.compiled.jsonSchema), KEY_ARGUMENT))
+```
+改成：
+```ts
+        JSON.stringify(item.compiled.jsonSchema).includes(KEY_ARGUMENT))
+```
+
+### 突变 M54 · write-entry 验收 9 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+      name === STATUS_TOOL.name ||
+      (item.spec.effect
+```
+改成：
+```ts
+      (item.spec.effect
+```
+
+### 突变 M55 · write-entry 验收 10 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+new Date(view.expiresAt).getTime() <= (options.now?.() ?? new Date()).getTime();
+```
+改成：
+```ts
+new Date(view.expiresAt).getTime() < (options.now?.() ?? new Date()).getTime();
+```
+
+### 突变 M56 · write-entry 验收 10 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+                const consumed = view.consumedAt !== undefined;
+```
+改成：
+```ts
+                const consumed = view.status === "approved" && view.consumedAt !== undefined;
+```
+
+### 突变 M57 · write-entry 验收 11 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+                id.length > 64
+```
+改成：
+```ts
+                id.length > 65
+```
+
+### 突变 M58 · write-entry 验收 11 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+              if (
+                Object.keys(input ?? {}).some((key) => key !== "approval_id") ||
+                typeof id !== "string" ||
+```
+改成：
+```ts
+              if (
+                typeof id !== "string" ||
+```
+
+### 突变 M59 · write-entry 验收 12 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+                const view = await approvals.getApproval(auth.principal, id);
+```
+改成：
+```ts
+                const view = await approvals.getApproval(auth.principal, id.trim());
+```
+
+### 突变 M60 · write-entry 验收 13 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```ts
+                const view = await approvals.getApproval(auth.principal, id);
+```
+改成：
+```ts
+                const view = await approvals.getApproval(auth.principal, id, { approversOnly: true });
+```
+
+### 突变 M61 · write-entry 验收 14 · 门禁 test
+文件：packages/core/src/approvals.ts
+原文：
+```ts
+AND args_hash = $5 AND expires_at > $6 AND consumed_at IS NULL AND args = $7::jsonb
+```
+改成：
+```ts
+AND args_hash = $5 AND expires_at > $6 AND args = $7::jsonb
+```
