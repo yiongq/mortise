@@ -33,7 +33,7 @@
 ### P1 · 出错结果多一个 `code` 字段，官方客户端库收不收
 做什么：在本仓库里起一个最小的 MCP 服务（用 2.4.0 的服务端库），工具声明的 `outputSchema` 是加了可选 `code` 的结果格式，返回 `isError: true` 且 `structuredContent` 带 `code`；分别用 `@modelcontextprotocol/client` 2.4.0 和 `@modelcontextprotocol/sdk` 1.32.2 的客户端去调。不连外网，不用密钥。
 结果是 X 就改什么：两个客户端都正常拿到结果 → D3 的 A 成立。有客户端抛校验错 → 看是格式写得不对还是它不收出错结果的结构化内容；后一种就把决策卡 D3 重出，考虑只在 `content` 的文本里带 `code`。
-实际结果：2026-12-05 跑了 `node --import tsx docs/features/write-entry/research/p1-error-code.ts`。输出格式里声明了可选的 `code` 时，两个客户端都拿到了 `isError: true` 和带 `code` 的结构化结果。没声明 `code` 却返回它时，2.4.0 的客户端照收，1.32.2 的客户端抛「Structured content does not match the tool's output schema」：旧客户端对出错结果也照输出格式校验。所以 D3 的 A 成立，前提是 `TOOL_RESULT_SCHEMA` 里声明 `code`，「接口」第 2 节已经这样写，spec 不用改。
+实际结果：2026-12-05 跑了 `node --import tsx docs/features/write-entry/research/p1-error-code.ts`。输出格式里声明了可选的 `code` 时，两个客户端都拿到了 `isError: true` 和带 `code` 的结构化结果。没声明 `code` 却返回它时，2.4.0 的客户端照收，1.32.2 的客户端抛「Structured content does not match the tool's output schema」：旧客户端对出错结果也照输出格式校验。所以 D3 的 A 成立，前提是工具的输出格式里声明 `code`。挑刺评审之后「接口」第 2 节改成另加一份只给 MCP 用的格式来声明它。探针用的是简化的两种结果的格式，没用真的五种；各种结果靠 `kind` 区分，推断结论相同，实现时验收 6 会用两个客户端各测一次。
 
 ### P2 · 真实的模型会不会照说明用防重值
 做什么：本机起服务，用 Claude Code 连上，让它提一条写入、遇到待审批后重试、再提一条内容相同的新请求，看它每次填的 `idempotency_key`。要 owner 在场，要用 owner 的 Claude Code。

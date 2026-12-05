@@ -8,29 +8,30 @@ Changes: 00-baseline（§接口）
 ## 给你看的一页
 做什么：补上技能经 MCP 做写操作时缺的三处。不加通用的「提交写入」工具，每张表各自的写工具照旧。
 你会看到：
-- 工具列表里，每个写工具的输入多了一个可以不填的 `idempotency_key`（防重值）。同一次请求重试时填同一个值，不会重复执行；确实要再提一条内容相同的，换一个值就行。
-- 工具列表里多了一个只读工具 `mortise_approval_status`：给审批单编号，回答这单是待批、已批准、已拒绝还是已过期，以及批准后是不是已经用掉了。查它不会触发执行。
+- 工具列表里，每个写工具的输入多了一个可以不填的 `idempotency_key`（防重值）。同一次请求 24 小时内重试时填同一个值，不会重复执行；确实要再提一条内容相同的，换一个值就行。
+- 工具列表里多了一个只读工具 `mortise_approval_status`：给审批单编号，回答这单是待批、已批准、已拒绝还是已过期，以及批准后是不是已经用掉了；批准了但过了有效期还没用的，也回答已过期。查它不会触发执行。
 - 同一个防重值配了不同的内容时，结果里带 `code: "idempotency_conflict"`，技能能分出这是「编号用重了」，不是普通故障。
-- 不填防重值的客户端，行为和现在完全一样。HTTP 接口不变。
+- 不填防重值的客户端，行为和现在完全一样。HTTP 接口和它的两份 OpenAPI 文档不变。
 不做：
 - 不加通用的「提交写入」工具；不改审批的规则；批准以后不自动执行，仍要发起人再调一次。
 - 不提供「按防重值查投递状态」：用同一个防重值再调一次，返回的就是上次的结果和最新的投递状态，这是现有行为。
 - 不给工具加 MCP 的只读、幂等标注（有的客户端会据此自动重放调用），记进「以后再说」。
 - 读操作失败时透出具体原因，是另一件事，不在这份里。
 代价和已知限制：
-- 防重值由模型填。模型重试时换了值，就会多写一次；模型把旧值用在新请求上，会被拒绝（不会写错）。工具说明里会写明用法，但管不住模型。
+- 防重值由模型填。模型重试时换了值，就会多写一次。模型把旧值用在新请求上：旧请求已经执行过的，新请求被拒绝；旧请求还在待批的，新请求会另开一张待批单，等其中一条执行以后另一条才被拒绝。两种情形都不会写错数据。工具说明里会写明用法，但管不住模型。
+- 防重值只管 24 小时（和现在核心记防重记录的期限一样）：过了 24 小时用同一个值重试，会再执行一次。
 - 不填防重值时仍是现在的行为：同一个人 24 小时内两次内容完全相同的写入，第二次直接返回第一次的结果。
 - 一次填了防重值、一次没填，算两次不同的请求，会各执行一次。
 - 审批单认的是「谁、哪个工具、什么内容」，不认防重值：两条内容相同的请求共用一张待批单，批准后先来的那条用掉它，另一条要重新批。
 - 不防拿到别人身份凭证的人：他本来就能以那个人的身份调用。不防配置作者和连接器作者写错。
 - 审批单编号是按时间排的，猜得出大概范围；所以查状态时看不了的单子和不存在的单子回答完全一样。
-要你定的：3 张卡都定了，都按推荐（其中 D1 选错难退：防重值放进写工具的参数，叫 `idempotency_key`）；agent 自定了 7 项，见 decisions.md，批 ready 时一并看。
+要你定的：3 张卡都定了，都按推荐（其中 D1 选错难退：防重值放进写工具的参数，叫 `idempotency_key`）；agent 自定了 9 项，见 decisions.md，批 ready 时一并看。
 怎么算做完：
 1. 工具列表里写工具多了可选的防重值，读工具没变，多了查审批状态的工具（验收 1）
-2. 带同一个防重值重试，只执行一次；换一个防重值，内容相同也会再执行一次（验收 2、3）
-3. 不带防重值时和现在一样；防重值格式不对、读工具带了防重值，都按参数错误拒绝（验收 4、5、7）
+2. 带同一个防重值 24 小时内重试，只执行一次；换一个防重值，内容相同也会再执行一次（验收 2、13、14）
+3. 不带防重值时和现在一样；防重值格式不对、读工具带了防重值，都按参数错误拒绝（验收 3、4、5、7）
 4. 同一个防重值配不同内容，结果里能认出是防重冲突（验收 6）
-5. HTTP 接口和它的文档没有变化（验收 8）
+5. HTTP 接口和它的两份文档没有变化（验收 8）
 6. 连接器的工具占了保留的名字时，服务起不来并说出是哪个工具（验收 9）
 7. 发起人和审批人能查到审批单的状态；别人的、别的租户的、不存在的，回答都一样（验收 10、11）
 8. 查状态不改变任何东西（验收 12）
@@ -45,11 +46,10 @@ Changes: 00-baseline（§接口）
 - 本仓库用的是 `@modelcontextprotocol/server` 2.4.0（E4）。
 
 ## 接口
-改的是 00-baseline「接口」第 7 节「MCP 端点」：写调用可以带防重值，多一个内置工具，防重冲突的结果能认出来。只写新增和改动的部分。没写到的（HTTP 路由、OpenAPI 文档、核心的 `invoke`、数据库表）都不变。
+改的是 00-baseline「接口」第 7 节「MCP 端点」：写调用可以带防重值，多一个内置工具，防重冲突的结果能认出来。只写新增和改动的部分。没写到的（HTTP 路由、两份 OpenAPI 文档、`packages/core` 的全部代码、数据库表）都不变。
 
 ### 1. 写工具的防重值
 实现位置：`packages/server/src/http.ts` → `createHttpApp`
-实现位置：`packages/server/src/tool-schema.ts` → `compileToolInput`
 
 MCP 的 `tools/list` 里，`effect` 是 `write` 的工具：
 
@@ -57,20 +57,22 @@ MCP 的 `tools/list` 里，`effect` 是 `write` 的工具：
 inputSchema.properties 多一项（不进 required）：
   "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[\\x21-\\x2b\\x2d-\\x7e]+$" }
 description 在连接器给的说明后面接一个换行和这句固定的话：
-  "idempotency_key（可选）：防重值。同一次请求重试时填同一个值；要再提交一条新的请求时换一个新值，比如新的 UUID。"
+  "idempotency_key（可选）：防重值，24 小时内有效。同一次请求重试时填同一个值；要再提交一条新的请求时换一个新值，比如新的 UUID。"
 ```
+
+这份输入格式只在 `tools/list` 里拼出来。`compileToolInput` 和它产出的结果不动，HTTP 的请求体格式和 OpenAPI 文档用的还是原来那份。
 
 字符范围和 HTTP 的 `Idempotency-Key` 请求头一样：可见的 ASCII 字符，不含逗号和空格，1 到 128 个。
 
 MCP 的 `tools/call` 调写工具时：
-1. `arguments` 不是对象，或 `idempotency_key` 在但不合上面的格式：结果是 `{ kind: "error", message: "参数错误", traceId }`，不调核心。
+1. `idempotency_key` 在但不合上面的格式：结果是 `{ kind: "error", message: "参数错误", traceId }`，不调核心。`arguments` 不是对象时照旧由 MCP 库回协议错误，这份不改。
 2. 把 `idempotency_key` 从 `arguments` 里拿掉，剩下的照现在的办法校验。
 3. 调核心：`governance.invoke(connector, principal, { tool, args, traceId, idempotencyKey })`。没给 `idempotency_key` 时不传 `idempotencyKey`，核心照旧自己派生。
 
-`args` 里从不出现 `idempotency_key`，所以审批单、请求摘要、审计记录、连接器收到的参数都和不带它时一样。读工具的 `inputSchema` 和校验不变，带了 `idempotency_key` 按多余的键拒绝。
+`args` 里从不出现 `idempotency_key`，所以审批单、请求摘要、审计记录里的参数摘要（`args_hash`）、连接器收到的 `args` 都和不带它时一样。审计记录里的 `idempotency_key_hash` 是所填防重值的哈希，不带时是核心派生的键的哈希；HTTP 带 `Idempotency-Key` 时现在就是这样。防重值的原文不进审计。读工具的 `inputSchema` 和校验不变，带了 `idempotency_key` 按多余的键拒绝。
 
 ### 2. 防重冲突的结果
-实现位置：`packages/server/src/tool-results.ts` → `TOOL_RESULT_SCHEMA`、`toMcpToolResult`
+实现位置：`packages/server/src/tool-results.ts` → `toMcpToolResult`
 
 核心抛 `IdempotencyConflictError` 时，MCP 的结果是：
 
@@ -80,26 +82,25 @@ structuredContent: { "kind": "error", "message": "工具执行失败", "traceId"
 content: [{ "type": "text", "text": <structuredContent 的 JSON 文本> }]
 ```
 
-`TOOL_RESULT_SCHEMA` 的 `error` 这一种多一个可选的属性 `code`，只有一个取值 `"idempotency_conflict"`。别的出错结果不带 `code`。
+`TOOL_RESULT_SCHEMA` 不动，因为 OpenAPI 文档是照它生成的。另加一份只给 MCP 用的 `MCP_TOOL_RESULT_SCHEMA`：和 `TOOL_RESULT_SCHEMA` 相同，只是 `error` 这一种多一个可选的属性 `code`，只有一个取值 `"idempotency_conflict"`。`tools/list` 里每个工具的 `outputSchema` 都改用它。别的出错结果不带 `code`。
 
 ### 3. 查审批状态的内置工具
-实现位置：`packages/server/src/http.ts` → `createHttpApp`
-实现位置：`packages/core/src/approvals.ts` → `ApprovalDesk`
+实现位置：`packages/server/src/http.ts` → `createHttpApp`、`HttpServiceOptions`
 
 `tools/list` 对每个验明了身份的调用者都多列一个工具，排在最后：
 
 ```text
 name: "mortise_approval_status"
-description: "查一张审批单的状态。只读，不会执行任何写入。写工具返回 pending 时给的 approvalId 填在这里。状态是 approved 且 consumed 为 false 时，用原来的参数和原来的 idempotency_key 再调一次那个写工具，才会执行。"
+description: "查一张审批单的状态。只读，不会执行任何写入。写工具返回 pending 时给的 approvalId 填在这里。状态是 approved 且 consumed 为 false 时，用原来的参数和原来的 idempotency_key 再调一次那个写工具，才会执行；再调时如果得到 idempotency_conflict，换一个新的 idempotency_key 重新提交。状态是 expired 或 denied 时，要重新提交。"
 inputSchema: { "type": "object", "properties": { "approval_id": { "type": "string", "minLength": 1, "maxLength": 64 } }, "required": ["approval_id"], "additionalProperties": false }
-outputSchema: TOOL_RESULT_SCHEMA
+outputSchema: MCP_TOOL_RESULT_SCHEMA
 ```
 
 `tools/call`：
 1. `arguments` 不合 `inputSchema`：`{ kind: "error", message: "参数错误", traceId }`。
-2. 调 `approvals.getApproval(principal, approval_id)`（和 HTTP 的 `GET /api/v1/approvals/{id}` 是同一个函数，谁看得见由它定：这个系统的审批人，或发起人本人）。
+2. 调 `options.approvals.getApproval(principal, approval_id)`（和 HTTP 的 `GET /api/v1/approvals/{id}` 用的是同一个函数，只调用、不修改；谁看得见由它定：这个系统的审批人，或发起人本人）。
 3. 返回 `null`：结果是 `{ kind: "ok", data: { status: "not_found" }, maskedFields: [] }`。
-4. 否则结果是 `{ kind: "ok", data: { status, tool, expiresAt, consumed }, maskedFields: [] }`，再加 `decidedAt`（审批单上有才带）。`status` 是 `pending`、`approved`、`denied`、`expired` 之一；`consumed` 是布尔值，审批单上有 `consumedAt` 时为 `true`。
+4. 否则结果是 `{ kind: "ok", data: { status, tool, expiresAt, consumed }, maskedFields: [] }`，再加 `decidedAt`（审批单上有才带）。`consumed` 是布尔值，审批单上有 `consumedAt` 时为 `true`。`status` 是 `pending`、`approved`、`denied`、`expired` 之一，照审批单上的写，只有一种情形改写：审批单是 `approved`、没有 `consumedAt`、`expiresAt` 不晚于现在时，回答 `expired`（这种单再调也执行不了，核心会另开一张待批单）。「现在」取 `options.now()`；`HttpServiceOptions` 多一个可选的 `now?: () => Date`，不给时用系统时间，只有这一处用它。
 5. `getApproval` 抛错：`{ kind: "error", message: "工具执行失败", traceId }`。
 
 结果里不带审批单的参数、发起人、审批人。这个工具不经过 `governance.invoke`，不看权限配置里的 `tools` 清单，不写审计记录（和 HTTP 查审批单一样）。HTTP 不加对应的新接口。
@@ -116,13 +117,14 @@ outputSchema: TOOL_RESULT_SCHEMA
 
 ## 一直要成立的规矩
 - 核心和连接器收到的 `args` 里没有 `idempotency_key` 这个键。
-- 带不带 `idempotency_key`，同样的其余参数算出的请求摘要和审批单匹配的内容相同。
+- 带不带 `idempotency_key`，同样的其余参数算出的请求摘要、审计记录里的 `args_hash`、审批单匹配的内容相同。
+- 审批单表和审计记录表里没有防重值的原文。
 - 调 `mortise_approval_status` 之后，审批单、防重记录、发件箱、审计记录的行数和内容都不变，连接器的 `execute` 没被调。
 - `mortise_approval_status` 的结果里没有审批单的参数、发起人编号、审批人编号。
 - 调用者看不见的审批单和不存在的审批单，`mortise_approval_status` 的结果逐字节相同（`traceId` 除外，它不在这个结果里）。
-- HTTP 的工具调用接口和 `/api/v1/openapi.json` 的内容，和这份 spec 之前相同。
+- HTTP 的工具调用接口，和 `/api/openapi-3.1.json`、`/api/openapi-3.0.json` 两份文档的内容，和这份 spec 之前相同。
 - 出错的结果里只有固定的两句话、`traceId` 和可选的 `code`，不带防重值、参数或内部报错的文字。
-- 不改 `packages/core` 的公开导出。这一条不写测试，靠分层检查和评审。
+- 不改 `packages/core` 下的任何文件。这一条不写测试，靠评审看改动清单。
 
 ## 防谁和怎么定级
 - 保护什么：写操作不多做也不被悄悄吞掉；审批单的内容和是否存在；审计记录的完整。
@@ -131,34 +133,34 @@ outputSchema: TOOL_RESULT_SCHEMA
 - 不防什么：拿到别人凭证的人；配置作者、连接器作者写错（只查两个保留的名字）；模型重试时换了防重值造成的重复写入；靠响应快慢猜审批单存不存在。
 - 资源预算：`mortise_approval_status` 每次调用一条只读查询，不新增限流，和 HTTP 查审批单一样；`idempotency_key` 最长 128 个字符，请求体的上限不变。
 - 定级表：
-  - blocker：防重值进了 `args`、审批单或审计；带防重值能绕过审批或权限检查；查状态泄露别人的审批单内容或存在与否；查状态触发了执行或消费了审批。
-  - major：带同一个防重值重试执行了两次；不同防重值的请求被吞掉；防重冲突认不出来；不填防重值时的行为变了；HTTP 接口或文档变了；保留名字冲突时服务照样起来。
+  - blocker：防重值进了 `args` 或审批单，或它的原文进了审计；带防重值能绕过审批或权限检查；查状态泄露别人的审批单内容或存在与否；查状态触发了执行或消费了审批。
+  - major：带同一个防重值 24 小时内重试执行了两次；查状态说能执行、照说明再调却执行不了；不同防重值的请求被吞掉；防重冲突认不出来；不填防重值时的行为变了；HTTP 接口或文档变了；保留名字冲突时服务照样起来。
   - 建议：工具说明的文字；结果里字段的先后；没有后果的测试缺口。
 
 ## 验收标准
 用例名带「write-entry 验收 N」。除验收 13、14 用真的核心（内存数据库）外，都用假的核心和假的连接器，经 `/mcp` 发真的 MCP 请求。「写工具 W」指一个 `effect` 是 `write`、输入是 `{ note: string }` 的工具，「读工具 R」指一个 `effect` 是 `read`、输入是 `{ q?: string }` 的工具，连接器给的说明分别是 `"写一条"`、`"查一下"`。
 
-1. `tools/list` 返回三个工具，顺序是连接器给的顺序再接 `mortise_approval_status`。W 的 `inputSchema.properties` 有 `note` 和「接口」第 1 节写的 `idempotency_key`，`required` 里没有 `idempotency_key`，`description` 是 `"写一条\n"` 接那句固定的话。R 的 `inputSchema` 和 `description` 与连接器给的一致，没有 `idempotency_key`。`mortise_approval_status` 的 `name`、`description`、`inputSchema` 与「接口」第 3 节逐字相同。
+1. `tools/list` 返回三个工具，顺序是连接器给的顺序再接 `mortise_approval_status`。W 的 `inputSchema.properties` 有 `note` 和「接口」第 1 节写的 `idempotency_key`，`required` 里没有 `idempotency_key`，`description` 是 `"写一条\n"` 接那句固定的话。R 的 `inputSchema` 和 `description` 与这份 spec 之前 `tools/list` 给的相同，没有 `idempotency_key`。三个工具的 `outputSchema` 都是 `MCP_TOOL_RESULT_SCHEMA`：`error` 那一种的属性正好是 `kind`、`message`、`traceId`、`code`。`mortise_approval_status` 的 `name`、`description`、`inputSchema` 与「接口」第 3 节逐字相同。
 2. 调 W，`arguments` 是 `{ note: "a", idempotency_key: "k-1" }`：假核心收到的调用里 `args` 深度等于 `{ note: "a" }`，`idempotencyKey` 是 `"k-1"`。
 3. 调 W，`arguments` 是 `{ note: "a" }`：假核心收到的调用里没有 `idempotencyKey` 这个键，`args` 深度等于 `{ note: "a" }`。
 4. `idempotency_key` 取 `"k,1"`、`"k 1"`、`""`、129 个 `a`、`"键"`、数字 `1`、`null` 时，各调一次 W：结果都是 `isError` 为 `true`、`structuredContent` 是 `{ kind: "error", message: "参数错误", traceId }`，假核心一次都没被调。取 128 个 `a` 和 `"!~"` 时假核心被调，收到的 `idempotencyKey` 原样。
 5. 调 W，`arguments` 是 `{ note: 1, idempotency_key: "k-1" }`：结果是参数错误，假核心没被调。
-6. 假核心抛 `IdempotencyConflictError` 时调 W：结果 `isError` 为 `true`，`structuredContent` 深度等于 `{ kind: "error", message: "工具执行失败", traceId, code: "idempotency_conflict" }`，`content[0].text` 是它的 JSON 文本。假核心抛别的错时，`structuredContent` 没有 `code` 这个键。
+6. 假核心抛 `IdempotencyConflictError` 时调 W：结果 `isError` 为 `true`，`structuredContent` 深度等于 `{ kind: "error", message: "工具执行失败", traceId, code: "idempotency_conflict" }`，`content[0].text` 是它的 JSON 文本；用 `@modelcontextprotocol/client` 和 `@modelcontextprotocol/sdk` 两个库的客户端各调一次，都拿到这个结果，不抛错。假核心抛别的错时，`structuredContent` 没有 `code` 这个键。
 7. 调 R，`arguments` 是 `{ q: "x", idempotency_key: "k-1" }`：结果是参数错误，假核心没被调。
-8. HTTP：`POST` 调 W，请求体是 `{ note: "a", idempotency_key: "k-1" }`，返回 400、`invalid_request`；请求体 `{ note: "a" }` 加请求头 `Idempotency-Key: k-1`，假核心收到 `idempotencyKey` 是 `"k-1"`。`/api/v1/openapi.json` 里 W 的请求体模式没有 `idempotency_key`，整份文档里没有 `mortise_approval_status`。
+8. HTTP：`POST` 调 W，请求体是 `{ note: "a", idempotency_key: "k-1" }`，返回 400、`invalid_request`；请求体 `{ note: "a" }` 加请求头 `Idempotency-Key: k-1`，假核心收到 `idempotencyKey` 是 `"k-1"`。`GET /api/openapi-3.1.json` 和 `GET /api/openapi-3.0.json` 都返回 200；两份文档的文本里都没有 `idempotency_key`、`mortise_approval_status`、`idempotency_conflict` 这三个词；`components.schemas.ToolResultError` 的属性正好是 `kind`、`message`、`traceId` 三个。
 9. 连接器有一个工具叫 `mortise_approval_status` 时，`createHttpApp` 抛错，报错信息是 `reserved_name mortise_approval_status`。连接器有一个写工具 `w2`、输入里有 `idempotency_key` 时，报错信息是 `reserved_name w2`。读工具的输入里有 `idempotency_key` 时不抛错。
-10. 假的审批台对某个编号返回 `{ status: "approved", tool: "w", expiresAt: "2026-12-06T00:00:00.000Z", decidedAt: "2026-12-05T01:00:00.000Z", consumedAt: "2026-12-05T02:00:00.000Z", args: { note: "SENTINEL-arg" }, initiatorId: "SENTINEL-user", approverId: "SENTINEL-boss", … }` 时调 `mortise_approval_status`：`structuredContent` 深度等于 `{ kind: "ok", data: { status: "approved", tool: "w", expiresAt: "2026-12-06T00:00:00.000Z", decidedAt: "2026-12-05T01:00:00.000Z", consumed: true }, maskedFields: [] }`，整个响应里没有 `SENTINEL`。审批单没有 `decidedAt`、`consumedAt` 时，`data` 里没有 `decidedAt`，`consumed` 是 `false`。
-11. 假的审批台返回 `null` 时：`structuredContent` 深度等于 `{ kind: "ok", data: { status: "not_found" }, maskedFields: [] }`，`isError` 不为 `true`。`arguments` 是 `{}`、`{ approval_id: 1 }`、`{ approval_id: "x", extra: 1 }`、`approval_id` 是 65 个字符时：参数错误，假审批台没被调。假审批台抛错时：`{ kind: "error", message: "工具执行失败", traceId }`。
+10. 假的审批台对某个编号返回 `{ status: "approved", tool: "w", expiresAt: "2026-12-06T00:00:00.000Z", decidedAt: "2026-12-05T01:00:00.000Z", consumedAt: "2026-12-05T02:00:00.000Z", args: { note: "SENTINEL-arg" }, initiatorId: "SENTINEL-user", approverId: "SENTINEL-boss", … }` 时调 `mortise_approval_status`：`structuredContent` 深度等于 `{ kind: "ok", data: { status: "approved", tool: "w", expiresAt: "2026-12-06T00:00:00.000Z", decidedAt: "2026-12-05T01:00:00.000Z", consumed: true }, maskedFields: [] }`，整个响应里没有 `SENTINEL`。审批单没有 `decidedAt`、`consumedAt` 时，`data` 里没有 `decidedAt`，`consumed` 是 `false`。`now` 给的是 `2026-12-05T03:00:00.000Z`。把上面那张单的 `consumedAt` 去掉：`expiresAt` 是 `2026-12-06T00:00:00.000Z` 时 `status` 是 `approved`；是 `2026-12-05T03:00:00.000Z` 或更早时 `status` 是 `expired`，`consumed` 是 `false`。有 `consumedAt` 的单不管 `expiresAt` 多早都是 `approved`。`pending`、`denied`、`expired` 的单原样回答。
+11. 假的审批台返回 `null` 时：`structuredContent` 深度等于 `{ kind: "ok", data: { status: "not_found" }, maskedFields: [] }`，`isError` 不为 `true`。`arguments` 是 `{}`、`{ approval_id: "" }`、`{ approval_id: 1 }`、`{ approval_id: "x", extra: 1 }`、`approval_id` 是 65 个字符时：参数错误，假审批台没被调。假审批台抛错时：`{ kind: "error", message: "工具执行失败", traceId }`。
 12. 调 `mortise_approval_status` 时，假核心的 `invoke` 没被调，假审批台只有 `getApproval` 被调了一次，收到的是调用者的身份和 `approval_id` 原样。
 13. 真的核心，角色 `requester` 调 W 要审批，`reviewer` 是审批人，另有同租户的 `stranger`（没有工具、不是审批人）和别的租户的 `outsider`。按顺序：
     - `requester` 调 W，`{ note: "a", idempotency_key: "k-1" }`：`pending`，记下 `approvalId`；连接器的 `execute` 没被调。
     - `requester` 查状态：`status` 是 `pending`、`consumed` 是 `false`。`reviewer` 查：同样。`stranger`、`outsider` 查，和查一个不存在的 UUID、查 `"not-a-uuid"`：`structuredContent` 都深度等于验收 11 的 `not_found` 结果。
-    - 连查 5 次状态之后，审批单、防重记录、发件箱、审计记录四张表的行数和查之前相同，`execute` 仍没被调。
+    - 连查 5 次状态之后，审批单、防重记录、发件箱、审计记录四张表的全部行（按主键排好、逐行转成 JSON 文本）和查之前逐字相同，`execute` 仍没被调。
     - `reviewer` 批准；`requester` 查状态：`approved`、`consumed` 是 `false`。
     - `requester` 再调 W，同样的 `arguments`：`ok`，`execute` 被调了正好一次，收到的参数是 `{ note: "a" }`。查状态：`approved`、`consumed` 是 `true`。
     - `requester` 第三次调 W，同样的 `arguments`：`replayed`，`execute` 仍是一次。
     - `requester` 调 W，`{ note: "b", idempotency_key: "k-1" }`：验收 6 的防重冲突结果。
-    - 审计记录里所有记下的参数都没有 `idempotency_key` 这个键。
+    - 这一串调用留下的审计记录里：`requester` 调 W `{ note: "a", … }` 的那几条，`args_hash` 都相同，并且等于同一个角色不带防重值调 `{ note: "a" }` 时那条的 `args_hash`；`idempotency_key_hash` 都是 `"k-1"` 的 SHA-256。把审批单、审计记录两张表的全部行转成 JSON 文本，里面没有 `k-1` 这个字符串。
 14. 真的核心，同样的角色。`requester` 调 W 两次，`{ note: "a", idempotency_key: "k-1" }` 和 `{ note: "a", idempotency_key: "k-2" }`：两次都是 `pending`，`approvalId` 相同。`reviewer` 批准后，`k-1` 再调：`ok`；`k-2` 再调：`pending`，`approvalId` 和前一张不同；`execute` 一共被调一次。另一个不要审批的角色调 W，`{ note: "c", idempotency_key: "k-3" }`、`{ note: "c", idempotency_key: "k-4" }`、`{ note: "c" }`、`{ note: "c" }` 各一次：结果依次是 `ok`、`ok`、`ok`、`replayed`，`execute` 多了三次。
 
 ## 开放问题
