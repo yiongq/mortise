@@ -73,7 +73,8 @@
 结论：基础免费版下一个企业所有自建应用合计有月调用量上限，每月 1 号刷新；页面现在写「2026 年 6 月份限时 100 万次」，2024-11-13 那段写 10,000 次/月，12 月的数没写，未核实。超了返回 `99991403`。不计量清单里没有审批，所以同步实例、发机器人消息都计量。按这份 spec，一张单大约是 1 次同步 + 每个审批人 1 条消息 + 1 次结果同步。
 一手来源：[自建应用 API 调用量上限调整说明](https://open.feishu.cn/document/platform-notices/platform-updates-/custom-app-api-call-limit)
 核查：（待对抗核查）。和 feishu-connector 的 evidence.md 里 E10 是同一页，结论一致。
-什么时候重核：owner 在管理后台「费用中心 > 权益数据」查到数以后。
+实测：2026-12-06 agent 在 owner 的管理后台「My Quota」看到：版本 Feishu Basic Free，API usage 76 次 / 1,000,000 次（这个月，含 P1 到 P4 的调用）。→ 12 月的上限是 100 万次，这份 spec 的用量远够。
+什么时候重核：每月 1 号刷新后上限可能变，飞书公告改了再看。
 
 ## 探针
 
@@ -87,7 +88,7 @@
 - 取 `tenant_access_token` 返回 200、`code` 0。
 - 建定义第一次带了 `user_id_type=user_id` 查询参数，返回 400、`code` 99991672，要求 `contact:user.employee_id:readonly`；去掉查询参数（`viewers` 用 NONE、不传任何人员编号）后返回 200、`code` 0。
 - 传入 `approval_code` 为 `mortise_probe_p1`，返回的是飞书生成的 UUID 形式编号，和传入的不同，和 E2 文档一致。测试定义的编号记在本机 `.sdd/local/feishu-approval.md`，P2、P3 复用（同编号再调一次是更新）。
-- owner 的企业是哪个版本（免费版与否）没在后台核对；结论只说明这个企业能用。
+- owner 的企业是 Feishu Basic Free（基础免费版，2026-12-06 管理后台「My Quota」页看到），所以免费版能用三方审批。
 改了什么：spec「接口」里 `setup` 的可见人改成 NONE、不带 `user_id_type`，验收 16 跟着改；decisions 加一条 agent 自定。P2 要顺带看同步实例时用 `user_id` 指定审批人要不要同一个通讯录权限，要的话请 owner 开通或改用 `open_id`。
 
 ### P2 · 同步一张单，看待办和状态更新
