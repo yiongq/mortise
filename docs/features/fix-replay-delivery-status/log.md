@@ -41,3 +41,7 @@
 - [建议] 验收 5 的 pg 用例分不出回执是存的时候抹的还是重放时抹的 · 证据：突变 M5 在 test:pg 全绿 · 不修：单元门禁的「01 验收 21」已经守着重放时抹字段，M5 在那里红（复审核对：属实，上一轮 M5 就红在这条；重放时抹字段是存下的和现查的回执共用的一步，照录）
 - [建议] docs-sync 的警告：overview.md「写调用」和 00-baseline 规矩里「重放旧结果」的说法现在只对 data 成立 · 无证据 · 不修：只算建议；overview 那半句放到改 implemented 的 PR 里补（复审核对：照录；处置里说的「记在 plan」在 4370f25 上找不到，plan.md 最后一次改动在 803acac，要补上）
 - [建议] 规矩 4 的新用例绑定了实现的形状 · 证据：对照改写 V1，把那一句 `o.id = ANY($2::uuid[])` 改成逐条 `o.id = $2::uuid` 查（每句只带这条记录自己的一个 outboxId，仍守规矩 4，tsc 通过），这条用例变红，其余用例全绿；它要求碰 biz.outbox 的正好一句、参数里有 outboxId 数组，改成逐条查或并进读防重记录那一句的 JOIN 都会误报。M9 这类漏写守得住，误报的方向是红不是绿，不影响结论 · 不修：只算建议
+
+## 走查 · 2026-12-06
+在 4370f25 的代码上（之后只动过 log、plan）。agent 操作，owner 看输出；脚本和录下的输出在 `.sdd/local/walkthrough/fix-replay-delivery-status/`（`walk.ts`、`walk-4370f25.txt`，不进仓库）。真的核心加真的后台进程（`createOutboxWorker`），内存数据库，外部系统用替身。
+- 场景（验收 1）：提一条写入时外部系统连不上，结果 `ok`、投递 `queued`；同值再调仍是 `queued`；外部系统恢复、过一分钟后台投一轮（投成 1 条）；同值再调是 `replayed`，投递 `delivered`，带回执 `{"record_id":"rec-walk-001"}`。有自动测试守着：`tests/core/replay-delivery-status.pg.test.ts` 的「验收 1、7」。owner：「场景对」。
