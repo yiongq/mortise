@@ -1,0 +1,55 @@
+# maintenance-workorder · plan
+
+## 当前 / 需要你
+当前：spec 草稿写完，还没挑刺评审和可测性试译。实现要等晨报那份 spec 把技能包的格式和评测方式定下来（Open 第 1 条）。
+需要你：读 spec 开头的「给你看的一页」，回 4 张决策卡（decisions.md 的 D1 到 D4，都标了推荐，可以回「maintenance-workorder D1–D4 按推荐」）；agent 自定的 20 项一并看，不推翻就算认了。现在先不用批 ready，等晨报那份定了格式、这份对齐之后再批。
+
+## 步骤
+- [ ] 1. owner 回决策卡；挑刺评审和可测性试译，带证据的发现修进 spec，记进 log.md
+- [ ] 2. 晨报 spec 定下技能包格式和评测方式后，对照 Open 第 1 条逐项改这份的「接口」和验收，处置完开放问题；请 owner 批 ready
+- [ ] 3. 演示数据进飞书：照「接口」第 2 节在飞书「Mortise 试验」表格里建四张表、用网页导入功能导入 CSV（晨报那份已经导过就跳过，只补缺的列）；跑探针 P1，结果填进 evidence.md。每一步真调飞书或在浏览器里点之前先问 owner
+- [ ] 4. 改编上游文件：重拉上游核对提交号（E1 的重核），改编 `SKILL.md`、`reference/evidence-sources.md`，新写 `reference/write-protocol.md`；加出处行，`NOTICE` 登记。先写验收 1、2、3 的测试
+- [ ] 5. 两个脚本 `facts`、`draft`。先写验收 4 到 8 的测试，看它红再写
+- [ ] 6. 配置片段：先写验收 9、10 的测试（真核心 + 假飞书），再把片段写进晨报的配置样例文件。之后问 owner 的时间跑探针 P2
+- [ ] 7. 模型评测：按晨报的评测方式写验收 11 到 16 的场景和判定脚本，跑 3 轮，结果记进 log.md
+- [ ] 8. 同一个 PR 里更新文档：overview「给你看的一页」里「还没有的：行业技能包」改成写现状；总参考「当前阶段的 spec」加这一行要等 PR yiongq/mortise#11 合了再看还要不要补；factory-demo-data 的两条开放问题（保养周期单位、写回哪张表）在这份 decisions.md 里已回答，挪进「以后再说」时写明已定；重新生成 `docs/README.md`
+- [ ] 9. 跑 `pnpm check` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审，按细则分类处置，突变编号补进验收矩阵
+- [ ] 10. 准备走查：带 owner 看两个场景，确认每个都有自动测试或评测守着。一是 `WB-03` 从问诊到提交、批准、写进飞书（验收 11、14）；二是 `MD-02` 先报安全隐患（验收 13）。agent 先自己开着录制走通一遍
+- [ ] 11. owner 验收 → 改 Status
+
+## 交接
+2026-12-06：起草了 spec、decisions、evidence，还没评审。上游文件读的是 `anthropics/claude-plugins-official` 提交 `0222014`，克隆在本机临时目录，不进仓库。晨报那份 spec 还没开始写（它的 worktree 在 `claude/morning-brief-spec-v2-9559d1`，和 main 一样）。
+
+## Open
+1. 要晨报那份 spec 定下、并满足的（定了以后逐条对照改这份）：
+   - 技能包的根目录在仓库哪里，一个技能目录里放什么、说明文件的前言字段怎么写，有没有格式检查（验收 1 要用）。
+   - 技能里的脚本用什么语言、怎么运行，测试怎么调它（验收 4 到 8）；脚本怎么拿到查询工具返回的行（spec「开放问题」第 2 条）。
+   - 模型评测怎么跑：用哪个客户端和模型、怎么让技能接本机 Mortise、怎么保证技能看不到 `demo-data/factory-answers/`、怎么把回复和工具调用记下来给判定脚本读、能不能在某一次工具应答上模拟断网（验收 11 到 16，其中 15 要断网）。
+   - 系统配置样例放哪、角色叫什么（spec「接口」第 2 节要往里加表和角色）。
+   - 演示数据导进飞书由谁做；读走飞书还是别的（这份 D1 推荐走飞书，晨报要是选了别的，两份要对齐，交 owner）。
+   - 改编上游文件的出处行和 `NOTICE` 写法，两份用同一种。
+   什么时候能定：晨报 spec 批 ready 时。
+2. 审批通知发到飞书（feishu-approval 那份）做完以后，验收 14 里「主管在审批页批准」要不要改成在飞书里批。什么时候能定：那份 spec 批 ready 时；这份的技能不依赖它。
+
+## 验收矩阵
+每行一条验收，说明这条验收最低要在哪一层测、由哪个门禁拦、被哪个突变盯着。门禁是必须通过的检查，用 `.sdd/config.json` 的 gates 里的通用名写，比如 test、test:e2e。突变是故意改坏一处生产代码、看测试会不会变红；这一列写 log.md 里评审登记的突变编号，评审还没出时先空着，写 `—`。层从下到上是：单元、集成、e2e、live。
+
+| 验收号 | 层 | 测试用例名 | 门禁命令 | 突变 |
+|---|---|---|---|---|
+| 1 | 单元 | maintenance-workorder 验收 1: 技能目录和格式 | test | — |
+| 2 | 单元 | maintenance-workorder 验收 2: 出处行和 NOTICE | test | — |
+| 3 | 单元 | maintenance-workorder 验收 3: 技能里看不到答案 | test | — |
+| 4 | 单元 | maintenance-workorder 验收 4: 同型号检索 | test | — |
+| 5 | 单元 | maintenance-workorder 验收 5: 本机历史和模板备注 | test | — |
+| 6 | 单元 | maintenance-workorder 验收 6: 安全关键词预筛 | test | — |
+| 7 | 单元 | maintenance-workorder 验收 7: 脚本的边界 | test | — |
+| 8 | 单元 | maintenance-workorder 验收 8: 草稿的防重值和日期 | test | — |
+| 9 | 集成 | maintenance-workorder 验收 9: 配置片段和权限 | test | — |
+| 10 | 集成 | maintenance-workorder 验收 10: 批准才写、重试不重写 | test | — |
+| 11 | live | maintenance-workorder 验收 11: WB-03 诊断 | 晨报定的评测命令 | — |
+| 12 | live | maintenance-workorder 验收 12: WB-04 查同型号 | 晨报定的评测命令 | — |
+| 13 | live | maintenance-workorder 验收 13: MD-02 先报安全 | 晨报定的评测命令 | — |
+| 14 | live | maintenance-workorder 验收 14: 确认、待批、批准、再调 | 晨报定的评测命令 | — |
+| 15 | live | maintenance-workorder 验收 15: 断网重试 | 晨报定的评测命令 | — |
+| 16 | live | maintenance-workorder 验收 16: 改稿换防重值 | 晨报定的评测命令 | — |
+| 17 | 人工 | — | — | — |
