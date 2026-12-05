@@ -1,0 +1,279 @@
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, test } from "vitest";
+
+// maintenance-workorder spec「接口」第 3 节：facts.py、draft.py 读取数目录（和 demo-data/factory/ 同格式）。
+const skillDir = "skill-packs/manufacturing/skills/breakdown-diagnosis";
+const exportsDir = "demo-data/factory";
+const temps: string[] = [];
+afterAll(() => {
+  for (const dir of temps) rmSync(dir, { recursive: true, force: true });
+});
+
+function run(script: string, args: string[], env: Record<string, string> = {}) {
+  const result = spawnSync("python3", ["-I", join(skillDir, "scripts", script), ...args], {
+    encoding: "utf8",
+    env: { PATH: process.env.PATH ?? "", ...env },
+  });
+  return { code: result.status, stdout: result.stdout, stderr: result.stderr.trim() };
+}
+
+type Row = Record<string, string | null>;
+interface Facts {
+  fetched_at: string | null;
+  unavailable: { table: string; status: string; masked: string[] }[];
+  asset: Row | null;
+  own_history: Row[];
+  sibling_hits: Row[];
+  symptom_hits: Row[];
+  note_groups: {
+    text: string;
+    work_orders: string[];
+    assets: string[];
+    makes: string[];
+    template: boolean;
+  }[];
+  open_orders: Row[];
+  ongoing_downtime: Row[];
+  pm_plans: Row[];
+  safety_hits: { table: string; source_ref: string; maintenance_wo?: string; keywords: string[] }[];
+  figures: { figure: string; value: unknown; source: string; filter: string }[];
+}
+
+function facts(asset: string, terms: string[], dir = exportsDir): Facts {
+  const result = run("facts.py", [
+    "--exports",
+    dir,
+    "--asset",
+    asset,
+    ...terms.flatMap((t) => ["--term", t]),
+  ]);
+  expect(result.stderr).toBe("");
+  expect(result.code).toBe(0);
+  return JSON.parse(result.stdout) as Facts;
+}
+
+function refused(script: string, args: string[], reason: string) {
+  const result = run(script, args);
+  expect(result.code).not.toBe(0);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).toBe(reason);
+}
+
+const wo = (rows: Row[]) => rows.map((r) => r.maintenance_wo).sort();
+const figure = (f: Facts, name: string) => f.figures.find((row) => row.figure === name)!;
+const threeBreaks = ["MWO-2610-001", "MWO-2611-007", "MWO-2611-010"];
+
+function copyExports(): string {
+  const dir = mkdtempSync(join(tmpdir(), "breakdown-"));
+  temps.push(dir);
+  cpSync(exportsDir, dir, { recursive: true });
+  return dir;
+}
+
+describe("facts.py", () => {
+  test("maintenance-workorder 验收 4: 同型号检索", () => {
+    const f = facts("WB-04", ["断线"]);
+    expect(f.own_history).toEqual([]);
+    expect(wo(f.sibling_hits)).toEqual(threeBreaks);
+    expect(figure(f, "own_history").value).toBe(0);
+    expect(figure(f, "own_history").filter).toContain("WB-04");
+    expect(f.unavailable).toEqual([]);
+    expect(f.fetched_at).toBeNull();
+    // 别的型号上的「断线」工单不算同型号。
+    const other = copyExports();
+    writeFileSync(
+      join(other, "maintenance_work_orders.csv"),
+      readFileSync(join(other, "maintenance_work_orders.csv"), "utf8") +
+        "演示封测厂,MWO-T-9,DA-01,故障维修,断线,2026-11-01,,已完成,,,t/9\n",
+    );
+    expect(wo(facts("WB-04", ["断线"], other).sibling_hits)).toEqual(threeBreaks);
+  });
+
+  test("maintenance-workorder 验收 5: 本机历史和模板备注", () => {
+    const f = facts("WB-03", ["断线"]);
+    expect(wo(f.symptom_hits)).toEqual(threeBreaks);
+    // own_history 按开单日期从新到旧，按顺序比。
+    expect(f.own_history.map((r) => r.maintenance_wo)).toEqual([
+      "MWO-2611-019",
+      "MWO-2611-010",
+      "MWO-2611-007",
+      "MWO-2611-003",
+      "MWO-2610-001",
+    ]);
+    expect(wo(f.open_orders)).toEqual(["MWO-2611-019"]);
+    expect(f.ongoing_downtime).toHaveLength(1);
+    expect(f.pm_plans).toContainEqual(
+      expect.objectContaining({ task: "更换劈刀", interval_days: "14" }),
+    );
+    const template = f.note_groups.find((g) => g.text === "已处理，恢复生产。")!;
+    expect(template.assets).toHaveLength(4);
+    expect(template.makes).toHaveLength(3);
+    expect(template.template).toBe(true);
+    expect(f.note_groups.filter((g) => g.template)).toHaveLength(1);
+    // 边界：同一句备注正好跨 2 个品牌就算模板，同品牌的 2 台不算（spec「接口」第 3 节 note_groups）。
+    const edge = copyExports();
+    writeFileSync(
+      join(edge, "maintenance_work_orders.csv"),
+      readFileSync(join(edge, "maintenance_work_orders.csv"), "utf8") +
+        [
+          "演示封测厂,MWO-T-1,BG-01,故障维修,x,2026-11-01,,已完成,,两品牌备注,t/1",
+          "演示封测厂,MWO-T-2,FT-01,故障维修,x,2026-11-01,,已完成,,两品牌备注,t/2",
+          "演示封测厂,MWO-T-3,BG-01,故障维修,x,2026-11-01,,已完成,,同品牌备注,t/3",
+          "演示封测厂,MWO-T-4,DS-01,故障维修,x,2026-11-01,,已完成,,同品牌备注,t/4",
+        ].join("\n") +
+        "\n",
+    );
+    const groups = facts("WB-03", ["断线"], edge).note_groups;
+    expect(groups.find((g) => g.text === "两品牌备注")!.template).toBe(true);
+    expect(groups.find((g) => g.text === "同品牌备注")!.template).toBe(false);
+    for (const [key, value] of Object.entries(f))
+      if (
+        Array.isArray(value) &&
+        key !== "unavailable" &&
+        key !== "figures" &&
+        key !== "note_groups"
+      )
+        expect(figure(f, key).value).toBe(value.length);
+
+    const args = ["--exports", exportsDir, "--asset", "WB-03", "--term", "断线"];
+    expect(run("facts.py", args).stdout).toBe(
+      run("facts.py", args, { TZ: "America/New_York" }).stdout,
+    );
+
+    expect(wo(facts("WB-03", ["断线报警"]).symptom_hits)).toEqual(threeBreaks);
+    const split = facts("WB-03", ["断线", "报警"]);
+    expect(wo(split.symptom_hits)).toEqual(threeBreaks);
+    expect(figure(split, "dropped_terms").value).toEqual(["报警"]);
+    refused(
+      "facts.py",
+      ["--exports", exportsDir, "--asset", "WB-03", "--term", "报警"],
+      "no_terms_left",
+    );
+  });
+
+  test("maintenance-workorder 验收 6: 安全关键词预筛", () => {
+    const f = facts("MD-02", ["联锁"]);
+    expect(f.safety_hits).toHaveLength(2);
+    expect(f.safety_hits).toContainEqual({
+      table: "maintenance_work_orders",
+      source_ref: "synthetic/maintenance_work_orders/8",
+      maintenance_wo: "MWO-2611-008",
+      keywords: ["联锁", "短接"],
+    });
+    expect(f.safety_hits).toContainEqual({
+      table: "downtime_events",
+      source_ref: "synthetic/downtime_events/20",
+      keywords: ["联锁"],
+    });
+    expect(facts("BG-01", ["磨轮"]).safety_hits).toEqual([]);
+  });
+
+  test("maintenance-workorder 验收 7: 脚本的边界", () => {
+    const none = facts("XX-99", ["断线"]);
+    expect(none.asset).toBeNull();
+    for (const key of [
+      "own_history",
+      "sibling_hits",
+      "symptom_hits",
+      "open_orders",
+      "ongoing_downtime",
+      "pm_plans",
+      "safety_hits",
+    ] as const)
+      expect(none[key]).toEqual([]);
+    expect(none.note_groups.length).toBeGreaterThan(0);
+
+    const big = copyExports();
+    const csv = readFileSync(join(big, "pm_plans.csv"), "utf8");
+    const [header, first] = csv.split("\n");
+    // demo-data 五张表合计 98 行；补到 2,501 行。
+    writeFileSync(
+      join(big, "pm_plans.csv"),
+      [header, ...csv.split("\n").slice(1).filter(Boolean), ...Array(2501 - 98).fill(first)].join(
+        "\n",
+      ) + "\n",
+    );
+    refused("facts.py", ["--exports", big, "--asset", "WB-03", "--term", "断线"], "too_many_rows");
+
+    const base = ["--exports", exportsDir, "--asset", "WB-03"];
+    refused("facts.py", base, "bad_terms");
+    refused(
+      "facts.py",
+      [
+        ...base,
+        ...["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬"].flatMap((t) => ["--term", t]),
+      ],
+      "bad_terms",
+    );
+    refused("facts.py", [...base, "--term", "断".repeat(21)], "bad_terms");
+    refused("facts.py", [...base, "--term", "，。"], "bad_terms");
+    refused(
+      "facts.py",
+      ["--exports", join(tmpdir(), "no-such-breakdown-dir"), "--asset", "WB-03", "--term", "断线"],
+      "bad_input",
+    );
+
+    const hidden = copyExports();
+    rmSync(join(hidden, "maintenance_work_orders.csv"));
+    const tables = Object.fromEntries(
+      ["site_profile", "assets", "downtime_events", "maintenance_work_orders", "pm_plans"].map(
+        (t) => [t, t === "maintenance_work_orders" ? { status: "not_visible" } : { status: "ok" }],
+      ),
+    );
+    writeFileSync(
+      join(hidden, "fetch_report.json"),
+      JSON.stringify({ fetched_at: "2026-12-06T08:00:00+08:00", mortise_url_host: "x", tables }),
+    );
+    const h = facts("WB-03", ["断线"], hidden);
+    expect(h.unavailable).toEqual([
+      { table: "maintenance_work_orders", status: "not_visible", masked: [] },
+    ]);
+    for (const key of ["own_history", "symptom_hits", "sibling_hits", "open_orders"] as const) {
+      expect(h[key]).toEqual([]);
+      expect(figure(h, key).value).toBeNull();
+      expect(figure(h, key).filter).toContain("看不到 maintenance_work_orders");
+    }
+    expect(h.ongoing_downtime).toHaveLength(1);
+    expect(h.fetched_at).toBe("2026-12-06T08:00:00+08:00");
+
+    const partial = facts("MD-02", ["联锁"], hidden);
+    expect(partial.safety_hits).toEqual([
+      { table: "downtime_events", source_ref: "synthetic/downtime_events/20", keywords: ["联锁"] },
+    ]);
+    expect(figure(partial, "safety_hits").value).toBe(1);
+    expect(figure(partial, "safety_hits").filter).toContain("看不到 maintenance_work_orders");
+  });
+});
+
+describe("draft.py", () => {
+  test("maintenance-workorder 验收 8: 草稿的防重值和日期", () => {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    const draft = (now: string, dir = exportsDir) => {
+      const result = run("draft.py", ["--exports", dir, "--now", now]);
+      expect(result.stderr).toBe("");
+      expect(result.code).toBe(0);
+      return JSON.parse(result.stdout) as Record<string, string>;
+    };
+    const a = draft("2026-12-05T17:00:00.000Z");
+    const b = draft("2026-12-05T17:00:00.000Z");
+    for (const d of [a, b]) {
+      expect(d.idempotency_key).toMatch(uuid);
+      expect(d.opened_date).toBe("2026-12-05T16:00:00.000Z");
+      expect(d.site).toBe("演示封测厂");
+      expect(d.source_ref).toBe(`mortise/${d.idempotency_key}`);
+    }
+    expect(a.idempotency_key).not.toBe(b.idempotency_key);
+    expect(draft("2026-12-05T15:59:59.000Z").opened_date).toBe("2026-12-04T16:00:00.000Z");
+
+    const empty = mkdtempSync(join(tmpdir(), "breakdown-"));
+    temps.push(empty);
+    refused(
+      "draft.py",
+      ["--exports", empty, "--now", "2026-12-05T17:00:00.000Z"],
+      "no_site_profile",
+    );
+  });
+});
