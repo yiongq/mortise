@@ -1,13 +1,13 @@
 # maintenance-workorder · plan
 
 ## 当前 / 需要你
-当前：spec 草稿写完，挑刺评审（0 blocker、10 major 全修）和可测性试译（28 条全处置）都做了，记在 log.md。实现要等晨报那份 spec 定下技能包格式和评测方式（Open 第 1 条）。
-需要你：读 spec 开头的「给你看的一页」，回 4 张决策卡（decisions.md 的 D1 到 D4，都标了推荐，可以回「maintenance-workorder D1–D4 按推荐」）；agent 自定的 23 项一并看，不推翻就算认了。现在先不用批 ready，等晨报那份定了格式、这份对齐之后再批。
+当前：决策卡 D1–D4 你都选了推荐（2026-12-06），挑刺评审和可测性试译做完。实现要等晨报那份 spec 定下技能包格式和评测方式（Open 第 1 条）。
+需要你：定 Open 第 3 条（write-entry 那句和代码不符的去处：记进「以后再说」，还是另写 spec 修）。批 ready 先不用，等晨报那份定了格式、这份对齐之后再批。
 
 ## 步骤
 - [ ] 1. 评审和决策卡
   - [x] 1.1 挑刺评审和可测性试译，发现修进 spec，记进 log.md
-  - [ ] 1.2 owner 回决策卡 D1–D4，原话记进 decisions.md，按选择改 spec
+  - [x] 1.2 owner 回决策卡 D1–D4，原话记进 decisions.md，按选择改 spec
 - [ ] 2. 晨报 spec 定下技能包格式和评测方式后，对照 Open 第 1 条逐项改这份的「接口」和验收，处置完开放问题；请 owner 批 ready
 - [ ] 3. 演示数据进飞书：照「接口」第 2 节在飞书「Mortise 试验」表格里建四张表、用网页导入功能导入 CSV（晨报那份已经导过就跳过，只补缺的列）；跑探针 P1，结果填进 evidence.md。每一步真调飞书或在浏览器里点之前先问 owner
 - [ ] 4. 改编上游文件：重拉上游核对提交号（E1 的重核），改编 `SKILL.md`、`reference/evidence-sources.md`，新写 `reference/write-protocol.md`；加出处行，`NOTICE` 登记。先写验收 1、2、3 的测试
@@ -20,7 +20,7 @@
 - [ ] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-06：起草了 spec、decisions、evidence，做完挑刺评审和可测性试译（提交 9da573a、8d9b07d、12deee2）。上游文件读的是 `anthropics/claude-plugins-official` 提交 `0222014`，克隆在本机临时目录，不进仓库。晨报那份 spec 还没开始写；给它的依赖清单也写进了这组会话的共享笔记。下一个会话：等 owner 回卡；晨报定了格式后做步骤 2。没做的：没推送、没开 PR；总参考「当前阶段的 spec」表按约定没动（PR yiongq/mortise#11 在加）。
+2026-12-06：起草了 spec、decisions、evidence，做完挑刺评审和可测性试译（提交 9da573a、8d9b07d、12deee2）。上游文件读的是 `anthropics/claude-plugins-official` 提交 `0222014`，克隆在本机临时目录，不进仓库。晨报那份 spec 还没开始写；给它的依赖清单也写进了这组会话的共享笔记。owner 2026-12-06 回了卡（D1–D4 按推荐）。下一个会话：晨报定了格式后做步骤 2。没做的：没推送、没开 PR；总参考「当前阶段的 spec」表按约定没动（PR yiongq/mortise#11 在加）。
 
 ## Open
 1. 要晨报那份 spec 定下、并满足的（定了以后逐条对照改这份）：
