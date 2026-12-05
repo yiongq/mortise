@@ -1,12 +1,12 @@
 # morning-brief · plan
 
 ## 当前 / 需要你
-当前：spec 是 ready（owner 2026-12-06「morning-brief 改 ready」），档位 heavy，D1–D4 全选 A。下一步是步骤 2：探针 P2、P3。
-需要你：约个时间在场跑 P2（Claude Code）、P3（Codex），要用你本机的账号。P2 若发现插件的 `headers` 不展开环境变量，按 evidence.md 要改成插件的 `userConfig`；这算改机制，到时先请你点名批准再改 spec。
+当前：spec 是 ready。探针 P2、P3 跑完了，都通了（evidence.md）；Codex 的装法照结果写清了，记了修订记录。实测发现开着沙箱的 Claude Code 连远程 Mortise 时取数脚本连不上，出了卡 D5。
+需要你：回 decisions.md 的 D5（★A：只在 https 加本机回环代理时走代理）。它不挡步骤 4 到 7，演示在本机地址上跑；只影响取数脚本里一个判断和 README 一段。
 
 ## 步骤
 - [x] 1. owner 回决策卡和档位；按回答改 spec。D2 选 A 时，在总参考「以后再说」或新 spec 里登记「演示数据装进飞书」
-- [ ] 2. 跑探针 P2（Claude Code 从本地市场装插件、`.mcp.json` 带环境变量连本机 Mortise，顺带看验收 3）、P3（Codex 装技能目录、`env_http_headers` 连本机 Mortise），结果填进 evidence.md，照「结果是 X 就改什么」改 spec
+- [x] 2. 跑探针 P2（Claude Code 从本地市场装插件、`.mcp.json` 带环境变量连本机 Mortise，顺带看验收 3）、P3（Codex 装技能目录、`env_http_headers` 连本机 Mortise），结果填进 evidence.md，照「结果是 X 就改什么」改 spec
 - [x] 3. 挑刺评审和可测性试译，带证据的发现修进 spec，记录进 log.md；之后请 owner 批 ready
 - [ ] 4. 包骨架和格式检查：`skill-packs/manufacturing/` 的必需文件、上游 LICENSE 副本、README、`examples/` 里的演示系统配置和集成配置（两个角色、只开 8 个查询工具、不配服务账号）、仓库根 marketplace.json；先写验收 1、2、13 的测试（`tests/skill-packs/manufacturing/format.test.ts`），看它红再补文件；`package.json` 的 `format`、`format:check` 路径清单加上新目录
 - [ ] 5. 计算脚本：改编上游 `pulse_compute.py`（出处行、NOTICE），先写验收 4 到 7 的测试，再改中文取值、单位、班次、`context.unavailable`
@@ -18,7 +18,7 @@
 - [ ] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-06：owner 把 spec 批成 ready（P2、P3 之前）。之后改 spec 都在「修订记录」记一行；放宽要求、新增机制要先请 owner 点名批准。下一步：和 owner 约时间跑 P2、P3，结果填进 evidence.md；之后从步骤 4 开工。
+2026-12-06：跑了探针 P2、P3（本机 Postgres 要口令，服务端用真的 HTTP 入口和身份验证、治理层换成桩），结果在 evidence.md 和 `research/client-probes.md`。spec 第 1 节规则 9 的 Codex 装法改清楚了，开放问题加了第 3 条，decisions.md 加了 D5。下一步：步骤 4（包骨架和格式检查），D5 等 owner。
 
 ## Open
 1. 计算脚本自检不过的退出码 2 和 Python 参数错的退出码相同（复审建议）：实施改编 `pulse_compute.py` 时看要不要换成专用退出码，换了就在修订记录里记一行。

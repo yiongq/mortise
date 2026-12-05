@@ -28,7 +28,7 @@ Phase: 1
 - 有行规则的角色看到的是过滤后的行，Mortise 不告诉调用方少了多少；晨报的合计只能写成「按你的权限看得到的部分」。
 - 演示数据的产量、停机表没有产线列，按产线分人看演示不了，只演示「整张表看不到」「某几列看不到」。
 - 跑一次晨报约 8 次 Mortise 读调用，接飞书时占 8 次飞书月调用量。
-要你定的：4 张卡，都标了推荐，其中 2 张选错难退（计算脚本怎么拿数据、技能包格式）；owner 2026-12-06 全部选 A（D1、D4 各回了一行），档位定为 heavy，D2 里转告的「保养工单已选导进飞书」也确认了；agent 自定了 10 项，见 decisions.md，批 ready 时一并看。
+要你定的：4 张卡，都标了推荐，其中 2 张选错难退（计算脚本怎么拿数据、技能包格式）；owner 2026-12-06 全部选 A（D1、D4 各回了一行），档位定为 heavy，D2 里转告的「保养工单已选导进飞书」也确认了；agent 自定了 10 项，见 decisions.md，批 ready 时一并看。探针跑完后加了 D5（沙箱里的取数要不要走本机代理），待定。
 怎么算做完：
 1. 技能包目录合格式：说明文件齐、每个技能目录自带要用的文件、改编文件都有出处行并列进 NOTICE，Claude Code 能装上（验收 1、2、3）
 2. 计算脚本跑演示数据，7 个埋点全找到，拖期只报那一张（验收 4、5）
@@ -74,7 +74,7 @@ skill-packs/
 8. 测试放 `tests/skill-packs/<包名>/`，用 vitest 起 `python3` 子进程跑脚本。格式检查（本节规则 1 到 4、6 和 Markdown 里的相对链接）对包里所有技能都跑，新技能不用另写。
 9. 装法写进包的 README（E4、E5、E7）：
    - Claude Code：`/plugin marketplace add yiongq/mortise`（或本地 `./` 开头的路径），再在 shell 里 `claude plugin install mortise-manufacturing@mortise`；开发时用 `claude --plugin-dir skill-packs/manufacturing`。MCP 由包里的 `.mcp.json` 带上；三个环境变量要在启动 Claude Code 之前设好，没设时 Claude Code 不报错，只是连不上。
-   - Codex：把要用的技能目录拷或链接到 `~/.agents/skills/<技能目录名>`；MCP 在 `~/.codex/config.toml` 加 `[mcp_servers.mortise]`，`url` 写 `<MORTISE_URL>/mcp`，两个请求头用 `env_http_headers` 指向第 2 节的两个环境变量。
+   - Codex：把要用的技能目录拷或链接到 `~/.agents/skills/<技能目录名>`；MCP 在 `~/.codex/config.toml` 加 `[mcp_servers.mortise]`，`url` 写字面的 `<MORTISE_URL>/mcp`（这里不展开环境变量），平台凭证用 `bearer_token_env_var = "MORTISE_PLATFORM_TOKEN"`，调用者令牌用 `env_http_headers = { "X-Actor-Token" = "MORTISE_ACTOR_TOKEN" }`；用 `codex exec` 时给这个服务设 `default_tools_approval_mode = "approve"`；取数脚本要联网，沙箱用 workspace-write 时设 `[sandbox_workspace_write] network_access = true`（探针 P3、E9）。
    - 别的客户端（WorkBuddy 等）这份不承诺，见「开放问题」。
 
 ### 2. 取数脚本
@@ -165,6 +165,8 @@ Claude Code 支持在 `.mcp.json` 的 `url` 和 `headers` 里写 `${变量}`（E
 ## 开放问题
 1. WorkBuddy：官方文档写了桌面版能上传本地技能、能加自定义 MCP，但技能包要 zip 还是文件夹、MCP 请求头能不能用环境变量都没写明（E8）。这份的 README 先只写 Claude Code 和 Codex；owner 有 WorkBuddy 环境时补测一次，测通了在 README 加一节，不改技能本身。
 2. 飞书里八张表的列类型（日期列用飞书日期类型还是文本）由装载那份 spec 定；取数脚本两种都认（第 2 节），所以不挡这份。
+3. 开着沙箱的 Claude Code 连远程 Mortise：沙箱只放行它自己的本机代理，而取数脚本不走代理，所以连不上（E9）。怎么办见 decisions.md D5，owner 定之前，第 2 节「不用代理」照旧，演示只在本机地址上跑。
 
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
+- 2026-12-06 · 「接口」第 1 节规则 9 的 Codex 装法、「开放问题」第 3 条 · 探针 P2、P3 跑完：Codex 的 `url` 不展开变量、平台凭证要用 `bearer_token_env_var`、`codex exec` 要放行工具、沙箱要开联网，属于澄清装法；沙箱代理的问题记成开放问题，交 owner 定（D5） · 本提交
