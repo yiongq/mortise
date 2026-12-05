@@ -6,7 +6,10 @@ import { canonicalJson } from "./canonical-json.js";
 import type { SystemBinding } from "./guard.js";
 import { roleForSystem } from "./rbac.js";
 import { withTenantTx } from "./tenant-tx.js";
-import type { Principal } from "./types.js";
+import type { ApprovalSync, ApprovalSyncMessage, Principal } from "./types.js";
+
+/** Operation names that only the core writes, for messages that mirror an approval elsewhere. */
+export const APPROVAL_SYNC_PREFIX = "approval_sync.";
 
 export interface ApprovalDesk {
   getApproval(
@@ -107,12 +110,57 @@ async function getRow(client: Client, tenantId: string, id: string) {
   ).rows[0];
 }
 
+/**
+ * Write what `sync` returns into the outbox inside the caller's tenant transaction. Nothing is
+ * delivered here; a repeated call for the same approval and key inserts nothing.
+ */
+export async function insertApprovalSync(
+  client: Client,
+  tenantId: string,
+  approval: Pick<ApprovalView, "id" | "system">,
+  messages: readonly ApprovalSyncMessage[],
+  now: Date,
+): Promise<void> {
+  for (const m of messages) {
+    if (
+      typeof m.operation !== "string" ||
+      !m.operation.startsWith(APPROVAL_SYNC_PREFIX) ||
+      m.operation.length === APPROVAL_SYNC_PREFIX.length ||
+      typeof m.key !== "string" ||
+      m.key === "" ||
+      (m.notBefore !== undefined && !(m.notBefore instanceof Date && !isNaN(m.notBefore.getTime())))
+    )
+      throw new TypeError("invalid approval sync message");
+    const payload = canonicalJson({
+      approval_id: approval.id,
+      only_if_undecided: m.onlyIfUndecided === true,
+      data: m.payload,
+    });
+    await client.query(
+      `INSERT INTO biz.outbox
+       (tenant_id, system, operation, payload, idempotency_key, status, attempts, next_at, created_at)
+       VALUES ($1,$2,$3,$4::jsonb,$5,'pending',0,$6,$7)
+       ON CONFLICT (tenant_id, idempotency_key) DO NOTHING`,
+      [
+        tenantId,
+        approval.system,
+        m.operation,
+        payload,
+        `approval_sync:${approval.id}:${m.key}`,
+        m.notBefore ?? now,
+        now,
+      ],
+    );
+  }
+}
+
 export function createApprovalDesk(o: {
   pool: Pool;
   systems: SystemBinding[];
   signer: AuditSigner;
   now?: () => Date;
   lockTimeoutMs?: number;
+  approvalSync?: ApprovalSync;
 }): ApprovalDesk {
   const clock = o.now ?? (() => new Date());
   function canApprove(p: Principal, system: string): boolean {
@@ -203,7 +251,16 @@ export function createApprovalDesk(o: {
               decision,
             }),
           );
-          return { kind: "decided", approval: view(row, now) };
+          const decided = view(row, now);
+          if (o.approvalSync)
+            await insertApprovalSync(
+              client,
+              p.tenantId,
+              decided,
+              o.approvalSync.onDecided(p.tenantId, decided),
+              now,
+            );
+          return { kind: "decided", approval: decided };
         },
         { lockTimeoutMs: o.lockTimeoutMs },
       );

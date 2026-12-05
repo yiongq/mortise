@@ -1,4 +1,5 @@
 import type { ZodType } from "zod";
+import type { ApprovalView } from "./approvals.js";
 
 // 工具调用的五种结果，见 00-foundation 规格「接口」节的结果格式。
 export type ToolResult =
@@ -107,4 +108,21 @@ export type DeliveryOutcome =
 export interface Governance {
   allowedTools(c: Connector, p: Principal): ToolSpec[];
   invoke(c: Connector, p: Principal, call: ToolCall): Promise<ToolResult>;
+}
+
+// 一条审批同步消息：建单或决定的事务里写进发件箱，只由后台进程按操作名投递。
+export interface ApprovalSyncMessage {
+  operation: `approval_sync.${string}`;
+  /** Together with the approval id it makes the outbox idempotency key. */
+  key: string;
+  payload: unknown;
+  /** Not delivered before this time. */
+  notBefore?: Date;
+  /** Before delivering, read the approval: skip when it is already approved or denied. */
+  onlyIfUndecided?: boolean;
+}
+// 建单、决定时要同步什么：只读内存，不调外部系统；返回空数组表示不同步。
+export interface ApprovalSync {
+  onPending(tenantId: string, a: ApprovalView): ApprovalSyncMessage[];
+  onDecided(tenantId: string, a: ApprovalView): ApprovalSyncMessage[];
 }
