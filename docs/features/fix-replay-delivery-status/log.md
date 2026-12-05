@@ -9,3 +9,14 @@
 - 测试改动：tests/core/governance.outbox.test.ts · 01 验收 8: 提交之后的投递出任何错都不改变 ok，重放照发件箱现在的状态回答 · 写回防重记录失败但发件箱已是 `delivered` 的那一种情形，重放的期望从存下来的 `queued` 改成 `delivered` 加回执；另两种情形不变。用例名跟着改了
 - 测试改动：tests/core/governance.outbox.test.ts · 01 验收 8: failed 写回失败时首次返回已存的 queued，重放照发件箱回答 failed · 重放的期望从存下来的 `queued` 改成 `failed`。用例名跟着改了
 - `docs/architecture/overview.md` 没改：它没有写到重放返回什么投递状态。
+
+## 评审 · 2026-12-06 · 审过 803acac
+结论：不通过    评审：新派子 agent，Opus（claude-opus-5-5），视角全面；只读评审包，突变在仓库副本里打，跑 test:pg（本机 Postgres 测试容器）和 test；没有 PR，自动合并留给 owner
+突变：14 个（M1–M12，其中 M7 分 a、b、c），都打在 packages/core/src/governance.ts → lookupWrite，先跑相关测试再跑全量；首跑存活 7 个。全量后 M1–M3、M5、M7b、M7c、M11 变红；M6 被验收 6 杀死但不稳定（相关测试重复 8 次红 4 次）；M4（所有条目都按发件箱重算）、M7a（事务改读写）、M10（回执子查询去掉 outcome 条件）是等价突变；M8、M9、M12 在 test:pg 116 条、test 全量和 tsc 上都绿，存活，写成下面两条 major，处置待作者。test 全量在沙箱里另有一条基线就红的 cli 用例（AGENTS.md 记过的 EPERM），不计
+核对：验收 1–7 都有点名用例，在 803acac 上全绿，逐条读过断言（问题见发现）；把 c651035 的 governance.ts 放回去跑，验收 1（复现）、2、5、6 变红，3、4 照常绿。三处旧测试改了期望值，log.md 三行「测试改动」和 diff 对得上：原来断言的都是这次要修的 bug（发件箱已有结果，重放仍回答存下的 queued），改后没有放松，有一处从 toMatchObject 收紧成 toEqual，M1 退回旧行为时三条都红，理由成立。硬规矩和本项目补充没被删改。A 到 D：没有迁移、配置和环境变量，退得回去；没有新加的检查脚本；外部依据为无；没有验收以外的状态、机制、接口或配置项
+发现：
+- [major] 「一直要成立的规矩」第 4 条（重放只查这条防重记录自己记着的那几个 outboxId，不按别的条件查发件箱）没有测试守 · 证据：存活突变 M9，把 lookupWrite 里发件箱查询的 `AND o.id = ANY($2::uuid[])` 连同第二个参数删掉，改成查整个租户的发件箱、再靠内存里的 Map 按 id 取；输出不变，test:pg、test 全量和 tsc 都绿，但每次重放要读这个租户的全部发件箱行并逐行跑回执子查询，第 4 条不再成立。这是删掉一处条件的普通漏写；spec 没有「防谁和怎么定级」，按「违反规矩至少 major」的底线定 · 处置待作者提出
+- [major] 「不带 response 这个键」在新用例里没有被真正断言 · 证据：存活突变 M12，把 lookupWrite 里的 `...(row.status === "delivered" && row.response !== null ? { response: row.response } : {})` 写成 `response: row.status === "delivered" && row.response !== null ? row.response : undefined`，后台最终失败的条目在核心返回的结果里带着值为 undefined 的 `response` 键，违反验收 2「没有 response 这个键」；验收 2 的用例用 `toEqual`，它把值为 undefined 的键当成没有，所以 test:pg、test 全量和 tsc 都绿（旧用例「当场拒绝返回 failed 无回执」用的是 `not.toHaveProperty("response")`）。经 HTTP、MCP 序列化后这个键会消失，受影响的是核心的进程内结果。同一类还有存活突变 M8：删掉 `&& row.response !== null`，后台投成且回执为 null 时重放带 `response: null`，违反「接口」第 3 条，回执为 null 的后台投成没有用例。都是普通的写法差异或漏写，按「违反验收至少 major」的底线定 · 处置待作者提出
+- [建议] 验收 6 的用例只能随机抓到「按下标而不是按 outboxId 对行」的写法 · 证据：突变 M6（`current.get(write.outboxId)` 换成 `rows[i]`），相关测试重复 8 次红 4 次、绿 4 次，全量跑一次红；后台进程改写两条发件箱行的先后不定，查询返回的行序跟着变。用例只有「两条都排队」一种，加一条「一条当场投成、一条排队」的情形，下标必然错位，就能稳定抓到 · 不修：只算建议
+- [建议] 验收 5 的 pg 用例分不出回执是存的时候抹的还是重放时抹的 · 证据：突变 M5（重放时不再按系统规则抹 writes[].response）在 test:pg 全绿，只被 test 门禁的「01 验收 21」用存下来的回执杀死；「接口」第 3 条要求现查出来的回执也按重放时的规则抹，后台投成之后权限收紧的情形没有用例 · 不修：只算建议
+- [建议] docs-sync 的警告：docs/architecture/overview.md「写调用」写「同样的请求重放旧结果」，00-baseline「一直要成立的规矩」写「重放返回第一次的结果」，现在只对 data 成立，writes 的投递状态是现查的；overview 可在改 implemented 的 PR 里补半句，00-baseline 那条规矩不在本 spec 页头的 Changes（§接口）里，要不要连上由作者判断 · 无证据 · 不修：只算建议
