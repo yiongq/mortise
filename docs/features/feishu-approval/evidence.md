@@ -82,7 +82,13 @@
 ### P1 · 免费版能不能建三方审批定义（能不能做的关口）
 做什么：owner 在开发者后台给应用开通 `approval:external_approval`、`approval:external_instance`、`approval:approval:readonly`，看要不要审核、发版后多久生效；然后调 E2 建一个测试定义（回调地址先填一个不存在的 https 地址），记下 HTTP 状态码、`code`、返回的 `approval_code` 和传进去的是不是同一个。
 结果是 X 就改什么：免费版或未认证企业建不了 → 停下，回到 owner 重新选在哪批（这份 spec 整体要改）。权限要审核且 owner 自己点不了 → 「代价和已知限制」写明等待步骤，运维手册加这一步。返回的编号和传入的不同 → 维持「setup 命令打印编号、owner 写进配置」。
-实际结果：（还没跑）
+实际结果：2026-12-06 跑过，结论是能做。
+- 三项权限都是免审权限，agent 代 owner 在开发者后台点开通后立即显示「已开通」，版本页显示「当前修改均已发布」，没发新版本也能调通。
+- 取 `tenant_access_token` 返回 200、`code` 0。
+- 建定义第一次带了 `user_id_type=user_id` 查询参数，返回 400、`code` 99991672，要求 `contact:user.employee_id:readonly`；去掉查询参数（`viewers` 用 NONE、不传任何人员编号）后返回 200、`code` 0。
+- 传入 `approval_code` 为 `mortise_probe_p1`，返回的是飞书生成的 UUID 形式编号，和传入的不同，和 E2 文档一致。测试定义的编号记在本机 `.sdd/local/feishu-approval.md`，P2、P3 复用（同编号再调一次是更新）。
+- owner 的企业是哪个版本（免费版与否）没在后台核对；结论只说明这个企业能用。
+改了什么：spec「接口」里 `setup` 的可见人改成 NONE、不带 `user_id_type`，验收 16 跟着改；decisions 加一条 agent 自定。P2 要顺带看同步实例时用 `user_id` 指定审批人要不要同一个通讯录权限，要的话请 owner 开通或改用 `open_id`。
 
 ### P2 · 同步一张单，看待办和状态更新
 做什么：用 P1 的定义同步一个 PENDING 实例，任务给 owner 自己（按 owner 的 `user_id`），带一条 `action_configs`；看 PC 和手机的待办里出现没有、显示了哪些字段、owner 有没有马上收到提醒。再用 UPDATE 模式依次同步成 APPROVED（任务改 APPROVED）、再用更小的 `update_time` 同步回 PENDING，看待办怎么变、旧数据会不会盖掉新数据；另建一张同步成 TERMINATED，看待办是不是消失。
