@@ -93,7 +93,13 @@
 ### P2 · 同步一张单，看待办和状态更新
 做什么：用 P1 的定义同步一个 PENDING 实例，任务给 owner 自己（按 owner 的 `user_id`），带一条 `action_configs`；看 PC 和手机的待办里出现没有、显示了哪些字段、owner 有没有马上收到提醒。再用 UPDATE 模式依次同步成 APPROVED（任务改 APPROVED）、再用更小的 `update_time` 同步回 PENDING，看待办怎么变、旧数据会不会盖掉新数据；另建一张同步成 TERMINATED，看待办是不是消失。
 结果是 X 就改什么：更小的 `update_time` 盖掉了新状态 → 结果同步改成每次带「当前时间」而不是决定时间，并在规矩里写明。TERMINATED 后还留在待办里 → 过期时改同步成 HIDDEN 或把任务改 DONE，以实测为准。同步后没有马上提醒 → 维持另发审批机器人消息。
-实际结果：（还没跑）
+实际结果：2026-12-06 跑过，三条都按现在的 spec 走，spec 正文不用改。
+- 用 P1 的测试定义同步两张 PENDING 实例 A、B，`update_mode` 为 UPDATE，任务按 owner 的 `user_id` 指定，带 APPROVE、REJECT 两个 `action_configs` 和一个 43 字符的 `action_context`。不带 `user_id_type` 查询参数时返回 200、`code` 0，不需要通讯录权限。
+- owner 电脑端的待办里出现了两张，标题、`form` 的三项（系统、工具、摘要）、发起人「AI 技能（经 Mortise）」都按传入的显示；列表上没有快捷按钮。显示的「到达时间」取的是传入的 `start_time`，不是同步时刻。同步后 owner 没收到任何提醒 → 维持另发审批机器人消息。手机端这次没看，快捷按钮在手机上是否出现留给 P3。
+- A 用 UPDATE 同步成 APPROVED（任务 APPROVED），再用小 60 秒的 `update_time` 同步回 PENDING：两次都返回 200、`code` 0，应答回显的是请求内容；随后调 E6 的校验接口，飞书存的 `update_time` 是较大的那次。owner 看到 A 在「已办」里显示「已同意」，不在待办 → 旧数据没盖掉新数据，结果同步沿用决定时间作 `update_time`。
+- B 同步成 TERMINATED（任务 DONE）：owner 的待办和已办里都看不到 B → D5 的「过期同步成已终止」可行。
+- 同步接口的应答回显请求，不能拿来判断飞书是否采纳；要确认用校验接口。
+
 
 ### P3 · 快捷审批的回调长什么样、要回什么
 做什么：owner 在本机起一个只记录请求的小服务，用临时隧道暴露成 https 地址，填进测试定义的回调地址，配上口令和加密密钥。给 owner 发一条模板 1028 的审批机器人消息（带快捷审批），分别在电脑端和手机端按「同意」；再在手机端待办列表里按一次「拒绝」。消息和任务的 `action_context` 各放一个 43 字符的测试串，另试一个 200 字符的。记下回调的请求头、来源 IP、解密后的参数、`task_id` 和 `message_id` 有没有、`action_context` 是否原样带回；小服务依次回 HTTP 200 空体、200 加 `{"code":0}`、500，看卡片怎么变。
