@@ -13,7 +13,7 @@
 - [x] 6. 配置：`feishuApproval` 的解析和校验（含 `pageOnly`）、四个必需环境变量、`systems-check`。先写验收 14、15 的测试（用例名带「feishu-approval 验收 N」），看它红再写实现
 - [x] 7. 核心入队（含验收 21、23）：`ApprovalSync` 接进 `approvalGate` 的待批路径和 `ApprovalDesk.decide`，防重值去重，保留 `approval_sync.` 操作名。先写验收 4、5 和 1、10 的核心部分测试，再实现
 - [x] 8. 核心投递（含验收 22、24、25）：`createOutboxWorker` 的 `operations`、`only_if_undecided` 的检查、迁移 `0003`。先写验收 10、11、13 的核心部分测试（碰数据库权限的进 `test:pg`），再实现
-- [ ] 9. 服务端要同步什么：`createApprovalSync`、`taskContext`，审批人的算法、任务编号、任务签名、能不能一键批、参数摘要的抹、截、转义。先写验收 2、3 的测试，再实现
+- [x] 9. 服务端要同步什么：`createApprovalSync`、`taskContext`，审批人的算法、任务编号、任务签名、能不能一键批、参数摘要的抹、截、转义。先写验收 2、3 的测试，再实现
 - [ ] 10. 飞书侧：`createFeishuApprovalBridge` 的四种同步、`setup`、`readCallback`，扩 `tests/support/fake-feishu.ts` 加审批接口和加密回调。先写验收 1、2、12、16、17 的测试，再实现
 - [ ] 11. 回调入口和命令：`POST /feishu/approval/callback`、`feishu-approval-setup`、`serve` 和 `worker` 的接线。先写验收 6 到 9、20、26、27 的测试，再实现；最后和真的核心一起从工具调用走到回调批准再执行
 - [ ] 12. 同一个 PR 里更新文档：`docs/architecture/overview.md`（模块和边界加飞书审批同步和回调入口，对外入口加回调地址，信任边界加「飞书 → 回调入口」，系统配置加 `feishuApproval`）；`docs/reference/feishu.md` 加三方审批几行；`docs/ops/runbook.md` 加开权限、发版、跑 setup、配环境变量、开隧道的步骤；`.env.example`（有的话）加三个回调变量；总参考「以后再说」加没做的（多级审批、自动绑定账号这类）；重新生成 `docs/README.md`
