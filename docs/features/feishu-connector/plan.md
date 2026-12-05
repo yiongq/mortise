@@ -1,8 +1,8 @@
 # feishu-connector · plan
 
 ## 当前 / 需要你
-当前：步骤 1 到 11 做完。独立评审两轮，第 2 轮通过（log.md「评审 · 审过 991ccd5」）。代码在本地分支 `feishu-connector-impl`，还没推送，没开 PR。下一步是步骤 12：准备走查。
-需要你：说一声推送并开 PR；走查的第三个场景要真调飞书，每次调用前 agent 会先问。飞书测试表里的测试行要你手删（evidence.md P3、P5 列了哪几行）。
+当前：全部做完。owner 2026-12-05 验收并批了 implemented。代码在分支 `feishu-connector-impl`、草稿 PR yiongq/mortise#7 上，提交 9ae9719 的 CI 四项（含 `pg`）全绿，还没合入 `main`。
+需要你：合并 PR（或说一声让 agent 把草稿转成正式）。Open 里有两条等你定。飞书测试表里的测试行要你手删（evidence.md P3、P5 列了哪几行，加上走查写的记录 `reczz28herMBoI0X`）。
 
 ## 步骤
 - [x] 1. 探针 P1 到 P4（evidence.md）：在开发者后台勾权限、发版，建「Mortise 试验」多维表格并把应用加为文档应用，真调飞书；每个探针的实际结果填进 evidence.md，照「结果是 X 就改什么」改 spec，「开放问题」里的四条逐条了结
@@ -16,14 +16,16 @@
 - [x] 9. 接进内置连接器清单；和真的核心一起测行规则、抹字段、审批全流程：验收 3、8、18
 - [x] 10. 同一个 PR 里更新文档：`docs/architecture/overview.md`（连接器、信任边界、技术栈不加依赖的说明）、`docs/reference/` 里飞书的能力表（从 evidence.md 抄现行的事实，带核实日期）、`.env.example` 加 `FEISHU_APP_SECRET`、运维手册加「飞书应用怎么配、表格怎么加协作者」；总参考阶段表加这一份；重新生成 `docs/README.md`
 - [x] 11. 跑 `pnpm check`、`pnpm test:pg` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审，带证据的问题按细则分类处置，突变编号补进验收矩阵
-- [ ] 12. 准备走查：带 owner 看三个场景，确认每个都有自动测试守着（第三个是 live）。一是配置写错一处，`systems-check` 说出位置和原因；二是用假飞书演示限流后重试、同一个防重值；三是真调飞书：查停机记录、提一条保养工单、主管批准、飞书表格里出现一行（验收 19）。agent 先自己开着录制走通一遍
-- [ ] 13. owner 验收 → 改 Status
+- [x] 12. 准备走查：带 owner 看三个场景，确认每个都有自动测试守着（第三个是 live）。一是配置写错一处，`systems-check` 说出位置和原因；二是用假飞书演示限流后重试、同一个防重值；三是真调飞书：查停机记录、提一条保养工单、主管批准、飞书表格里出现一行（验收 19）。agent 先自己开着录制走通一遍
+- [x] 13. owner 验收 → 改 Status
 
 ## 交接
-2026-12-05：实现和评审都做完，停在步骤 12 之前。提交是 828eb7a（实现）、991ccd5（第 1 轮评审的修复），之后只有文档和记录的提交。代码在 `packages/connectors/src/feishu.ts`，接进了 `packages/server/src/systems.ts` 的 `builtinConnectorTypes`；测试在 `tests/connectors/feishu.test.ts`（假飞书）和 `tests/connectors/feishu.core.test.ts`（真核心），假飞书在 `tests/support/fake-feishu.ts`。没做的：`pnpm test:pg` 本地没跑，等 PR 上 CI 的 `pg`；步骤 12 的走查（第三个场景要真调飞书，每次调用前要问 owner），走查时补测两件事：只有 `from` 一个条件的查询飞书收不收，返回行数等于 `limit` 加减 1 时 `has_more` 怎么给；月调用量上限没查。评审里没修的建议和「没能验证的」见 log.md 末尾。
+2026-12-05：owner 说「feishu-connector 改 implemented」，Status 已改。草稿 PR yiongq/mortise#7 没合入。这份 spec 从此正文不动，要改就新写一份。走查用的设置、脚本和原始输出在 `.sdd/local/walkthrough/feishu-connector/`（不进仓库），合入后可以删。留下没做的：月调用量上限没查；应用不是表格协作者时返回哪个错误码没实测；评审里没修的建议见 log.md「评审 · 审过 991ccd5」。
 
 ## Open
 - 查询出错时调用方只看到「工具执行失败」，分不出是超上限还是飞书故障（挑刺评审 M1）。要透出连接器的原因词得改核心（`packages/core/src/call-audit.ts` → `classifyError`），不在这份 spec 里；要不要另开一份，等 owner 定。
+
+- 新增工具的日期列，服务入口只检查长度是 24 个字符；长度对、内容不是日期的值会先拿到审批、执行时才报 `feishu_invalid_input`（走查时发现，见 log.md「验收 · 2026-12-05」）。要不要把入口的检查收紧到日期格式，等 owner 定。
 
 ## 验收矩阵
 每行一条验收，说明这条验收最低要在哪一层测、由哪个门禁拦、被哪个突变盯着。门禁是必须通过的检查，用 `.sdd/config.json` 的 gates 里的通用名写，比如 test、test:e2e。突变是故意改坏一处生产代码、看测试会不会变红；这一列写 log.md 里评审登记的突变编号，评审还没出时先空着，写 `—`。层从下到上是：单元、集成、e2e、live。
