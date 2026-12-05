@@ -254,7 +254,7 @@ test("01 验收 8: 同一次调用入队多条时按入队顺序依次投，共�
   }
 });
 
-test("01 验收 8: 提交之后的投递出任何错都不改变 ok，重放仍带 queued", async () => {
+test("01 验收 8: 提交之后的投递出任何错都不改变 ok，重放照发件箱现在的状态回答", async () => {
   for (const mode of ["throw", "attempt-insert", "writes-update"] as const) {
     const tenant = `inline-postcommit-${mode}`;
     const s = setup(tenant);
@@ -284,8 +284,13 @@ test("01 验收 8: 提交之后的投递出任何错都不改变 ok，重放仍�
       const replay = await s.invoke();
       expect(replay).toMatchObject({ kind: "replayed" });
       if (replay.kind !== "replayed") throw new Error("expected replayed");
-      expect(replay.writes).toEqual(result.writes);
-      if (mode === "writes-update") expect(row.status).toBe("delivered");
+      // fix-replay-delivery-status: a replay answers from the outbox row, not the stored snapshot.
+      if (mode === "writes-update") {
+        expect(row.status).toBe("delivered");
+        expect(replay.writes).toEqual([
+          { ...queued(row.id), status: "delivered", response: maskedGovernanceReceipt },
+        ]);
+      } else expect(replay.writes).toEqual(result.writes);
       expect((await events(tenant)).some((e) => e.decision === "ERROR")).toBe(false);
     } finally {
       if (mode !== "throw")
@@ -296,7 +301,7 @@ test("01 验收 8: 提交之后的投递出任何错都不改变 ok，重放仍�
   }
 });
 
-test("01 验收 8: failed 写回失败时首次和重放均返回已存的 queued", async () => {
+test("01 验收 8: failed 写回失败时首次返回已存的 queued，重放照发件箱回答 failed", async () => {
   const tenant = "inline-failed-writes-update";
   const s = setup(tenant);
   s.deliver.mockResolvedValue({
@@ -321,7 +326,10 @@ test("01 验收 8: failed 写回失败时首次和重放均返回已存的 queue
     expect(message).toMatchObject({ status: "failed", attempts: 1 });
     expect(first.writes).toEqual([queued(message.id)]);
     expect((await rows(tenant, "idempotency_records"))[0]!.writes).toEqual(first.writes);
-    expect(await s.invoke()).toMatchObject({ kind: "replayed", writes: first.writes });
+    // fix-replay-delivery-status: a replay answers from the outbox row, not the stored snapshot.
+    const replay = await s.invoke();
+    if (replay.kind !== "replayed") throw new Error("expected replayed");
+    expect(replay.writes).toEqual([{ ...queued(message.id), status: "failed" }]);
     expect(s.deliver).toHaveBeenCalledTimes(1);
     expect(await business(tenant)).toHaveLength(1);
   } finally {
