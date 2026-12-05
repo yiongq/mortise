@@ -41,3 +41,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+改编自 Anthropic 的 Claude for Manufacturing（anthropics/claude-plugins-official · plugins/claude-for-manufacturing，Apache-2.0，许可证全文的副本在 skill-packs/manufacturing/LICENSE；上游文件没有版权文件头，改编的文件各带一行出处）：
+- skill-packs/manufacturing/shared/absent-is-not-zero.md ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/shared/absent-is-not-zero.md · 0222014 · Apache-2.0
+- skill-packs/manufacturing/skills/morning-plant-pulse/SKILL.md ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/skills/morning-plant-pulse/SKILL.md · 0222014 · Apache-2.0
+- skill-packs/manufacturing/skills/morning-plant-pulse/reference/absent-is-not-zero.md ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/shared/absent-is-not-zero.md · 0222014 · Apache-2.0
+- skill-packs/manufacturing/skills/morning-plant-pulse/reference/mismatch-classes.md ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/skills/data-consolidate/reference/mismatch-classes.md · 0222014 · Apache-2.0

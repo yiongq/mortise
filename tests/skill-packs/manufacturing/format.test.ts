@@ -55,7 +55,8 @@ function provenanceOf(path: string): string | null {
   const text = readFileSync(path, "utf8");
   if (path.endsWith(".md")) {
     const fm = frontmatter(text);
-    const first = (fm ? fm.body : text).split("\n")[0] ?? "";
+    // frontmatter 后的第一个非空行（格式化工具会在 frontmatter 后留一个空行）
+    const first = (fm ? fm.body : text).split("\n").find((l) => l.trim() !== "") ?? "";
     const m = /^<!-- (.*) -->$/.exec(first);
     return m ? m[1]! : null;
   }
