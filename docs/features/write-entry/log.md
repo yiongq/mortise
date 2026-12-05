@@ -52,3 +52,4 @@
 - [建议] `r1-review-sequences.ts` 有不符时退出码仍是 0 · 证据：文件里没有设置退出码，评审改坏两条期望后退出码还是 0 · 不修：它是给人看的评审证据，不进脚本和 CI，看的是最后一行；要接进自动检查时再补
 - [建议] `pnpm lint` 会扫到这两个文件，类型检查和格式检查不会 · 证据：`package.json` 的 `lint` 扫整个仓库，`tsconfig.json` 的 include 和 `format:check` 的路径清单里没有 `docs` · 不修：作者跑了 `pnpm lint`，通过；`research/` 不进类型检查和格式检查是这个仓库现有的做法（feishu-connector 的 `research/` 也一样）
 单点核对：0582508 · 看了 `git diff 7565bba 0582508`：只改了 `docs/features/write-entry/spec.md` 和 `log.md`，两个小程序没动，没碰生产代码和测试 · 通过
+单点核对：5479ff7 · 看了 `git diff 0582508 5479ff7`：只改了这份的 spec.md（开放问题一句）、evidence.md（探针 P2 一句）、plan.md、log.md 和重新生成的 `docs/README.md`，把 P2 挪到实现第一步之后；两个小程序没动，没碰生产代码和测试 · 通过
