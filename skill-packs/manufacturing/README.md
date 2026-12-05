@@ -1,0 +1,107 @@
+# Mortise 制造技能包
+
+`mortise-manufacturing`：给工厂用的 AI 技能，读写企业数据都经 Mortise。Mortise 按调用者本人的权限判定、抹掉看不到的字段、写操作先审批、每一步记进签名审计链。
+
+技能改编自 Anthropic 的 [Claude for Manufacturing](https://github.com/anthropics/claude-plugins-official/tree/0222014ee4c005916dd3662a736fa3d0409b89ab/plugins/claude-for-manufacturing)（Apache-2.0，提交 `0222014`），许可证全文见 [LICENSE](LICENSE)，逐个文件的出处见仓库根的 `NOTICE`。技能目录名沿用上游的英文名。
+
+## 技能
+
+### `morning-plant-pulse` 晨报
+
+说「出一下昨天的晨报」：按你本人的权限读 8 张表，算出产量对计划、停机两种排名、拖期和数据问题，写成 `brief-output/晨报-<厂>-<生产日>.md`。只读。上游同名技能还发布看板、存日记录、做趋势，这里都不做（这些靠 Claude 自己的 Artifact 工具，别的客户端没有）。
+
+要在 Mortise 集成里开的工具（只开这 8 个查询工具，不开写工具）：
+
+- `feishu_site_profile_search`
+- `feishu_assets_search`
+- `feishu_parts_search`
+- `feishu_production_work_orders_search`
+- `feishu_plan_search`
+- `feishu_production_output_search`
+- `feishu_downtime_events_search`
+- `feishu_maintenance_work_orders_search`
+
+工具名是 `<前缀><表名>_search`，前缀默认 `feishu_`，可用环境变量 `MORTISE_TOOL_PREFIX` 改。
+
+## 先准备
+
+- Python 3.9 以上（脚本只用标准库）。
+- 一个 Mortise 服务，集成里开了上面的工具，**不配服务账号**：只带平台凭证、不带调用者令牌的请求一律拒绝，否则拿到平台凭证的人不带令牌就能用服务账号的权限。演示配置见 [examples/](examples/)。
+- 三个环境变量，在启动客户端之前设好：
+
+| 变量                     | 是什么                                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------------ |
+| `MORTISE_URL`            | Mortise 地址，`https://` 开头；只有本机（`localhost`、`127.0.0.1`、`[::1]`）允许 `http://` |
+| `MORTISE_PLATFORM_TOKEN` | 集成的平台凭证                                                                             |
+| `MORTISE_ACTOR_TOKEN`    | 你本人的调用者令牌，最长 1 小时有效，过期要重签、重启客户端                                |
+
+凭据只放环境变量，不写进任何文件。
+
+## 装法
+
+### Claude Code
+
+```bash
+claude plugin marketplace add yiongq/mortise
+```
+
+```bash
+claude plugin install mortise-manufacturing@mortise
+```
+
+本地克隆时，第一条换成仓库目录的路径（以 `./` 或 `/` 开头）。开发时也可以直接 `claude --plugin-dir skill-packs/manufacturing`。
+
+包里的 `.mcp.json` 会带上 Mortise 的 MCP 服务，地址和两个请求头取上面三个环境变量。变量没设时 Claude Code 不报错，只是连不上（`claude mcp list` 里显示连接失败）。
+
+开着 Claude Code 沙箱、Mortise 又不在本机时，要把 Mortise 的主机加进沙箱设置的 `allowedDomains`：沙箱里的命令只能经它自己在本机的代理出网，取数脚本只在 https 地址遇到本机回环代理时才走代理。
+
+### Codex
+
+把技能目录拷或链接到 `~/.agents/skills/`：
+
+```bash
+ln -s "$PWD/skill-packs/manufacturing/skills/morning-plant-pulse" ~/.agents/skills/morning-plant-pulse
+```
+
+在 `~/.codex/config.toml` 加 Mortise 的 MCP 服务（`url` 这里不展开环境变量，写字面地址）：
+
+```toml
+[mcp_servers.mortise]
+url = "https://mortise.example.com/mcp"
+bearer_token_env_var = "MORTISE_PLATFORM_TOKEN"
+env_http_headers = { "X-Actor-Token" = "MORTISE_ACTOR_TOKEN" }
+# 用 codex exec 时要放行这个服务的工具；交互式使用时 Codex 会问你
+default_tools_approval_mode = "approve"
+
+# 取数脚本要联网。注意：这会放开整个 workspace-write 沙箱的联网，不只取数脚本
+[sandbox_workspace_write]
+network_access = true
+```
+
+### 别的客户端
+
+WorkBuddy 等还没测过，不承诺。
+
+## 产出放哪
+
+技能只往两个目录写：取数目录 `mortise-export/` 和 `brief-output/`。把它们加进你工作目录的 `.gitignore`：
+
+```gitignore
+mortise-export/
+brief-output/
+```
+
+## 目录
+
+- `skills/<技能目录名>/`：每个技能自带要用的一切，单拷一个目录也能用。
+- `shared/`：几个技能共用的文件的源头，客户端不直接读；拷进各技能目录（`shared/scripts/x` → 技能里的 `scripts/x`，`shared/x.md` → 技能里的 `reference/x.md`），测试保证逐字节相同。
+- `examples/`：演示用的系统配置和集成配置。
+
+## 新写的文件
+
+这些文件是本仓库新写的，不是改编自上游，没有出处行：
+
+- `README.md`
+- `shared/scripts/mortise_fetch.py`
+- `skills/morning-plant-pulse/scripts/mortise_fetch.py`
+- `skills/morning-plant-pulse/reference/brief-page.md`
