@@ -36,6 +36,6 @@
 实际结果：2026-12-05 跑了 `node --import tsx docs/features/write-entry/research/p1-error-code.ts`。输出格式里声明了可选的 `code` 时，两个客户端都拿到了 `isError: true` 和带 `code` 的结构化结果。没声明 `code` 却返回它时，2.4.0 的客户端照收，1.32.2 的客户端抛「Structured content does not match the tool's output schema」：旧客户端对出错结果也照输出格式校验。所以 D3 的 A 成立，前提是工具的输出格式里声明 `code`。挑刺评审之后「接口」第 2 节改成另加一份只给 MCP 用的格式来声明它。探针用的是简化的两种结果的格式，没用真的五种；各种结果靠 `kind` 区分，推断结论相同，实现时验收 6 会用两个客户端各测一次。
 
 ### P2 · 真实的模型会不会照说明用防重值
-做什么：本机起服务，用 Claude Code 连上，让它提一条写入、遇到待审批后重试、再提一条内容相同的新请求，看它每次填的 `idempotency_key`。要 owner 在场，要用 owner 的 Claude Code。
+做什么：plan 步骤 3 实现完以后，本机起服务，用 Claude Code 连上，让它提一条写入、遇到待审批后重试、再提一条内容相同的新请求，看它每次填的 `idempotency_key`。要 owner 在场，要用 owner 的 Claude Code。
 结果是 X 就改什么：重试时换了值，或新请求沿用旧值 → 改「接口」第 1 节那句工具说明的写法再试；改了说明仍不行 → 写进「代价和已知限制」，接口不变。
 实际结果：（跑完之后填。）
