@@ -17,4 +17,4 @@
 2026-12-06：步骤 3 到 5 做完。实现在 803acac（`lookupWrite` 重放时在同一个只读事务里现查发件箱），第一轮评审不通过（两条 major 都是测试缺口），4370f25 只补测试，复审通过（记录在 log.md，d176a4e）。`pnpm check` 沙箱外全绿，`pnpm test:pg` 119 条全绿，`spec-check` 拦 0 条。测试用的 Postgres 容器已删，再跑 pg 测试要重新 `bash scripts/pg-test-up.sh`。保养工单那份 spec 已知道这份的正式名，合进 main 之前它不依赖这里的行为。步骤 6 走查做完，owner 说「场景对」。owner 已验收，Status 改成 implemented。下一步：等 owner 说推送、开 PR。
 
 ## Open
-- 用例「规矩 4」断言的是重放只发一句碰 `biz.outbox` 的 SQL、参数里带 outboxId；以后改成逐条查或 JOIN，它会误报成红，到时候改用例（复审建议，不影响结论）。
+（无）
