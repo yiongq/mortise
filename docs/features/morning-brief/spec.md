@@ -74,7 +74,7 @@ skill-packs/
 8. 测试放 `tests/skill-packs/<包名>/`，用 vitest 起 `python3` 子进程跑脚本。格式检查（本节规则 1 到 4、6 和 Markdown 里的相对链接）对包里所有技能都跑，新技能不用另写。
 9. 装法写进包的 README（E4、E5、E7）：
    - Claude Code：`/plugin marketplace add yiongq/mortise`（或本地 `./` 开头的路径），再在 shell 里 `claude plugin install mortise-manufacturing@mortise`；开发时用 `claude --plugin-dir skill-packs/manufacturing`。MCP 由包里的 `.mcp.json` 带上；三个环境变量要在启动 Claude Code 之前设好，没设时 Claude Code 不报错，只是连不上。
-   - Codex：把要用的技能目录拷或链接到 `~/.agents/skills/<技能目录名>`；MCP 在 `~/.codex/config.toml` 加 `[mcp_servers.mortise]`，`url` 写字面的 `<MORTISE_URL>/mcp`（这里不展开环境变量），平台凭证用 `bearer_token_env_var = "MORTISE_PLATFORM_TOKEN"`，调用者令牌用 `env_http_headers = { "X-Actor-Token" = "MORTISE_ACTOR_TOKEN" }`；用 `codex exec` 时给这个服务设 `default_tools_approval_mode = "approve"`；取数脚本要联网，沙箱用 workspace-write 时设 `[sandbox_workspace_write] network_access = true`，README 写明这会放开整个沙箱的联网（探针 P3、E9）。
+   - Codex：把要用的技能目录拷或链接到 `~/.agents/skills/<技能目录名>`；MCP 在 `~/.codex/config.toml` 加 `[mcp_servers.mortise]`，`url` 写字面的 `<MORTISE_URL>/mcp`（文档没写这里能用环境变量，按推断不能），平台凭证用 `bearer_token_env_var = "MORTISE_PLATFORM_TOKEN"`，调用者令牌用 `env_http_headers = { "X-Actor-Token" = "MORTISE_ACTOR_TOKEN" }`；用 `codex exec` 时给这个服务设 `default_tools_approval_mode = "approve"`；取数脚本要联网，沙箱用 workspace-write 时设 `[sandbox_workspace_write] network_access = true`，README 写明这会放开整个沙箱的联网（探针 P3、E9）。
    - 别的客户端（WorkBuddy 等）这份不承诺，见「开放问题」。
 
 ### 2. 取数脚本
@@ -169,4 +169,4 @@ Claude Code 支持在 `.mcp.json` 的 `url` 和 `headers` 里写 `${变量}`（E
 
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
-- 2026-12-06 · 「接口」第 1 节规则 9 的 Codex 装法、「开放问题」第 3 条 · 探针 P2、P3 跑完：Codex 的 `url` 不展开变量、平台凭证要用 `bearer_token_env_var`、`codex exec` 要放行工具、沙箱要开联网，属于澄清装法；沙箱代理的问题记成开放问题，交 owner 定（D5） · a67fcb8 和它之后的复审修正
+- 2026-12-06 · 「接口」第 1 节规则 9 的 Codex 装法、「开放问题」第 3 条 · 探针 P2、P3 跑完：Codex 的 `url` 写字面地址、平台凭证要用 `bearer_token_env_var`、`codex exec` 要放行工具、沙箱要开联网，属于澄清装法；沙箱代理的问题记成开放问题，交 owner 定（D5） · a67fcb8 和它之后的复审修正
