@@ -7,7 +7,7 @@
 ## 事实
 
 ### E1 · 上游技能「breakdown-diagnosis」在哪、什么许可证
-结论：Claude for Manufacturing 在 `anthropics/claude-plugins-official` 仓库的 `plugins/claude-for-manufacturing/` 下，目录里有 Apache-2.0 的 `LICENSE`；没有 `NOTICE` 文件，仓库根也没有。对应的技能是 `skills/breakdown-diagnosis/`，三个文件：`SKILL.md`、`reference/evidence-sources.md`、`reference/bad-actor-mode.md`。三个文件都没有许可证文件头（`SKILL.md` 以 YAML 前言开头），全文搜不到 Copyright、SPDX、Licensed 字样。下游技能 `skills/breakdown-to-next-report/` 是把诊断接进日报的链条，这份不用。
+结论：Claude for Manufacturing 在 `anthropics/claude-plugins-official` 仓库的 `plugins/claude-for-manufacturing/` 下，目录里有 Apache-2.0 的 `LICENSE`；没有 `NOTICE` 文件，仓库根也没有。对应的技能是 `skills/breakdown-diagnosis/`，三个文件：`SKILL.md`、`reference/evidence-sources.md`、`reference/bad-actor-mode.md`。三个文件和要改编的 `shared/computed-figures.md`、`shared/approval-gates.md` 都没有许可证文件头（`SKILL.md` 以 YAML 前言开头），全文搜不到 Copyright、SPDX、Licensed 字样（两个 shared 文件 2026-12-06 对齐时在同一提交上又查了一遍）。下游技能 `skills/breakdown-to-next-report/` 是把诊断接进日报的链条，这份不用。
 一手来源：2026-12-06 稀疏克隆 `https://github.com/anthropics/claude-plugins-official`，提交 `0222014ee4c005916dd3662a736fa3d0409b89ab`（2026-12-04），本机逐个读过这几个文件。
 核查：核实 · agent 第一手读 · 2026-12-06
 什么时候重核：抄上游文件进仓库的那一步动手前，重拉一次看提交号变没变。
@@ -59,12 +59,12 @@
 
 ## 探针
 
-### P1 · 演示数据装进飞书后，经连接器读出来和 CSV 一致
-做什么：把 `assets`、`downtime_events`、`maintenance_work_orders`、`pm_plans` 四张表照 CSV 导进飞书「Mortise 试验」表格（飞书网页的导入功能），按「接口」第 2 节的设置接上，用本机服务调四个查询工具，逐行和 CSV 比。真调飞书，每次先问 owner。
-结果是 X 就改什么：全部一致，照现在的写；导入后列类型不对（比如日期成了文本）或空值形态不同，改「接口」第 2 节的设置，或在 plan 里加一步手工改列类型；`maintenance_work_orders` 一张表超过 500 行（现在 19 行，不会），改成按设备编号查。
+### P1 · 演示数据装进飞书后，取数脚本取出来和 CSV 一致，写入的列接得上
+做什么：「演示数据装进飞书」那份做完后，以 `technician` 身份跑 `mortise_fetch.py --tables site_profile,assets,downtime_events,maintenance_work_orders,pm_plans`，五个 CSV 和 `demo-data/factory/` 同名文件逐字节比；再看 `maintenance_work_orders` 在飞书里 `opened_date` 是日期列、`type`、`status` 是单选列且选项齐。真调飞书，每次先问 owner。晨报那份要是已经跑过同样的比对，只补 `pm_plans` 和写入列的检查。
+结果是 X 就改什么：全部一致，照现在的写；`opened_date` 成了文本列或选项不齐，请那份 spec 改装载，或在 plan 里加一步手工改列；取出的 CSV 有差别，交晨报那份的取数脚本处理，这份不另写转换。
 实际结果：（还没跑，plan 第 3 步。）
 
 ### P2 · 一个真模型照技能走完提交、待批、批准、再调
-做什么：在一个接了本机 Mortise 的 AI 客户端里装上技能，用演示数据跑一遍 `WB-03` 的场景：确认草稿、提交、待批、主管在审批页批准、说「批了」、执行、再说一次「再提交一下」。看客户端发出的每次工具调用的参数和防重值，和飞书表格里多了几行。
+做什么：技能写完、正式跑验收 11 到 16 之前，在 Claude Code 里装上包、连本机 Mortise，用演示数据先跑一遍 `WB-03`：确认草稿、提交、待批、主管在审批页批准、说「批了」、执行、再说一次「再提交一下」。看客户端记下的每次工具调用的参数和防重值，和飞书表格里多了几行。
 结果是 X 就改什么：模型每次都带同一个防重值、表格里正好一行，照现在的写；模型换了防重值或改了参数，加强 `SKILL.md` 里防重值那一段的写法（比如要求把防重值写在草稿里、再调前先复述），仍不行就把这条列进「代价和已知限制」并交 owner。
 实际结果：（还没跑，plan 第 6 步。）
