@@ -50,7 +50,8 @@
 - 公开入口的守卫测试只比导出的「名字 + 声明处数」，把纯数据接口（如 `Principal`）换成 `declare class` 查不出；修法是在 `tests/repo/baseline-guards.test.ts` → `exportsOf` 里把符号种类也一起比，或换成 API Extractor 的接口报告 · agent · 下一次改 `packages/core/src/index.ts` 或 `types.ts` 的导出之前 · 00-baseline log.md「评审 · 2026-12-04 · 审过 b40ce3f」；owner 2026-12-04「升级完后 00 按新规则收口」
 - `.dependency-cruiser.cjs` 里有几条规则指向本仓库没有的目录（`adapters/`、`clients/`、`packages/domain-*`、`packages/eval`），现在空转，要不要删 · agent · 下一次改依赖方向规则或加新包时 · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「00 改 implemented」
 - 核心公开函数用到的 `VerifyOptions`、`InFlightLimits` 没从 `packages/core/src/index.ts` 导出，调用方拿不到这两个类型的名字 · agent · 第一个要在 core 之外写这两个类型的 spec · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「00 改 implemented」
-- 写调用撞了幂等键时 HTTP 返回 409，MCP 上只是一条普通的错误结果，客户端分不出是不是幂等冲突 · agent · 第一个经 MCP 做写操作的技能包接入之前 · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「00 改 implemented」
+- MCP 上分不出幂等冲突：已写成 spec，见 [write-entry](../features/write-entry/spec.md)「接口」第 2 节
+- 给工具加 MCP 的只读、幂等标注（`annotations` 里的 `readOnlyHint`、`idempotentHint`），让客户端不用读说明也知道哪些工具能放心重试 · agent · 第一个依赖这类标注的客户端或技能包接入之前 · write-entry decisions.md
 - 从原仓库搬过来时暂时拿掉、还没补回的几项（分层守卫测试；CI 里的登录测试、浏览器测试、突变分片三个 job；Python 检查；`biz_importer` 角色；登录部分的独立评审）各自写成哪份 spec · owner 定，agent 做 · 按用到的时候；提交钩子和 CI 的主体已由 restore-hooks-ci 补回，登录和浏览器两个 job 等登录部分补评审时一起加（restore-hooks-ci 决策卡 D1） · 00-baseline spec.md「开放问题」；owner 2026-12-04「00 改 implemented」
 - CI 的 `spec-check` job 没有数据库，`--mutants` 在里面重放不了门禁是 `test:pg` 的突变：第一份登记这种突变的 heavy spec 会让这个 job 报环境错、PR 合不了（不会放过，只会拦住） · agent 做 · 写那份 spec 时，给 `spec-check` job 加服务容器或把突变拆成单独的 job · restore-hooks-ci 的评审（审过 a6e71e2）
 - 搬来的测试里有 545 条用例名带原仓库的 spec 编号（01、02、03、04、12 的「验收 N」），新 spec 用到这几个编号会被检查当成点名：新 spec 避开这几个编号，或先改用例名 · owner 定，agent 做 · 写第一份新 spec 之前 · 00-baseline spec.md「开放问题」；owner 2026-12-04「00 改 implemented」

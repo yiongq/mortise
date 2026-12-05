@@ -34,6 +34,11 @@ function variant(
   };
 }
 
+const errorFields = {
+  message: { enum: [FAILED_MESSAGE, INPUT_MESSAGE] },
+  traceId: { type: "string" },
+};
+
 export const TOOL_RESULT_SCHEMA: Record<string, unknown> = {
   type: "object",
   oneOf: [
@@ -69,12 +74,21 @@ export const TOOL_RESULT_SCHEMA: Record<string, unknown> = {
       { data: {}, firstSeenAt: { type: "string" }, writes: { type: "array", items: writeSchema } },
       ["data", "firstSeenAt"],
     ),
-    variant(
-      "error",
-      { message: { enum: [FAILED_MESSAGE, INPUT_MESSAGE] }, traceId: { type: "string" } },
-      ["message", "traceId"],
-    ),
+    variant("error", errorFields, ["message", "traceId"]),
   ],
+};
+
+/** The MCP output schema: the same five results, with an optional `code` on errors. OpenAPI keeps TOOL_RESULT_SCHEMA. */
+export const MCP_TOOL_RESULT_SCHEMA: Record<string, unknown> = {
+  ...TOOL_RESULT_SCHEMA,
+  oneOf: (TOOL_RESULT_SCHEMA.oneOf as Record<string, unknown>[]).map((item) =>
+    (item.properties as { kind: { const: string } }).kind.const === "error"
+      ? variant("error", { ...errorFields, code: { const: "idempotency_conflict" } }, [
+          "message",
+          "traceId",
+        ])
+      : item,
+  ),
 };
 
 type SafeResult = Exclude<ToolResult, { kind: "error" }> | Extract<ToolResult, { kind: "error" }>;
@@ -216,12 +230,14 @@ export function safeToolResult(result: ToolResult, traceId: string): SafeResult 
 export function toMcpToolResult(
   result: ToolResult,
   traceId: string,
+  code?: "idempotency_conflict",
 ): {
   structuredContent: Record<string, unknown>;
   content: Array<{ type: "text"; text: string }>;
   isError: boolean;
 } {
-  const safe = safeToolResult(result, traceId);
+  const checked = safeToolResult(result, traceId);
+  const safe = code !== undefined && checked.kind === "error" ? { ...checked, code } : checked;
   const text = JSON.stringify(safe);
   return {
     structuredContent: safe,

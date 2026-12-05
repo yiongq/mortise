@@ -56,3 +56,14 @@
 
 ## 批准 · 2026-12-05
 owner 原话：「write-entry 改 ready」（对话）。批之前 agent 在对话里列了要读的两处：spec「给你看的一页」和 decisions.md 的「agent 自定」9 项；owner 没有推翻哪一项。Status 改成 ready。
+
+
+## 实施 · 2026-12-05
+- 步骤 3 到 7：先写测试。验收 1、2、4、6、9、10、11、12 和 13、14 在没有实现时是红的；验收 3、5、7 一开始就绿（不带防重值的行为没变，多余的键本来就被拒绝），验收 8 守的是「不变」，也一开始就绿。
+- 实现只动了 `packages/server/src/http.ts` 和 `packages/server/src/tool-results.ts`。HTTP 入口里校验 `Idempotency-Key` 的正则提成了常量 `IDEMPOTENCY_KEY`，和 MCP 共用，行为没变。
+- 发现 spec 的一处错：验收 8 说 OpenAPI 文档的文本里没有 `idempotency_conflict`，其实 HTTP 的 409 响应一直有。没改 spec，记在 plan 的 Open 第 1 条等 owner。
+- 测试改动：`tests/server/http.test.ts` · 「02 验收 5、7: 固定新协议完成发现与调用，和旧协议规范化结果一致」「02 验收 5: 旧 TS 客户端经同一入口握手、列工具和调用」 · 工具列表多了内置工具 `mortise_approval_status`，期望的名字清单从一个改成两个，别的断言没动。
+- 开工前重核了 evidence.md 的 E2，结论不变，Cursor 仍未核实，写在 E2「核查」下。
+- 步骤 8：`docs/architecture/overview.md`、`docs/architecture/master-reference.md`「以后再说」、`docs/README.md` 已更新。
+- 检查：`pnpm check` 在沙箱里 1068 条过 1067 条，没过的是 AGENTS.md 记的 `tests/server/cli.test.ts` 那条沙箱已知失败。`pnpm test:pg` 没跑（要本机数据库）。
+
