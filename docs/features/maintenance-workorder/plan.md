@@ -13,7 +13,7 @@
   - [ ] 2.2 owner 回 D5，按选择改验收 11 到 16 和第 7 步
   - [ ] 2.3 owner 批 ready
 - [ ] 3. 等「演示数据装进飞书」那份做完（它要满足「接口」第 2 节对 `maintenance_work_orders` 的要求），跑探针 P1，结果填进 evidence.md。每次真调飞书前先问 owner
-- [ ] 4. 等晨报那份实现合进 main（包骨架、`shared/scripts/mortise_fetch.py`、格式检查、配置样例）。改编 `SKILL.md`、`reference/evidence-sources.md`、`reference/computed-figures.md`、`reference/write-protocol.md`，拷 `mortise_fetch.py`，加出处行、登记 `NOTICE`、补 README。先写验收 1、2、3 的测试；重拉上游核对提交号（E1 的重核）
+- [ ] 4. 等晨报那份实现合进 main（包骨架、`shared/scripts/mortise_fetch.py`、格式检查、配置样例）。改编 `SKILL.md`、`reference/evidence-sources.md`、`reference/computed-figures.md`、`shared/write-protocol.md`（拷进 `reference/`），拷 `mortise_fetch.py`，加出处行、登记 `NOTICE`、补 README。先写验收 1、2、3 的测试；重拉上游核对提交号（E1 的重核）
 - [ ] 5. 两个脚本 `facts.py`、`draft.py`。先写验收 4 到 8 的测试，看它红再写
 - [ ] 6. 配置样例：先写验收 9、10 的测试（真核心 + 假飞书），再把表、角色、集成加进 `examples/`。之后问 owner 的时间跑探针 P2
 - [ ] 7. 真模型的验收：照 D5 跑验收 11 到 16，结果逐条记进 log.md
