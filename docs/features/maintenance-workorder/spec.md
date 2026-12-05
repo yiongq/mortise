@@ -1,6 +1,7 @@
 # maintenance-workorder（故障诊断并起草保养工单）
 
-Status: draft
+Status: ready
+Approved: ready · 2026-12-06 · 「maintenance-workorder 改 ready」 · 对话
 Tier: heavy — 技能要经审批往飞书写数据，写错或写重了要人去表里删
 Phase: 1
 
