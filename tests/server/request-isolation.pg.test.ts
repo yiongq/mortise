@@ -210,8 +210,12 @@ test("02 验收 4: 双集成双租户并发交错及旧握手不串工具与数�
         data: { value: index % 2 === 0 ? "value-a" : "value-b" },
       });
     const [toolsA, toolsB] = await Promise.all([current.listTools(), legacy.listTools()]);
-    expect(toolsA.tools.map((tool) => tool.name)).toEqual(["demo_read", "demo_write"]);
-    expect(toolsB.tools.map((tool) => tool.name)).toEqual(["demo_read"]);
+    expect(toolsA.tools.map((tool) => tool.name)).toEqual([
+      "demo_read",
+      "demo_write",
+      "mortise_approval_status",
+    ]);
+    expect(toolsB.tools.map((tool) => tool.name)).toEqual(["demo_read", "mortise_approval_status"]);
     const hidden = await call(b, "demo_write", { id: "forbidden", value: "no" }, "integration-b");
     expect(await hidden.text()).not.toContain("forbidden");
     const cross = await call(a, "demo_read", { id: "shared" }, "integration-b");

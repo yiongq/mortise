@@ -169,7 +169,10 @@ test("02 验收 5、7: 固定新协议完成发现与调用，和旧协议规范
     expect(client.getNegotiatedProtocolVersion()).toBe("2026-07-28");
     expect(client.getDiscoverResult()).toBeDefined();
     const tools = await client.listTools();
-    expect(tools.tools.map((tool) => tool.name)).toEqual(["sample_read"]);
+    expect(tools.tools.map((tool) => tool.name)).toEqual([
+      "sample_read",
+      "mortise_approval_status",
+    ]);
     const args = { item: { name: "safe" } };
     const result = await client.callTool({ name: "sample_read", arguments: args });
     expect(result.isError).toBe(false);
@@ -202,7 +205,10 @@ test("02 验收 5: 旧 TS 客户端经同一入口握手、列工具和调用", 
   });
   try {
     await client.connect(transport);
-    expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(["sample_read"]);
+    expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual([
+      "sample_read",
+      "mortise_approval_status",
+    ]);
     const result = await client.callTool({
       name: "sample_read",
       arguments: { item: { name: "legacy" } },
