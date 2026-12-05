@@ -36,14 +36,14 @@ const delivered = (response: unknown): DeliveryOutcome => ({ kind: "delivered", 
 const rejected = (): DeliveryOutcome => ({ kind: "rejected", message: "no", response: null });
 
 /** A real core on Postgres. `inline` answers the delivery made right after the write commits. */
-function setup(tenant: string, inline: Deliver, markers = ["only"]) {
+function setup(tenant: string, inline: Deliver, markers = ["only"], pool: Pool = appPool) {
   let behavior = inline;
   const f = enqueueFixture({
     messages: markers.map(message),
     deliver: (m, options) => behavior(m, options),
   });
   const app = createGovernance({
-    pool: appPool,
+    pool,
     systems: [f.binding],
     signer,
     approvalBaseUrl: "/approvals",
@@ -106,7 +106,7 @@ test("fix-replay-delivery-status 验收 1、7: 复现：后台投成后同值再
   const replay = await again(s);
   expect(replay.data).toEqual(ok.data);
   expect(replay.firstSeenAt).toBe(now.toISOString());
-  expect(replay.writes).toEqual([
+  expect(replay.writes).toStrictEqual([
     { outboxId, system: SYSTEM, status: "delivered", response: { id: "r1" } },
   ]);
   expect(s.connector.execute).toHaveBeenCalledTimes(1);
@@ -123,13 +123,24 @@ test("fix-replay-delivery-status 验收 2: 后台最终失败的看到失败，�
   const s = setup("pg-replay-status-failed", inlineFails);
   const [{ outboxId }] = (await first(s)).writes as [Writes[number]];
   await s.background(rejected);
-  expect((await again(s)).writes).toEqual([{ outboxId, system: SYSTEM, status: "failed" }]);
+  const [write] = (await again(s)).writes;
+  expect(write).toStrictEqual({ outboxId, system: SYSTEM, status: "failed" });
+  expect(write).not.toHaveProperty("response");
+});
+
+test("fix-replay-delivery-status 接口 3: 后台投成但回执为空的，不带 response 这个键", async () => {
+  const s = setup("pg-replay-status-null-receipt", inlineFails);
+  const [{ outboxId }] = (await first(s)).writes as [Writes[number]];
+  await s.background(() => delivered(null));
+  const [write] = (await again(s)).writes;
+  expect(write).toStrictEqual({ outboxId, system: SYSTEM, status: "delivered" });
+  expect(write).not.toHaveProperty("response");
 });
 
 test("fix-replay-delivery-status 验收 3: 后台还没投的仍是排队中", async () => {
   const s = setup("pg-replay-status-queued", inlineFails);
   const [{ outboxId }] = (await first(s)).writes as [Writes[number]];
-  expect((await again(s)).writes).toEqual([{ outboxId, system: SYSTEM, status: "queued" }]);
+  expect((await again(s)).writes).toStrictEqual([{ outboxId, system: SYSTEM, status: "queued" }]);
   expect(s.deliver).toHaveBeenCalledTimes(1);
 });
 
@@ -169,7 +180,7 @@ test("fix-replay-delivery-status 验收 6: 多条投递各看各的状态，顺�
     (payload as { marker: string }).marker === "a" ? delivered({ id: "ra" }) : rejected(),
   );
   const replay = await again(s);
-  expect(replay.writes).toEqual([
+  expect(replay.writes).toStrictEqual([
     {
       outboxId: ok.writes[0]!.outboxId,
       system: SYSTEM,
@@ -178,4 +189,63 @@ test("fix-replay-delivery-status 验收 6: 多条投递各看各的状态，顺�
     },
     { outboxId: ok.writes[1]!.outboxId, system: SYSTEM, status: "failed" },
   ]);
+});
+
+test("fix-replay-delivery-status 验收 6: 一条当场投成、一条后台投成，各对各的 outboxId", async () => {
+  const s = setup(
+    "pg-replay-status-mixed",
+    async (m) => {
+      if ((m.payload as { marker: string }).marker === "b") throw new Error("synthetic failure");
+      return delivered({ id: "ra" });
+    },
+    ["a", "b"],
+  );
+  const ok = await first(s);
+  expect(ok.writes.map((write) => write.status)).toEqual(["delivered", "queued"]);
+  await s.background(() => delivered({ id: "rb" }));
+  expect((await again(s)).writes).toStrictEqual([
+    {
+      outboxId: ok.writes[0]!.outboxId,
+      system: SYSTEM,
+      status: "delivered",
+      response: { id: "ra" },
+    },
+    {
+      outboxId: ok.writes[1]!.outboxId,
+      system: SYSTEM,
+      status: "delivered",
+      response: { id: "rb" },
+    },
+  ]);
+});
+
+test("fix-replay-delivery-status 规矩 4: 重放查发件箱时只按自己记着的 outboxId 查", async () => {
+  const pool = new Pool({ ...installed.configs.biz_app, max: 1 });
+  const seen: Array<{ text: string; values: unknown[] }> = [];
+  type Client = { query: (text: string, values?: unknown[]) => unknown };
+  const wrapped = new WeakSet<Client>();
+  const connect = pool.connect.bind(pool) as unknown as () => Promise<Client>;
+  pool.connect = (async () => {
+    const client = await connect();
+    if (wrapped.has(client)) return client;
+    wrapped.add(client);
+    const query = client.query.bind(client);
+    client.query = (text, values) => {
+      seen.push({ text: String(text), values: values ?? [] });
+      return query(text, values);
+    };
+    return client;
+  }) as never;
+  try {
+    const s = setup("pg-replay-status-scope", inlineFails, ["only"], pool);
+    const [{ outboxId }] = (await first(s)).writes as [Writes[number]];
+    await s.background(() => delivered({ id: "r1" }));
+    seen.length = 0;
+    await again(s);
+    const onOutbox = seen.filter((query) => /biz\.outbox\b/.test(query.text));
+    expect(onOutbox).toHaveLength(1);
+    expect(onOutbox[0]!.values).toContainEqual([outboxId]);
+  } finally {
+    await pool.end();
+  }
 });
