@@ -64,7 +64,7 @@
 实际结果：2026-12-06 跑过，干净认出 3/7（ANS-02、07、08）；ANS-11 认出但带 10 条误报；ANS-06、10 没认出，ANS-09 只数了空白。原因是中文的工单状态、原因代码「其他」、单位「万颗」、班次。spec「接口」第 4 节因此写了要认的中文取值。命令和逐条结果见 `research/engine-probe.md`。
 
 ### E9 · 客户端沙箱对取数脚本联网的影响
-结论：Codex 用 `--sandbox workspace-write` 时，沙箱里的命令默认不能联网，取数脚本连本机地址也报 `Operation not permitted`；加 `-c 'sandbox_workspace_write.network_access=true'` 后通了（写进 `config.toml` 的 `[sandbox_workspace_write] network_access = true` 是同一个键，没单独测）。这个开关放开的是整个 workspace-write 沙箱的联网，不只取数脚本。Claude Code 开着沙箱（owner 本机就开着）时，连本机地址正常；连外部主机时，直连连域名都解析不了，只有走沙箱设在 `127.0.0.1` 上的代理（环境变量 `HTTPS_PROXY` 等，带一次性的用户名口令）才通。测的主机是 `github.com`，在 owner 沙箱的 `allowedDomains` 里；不在名单里的主机经代理会不会被拒，没测，按 Claude Code 沙箱的设计推断会被拒。spec 现在规定取数脚本一律不走代理，所以开着沙箱的 Claude Code 连远程 Mortise 会失败，见 decisions.md D5。
+结论：Codex 用 `--sandbox workspace-write` 时，沙箱里的命令默认不能联网，取数脚本连本机地址也报 `Operation not permitted`；加 `-c 'sandbox_workspace_write.network_access=true'` 后通了（写进 `config.toml` 的 `[sandbox_workspace_write] network_access = true` 是同一个键，没单独测）。这个开关放开的是整个 workspace-write 沙箱的联网，不只取数脚本。Claude Code 开着沙箱（owner 本机就开着）时，连本机地址正常；连外部主机时，直连连域名都解析不了，只有走沙箱设在 `127.0.0.1` 上的代理（环境变量 `HTTPS_PROXY` 等，带一次性的用户名口令）才通。测的主机是 `github.com`，在 owner 沙箱的 `allowedDomains` 里；不在名单里的主机经代理会不会被拒，没测，按 Claude Code 沙箱的设计推断会被拒。探针时 spec 规定取数脚本一律不走代理，所以开着沙箱的 Claude Code 连远程 Mortise 会失败；owner 2026-12-06 定 D5=A，spec 改成可以走本机回环上的 https 隧道代理。
 一手来源：2026-12-06 本机实测（Codex 0.169.1、Claude Code 2.1.337），命令和输出见 `research/client-probes.md`。
 核查：本机实测，没查文档。
 什么时候重核：写取数脚本的 README 装法时；任一客户端的沙箱出大版本时。

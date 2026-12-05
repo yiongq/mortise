@@ -73,7 +73,7 @@ skill-packs/
 7. 脚本只用 Python 3.9+ 标准库，技能里一律写成 `python3 -I <路径>` 来调。
 8. 测试放 `tests/skill-packs/<包名>/`，用 vitest 起 `python3` 子进程跑脚本。格式检查（本节规则 1 到 4、6 和 Markdown 里的相对链接）对包里所有技能都跑，新技能不用另写。
 9. 装法写进包的 README（E4、E5、E7）：
-   - Claude Code：`/plugin marketplace add yiongq/mortise`（或本地 `./` 开头的路径），再在 shell 里 `claude plugin install mortise-manufacturing@mortise`；开发时用 `claude --plugin-dir skill-packs/manufacturing`。MCP 由包里的 `.mcp.json` 带上；三个环境变量要在启动 Claude Code 之前设好，没设时 Claude Code 不报错，只是连不上。开着沙箱、Mortise 不在本机时，要把 Mortise 的主机加进沙箱的 `allowedDomains`（E9、D5）。
+   - Claude Code：`/plugin marketplace add yiongq/mortise`（或本地 `./` 开头的路径），再在 shell 里 `claude plugin install mortise-manufacturing@mortise`；开发时用 `claude --plugin-dir skill-packs/manufacturing`。MCP 由包里的 `.mcp.json` 带上；三个环境变量要在启动 Claude Code 之前设好，没设时 Claude Code 不报错，只是连不上。开着沙箱、Mortise 不在本机时，要把 Mortise 的主机加进沙箱的 `allowedDomains`（推断要加，见「开放问题」第 3 条）。
    - Codex：把要用的技能目录拷或链接到 `~/.agents/skills/<技能目录名>`；MCP 在 `~/.codex/config.toml` 加 `[mcp_servers.mortise]`，`url` 写字面的 `<MORTISE_URL>/mcp`（文档没写这里能用环境变量，按推断不能），平台凭证用 `bearer_token_env_var = "MORTISE_PLATFORM_TOKEN"`，调用者令牌用 `env_http_headers = { "X-Actor-Token" = "MORTISE_ACTOR_TOKEN" }`；用 `codex exec` 时给这个服务设 `default_tools_approval_mode = "approve"`；取数脚本要联网，沙箱用 workspace-write 时设 `[sandbox_workspace_write] network_access = true`，README 写明这会放开整个沙箱的联网（探针 P3、E9）。
    - 别的客户端（WorkBuddy 等）这份不承诺，见「开放问题」。
 
@@ -90,7 +90,7 @@ python3 -I mortise_fetch.py --out <目录> --tables <表名,表名,...> [--site-
 退出码：0 至少一张表取到；10 缺凭据；11 地址不合要求；12 工厂时区定不下来；13 Mortise 回 401 或 403；14 一张表都没取到
 ```
 
-- 先查环境变量和地址，不合要求就退出，一个请求都不发。代理只认一种情况：`MORTISE_URL` 是 https，而且 `HTTPS_PROXY`（或小写 `https_proxy`）是 `http://` 开头、主机字面是 `127.0.0.1`、`::1`、`localhost` 的地址；这时用 CONNECT 建隧道连 Mortise，代理地址里的用户名口令只放进给代理的 `Proxy-Authorization`。其余情况一律不用环境变量里的代理（`HTTP_PROXY`、`ALL_PROXY`、非回环的 `HTTPS_PROXY` 等）。代理地址和它的口令同凭据一样不进文件、输出和报错。不跟重定向，单次时限 30 秒。
+- 先查环境变量和地址，不合要求就退出，一个请求都不发。https 一律校验证书和主机名，不提供关掉校验的开关（信任的根证书用 Python 默认的，测试里用 `SSL_CERT_FILE` 指向测试 CA）。代理只认一种情况：`MORTISE_URL` 是 https，Mortise 的主机不在 `NO_PROXY` 里，而且 `HTTPS_PROXY` 是 `http://` 开头、主机字面是 `127.0.0.1`、`::1`、`localhost` 的地址（大写变量没设时才看小写的 `https_proxy`、`no_proxy`）；这时用 CONNECT 建隧道连 Mortise，CONNECT 请求里只带代理地址里的用户名口令（放进 `Proxy-Authorization`），不带两个 Mortise 凭据；代理对 CONNECT 回的不是 2xx 时，这张表记 `failed`（连不上），不算 Mortise 的 401、403。其余情况一律不用环境变量里的代理（`HTTP_PROXY`、`ALL_PROXY`、非回环的 `HTTPS_PROXY` 等），直连。代理地址和它的口令同凭据一样不进文件、输出和报错。不跟重定向，单次时限 30 秒。
 - 先取 `site_profile`（定工厂时区），再按 `--tables` 的顺序给其余每张表发一次（`site_profile` 只取一次） `POST <MORTISE_URL>/api/v1/tools/<工具名>`，请求体 `{"limit": 500}`。应答怎么记：
 
 | 应答 | 这张表的状态 | 写不写 CSV |
@@ -135,7 +135,7 @@ Claude Code 支持在 `.mcp.json` 的 `url` 和 `headers` 里写 `${变量}`（E
 - 保护什么：调用者的 Mortise 凭据；「晨报只给本人看他有权看的数据」；晨报里数字的可信度。
 - 边界：取数脚本到 Mortise 的 HTTP 请求；脚本写在本机的文件；模型读这些文件后写的页面。
 - 防谁：配错环境变量的用户（地址写错、写成 http、设了指向别处的代理）；想绕开本人权限的持证用户（只带平台凭证、不带令牌）；数据里的文字（停机说明、结单备注）诱导模型做别的事，对策是技能里写明只当数据、集成只开读工具。
-- 不防什么：能读这台机器环境变量或文件的人；用户本人用自己的凭据直接调 Mortise（权限和走技能一样）；Mortise 本身给错权限（那是底座的事）；模型在页面上写错字，只要数字来自 `figures.csv`。
+- 不防什么：能读这台机器环境变量或文件的人；本机上冒充沙箱代理的进程能知道你连了哪台 Mortise（看不到凭据，因为隧道里是校验过证书的 https）；用户本人用自己的凭据直接调 Mortise（权限和走技能一样）；Mortise 本身给错权限（那是底座的事）；模型在页面上写错字，只要数字来自 `figures.csv`。
 - 资源预算：一次晨报 8 次读调用；单次请求 30 秒；取数目录不超过 5 MB。
 - 定级表：
   - blocker：凭据出现在文件、输出、报错里，或发往 `MORTISE_URL` 以外的主机；没有调用者令牌时仍发了请求；能以服务账号身份取到数据；技能读到答案目录。
@@ -153,7 +153,7 @@ Claude Code 支持在 `.mcp.json` 的 `url` 和 `headers` 里写 `${变量}`（E
 8. 取数脚本对着起在本机的 Mortise（真的服务入口和核心，飞书连接器接假的飞书应答，应答按第 2 节的约定从 `demo-data/factory/` 生成，日期和时刻列用飞书日期列：日期给工厂时区那天零点的毫秒数，时刻给那一刻的毫秒数；两个角色照 decisions.md 自定的那两个）用主管身份取 8 张表：写出的 CSV 和 `demo-data/factory/` 同名文件逐字节相同。
 9. 同样的环境用班组长身份取：维修工单那张表状态是 `not_visible`、没有 CSV；`parts.csv` 没有 `std_cost` 列；`fetch_report.json` 只在 `parts` 下记了 `std_cost` 被抹掉，别的表没有 `masked`。
 10. 第 8 条跑完，Mortise 审计里正好多了 8 条读记录，都是允许的读操作，调用者是主管令牌对应的用户编号，没有一条是服务账号。
-11. 第 8、9 条运行写出的所有文件和标准输出、标准错误里都找不到两个凭据的值。假服务端对一张表回重定向到另一个本机端口时，那个端口收到 0 个请求，这张表记 `failed`。代理分三种情况测：地址是 http 时设 `HTTP_PROXY`、`HTTPS_PROXY` 指向本机假代理，代理收到 0 个请求，取数照常；假服务端用 https、`HTTPS_PROXY` 指向一个非回环地址（比如 `http://192.0.2.1:9`）时，取数照常直连，那个地址收不到请求；假服务端用 https、`HTTPS_PROXY` 指向本机假代理（带用户名口令）时，代理只收到 CONNECT 请求、目标是 Mortise 的主机和端口，取数照常，代理的口令也不出现在输出里。
+11. 第 8、9 条运行写出的所有文件和标准输出、标准错误里都找不到两个凭据的值。假服务端对一张表回重定向到另一个本机端口时，那个端口收到 0 个请求，这张表记 `failed`。代理分三种情况测：地址是 http 时设 `HTTP_PROXY`、`HTTPS_PROXY` 指向本机假代理，代理收到 0 个请求，取数照常；假服务端用 https、`HTTPS_PROXY` 指向一个非回环地址（比如 `http://192.0.2.1:9`）时，取数照常直连，那个地址收不到请求；假服务端用 https（证书由测试 CA 签，`SSL_CERT_FILE` 指向它）、`HTTPS_PROXY` 指向本机假代理（带用户名口令）时，代理只收到 CONNECT 请求、目标是 Mortise 的主机和端口、请求头里没有两个 Mortise 凭据，取数照常，代理的地址和口令都不出现在输出里；同样设置下只设回环的 `HTTP_PROXY` 或 `ALL_PROXY`、或 Mortise 的主机在 `NO_PROXY` 里时，代理收到 0 个请求，取数照常直连；假代理对 CONNECT 回 403 时，各表记 `failed`、退出码 14，不是 13；假服务端的证书不被信任时，各表记 `failed`，不重试、不降级到不校验。
 12. 下面几种情形，脚本按对应的退出码退出：没设 `MORTISE_ACTOR_TOKEN`、它是空串、它只有空白（退出码 10，此时 `MORTISE_URL` 指向本机假服务端，假服务端收到 0 个请求）；`MORTISE_URL` 是 `http://example.invalid`、`http://localhost.example.com`、`http://127.0.0.2:<假服务端端口>`（退出码 11）。Mortise 回 401 时退出码 13，取数目录里没有 CSV，也不写 `fetch_report.json`。
 13. 包里所有文件都不含 `factory-answers`；计算脚本在一个只有 `demo-data/factory/` 副本的临时目录里跑，结果和验收 4 一样。
 14. 演示用的集成没配服务账号：只带平台凭证、不带调用者令牌调查询工具，Mortise 回 401；带空的 `X-Actor-Token` 也是 401。
@@ -170,4 +170,4 @@ Claude Code 支持在 `.mcp.json` 的 `url` 和 `headers` 里写 `${变量}`（E
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
 - 2026-12-06 · 「接口」第 1 节规则 9 的 Codex 装法、「开放问题」第 3 条 · 探针 P2、P3 跑完：Codex 的 `url` 写字面地址、平台凭证要用 `bearer_token_env_var`、`codex exec` 要放行工具、沙箱要开联网，属于澄清装法；沙箱代理的问题记成开放问题，交 owner 定（D5） · a67fcb8 和它之后的复审修正
-- 2026-12-06 · 「给你看的一页」第 5 条、「接口」第 2 节和第 1 节规则 9、「一直要成立的规矩」、威胁模型、验收 11、「开放问题」第 3 条 · 放宽：取数脚本可以走本机回环上的 https 隧道代理，好让开着沙箱的 Claude Code 连远程 Mortise；owner 点名批准「D5=A」 · 本提交（见 log.md 单点核对）
+- 2026-12-06 · 「给你看的一页」第 5 条、「接口」第 2 节和第 1 节规则 9、「一直要成立的规矩」、威胁模型、验收 11、「开放问题」第 3 条 · 放宽：取数脚本可以走本机回环上的 https 隧道代理，好让开着沙箱的 Claude Code 连远程 Mortise；owner 点名批准「D5=A」 · 465c852，复审补的证书校验、CONNECT 失败、`NO_PROXY` 等收紧在其后的提交，见 log.md 单点核对
