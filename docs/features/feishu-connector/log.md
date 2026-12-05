@@ -110,3 +110,18 @@ spec 没写、实施时自定的几处（都往严的方向，可推翻）：
 - 飞书会不会返回负数或小数的 `code`。991ccd5 把这类当成读不出 code，配上 HTTP 5xx 时从「失败」变成了「重试」；evidence.md 里没有这种应答。
 - 应用不是表格协作者时飞书返回哪个错误码，runbook 里是推的，没实测。
 - `tableId` 的格式不整串匹配时会不会把请求带出写死的地址前缀（R2-M24），只按 URL 规范推过，没实际跑。
+
+## 验收 · 2026-12-05
+走查准备（步骤 12）：agent 在 owner 的机器上、提交 9ae9719 上把三个场景走了一遍。场景三的四段真调飞书，每段跑之前 owner 在对话里说了「跑 search」「跑 from」「跑 limit」「跑 order」「重跑 order」。原始输出：`.sdd/local/walkthrough/feishu-connector/dry-run-2026-12-05.txt`（场景一、二）、`live-2026-12-05.txt`（场景三）。
+
+- 场景一（验收 2、3）配置写错一处：把一列的 `type` 写成 `selct`，`systems-check` 报 `systems.0.settings.tables.0.fields.2.type: invalid_shape`，退出码 1；写对的那份报 `ok`。
+- 场景二（验收 11、12）假飞书先答 1254290、再答 HTTP 429 加 99991400、第三次成功：三次投递的结果是重试、重试、已投递；三个请求的地址（含 `client_token`）和请求体相同，令牌只换 1 次。
+- 场景三（验收 19）真调飞书：
+  - `search`：换令牌、查停机记录都是 HTTP 200，返回 6 行；文本、数字、单选、日期四种列翻对了，空格子是 `null`，不在设置清单里的选项「P3新选项」原样返回。`page_size` 放在地址里飞书认。
+  - `from`：只有一个「从某天起」的条件（`conditions` 空数组加 `children`）飞书收，返回 3 行有开始时间的，开始时间为空的 3 行不返回。「实施」一节末条自定的那种写法就此在真飞书上测过。起始日期比所有数据早，没测边界那一天。
+  - `limit`：表里 6 行，上限 7 和 6 都成功返回 6 行，上限 5 报错。行数正好等于页大小时飞书的 `has_more` 是否。
+  - `order`：提工单得到待审批，此时没有请求发给飞书；发起人自己批被拒（`not_approver`）；主管批准后也没有请求；同一个请求再调，换令牌 1 次、新增 1 次，都是 HTTP 200，`writes[0]` 是 `delivered`，记录编号 `reczz28herMBoI0X`；第三次调是 `replayed`，没有新请求。
+- 不对之处：`order` 第一次跑时走查脚本把计划日期写成了 `2026-12-10`，批准后执行报 `feishu_invalid_input`，没有请求发给飞书，表里没写入。连接器按 spec 只收 `YYYY-MM-DDTHH:mm:ss.sssZ`，是脚本错了；改了脚本重跑通过。顺带看到：脚本直接调核心，绕过了服务入口的输入检查，所以格式不对的请求先拿到了批准；入口对日期列只查长度 24，这一条记进 plan 的 Open。
+- owner 的原话（agent 列出三个场景、逐个问对不对之后，对话里回的）：「三个场景都对」。场景一、二 owner 看的是 agent 贴出的命令和输出，没有要求当面重跑；场景三的四段是 owner 逐段说了跑、当场看的输出。
+CI：草稿 PR yiongq/mortise#7（提交 9ae9719）四项检查全过，`pg` 在内。
+owner 原话：「feishu-connector 改 implemented」。Status 改成 implemented。
