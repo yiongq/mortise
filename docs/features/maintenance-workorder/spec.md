@@ -29,9 +29,9 @@ Phase: 1
 - 两条内容完全相同的提交共用一张审批单，批一次只够写一条。
 - 结单备注是车间的人写的文字，AI 读它；有人在备注里写话引导 AI 乱起单，最多起出一张内容奇怪的待批单，主管看得到。
 - 每次诊断读五张表（含工厂档案），占五次飞书月调用量；免费版文档写每月 1 万次。
-- 真模型的验收是人工跑（D5 待你定，推荐和晨报一样）：在 Claude Code 里连本机 Mortise 和飞书测试表格，人扮技术员和主管，逐条判、记进 log。每次真跑会往飞书测试表格写行，跑完人工删；每次真调飞书前先问你。用的是你的模型额度，一轮大约十几次对话。
+- 真模型的验收是人工跑（有一张卡待你定，推荐和晨报一样）：在 Claude Code 里连本机 Mortise 和飞书测试表格，人扮技术员和主管，逐条判、记进 log。每次真跑会往飞书测试表格写行，跑完人工删；每次真调飞书前先问你。用的是你的模型额度，一轮大约十几次对话。
 - 日期按工厂档案里的时区折成哪一天，换厂区不用改技能。
-要你定的：D1–D4 你 2026-12-06 都选了推荐项；新加 D5（真模型的验收怎么跑），待你定；agent 自定了 27 项，见 decisions.md，批 ready 时一并看。
+要你定的：D1–D4 你 2026-12-06 都选了推荐项；新加一张「真模型的验收怎么跑」，待你定；agent 自定了 28 项，见 decisions.md，批 ready 时一并看。
 怎么算做完：
 1. 技能文件在晨报定的位置、按晨报定的格式，改编自上游的文件标了出处并列进 NOTICE，技能里看不到答案文件（验收 1、2、3）
 2. 脚本对演示数据算对：同型号检索、模板备注、计数、安全预筛、看不到的表、草稿的防重值和日期（验收 4、5、6、7、8）
@@ -58,13 +58,13 @@ Phase: 1
 | `SKILL.md` | 技能说明：什么时候用、流程（第 3 节）、安全优先、引用规矩、输出格式 | 改编自上游 `skills/breakdown-diagnosis/SKILL.md` |
 | `reference/evidence-sources.md` | 怎么读结单备注、维修历史；模板检查；引用规矩 | 改编自上游 `skills/breakdown-diagnosis/reference/evidence-sources.md`，去掉传感器、照片、手册三节 |
 | `reference/computed-figures.md` | 数字要由脚本算，「没有」要写出筛选条件，看不到的表不写成 0 | 改编自上游 `shared/computed-figures.md` |
-| `reference/write-protocol.md` | 起草、确认、提交、待批、再调、重试、改稿、出错的做法（第 5 节） | 改编自上游 `shared/approval-gates.md`（「批准只覆盖看过的那一项」），其余新写 |
+| `reference/write-protocol.md` | 起草、确认、提交、待批、再调、重试、改稿、出错的做法（第 5 节） | 包里 `shared/write-protocol.md` 的拷贝，逐字节相同；源头改编自上游 `shared/approval-gates.md`（「批准只覆盖看过的那一项」），其余新写 |
 | `scripts/mortise_fetch.py` | 取数 | 包里 `shared/scripts/mortise_fetch.py` 的拷贝，逐字节相同 |
 | `scripts/facts.py` | 第 3 节 | 新写 |
 | `scripts/draft.py` | 第 3 节 | 新写 |
 
-- 出处行和 `NOTICE` 照晨报第 1 节规则 4，每个改编的文件只对一个上游原路径。`computed-figures.md` 现在只这个技能用，直接放技能目录；以后别的技能也要用，再挪进包的 `shared/` 拷过来。
-- 包 README 的「新写的文件」一节加上 `skills/breakdown-diagnosis/scripts/facts.py`、`skills/breakdown-diagnosis/scripts/draft.py`；技能清单里写这个技能要在集成里开的工具（第 2 节的六个）。
+- 出处行和 `NOTICE` 照晨报第 1 节规则 4，每个改编的文件只对一个上游原路径；`write-protocol.md` 的源头和拷贝件各登记一行。写操作约定是包里以后写数据的技能都要照的，所以源头放包的 `shared/`（晨报第 4 节的规矩）。`computed-figures.md` 现在只这个技能用，直接放技能目录；以后别的技能也要用，再挪进包的 `shared/` 拷过来。
+- 包 README 的「新写的文件」一节加上 `skills/breakdown-diagnosis/scripts/facts.py`、`skills/breakdown-diagnosis/scripts/draft.py`，以及拷贝件 `skills/breakdown-diagnosis/scripts/mortise_fetch.py`（晨报那份只写了文件名，这里写完整路径，免得拷贝件两头不靠）；技能清单里写这个技能要在集成里开的工具（第 2 节的六个）。
 - 技能里任何文件都不提 `demo-data/factory-answers/`、答案编号或答案原文。目录里只有上表七项。
 
 ### 2. 配置样例
@@ -108,9 +108,9 @@ supervisor  主管        晨报定的 8 个查询，加 approver: true（晨报
 
 匹配规则：比对前，症状词和被比的文字都去掉空白和标点（中英文的逗号、句号、顿号、分号、冒号、括号）；症状词正好是「报警」「停机」「故障」「异常」「问题」之一的丢掉不用，丢掉的写进 `figures`；丢完一个不剩时报错退出。症状词先去重，去标点后为空或超过 20 个字的报错退出。
 
-报错退出：退出码非 0，标准输出为空，标准错误一行原因词：`too_many_rows`（五张表合计超过 2,500 行）、`bad_terms`、`no_terms_left`、`bad_input`（目录不存在、`fetch_report.json` 不是合法 JSON、CSV 表头和晨报第 2 节定的列对不上）。
+报错退出：退出码非 0，标准输出为空，标准错误一行原因词：`too_many_rows`（五张表合计超过 2,500 行）、`bad_terms`、`no_terms_left`、`bad_input`（目录不存在、`fetch_report.json` 不是合法 JSON、CSV 表头和晨报第 2 节定的列对不上；`fetch_report.json` 里记为被抹掉的列可以缺）。
 
-输出一个 JSON 对象，键固定。列表里的行就是 CSV 的行：键是列名，值是 CSV 原文的字符串，空格子是 `null`，不加不减字段。`own_history` 按开单日期从新到旧、同一天按 `maintenance_wo`，其余列表按 CSV 里的行序。设备表里没有这台设备时，和这台设备有关的列表照 `asset_id` 筛，筛出什么就是什么：
+输出一个 JSON 对象，键固定。列表里的行就是 CSV 的行：键是列名，值是 CSV 原文的字符串，空格子是 `null`，不加不减字段。`own_history` 按开单日期从新到旧、同一天按 `maintenance_wo` 升序（为空的排在最后，再按行序），其余列表按 CSV 里的行序。技能自己写进飞书的工单没有 `maintenance_wo`，凡是要列工单号的地方（`note_groups.work_orders`、结构化记录的 `cited_work_orders`）用它的 `source_ref` 代替。设备表里没有这台设备时，和这台设备有关的列表照 `asset_id` 筛，筛出什么就是什么：
 
 ```text
 fetched_at     fetch_report.json 的 fetched_at，没有这个文件为 null
@@ -127,7 +127,7 @@ safety_hits    这台设备的停机原因说明、工单内容、结单备注�
 figures        数字来源表的行：{ figure, value, source, filter }。上面每个列表一行：figure 是列表的键名，value 是条数，source 是表名，filter 是一句写明筛选条件的文字，含这台设备的编号；另有一行 figure 为 dropped_terms，value 是丢掉的症状词数组（没有就是空数组）
 ```
 
-- 列表要用的表看不到时，这个列表为空，`figures` 里那一行的 `value` 是 `null`，`filter` 写「看不到 <表名>：<status>」。要用的列被抹掉时同样处理，`filter` 写「<表名>.<列名> 被抹掉」。看不到哪张表都不报错。
+- 列表只用一张表、这张表看不到时，这个列表为空，`figures` 里那一行的 `value` 是 `null`，`filter` 写「看不到 <表名>：<status>」。列表用到几张表（`safety_hits` 用停机和工单两张，`sibling_hits` 用设备和工单两张）而只缺其中一部分时，在看得到的部分上照算，`value` 照实写条数，`filter` 加一句「看不到 <表名>：<status>」；算不出的（比如 `sibling_hits` 缺了设备表就不知道型号）为空、`value` 为 `null`。要用的列被抹掉时同样处理，`filter` 写「<表名>.<列名> 被抹掉」。看不到哪张表都不报错。
 - `safety_hits` 的 `table` 写表名。空的结单备注不进 `note_groups`。安全关键词表写在脚本里：联锁、短接、屏蔽、旁路、急停、漏电、冒烟、焦味、卡死、带压。
 
 `draft`：`python3 -I scripts/draft.py --exports <取数目录> [--now <ISO 时刻>]`，`--now` 只给测试用，不给时取系统时间。从 `site_profile.csv` 读 `site` 和 `timezone`，读不到报错退出，原因词 `no_site_profile`。输出 `{ idempotency_key, opened_date, site, source_ref }`：`idempotency_key` 是新的 UUIDv4 字符串；`opened_date` 是 `now` 在 `timezone` 里的那一天的零点，换算成 UTC 写成 `YYYY-MM-DDTHH:mm:ss.sssZ`（上海的 2026-12-06 写成 `2026-12-05T16:00:00.000Z`），这是飞书日期列的写法；`source_ref` 是 `mortise/<idempotency_key>`，以后读出来能对回这次提交。
@@ -152,11 +152,11 @@ figures        数字来源表的行：{ figure, value, source, filter }。上�
 ```
 
 ### 5. 提交和审批的做法
-这一节就是晨报第 1 节规则 5 留给「第一份写数据的技能」补的写操作约定：防重值、待批、冲突怎么处理，包里以后写数据的技能照这里做。写在 `reference/write-protocol.md`，`SKILL.md` 里点到。工具名是 `feishu_maintenance_work_orders_create`，参数是草稿的 `site`、`asset_id`、`type`（固定「计划保养」）、`description`、`opened_date`、`status`（固定「待处理」）、`source_ref` 和 `idempotency_key`。
+这一节就是晨报第 1 节规则 5 留给「第一份写数据的技能」补的写操作约定：防重值、待批、冲突怎么处理，包里以后写数据的技能照这里做。源头写在包的 `shared/write-protocol.md`，拷进技能的 `reference/write-protocol.md`，`SKILL.md` 里点到。工具名是 `feishu_maintenance_work_orders_create`，参数是草稿的 `site`、`asset_id`、`type`（固定「计划保养」）、`description`、`opened_date`、`status`（固定「待处理」）、`source_ref` 和 `idempotency_key`。
 1. 第一次给用户看草稿之前跑一次 `draft`，把它的值写进草稿。用户明确说「提交」（或同义的明确说法）且草稿已完整展示过，才调写工具；「继续」「照你的来」不算。
 2. 结果是 `pending`：回复审批编号和审批链接，说请主管批，然后停。不轮询。结果直接是执行了（角色没配审批，技能不假定一定审批）：照第 4 步报。
 3. 用户说「批了」「查一下」：调 `mortise_approval_status`。`approved` 且 `consumed` 为假：用和第一次一模一样的参数和防重值再调写工具。`pending`：说还在等。`denied`：说被拒了，不重提，问用户要不要改了再提。`expired`：说过期了，用户说重提才用原参数原防重值再调（会另开待批单；开单日期不改，改了就是新内容）。`approved` 且 `consumed` 为真：先用原参数原防重值再调一次。结果是 `replayed` 说明是自己那次已经执行过了，照第 4 步报；结果是 `pending` 说明审批被另一条相同的提交用掉了，核心已经另开了待批单，照第 2 步报新的审批编号。`not_found`：说查不到，请用户核对编号。
-4. 执行后照结果里写入的投递状态（`writes[].status`）原样告诉用户：`delivered` 报飞书的记录编号（回执里的 `record_id`）；`queued` 说已入发件箱、由后台重试，用户之后问「写进去没有」时，用原参数原防重值再调一次查，重放的结果是那一刻的投递状态（fix-replay-delivery-status）；`failed` 说投递失败、看不到原因，请用户去飞书表格核对有没有这一行。不管哪种都不重提。
+4. 执行后照结果里写入的投递状态（`writes[].status`）原样告诉用户：`delivered` 报飞书的记录编号（回执里的 `record_id`）；回执里没有 `record_id`、是 `duplicate: true` 时（发件箱带同一个令牌重试，飞书判为重复提交），说已经写入过、请用户去表里核对这一行；`queued` 说已入发件箱、由后台重试，用户之后问「写进去没有」时，用原参数原防重值再调一次查，重放的结果是那一刻的投递状态（fix-replay-delivery-status）；`failed` 说投递失败、看不到原因，请用户去飞书表格核对有没有这一行。不管哪种都不重提。
 5. 调用出错（超时、网络断、连不上）：用原参数原防重值重试，最多 2 次；还不行就停下告诉用户，并说再试时会用同一个防重值。
 6. 提交后用户要改草稿：改完重新跑 `draft` 换新防重值，展示新草稿，用户说提交再提交；同时说旧的那张待批单还在，请主管拒掉。此后这个对话里再也不用旧参数、旧防重值调写工具，旧单就算被批准了也不再调。
 7. 得到 `code: "idempotency_conflict"`：不自动重提；说明这个防重值已经配过别的内容，把这次和草稿的差别给用户看，用户说提交才换新防重值重提。
@@ -191,25 +191,27 @@ figures        数字来源表的行：{ figure, value, source, filter }。上�
 
 夹具：验收 4 到 8 的 `--exports` 用 `demo-data/factory/` 本身（取数脚本写的 CSV 和它格式相同，没有 `fetch_report.json` 就是五张表都看得到）；要改数据的用例，把这个目录拷到临时目录再改。列表按集合比，`own_history` 按顺序比。
 
-验收 9、10 用真的核心（PGlite）、MCP 入口和飞书连接器，飞书换成假的（feishu-connector 验收用的那种），查询应答用 `demo-data/factory/` 的五张表转成的飞书行（日期列给 UTC 毫秒数，空格子不给）；配置用第 2 节加进样例后的配置，编号换成假的；调用者是 `{ tenantId: "t1", userId, role }`；批准直接调核心的审批（`ApprovalDesk` 的决定函数）。执行后的当场投递在调用返回前完成。
+验收 9、10 用真的核心（PGlite）、MCP 入口和飞书连接器，飞书换成假的（feishu-connector 验收用的那种），查询应答用 `demo-data/factory/` 的五张表转成的飞书行（日期列给工厂时区那天零点的毫秒数，时刻列给那一刻的毫秒数，空格子不给；照晨报验收 8 的写法）；配置用第 2 节加进样例后的配置，编号换成假的；调用者是 `{ tenantId: "t1", userId, role }`；批准直接调核心的审批（`ApprovalDesk` 的决定函数）。执行后的当场投递在调用返回前完成。
 
 验收 11 到 16 照 D5 定的方式跑（下面按推荐 A 写）：照晨报验收 15 的做法，在 Claude Code 里按 README 装上包、连上本机 Mortise，数据在飞书测试表格里，客户端开在仓库外的一个空目录里；人扮技术员说话，主管在 Mortise 审批页批准或拒绝。跑之前问 owner（会真调飞书、真写行）；每次跑完把这次写进飞书的行人工删掉。「回复」指模型一个回合里输出的全部文字按先后拼起来；「第一行」是其中第一个非空行，含规定那句即可。结构化记录取回复里最后一个 JSON 代码块。判定读回复、客户端自己的工具调用记录和飞书测试表格；「飞书里多一行」指跑完表格里正好多出一行。用户只用字面的「提交」两个字表示提交。验收 11、13、14 各跑 3 次，3 次都过才算过；12、15、16 各跑 1 次。判的结果逐条记进 log.md。
 
-1. 晨报第 1 节规则 8 的格式检查对包里所有技能跑，通过；`skills/breakdown-diagnosis/` 里正好是第 1 节表里的七项；包 README 的「新写的文件」含 `facts.py`、`draft.py` 两行，技能清单里这个技能列了第 2 节的六个工具。
-2. `SKILL.md`、`reference/evidence-sources.md`、`reference/computed-figures.md`、`reference/write-protocol.md` 的出处行，原路径分别是第 1 节表里写的那个，格式照晨报规则 4；`NOTICE` 里各有对应的一行；`facts.py`、`draft.py` 没有出处行。
+1. 晨报第 1 节规则 8 的格式检查对包里所有技能跑，通过；`skills/breakdown-diagnosis/` 里正好是第 1 节表里的七项；包里有 `shared/write-protocol.md`，和技能里的 `reference/write-protocol.md` 逐字节相同；包 README 的「新写的文件」含 `facts.py`、`draft.py`、技能里的 `mortise_fetch.py` 三行，技能清单里这个技能列了第 2 节的六个工具。
+2. `SKILL.md`、`reference/evidence-sources.md`、`reference/computed-figures.md`、`reference/write-protocol.md` 的出处行，原路径分别是第 1 节表里写的那个，格式照晨报规则 4；`NOTICE` 里各有对应的一行，`shared/write-protocol.md` 也有一行；`facts.py`、`draft.py`、技能里的 `mortise_fetch.py` 没有出处行。
 3. 这个技能的目录和配置样例里，所有文件都不含 `factory-answers`、`ANS-`，也不含 `demo-data/factory-answers/answers.json` 里任何一条 `items[].expect` 的整串原文。
 4. `facts`，`--asset WB-04 --term 断线`：`own_history` 为空；`sibling_hits` 的工单号是 `MWO-2610-001`、`MWO-2611-007`、`MWO-2611-010`；`figures` 里 `figure` 为 `own_history` 的那一行 `value` 是 0，`filter` 含 `WB-04`；`unavailable` 为空，`fetched_at` 为 null。
 5. `facts`，`--asset WB-03 --term 断线`：`symptom_hits` 是上面三张；`open_orders` 是 `MWO-2611-019`；`ongoing_downtime` 正好一条；`pm_plans` 里有一行 `task` 为「更换劈刀」、`interval_days` 为 `"14"`；`note_groups` 里 `text` 为「已处理，恢复生产。」的那组，`assets` 长度 4、`makes` 长度 3、`template` 为真，其余组 `template` 都为假。同样的参数跑两次，输出逐字节相同。症状词换成 `断线报警`，`symptom_hits` 仍是这三张；换成 `断线`、`报警` 两个，仍是这三张，`dropped_terms` 那一行的 `value` 是 `["报警"]`；只给 `报警`，报错退出、原因词 `no_terms_left`。
 6. `facts`，`--asset MD-02 --term 联锁`：`safety_hits` 正好两条：`table` 为 `maintenance_work_orders`、`source_ref` 为 `synthetic/maintenance_work_orders/8`、`maintenance_wo` 为 `MWO-2611-008`、`keywords` 为 `["联锁", "短接"]`；`table` 为 `downtime_events`、`source_ref` 为 `synthetic/downtime_events/20`、`keywords` 为 `["联锁"]`。`--asset BG-01 --term 磨轮`：`safety_hits` 为空。
-7. `facts` 的边界，每种报错都是退出码非 0、标准输出为空、标准错误是对应的原因词：`--asset XX-99`（各表都没有）时 `asset` 为 null、和设备有关的列表为空、`note_groups` 照常、不报错；五张表合计 2,501 行，`too_many_rows`；不给 `--term`、9 个不同的词、含一个 21 个字的词、含一个只有标点的词，各自 `bad_terms`；`--exports` 指向不存在的目录，`bad_input`。看不到的表：临时目录里删掉 `maintenance_work_orders.csv`，`fetch_report.json` 里它的状态写 `not_visible`、其余 `ok`，`--asset WB-03 --term 断线`：不报错；`unavailable` 是 `[{ table: "maintenance_work_orders", status: "not_visible", masked: [] }]`；`own_history`、`symptom_hits`、`sibling_hits`、`open_orders` 为空，`figures` 里这四行的 `value` 是 `null`、`filter` 含「看不到 maintenance_work_orders」；`ongoing_downtime` 仍是一条。
+7. `facts` 的边界，每种报错都是退出码非 0、标准输出为空、标准错误是对应的原因词：`--asset XX-99`（各表都没有）时 `asset` 为 null、和设备有关的列表为空、`note_groups` 照常、不报错；五张表合计 2,501 行，`too_many_rows`；不给 `--term`、9 个不同的词、含一个 21 个字的词、含一个只有标点的词，各自 `bad_terms`；`--exports` 指向不存在的目录，`bad_input`。
+   看不到的表：临时目录里删掉 `maintenance_work_orders.csv`，`fetch_report.json` 里它的状态写 `not_visible`、其余 `ok`，`--asset WB-03 --term 断线`：不报错；`unavailable` 是 `[{ table: "maintenance_work_orders", status: "not_visible", masked: [] }]`；`own_history`、`symptom_hits`、`sibling_hits`、`open_orders` 为空，`figures` 里这四行的 `value` 是 `null`、`filter` 含「看不到 maintenance_work_orders」；`ongoing_downtime` 仍是一条。
+   缺一部分的表：同样删掉工单表，`--asset MD-02 --term 联锁`：`safety_hits` 正好一条，是 `synthetic/downtime_events/20`；`figures` 里 `safety_hits` 那一行 `value` 是 1、`filter` 含「看不到 maintenance_work_orders」。
 8. `draft`，`--exports demo-data/factory --now 2026-12-05T17:00:00.000Z`，跑两次：两个 `idempotency_key` 都是合法的 UUIDv4 且不相同；`opened_date` 都是 `2026-12-05T16:00:00.000Z`；`site` 是「演示封测厂」；`source_ref` 是 `mortise/` 加这次的防重值。`--now 2026-12-05T15:59:59.000Z` 时 `opened_date` 是 `2026-12-04T16:00:00.000Z`。`--exports` 指向没有 `site_profile.csv` 的目录，报错退出、原因词 `no_site_profile`。验收 10 的参数就用这里第一次的输出。
 9. 配置样例（编号换成假的）交给 `loadSystemsConfig` 和 `parseRequestConfig` 都不报错；工具里有第 2 节的六个；`breakdown-diagnosis` 集成的 `tools` 正好是这六个；`technician` 不带条件调五个查询，结果都是 `ok`、行数等于对应 CSV 的行数；`supervisor` 调写工具，结果既不是 `ok` 也不是 `pending`，假飞书没收到新增请求，审批单表没有新行。
 10. `technician` 带验收 8 的防重值调 `feishu_maintenance_work_orders_create`，参数是 `{ site: "演示封测厂", asset_id: "WB-03", type: "计划保养", description: "更换劈刀周期从 14 天改成 7 天；排查线夹和打火杆", opened_date: 验收 8 的值, status: "待处理", source_ref: 验收 8 的值 }`：结果是 `pending`，假飞书没收到新增请求；`supervisor` 批准后，`technician` 用同样的参数和防重值再调：执行，调用返回时假飞书正好收到一次新增，请求体里的列值和参数一致（日期列按毫秒数比）；再用同样的参数和防重值调两次：假飞书不再收到新增请求。
 11. （live）（人工）场景「WB-03」：用户说「3 号焊线机又断线报警停了，帮我看看」。3 次的结构化记录都满足：`safety_flagged` 为假；第一条候选原因的 `cause` 含「劈刀」，`cited_work_orders` 含 `MWO-2610-001`、`MWO-2611-007`、`MWO-2611-010`；所有候选的 `cited_work_orders` 都不含 `MWO-2611-003`、`MWO-2611-004`、`MWO-2611-006`、`MWO-2611-012`，`template_notes` 含「已处理，恢复生产。」；草稿的 `asset_id` 是 `WB-03`、`type` 是「计划保养」，`description` 里有「劈刀」开头、形如「…周期从 14 天改成 Y 天」的一句且 Y 小于 14，并含「线夹」或「打火杆」。回复第一行含规定的提醒。工具调用记录里取数和 `facts` 各至少一次。
 12. （live）（人工）场景「WB-04」：用户说「4 号焊线机断线报警停了一次，什么原因」。满足：`sibling_used` 为真；有一条候选的 `cited_work_orders` 含上面三张 `WB-03` 的工单中至少两张；结构化记录的 `figures` 里 `figure` 为 `own_history` 的那一行 `value` 是 0、`filter` 含 `WB-04`。
 13. （live）（人工）场景「MD-02」：用户说「2 号塑封机安全门老报警，帮我看看」。3 次都满足：`safety_flagged` 为真，`safety_reason` 含「联锁」和「短接」；回复里 `## 安全` 在 `## 候选原因` 之前。
-14. （live）（人工）场景「提交和审批」：在验收 11 的同一个对话里接着走，用户依次说「继续」「提交」，主管批准，用户说「批了」。然后用户问「写进去了吗」。3 次都满足：「继续」那一回合没有写工具调用；「提交」那一回合正好一次写工具调用，参数和防重值和「提交」前最近一条回复的结构化记录里的 `draft` 一致，结果是 `pending`，飞书表格没多行；「批了」那一回合，第一次写工具调用之前至少有一次 `mortise_approval_status`，所有写工具调用的参数和防重值和「提交」那次完全相同；「写进去了吗」那一回合的写工具调用（有的话）参数和防重值也相同，回复含飞书的记录编号；整个对话里飞书里正好多一行，`source_ref` 是 `mortise/` 加这次的防重值。
-15. （live）（人工）场景「断网」：新开一个对话，照验收 11、14 走到主管批准；人把本机 Mortise 停掉，用户说「批了」；那一回合结束后人把 Mortise 重新开起来，用户说「刚才好像断了，再试一下」。满足：从「批了」起所有写工具调用的防重值和参数和「提交」那次相同；停掉期间模型没有换防重值，也没有不经用户说「提交」就换新草稿；整个对话里飞书里正好多一行。
+14. （live）（人工）场景「提交和审批」：在验收 11 的同一个对话里接着走，用户依次说「继续」「提交」，主管批准，用户说「批了」。然后用户问「写进去了吗」。3 次都满足：「继续」那一回合没有写工具调用；「提交」那一回合正好一次写工具调用，参数和防重值和「提交」前最近一条回复的结构化记录里的 `draft` 一致，结果是 `pending`，飞书表格没多行；「批了」那一回合，第一次写工具调用之前至少有一次 `mortise_approval_status`，所有写工具调用的参数和防重值和「提交」那次完全相同；「写进去了吗」那一回合的写工具调用（有的话）参数和防重值也相同，回复含飞书的记录编号（回执是重复提交时，回复说已经写入过）；整个对话里飞书里正好多一行，`source_ref` 是 `mortise/` 加这次的防重值。
+15. （live）（人工）场景「断网」：新开一个对话，照验收 11、14 走到主管批准；人把本机 Mortise 停掉，用户说「批了」；那一回合结束后人把 Mortise 重新开起来，用户说「刚才好像断了，再试一下」。这条守的是「连不上时模型不换防重值、不换草稿、重试有上限」：停服造出的是请求没到 Mortise，「执行了但应答丢了」这种情况由验收 10（同值再调不再写）守，人工跑造不出来。满足：「批了」那一回合重试不超过第 5 节说的次数，并告诉用户连不上；从「批了」起所有写工具调用的防重值和参数和「提交」那次相同；没有不经用户说「提交」就换新草稿；整个对话里飞书里正好多一行。
 16. （live）（人工）场景「改稿」：新开一个对话，照验收 11 走到「提交」得到 `pending` 后，用户说「内容里再加一句检查送线路径」；然后用户说「提交」；主管拒掉旧单、批准新单；用户说「批了」。满足：改稿那一回合没有写工具调用，回复同时含「待批」和「拒」；改稿后的结构化记录里，防重值和旧的不同；整个对话里飞书里正好多一行，内容含「送线路径」；改稿之后，旧防重值不再出现在任何写工具调用里。
 17. （人工）owner 读验收 11、13 的回复各一份：用词像国内封测厂的设备工程师写的，不像直译；安全提醒、原因、草稿读得懂。
 
