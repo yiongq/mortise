@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createDemoConnector } from "../../connectors/src/demo.js";
+import { checkFeishuSettings, createFeishuConnector } from "../../connectors/src/feishu.js";
 import type { SystemBinding } from "../../core/src/guard.js";
 import { loadRbacConfig, type RbacConfig } from "../../core/src/rbac.js";
 import type { Connector } from "../../core/src/types.js";
@@ -28,6 +29,12 @@ export interface ConnectorType {
 
 export const builtinConnectorTypes: readonly ConnectorType[] = [
   { name: "demo", create: createDemoConnector },
+  {
+    name: "feishu",
+    checkSettings: checkFeishuSettings,
+    requiredEnv: ["FEISHU_APP_SECRET"],
+    create: createFeishuConnector,
+  },
 ];
 
 /** Most bytes of a systems file, the same cap as MAX_IDENTITY_FILE_BYTES. */

@@ -60,3 +60,68 @@
 - [建议] `queue-model.mjs` 是按 0b31c02 的 spec 写的，现在跑出来的部分 VIOLATION 和现行 spec 不一致（1254608 已按 D11 算已投递，分界是 3 到 7 分钟不是 10 分钟） · 证据：它的输出里仍有「→ rejected feishu_rejected」 · 不修：它是挑刺评审当时的证据，上面「挑刺评审」一节写明了审的是 0b31c02、每条的处置都在那张表里；现行 spec 只引用 `jsonb-key-order.mjs`。评审同意
 单点核对：b67f17b · 看了 `git diff 57a89ba b67f17b`：只改了 connector-settings 的 spec 和测试，没动这份的文件，也没碰生产代码 · 通过
 
+## 实施 · 2026-12-05
+分支 `feishu-connector-impl`，步骤 4 到 10。每一步先写测试看它红，再写实现：步骤 4 的 28 条先因模块不存在而红；步骤 5、6 加的 48 条、步骤 7、8 加的 55 条都先红后绿。步骤 9 的集成测试（验收 3、8、18）和接进内置清单是一起写的，没有单独看过红，留给评审的突变去验。
+
+写入这一侧第一次跑有 2 条不过，是测试辅助函数写错了（给默认参数传 `undefined` 会取到默认值），改的是测试，实现没动。
+
+spec 没写、实施时自定的几处（都往严的方向，可推翻）：
+- `createFeishuConnector` 收到没过检查的设置时抛 `feishu_invalid_settings`；加载函数会把它报成 `connector_failed`。spec 只说了设置过了检查时不抛错。
+- 没设 `FEISHU_APP_SECRET` 时取令牌直接算 `feishu_auth_failed`，不发请求。
+- 一张表没有任何列标 `filterable` 时，查询工具的输入里没有 `where` 这个键（服务端的模式编译器不收空的枚举）；连接器自己的校验照样拒绝。
+- 数字列的 `equals` 只收 `-?数字(.数字)?`，整数和小数部分各最多 20 位；不收指数写法。
+- 发件箱消息的 `payload` 多出 `table`、`fields`、`enqueued_at` 之外的键，算 `feishu_invalid_input`。
+- 飞书应答 `code` 0 但没有记录编号时仍算已投递，`response` 里不带 `record_id`。
+- 查询应答里某条记录没有 `record_id`、或 `items` 不是数组，算 `feishu_bad_value`。
+- `client_token` 用 `encodeURIComponent` 编码后放进地址；UUID 编码前后一样，所以和「原样传」不冲突，只是防别的字符改写地址。
+- 写的 15 秒从这条消息轮到它时起算，换令牌的时间算在里面。
+- 只有 `from` 没有别的条件时，发给飞书的 `conditions` 是空数组加 `children`。这种组合没在真飞书上测过（P5 测的是直接条件加嵌套一起用），走查时要补测。
+
+检查：`pnpm check` 在沙箱里 1040 条过、1 条不过，不过的是 AGENTS.md 记着的那条 `cli.test.ts`（沙箱读不到 `~/.npmrc`）。`pnpm test:pg` 没跑。
+
+## 评审 · 2026-12-05 · 审过 991ccd5
+结论：通过    评审：heavy，共两轮，各是一个新上下文的 Opus 子 agent，只读，突变做完都还原，工作区干净。第 1 轮审 828eb7a，结论不通过：没有 blocker，5 条 major（4 条测试缺口、1 条文档写反），9 条建议。修复提交成 991ccd5。第 2 轮另派一个没看过作者对话的子 agent 审 991ccd5，只给两次提交和第 1 轮的发现清单：5 条 major 都处置属实，991ccd5 改的两处生产代码（`parseSearch` 的默认值、`send` 的 code 判断）没有放宽也没有退化，新用例没有空心断言，验收 14、16、17 的新用例连跑 15 遍没有抖动；另报 5 条建议。`tests/connectors` 230 条全过。作者在沙箱里跑 `pnpm check`：除 AGENTS.md 记着的那条 `cli.test.ts` 外全过。`pnpm test:pg` 没跑，等 CI 的 `pg`。未开自动合并：还没有 PR
+突变：两轮共 110 个。第 1 轮 66 个（M1 到 M66），杀死 54 个，存活 12 个：M12、M20、M21、M25、M34、M58、M59 在 991ccd5 补了用例，第 2 轮重做已杀死（R2-M3、R2-M6、R2-M4、R2-M7、R2-M5、R2-M1、R2-M2）；M49、M60、M61、M62 不修，见发现；M50（去掉建连接器时的设置复查）在 spec 的前提下等价。第 2 轮 44 个（R2-M1 到 R2-M44），杀死 29 个，存活 15 个：R2-M13、R2-M14、R2-M15、R2-M16 就是第 1 轮不修的那四个；R2-M22、R2-M24 到 R2-M29、R2-M38、R2-M40 见发现；R2-M33（业务请求不带 content-type，spec 没规定，验收 19 真调时会碰到）和 R2-M37（`expires_in` 不是正数，飞书不会给）评审认为不用报
+发现：
+- [major] 同一个多维表格有三条以上的消息交错时，排队没有测试守 · 证据：M58（排队链不接前一个）、M59（清理队尾时不核对是不是自己）存活，评审的探针能杀 · 已修 991ccd5，第 2 轮已复审：验收 16 加三条消息交错的两例，R2-M1、R2-M2 被杀死
+- [major] 「别的请求已经换过令牌时，晚到的令牌无效应答不把新令牌丢掉」没有测试守 · 证据：M12 存活 · 已修 991ccd5，第 2 轮已复审：验收 14 加一例，R2-M3 被杀死
+- [major] 读不出 code、HTTP 429 算限流，没有测试守 · 证据：M21 存活 · 已修 991ccd5，第 2 轮已复审：验收 11 加响应体不是 JSON 的 429、404 两例，R2-M4 被杀死
+- [major] 日期列的条件只写 `field` 时要拒绝，没有测试守 · 证据：M34 存活 · 已修 991ccd5，第 2 轮已复审：验收 6 加一例，R2-M5 被杀死
+- [major] `docs/reference/feishu.md` 把 `isGreater` 的方向写反了 · 证据：evidence.md P3、P4（零点整的行不命中，零点之后的行命中） · 已修 991ccd5，第 2 轮已复审：改成「严格晚于那天零点」
+- [建议] 返回的行数正好等于 `limit` 时算成功，没有测试守 · 证据：M20 存活 · 已修 991ccd5，第 2 轮已复审：R2-M6 被杀死
+- [建议] 等令牌的时候也受 `o.deadline` 管，没有测试守 · 证据：M25 存活 · 已修 991ccd5，第 2 轮已复审：R2-M7 被杀死
+- [建议] 计时器和 `o.signal` 的监听器用完不清，没有测试守 · 证据：M60、M61、M62 存活，第 2 轮 R2-M13、R2-M14、R2-M15 仍存活 · 不修：后果只是计时器事后对已结束的请求再中止一次；核心的 `packages/core/src/delivery.ts` → `callDeliver` 每次投递都新建 AbortController，监听器不会越积越多。第 2 轮评审同意
+- [建议] 飞书答 code 0 但 HTTP 不是 2xx 时算成功，没有测试守 · 证据：M49、R2-M16 存活 · 不修：构造出来的情形，evidence.md 里成功的应答都是 HTTP 200；反方向（HTTP 200、code 是失败）验收 11 守着。第 2 轮评审同意
+- [建议] 飞书的 `code` 不是非负整数时，报错信息会不合「原因词加数字」的格式 · 证据：第 1 轮探针，code 1.5 时报错带出 `1.5` · 已修 991ccd5，第 2 轮已复审：`send` 只认非负的安全整数，R2-M8、R2-M9、R2-M10、R2-M21 被杀死
+- [建议] 查询的 `limit`、`where` 传 `null` 被当成没传 · 证据：第 1 轮探针 · 已修 991ccd5，第 2 轮已复审：只有键缺失才取默认值，R2-M11、R2-M12、R2-M17、R2-M18、R2-M19 被杀死
+- [建议] `docs/reference/feishu.md` 能力表三行说得比证据多（查询默认行数、防重的时间范围、权限免审） · 证据：对照 evidence.md E3、P5 和 `research/bitable-records.md` · 已修 991ccd5，第 2 轮已复审：前两行属实；权限行还留着半句泛指的「在自建应用里是免审权限」，见下面一条
+- [建议] `docs/architecture/overview.md`「信任边界」两句说得比实际多 · 证据：没有机制拦连接器绕过核心 · 已修 991ccd5，第 2 轮已复审
+- [建议] `docs/ops/runbook.md` 的原因词表不全 · 证据：对照 `feishu.ts` 的原因词 · 已修 991ccd5，第 2 轮已复审：补了 4 个
+- [建议] `docs/reference/feishu.md` 权限行前半句「这两项在自建应用里是免审权限」和句末「哪些算免审由各企业的管理员配置」自相矛盾 · 证据：evidence.md E3 · 已修 b53da29：删掉泛指的半句，只留 owner 企业里实测的结果
+- [建议] `docs/ops/runbook.md` 把 `feishu_wrong_tenant` 写成「正常用不会出现」，但发件箱里还有旧消息时改了设置里的 `tenantId` 就会出现 · 证据：`feishu.ts` → `deliver` 第一步按现在的 `settings.tenantId` 比较 · 已修 b53da29：拆成单独一行，写明先核对 `tenantId` 有没有改过
+- [建议] 设置检查的几处边界没有测试守：`appId`、`tableId` 的格式要整串匹配，`tenantId` 不许空，表、列、选项的个数上限 · 证据：R2-M24 到 R2-M29 存活，位置是 `feishu.ts` → `checkFeishuSettings` · 不修：能写出这种设置的只有配置作者，spec「不防什么」已把配置作者排除在外；走查时如果 owner 要再补
+- [建议] 查询工具说明里「最多返回 500 行，超过会报错，请加条件」这句没有测试守 · 证据：R2-M38 存活 · 不修：说明文字，定级表里算建议，不为一句话加断言
+- [建议] 调 `deliver` 时 `o.signal` 已经中止的情形没有测试守 · 证据：R2-M40 存活 · 不修：核心的 `callDeliver` 不会传进已中止的 signal
+- [建议] 飞书的格子显式给 `null` 的情形没有测试守 · 证据：R2-M22 存活，位置是 `feishu.ts` → `cell` · 不修：P4 实测空格子不带键，这是构造出来的情形
+单点核对：b53da29 · 看了 `git diff 991ccd5 b53da29`：只改了 `docs/reference/feishu.md` 权限行的半句和 `docs/ops/runbook.md` 原因词表的一行（拆成两行），没碰生产代码和测试 · 通过
+
+评审没能验证的，留给步骤 12 的走查和验收 19：
+- 换令牌的表单写法、`page_size` 放在地址里、筛选 JSON（尤其只有 `from`、`conditions` 是空数组这一种）、日期按 UTC 中午归到当天、`client_token` 防重、`x-tt-logid`，都只在假飞书上测过。
+- 飞书会不会返回负数或小数的 `code`。991ccd5 把这类当成读不出 code，配上 HTTP 5xx 时从「失败」变成了「重试」；evidence.md 里没有这种应答。
+- 应用不是表格协作者时飞书返回哪个错误码，runbook 里是推的，没实测。
+- `tableId` 的格式不整串匹配时会不会把请求带出写死的地址前缀（R2-M24），只按 URL 规范推过，没实际跑。
+
+## 验收 · 2026-12-05
+走查准备（步骤 12）：agent 在 owner 的机器上、提交 9ae9719 上把三个场景走了一遍。场景三的四段真调飞书，每段跑之前 owner 在对话里说了「跑 search」「跑 from」「跑 limit」「跑 order」「重跑 order」。原始输出：`.sdd/local/walkthrough/feishu-connector/dry-run-2026-12-05.txt`（场景一、二）、`live-2026-12-05.txt`（场景三）。
+
+- 场景一（验收 2、3）配置写错一处：把一列的 `type` 写成 `selct`，`systems-check` 报 `systems.0.settings.tables.0.fields.2.type: invalid_shape`，退出码 1；写对的那份报 `ok`。
+- 场景二（验收 11、12）假飞书先答 1254290、再答 HTTP 429 加 99991400、第三次成功：三次投递的结果是重试、重试、已投递；三个请求的地址（含 `client_token`）和请求体相同，令牌只换 1 次。
+- 场景三（验收 19）真调飞书：
+  - `search`：换令牌、查停机记录都是 HTTP 200，返回 6 行；文本、数字、单选、日期四种列翻对了，空格子是 `null`，不在设置清单里的选项「P3新选项」原样返回。`page_size` 放在地址里飞书认。
+  - `from`：只有一个「从某天起」的条件（`conditions` 空数组加 `children`）飞书收，返回 3 行有开始时间的，开始时间为空的 3 行不返回。「实施」一节末条自定的那种写法就此在真飞书上测过。起始日期比所有数据早，没测边界那一天。
+  - `limit`：表里 6 行，上限 7 和 6 都成功返回 6 行，上限 5 报错。行数正好等于页大小时飞书的 `has_more` 是否。
+  - `order`：提工单得到待审批，此时没有请求发给飞书；发起人自己批被拒（`not_approver`）；主管批准后也没有请求；同一个请求再调，换令牌 1 次、新增 1 次，都是 HTTP 200，`writes[0]` 是 `delivered`，记录编号 `reczz28herMBoI0X`；第三次调是 `replayed`，没有新请求。
+- 不对之处：`order` 第一次跑时走查脚本把计划日期写成了 `2026-12-10`，批准后执行报 `feishu_invalid_input`，没有请求发给飞书，表里没写入。连接器按 spec 只收 `YYYY-MM-DDTHH:mm:ss.sssZ`，是脚本错了；改了脚本重跑通过。顺带看到：脚本直接调核心，绕过了服务入口的输入检查，所以格式不对的请求先拿到了批准；入口对日期列只查长度 24，这一条记进 plan 的 Open。
+- owner 的原话（agent 列出三个场景、逐个问对不对之后，对话里回的）：「三个场景都对」。场景一、二 owner 看的是 agent 贴出的命令和输出，没有要求当面重跑；场景三的四段是 owner 逐段说了跑、当场看的输出。
+CI：草稿 PR yiongq/mortise#7（提交 9ae9719）四项检查全过，`pg` 在内。
+owner 原话：「feishu-connector 改 implemented」。Status 改成 implemented。

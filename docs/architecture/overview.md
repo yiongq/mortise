@@ -6,11 +6,13 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 现在有三块：
 - 核心：判断这个人能不能做这件事，要不要先找人批，同样的请求是不是做过了，并把每一步记进带签名的记录里。
 - 服务入口：对外开网络接口，认出调用的人是谁，再把请求交给核心；另有一个审批用的网页和一个在后台补发消息的进程。
-- 连接器：真正去调外部系统的代码。现在只有一个演示用的，和一个给记录盖可信时间戳的客户端。
+- 连接器：真正去调外部系统的代码。现在有三个：接飞书多维表格的、演示用的，和一个给记录盖可信时间戳的客户端。
 
 一次典型的写操作：技能发来请求 → 服务入口验明身份 → 核心查权限、查是不是重复请求 → 需要审批就先返回一个审批链接，等人在网页上批 → 批了之后执行，把结果、待发的消息和签名记录一起存进数据库 → 把消息发给外部系统，发不出去就由后台进程接着重试。
 
-还没有的：行业技能包、给技能用的统一写入入口、国内系统的连接器、安装文档。
+还没有的：行业技能包、给技能用的统一写入入口、飞书以外的国内系统的连接器、安装文档。
+
+运行在哪：还没有线上部署；要人动手配的步骤见 `docs/ops/runbook.md`。
 
 ## 模块和边界
 | 模块 | 管什么 | 不管什么 | 代码在哪 |
@@ -29,7 +31,7 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 | 后台进程 | 循环跑发件箱重试和锚定 | 重试策略的判定（在核心） | `packages/server/src/worker.ts`；入口 `packages/server/src/cli/worker.ts` |
 | 系统配置 | 接哪些系统、每个系统的权限：演示开关打开时接写死的演示系统；设了 `SYSTEMS_CONFIG_FILE` 时再照文件接，文件有错就不启动。每个系统可以带一份 `settings`，原样交给那种连接器自己检查；连接器种类可以声明必需的环境变量，启动时缺了就不启动（检查命令不查）。服务和后台进程读同一个文件，启动时读一次 | 从文件加载代码（连接器种类只有编进程序的那几种）；把密钥写进文件（密钥走环境变量）；不重启就生效 | `packages/server/src/systems.ts` → `loadSystemsConfig`、`createRuntimeSystems`、`builtinConnectorTypes`、`ConnectorType`；`packages/server/src/runtime-config.ts` → `readSystemsConfigFile` |
 | 命令行 | 起服务、起后台进程、生成密钥、签发令牌、导出审计、离线检查系统配置文件（`systems-check`） | — | `packages/server/src/cli/` |
-| 连接器 | RFC 3161 时间戳客户端；合成的演示连接器 | 真实业务系统（还没有） | `packages/connectors/src/tsa.ts` → `createRfc3161Authority`；`packages/connectors/src/demo.ts` → `createDemoConnector` |
+| 连接器 | RFC 3161 时间戳客户端；合成的演示连接器；飞书多维表格连接器：按设置里的表生成查询工具和新增工具，新增只入发件箱，投递时带防重值，同一个多维表格的写排队，自己守租户、输入格式、请求只发到写死的两个地址 | 飞书的更新和删除、翻页、按用户的飞书身份调用；飞书以外的业务系统（还没有） | `packages/connectors/src/tsa.ts` → `createRfc3161Authority`；`packages/connectors/src/demo.ts` → `createDemoConnector`；`packages/connectors/src/feishu.ts` → `createFeishuConnector`、`checkFeishuSettings` |
 
 依赖方向：connectors 只能依赖 core，server 可以依赖 core 和 connectors，core 谁都不依赖（`config/workspace-layers.json`）。`pnpm lint:deps` 按它检查；提交钩子和 CI 的 `checks` job 都跑 `pnpm lint`，会带上它。演示连接器没从 connectors 的入口导出，`packages/server/src/systems.ts` 按相对路径引它。
 
@@ -43,6 +45,14 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 **后台。** 一个后台进程里有两个循环，都在 `packages/server/src/worker.ts`，默认各隔 1 秒跑一轮；核心只提供跑一轮的函数。投递循环领取到期的消息去发，失败按退避重试（首次等 1 分钟，逐次翻倍到 1 小时封顶），试满 10 次或被对方明确拒绝就标成失败。锚定循环看各租户的链头：有新记录，并且从没盖过、或距上次满 1 小时、或新增满 1000 条，就把链头摘要交给时间戳服务，保存回执。
 
 对外的入口：`POST /api/v1/tools/{tool}`、`/mcp`、两份 OpenAPI 文档（`/api/openapi-3.1.json`、`/api/openapi-3.0.json`）、审批接口和网页（`/approvals`、`/login`）、健康检查（`/health/live`、`/health/ready`）。
+
+## 信任边界
+- 调用方到服务入口：请求里的一切都不可信，包括经 AI 转述的内容。入口验明身份，参数按工具的模式严格校验。
+- 权限、行规则、抹字段、审批、防重放都在核心，连接器不做这些。连接器是编进同一个进程的代码，没有机制拦它绕过核心，靠评审。
+- 连接器到外部系统：连接器自己守四件事：调用者的租户对不对、输入格式、请求发到哪、结果里放什么。外部系统的应答当不可信的数据处理，它写的文字不带给调用方。
+- 连接器的密钥只走环境变量，不进系统配置文件、结果、报错和日志；访问令牌只在内存里。能读进程环境变量或内存的人不防。
+- 有权改系统配置文件的人可信：他能决定接哪些表、谁能用哪些工具。
+- 查询条件是原样发给外部系统的，行规则和抹字段在结果回来后才做；所以哪些列能当条件由设置标明，要抹掉的列不能标。
 
 ## 结构图
 ```text
@@ -83,8 +93,10 @@ PostgreSQL：每租户一条审计链 ──► 锚定 ──► connectors ─�
 | GitHub Actions | `.github/workflows/ci.yml` | CI：`checks`、`pg`、`spec-check`，汇总成 `ci-ok` | restore-hooks-ci |
 | oxlint / oxfmt | 1.93.0 / 0.78.0 | 代码检查和格式 | 沿用原仓库 |
 | dependency-cruiser | 18.7.2 | 依赖方向检查 | 沿用原仓库 |
+| 飞书开放平台接口 | 多维表格 v1、令牌 `oauth/v3/token` | 不用官方 SDK，不加依赖：SDK 默认还在调旧的令牌接口，而要用的只有三个接口，直接用 Node 自带的 `fetch`。现行事实见 `docs/reference/feishu.md` | feishu-connector |
 
 ## 修订
 - 2026-12-04 · 建立 · 接入 sdd 时按代码和原仓库的总览写的现状
 - 2026-12-04 · 模块和边界、数据流、结构图 · 对代码后改掉四处不准的说法（依赖方向、检查不是自动的、校验不只靠 OpenSSL、定时循环在 server） · 00-baseline
 - 2026-12-04 · 模块和边界、技术栈 · 提交钩子和 CI 补回：依赖方向检查改成自动跑，技术栈表加 lefthook 和 GitHub Actions 两行 · restore-hooks-ci
+- 2026-12-05 · 给你看的一页、模块和边界、信任边界（新增）、技术栈 · 加了飞书多维表格连接器；第一次有连接器自己守的边界，所以写出信任边界一节 · feishu-connector
