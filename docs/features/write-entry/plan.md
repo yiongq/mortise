@@ -1,12 +1,11 @@
 # write-entry · plan
 
 ## 当前 / 需要你
-当前：步骤 3 到 8 的代码、测试、文档都写完了，在本地分支 `write-entry` 的工作区里，还没提交。下一步是步骤 9 的独立评审，评审要绑提交号，所以先要提交。
+当前：实现在 `9f1f2f2`，第一轮评审（三个视角加汇总，记录在 `0961712`）结论不通过：3 条 major，都是测试守得不够。修复在 `0214f87`（补测试断言、验收 13 的超时、验收 8 的 spec 修订、状态工具说明里点明发起人），等复审。分支 `write-entry` 只在本地，没推。
 需要你：
-1. 说一声能不能提交并派评审（三个视角加一个汇总，都用 Opus）。
-2. 定 Open 第 1 条：验收 8 有一处写错了，要你点名批准才能改 spec。
-3. 找个时间在场跑探针 P2（用你的 Claude Code 连本机服务，看模型会不会自己填防重值）。
-4. `pnpm test:pg` 要本机起数据库（`bash scripts/pg-test-up.sh`，沙箱里起不了），这次没跑；这份没碰数据库代码，CI 会跑。要我在沙箱外跑就说一声。
+1. 看一眼状态工具说明的新写法（spec「接口」第 3 节）：「由提交这条请求的人本人（不是审批人）用原来的参数……再调一次」。不同意就说，我换回去。
+2. 找个时间在场跑探针 P2（用你的 Claude Code 连本机服务，看模型会不会自己填防重值）。
+3. `pnpm test:pg` 要本机起数据库（`bash scripts/pg-test-up.sh`，沙箱里起不了），这次没跑；这份没碰数据库代码，CI 会跑。要我在沙箱外跑就说一声。
 
 ## 步骤
 - [x] 1. owner 回决策卡；跑探针 P1（evidence.md），结果填进 evidence.md，照「结果是 X 就改什么」改 spec（P2 挪到步骤 3 之后）
@@ -22,28 +21,27 @@
 - [ ] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-05：步骤 3 到 8 做完，未提交。改了 `packages/server/src/http.ts`（`createHttpApp`、`HttpServiceOptions`）和 `packages/server/src/tool-results.ts`（`MCP_TOOL_RESULT_SCHEMA`、`toMcpToolResult`），`packages/core` 没动。测试在 `tests/server/write-entry.test.ts`（验收 1 到 12）和 `tests/server/write-entry.core.test.ts`（验收 13、14），都先看过红。`pnpm check` 在沙箱里只剩 AGENTS.md 写的那条 `cli.test.ts` 已知失败；`spec-check` 现在拦 5 条，都是「审过之后工作区又改了」，等步骤 9 的评审记录绑上新提交才会消。步骤 3 里说的探针 P2 还没跑，等 owner。下一步：owner 同意后提交，按 heavy 派三个视角的评审（对照 spec、安全、突变）加汇总评审，突变编号补进验收矩阵。
+2026-12-05：步骤 3 到 8 做完并提交（`9f1f2f2`），`packages/core` 没动。步骤 9 做到一半：第一轮评审记录在 log.md（审过 `9f1f2f2`，不通过），修复在 `0214f87`，只改了测试、`packages/server/src/http.ts` 里状态工具的说明文字和 spec（验收 8、「接口」第 3 节，各有一行修订记录）。`pnpm check` 在沙箱里只剩 AGENTS.md 写的那条 `cli.test.ts` 已知失败。`python3 .sdd/spec-check.py --mutants` 要在沙箱外跑（要建临时 worktree）。下一步：派复审只看 `9f1f2f2..0214f87` 的增量，带上处置清单；通过后做步骤 10 的走查。探针 P2 还没跑，等 owner。
 
 ## Open
-1. 验收 8 写「两份 OpenAPI 文档的文本里都没有 `idempotency_conflict`」，这句不成立：文档里 HTTP 的 409 响应一直带这个词（`packages/server/src/openapi.ts` → `buildOpenApi`）。测试现在查的是 `components.schemas` 里没有这个词，加上 `ToolResultError` 的属性正好三个。建议把 spec 这句改成「两份文档的 `components.schemas` 里没有 `idempotency_conflict`」。这是改已经 ready 的验收，要 owner 点名批准。
-2. `tests/server/write-entry.test.ts` 跑的时候会往标准输出打请求日志，和 `tests/server/http.test.ts` 一样，不影响结果。
+1. `tests/server/write-entry.test.ts` 跑的时候会往标准输出打请求日志，和 `tests/server/http.test.ts` 一样，不影响结果。
 
 ## 验收矩阵
 每行一条验收，说明这条验收最低要在哪一层测、由哪个门禁拦、被哪个突变盯着。门禁是必须通过的检查，用 `.sdd/config.json` 的 gates 里的通用名写，比如 test、test:e2e。突变是故意改坏一处生产代码、看测试会不会变红；这一列写 log.md 里评审登记的突变编号，评审还没出时先空着，写 `—`。层从下到上是：单元、集成、e2e、live。
 
 | 验收号 | 层 | 测试用例名 | 门禁命令 | 突变 |
 |---|---|---|---|---|
-| 1 | 单元 | write-entry 验收 1: 工具列表里的防重值和内置工具 | test | — |
-| 2 | 单元 | write-entry 验收 2: 防重值传给核心，不进参数 | test | — |
-| 3 | 单元 | write-entry 验收 3: 不带防重值时照旧 | test | — |
-| 4 | 单元 | write-entry 验收 4: 防重值格式不对按参数错误拒绝 | test | — |
-| 5 | 单元 | write-entry 验收 5: 其余参数照旧校验 | test | — |
-| 6 | 单元 | write-entry 验收 6: 防重冲突能认出来 | test | — |
-| 7 | 单元 | write-entry 验收 7: 读工具不收防重值 | test | — |
-| 8 | 单元 | write-entry 验收 8: HTTP 接口和文档不变 | test | — |
-| 9 | 单元 | write-entry 验收 9: 保留的名字被占时起不来 | test | — |
-| 10 | 单元 | write-entry 验收 10: 查到审批单的状态 | test | — |
-| 11 | 单元 | write-entry 验收 11: 查不到和参数错 | test | — |
-| 12 | 单元 | write-entry 验收 12: 查状态只调查询 | test | — |
-| 13 | 集成 | write-entry 验收 13: 提交到执行的完整流程 | test | — |
-| 14 | 集成 | write-entry 验收 14: 同内容的请求共用审批单 | test | — |
+| 1 | 单元 | write-entry 验收 1: 工具列表里的防重值和内置工具 | test | M18、M40、M41、M42 |
+| 2 | 单元 | write-entry 验收 2: 防重值传给核心，不进参数 | test | M3、M25、M26、M43 |
+| 3 | 单元 | write-entry 验收 3: 不带防重值时照旧 | test | M4、M44 |
+| 4 | 单元 | write-entry 验收 4: 防重值格式不对按参数错误拒绝 | test | M5、M24、M45、M46、M47、M63、M64 |
+| 5 | 单元 | write-entry 验收 5: 其余参数照旧校验 | test | M6、M39、M48 |
+| 6 | 单元 | write-entry 验收 6: 防重冲突能认出来 | test | M15、M16、M35、M49、M50 |
+| 7 | 单元 | write-entry 验收 7: 读工具不收防重值 | test | M22、M51、M62 |
+| 8 | 单元 | write-entry 验收 8: HTTP 接口和文档不变 | test | M20、M36、M52 |
+| 9 | 单元 | write-entry 验收 9: 保留的名字被占时起不来 | test | M9、M27、M28、M53、M54 |
+| 10 | 单元 | write-entry 验收 10: 查到审批单的状态 | test | M23、M29、M30、M31、M55、M56 |
+| 11 | 单元 | write-entry 验收 11: 查不到和参数错 | test | M11、M32、M33、M57、M58 |
+| 12 | 单元 | write-entry 验收 12: 查状态只调查询 | test | M21、M34、M59 |
+| 13 | 集成 | write-entry 验收 13: 提交到执行的完整流程 | test | M13、M37、M60 |
+| 14 | 集成 | write-entry 验收 14: 同内容的请求共用审批单 | test | M14、M38、M61 |
