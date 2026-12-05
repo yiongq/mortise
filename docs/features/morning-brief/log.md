@@ -91,3 +91,6 @@
 单点核对：c5c0732 · 同一评审看了 `git diff f4d03a2 c5c0732` · 通过
 单点核对：6f3e9f2 · 同一评审看了 `git diff 487cbe7 6f3e9f2`（记 owner「D1=A，D4=A」） · 通过（建议 plan 步骤 1 注明 D2 转告待确认，已在同一提交里补）
 单点核对：a57b7bf · 同一评审看了 `git diff 703c4e1 a57b7bf`（记 owner 确认 D2 转告那条） · 通过
+单点核对：a67fcb8 · 新上下文评审看了 `git diff 2793b48 a67fcb8`（探针 P2、P3 结果，E9，D5，规则 9 的 Codex 装法） · 通过（spec 只做了澄清，「不用代理」和验收 11 没动；另提 8 条：修订记录缺提交号、network_access 要写明放开整个沙箱、P3 两条和 E9 两条没实测要标推断、P2「不落到服务账号」说过头、P3 没测链接和用户级路径、D5-A 漏列要改的位置、ready 原话没登记，已修 9dad17f）
+单点核对：9dad17f · 同一评审看了 `git diff a67fcb8 9dad17f` · 通过（另提 2 条：client-probes 缺测的主机、spec 仍把「url 不展开」写成事实，已修 05a9d63）
+单点核对：05a9d63 · 同一评审看了 `git diff 9dad17f 05a9d63` · 通过
