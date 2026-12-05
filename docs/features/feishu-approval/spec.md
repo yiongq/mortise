@@ -115,7 +115,7 @@ operations?: Record<string, (m: OutboxDelivery, o: { deadline: Date; signal: Abo
 - `onPending`：先算审批人＝名单里同租户、`roles[系统]` 在这个系统权限表里 `approver` 为真、且编号不等于发起人的人；一个都没有就返回空数组。有就返回：一条 `approval_sync.open`（key `open`）；每个审批人一条 `approval_sync.notify`（key `notify:<feishuUserId>`）；一条 `approval_sync.expire`（key `expire`，`notBefore` 是过期时间，`onlyIfUndecided`）。
 - `onDecided`：一条 `approval_sync.result`（key `result`），带决定、决定人对应的 `feishuUserId`（网页上批的、名单里没有这个人时为空）和当初的审批人清单。
 - 载荷里有：审批单号、系统、工具、过期时间、详情链接 `approvalBaseUrl/<审批单号>`、审批人的 `feishuUserId` 和任务编号（审批单号 + `feishuUserId` 的 SHA-256 前 32 位）、这张单能不能一键批（工具在 `pageOnly` 里就不能）、参数摘要。不放密钥、口令、任务签名，不放发起人编号。
-- 参数摘要：取参数的顶层键，按键名排序；这个系统所有角色 `mask` 的并集里的键，值换成「已隐藏」；值不是字符串的转成 JSON；每个值截到 100 个字符，多了加「…」；最多 5 项。键和值里的 Markdown 符号（`\ * _ [ ] ( ) # > ~ |` 和反引号）前面加 `\`，换行换成空格。
+- 参数摘要：取参数的顶层键，按键名排序；这个系统所有角色 `mask` 的并集里的键，值换成「已隐藏」；值不是字符串的转成 JSON；每个值截到 100 个字符，多了加「…」；最多 5 项。换行换成空格。同一份摘要有两种写法（P4）：给同步实例 `form` 的是纯文字，飞书不渲染、会把 `\` 原样显示，所以不加转义；给机器人消息 `summaries` 的会按 Markdown 渲染，键和值里的 Markdown 符号（`\ * _ [ ] ( ) # > ~ |` 和反引号）前面加 `\`，`://` 换成 `：//`（全角冒号），因为光转义挡不住飞书把裸网址自动变成可点的链接。
 
 - 任务签名：`HMAC-SHA256(FEISHU_APPROVAL_CONTEXT_KEY, 租户 + "\n" + 审批单号 + "\n" + 任务编号 + "\n" + feishuUserId)`，写成 base64url。只在后台进程发 `open`、`notify` 的那一刻算，不进载荷和发件箱。
 - 任务上下文 `taskContext`：`v1.<租户的 UTF-8 写成 base64url>.<审批单号>.<任务编号>.<任务签名>`，放进 `action_context`。飞书的卡片回调只带操作人、`message_id` 和 `action_context`，不带单号和任务编号（P3），所以单号、任务编号只能从这里读。名单里的租户编号 UTF-8 不超过 48 字节（配置校验拦），这样整串不超过 200 个字符（P3 实测 200 个字符原样带回）。
@@ -140,7 +140,7 @@ export type FeishuCallback = { kind: "action"; action: "approved" | "denied"; fe
 
 - `setup`：调 E2，定义名「Mortise 写操作审批」，回调地址、口令、密钥照配置，可见人 `viewers` 设成 NONE（单子都由 Mortise 发起，没人需要在飞书里发起；按人设可见要带 `user_id_type`，就要多开通讯录权限，P1），请求不带 `user_id_type`，`approval_code` 每次都传固定的自定义编号 `mortise_write_approval`：飞书按这个传入值匹配，匹配到就更新；传它返回的那个编号反而会新建一个定义（P3）。返回飞书给的编号。
 - `open`：调 E3，`update_mode` 为 UPDATE，`instance_id` 是审批单号，状态 PENDING，发起人只写 `user_name`「AI 技能（经 Mortise）」，标题「<系统> · <工具>」，`form` 依次是过期时间（北京时间到分钟）和参数摘要，`links` 两端都是详情链接，`display_method` 为 SIDEBAR，每个审批人一条 PENDING 任务，`action_context` 是这条任务的 `taskContext`；能一键批的单带 APPROVE、REJECT 两个快捷操作、不要求填意见，不能的不带。
-- `notify`：调 E5，模板 1028，收件人是那个审批人，`uuid` 是防重值的 SHA-256 前 32 位，摘要同 `form`，「查看详情」链到详情链接，能一键批的单带 `action_callback`：回调地址、口令、密钥（发送时从环境变量取）和 `action_context`（这条任务的 `taskContext`）；不能的不带 `action_callback`，只有「查看详情」。
+- `notify`：调 E5，模板 1028，收件人是那个审批人，`uuid` 是防重值的 SHA-256 前 32 位，摘要内容同 `form`、写法用 Markdown 那种（见第 4 节），「查看详情」链到详情链接，能一键批的单带 `action_callback`：回调地址、口令、密钥（发送时从环境变量取）和 `action_context`（这条任务的 `taskContext`）；不能的不带 `action_callback`，只有「查看详情」。
 - `result`：调 E3，实例状态 APPROVED 或 REJECTED；决定人的任务记同样的结果，其余任务记 DONE；`update_time` 用发送时刻。
 - `expire`：调 E3，实例 TERMINATED，所有任务 DONE。
 - 应答分类、原因词、`response` 只放 `{ reason, code?, log_id? }`（成功时 `open`、`result`、`expire` 放 `{}`，`notify` 放 `{ message_id }`），全部同飞书连接器（feishu-connector spec「接口」第 7 节）。
@@ -190,7 +190,7 @@ export type FeishuCallback = { kind: "action"; action: "approved" | "denied"; fe
 ## 验收标准
 1. 名单里有两人在系统 S 有审批权（一人是发起人），一人没有：发起人发起 S 上要审批的写，调用立即返回「待审批」；后台跑一轮后，假飞书收到一次同步实例请求（PENDING、`instance_id` 是单号、只有另一位审批人的一条任务、带同意和拒绝两个快捷操作、两端链接都是 `approvalBaseUrl/<单号>`、`display_method` 为 SIDEBAR、发起人只有 `user_name`），和一次发给这位审批人的模板 1028 机器人消息（带回调地址和口令）；任务和消息的 `action_context` 都等于按「接口」第 4 节算出的任务签名。
 2. 同步请求和机器人消息里有系统名、工具名、北京时间到分钟的过期时间，摘要按键名排序、最多 5 项，超过 100 字的值截断加「…」。
-3. 参数里被抹的字段只显示「已隐藏」；参数值里的 Markdown 链接写法、星号、换行在请求里已经转义或替换。
+3. 参数里被抹的字段只显示「已隐藏」；参数值里有 Markdown 链接写法、星号、换行和一个 `https://` 网址时：同步请求的 `form` 里换行变空格、没有加 `\`；机器人消息的 `summaries` 里符号前加了 `\`、换行变空格、`://` 变成 `：//`。
 4. 同一个人用同样参数在过期前再调一次，发件箱不多行，假飞书不再收到请求。
 5. 这些情况发件箱里没有同步行：没配 `feishuApproval`；租户不在名单里；系统 S 在名单里没有发起人以外的审批人；不需要审批的写、读、被拒的调用。
 6. 用正确的口令和密钥加密一个 APPROVE 回调（操作人是那位审批人、`action_context` 是这条任务的 `taskContext`），卡片形状（只有 `user_id`、`message_id`、`action_context`，`message_id` 是超过 2^53 的数字）和待办形状（另有 `approval_code`、`instance_id`、`task_id`）各测一次：回调返回 200，单子变已批准，审计导出里有一条审批决定，审批人是名单里他的 Mortise 编号；发起人再调，写操作执行。
@@ -210,7 +210,7 @@ export type FeishuCallback = { kind: "action"; action: "approved" | "denied"; fe
 20. 工具列在 `pageOnly` 里时：同步请求的任务不带快捷操作，机器人消息不带 `action_callback`；即使发来一个口令、加密、任务签名都正确的 APPROVE 回调，也返回 400、单子状态不变；在审批页照常能批。
 
 ## 开放问题
-1. 探针 P1 到 P5 还没跑，要 owner 开权限、准备隧道后逐个批准；P1 是关口，免费版不能用三方审批就整份重来。批 ready 之前跑完 P1 到 P4，P5 可以放到走查时。结果照 evidence.md 各探针的「结果是 X 就改什么」改这份 spec。
+1. P1 到 P4 已跑完（2026-12-06），结果和据此做的改动见 evidence.md。剩 P5（侧边栏里登录审批页、卡片「查看详情」在电脑端走系统浏览器），放到走查时跑。
 2. （已定）回调成功时回 HTTP 200 加 `{"code":0}`，P3 实测，见「接口」第 6 节。
 3. 要不要再只收飞书出口 IP 发来的回调：P3 里 4 次回调来自 4 个不同的 IP，有 IPv4 也有 IPv6，还没和飞书公布的出口 IP 清单比对。比对后都在清单里就写成以后的一份 spec，否则不做。
 4. 飞书免费版这个月的调用量上限：owner 在管理后台「费用中心 > 权益数据」看一眼就能定，写进 evidence.md 的 E9 和「代价和已知限制」。
