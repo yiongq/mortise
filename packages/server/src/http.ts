@@ -27,7 +27,7 @@ import {
   protectedResource,
 } from "./mcp-auth.js";
 import { compileToolInput } from "./tool-schema.js";
-import { TOOL_RESULT_SCHEMA, safeToolResult, toMcpToolResult } from "./tool-results.js";
+import { MCP_TOOL_RESULT_SCHEMA, safeToolResult, toMcpToolResult } from "./tool-results.js";
 import { buildOpenApi, type OpenApiDialect } from "./openapi.js";
 import { freshTraceId, logRequest, type RequestLog } from "./safe-log.js";
 import { createTelemetry, type Telemetry } from "./telemetry.js";
@@ -46,6 +46,41 @@ const MAX_HEADERS = 16 * 1024;
 const MAX_ACTOR_TOKEN = 8 * 1024;
 const MAX_BODY = 1024 * 1024;
 const ERROR_TEXT = "Request failed";
+
+const IDEMPOTENCY_KEY = /^[\x21-\x2b\x2d-\x7e]+$/;
+const KEY_ARGUMENT = "idempotency_key";
+const KEY_ARGUMENT_SCHEMA = {
+  type: "string",
+  minLength: 1,
+  maxLength: 128,
+  pattern: "^[\\x21-\\x2b\\x2d-\\x7e]+$",
+};
+const KEY_ARGUMENT_NOTE =
+  "idempotency_key（可选）：防重值，24 小时内有效。同一次请求重试时填同一个值；要再提交一条新的请求时换一个新值，比如新的 UUID。";
+const STATUS_TOOL = {
+  name: "mortise_approval_status",
+  description:
+    "查一张审批单的状态。只读，不会执行任何写入。写工具返回 pending 时给的 approvalId 填在这里。状态是 approved 且 consumed 为 false 时，由提交这条请求的人本人（不是审批人）用原来的参数和原来的 idempotency_key 再调一次那个写工具，才会执行；再调时如果得到 idempotency_conflict，换一个新的 idempotency_key 重新提交。状态是 expired 或 denied 时，要重新提交。",
+  inputSchema: {
+    type: "object",
+    properties: { approval_id: { type: "string", minLength: 1, maxLength: 64 } },
+    required: ["approval_id"],
+    additionalProperties: false,
+  },
+};
+
+function properties(schema: unknown): Record<string, unknown> {
+  const value = (schema as { properties?: unknown }).properties;
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+}
+
+/** The input schema MCP lists for a write tool: the connector's own plus the optional key. */
+function withKeyArgument(schema: unknown): Record<string, unknown> {
+  return {
+    ...(schema as Record<string, unknown>),
+    properties: { ...properties(schema), [KEY_ARGUMENT]: KEY_ARGUMENT_SCHEMA },
+  };
+}
 
 export type RegisteredTool = {
   connector: Connector;
@@ -72,6 +107,8 @@ export interface HttpServiceOptions {
   ready?: () => Promise<boolean>;
   telemetry?: Telemetry;
   web?: WebRouteDependencies;
+  /** The clock mortise_approval_status reads to tell an approval that ran out. */
+  now?: () => Date;
 }
 
 type HttpVariables = {
@@ -303,6 +340,13 @@ export function createHttpApp(options: HttpServiceOptions) {
       throw new Error("Invalid tool registry.");
   if (config.oauth?.tools.some((name) => !registry.has(name)))
     throw new Error("Invalid tool registry.");
+  for (const [name, item] of registry)
+    if (
+      name === STATUS_TOOL.name ||
+      (item.spec.effect === "write" &&
+        Object.hasOwn(properties(item.compiled.jsonSchema), KEY_ARGUMENT))
+    )
+      throw new Error(`reserved_name ${name}`);
   // Built and checked once, before any port opens; requests never shape it.
   const resource = config.oauth ? protectedResource(config.oauth) : undefined;
   const oidc = oidcOrganizations(config).length > 0;
@@ -532,7 +576,7 @@ export function createHttpApp(options: HttpServiceOptions) {
           const raw = c.req.header("idempotency-key");
           if (raw !== undefined) {
             const trimmed = raw.replace(/^[\t ]+|[\t ]+$/g, "");
-            if (trimmed && (trimmed.length > 128 || !/^[\x21-\x2b\x2d-\x7e]+$/.test(trimmed))) {
+            if (trimmed && (trimmed.length > 128 || !IDEMPOTENCY_KEY.test(trimmed))) {
               response = jsonError("invalid_request", 400, traceId);
               return response;
             }
@@ -635,51 +679,110 @@ export function createHttpApp(options: HttpServiceOptions) {
           { capabilities: { tools: {} } },
         );
         server.setRequestHandler("tools/list", async () => ({
-          tools: [...allowed()].map(([name, item]) => ({
-            name,
-            description: item.spec.description,
-            inputSchema: item.compiled.jsonSchema as Tool["inputSchema"],
-            outputSchema: TOOL_RESULT_SCHEMA as Tool["outputSchema"],
-          })),
+          tools: [
+            ...[...allowed()].map(([name, item]) => {
+              const write = item.spec.effect === "write";
+              return {
+                name,
+                description: write
+                  ? `${item.spec.description}\n${KEY_ARGUMENT_NOTE}`
+                  : item.spec.description,
+                inputSchema: (write
+                  ? withKeyArgument(item.compiled.jsonSchema)
+                  : item.compiled.jsonSchema) as Tool["inputSchema"],
+                outputSchema: MCP_TOOL_RESULT_SCHEMA as Tool["outputSchema"],
+              };
+            }),
+            {
+              ...STATUS_TOOL,
+              inputSchema: STATUS_TOOL.inputSchema as Tool["inputSchema"],
+              outputSchema: MCP_TOOL_RESULT_SCHEMA as Tool["outputSchema"],
+            },
+          ],
         }));
         server.setRequestHandler("tools/call", async (request) => {
           const name = request.params.name;
-          const item = allowed().get(name);
-          if (!item) throw new ProtocolError(INVALID_PARAMS, "Tool unavailable");
+          const item = name === STATUS_TOOL.name ? undefined : allowed().get(name);
+          if (!item && name !== STATUS_TOOL.name)
+            throw new ProtocolError(INVALID_PARAMS, "Tool unavailable");
           const toolSpan = telemetry.startTool(name, requestSpan);
           toolSpan.setAttribute("tool.name", name);
+          const finish = (result: ToolResult, code?: "idempotency_conflict") => {
+            const mapped = toMcpToolResult(result, traceId, code) as CallToolResult;
+            const kind = mapped.isError ? "error" : result.kind;
+            c.set("resultKind", kind);
+            toolSpan.setAttribute("result.kind", kind);
+            return server.projectCallToolResult(mapped, MCP_TOOL_RESULT_SCHEMA);
+          };
+          const invalid = () => finish({ kind: "error", message: "参数错误", traceId });
+          const failed = (code?: "idempotency_conflict") =>
+            finish({ kind: "error", message: "工具执行失败", traceId }, code);
           try {
+            let input: unknown = request.params.arguments;
+            if (!item) {
+              const id = (input as { approval_id?: unknown } | undefined)?.approval_id;
+              if (
+                Object.keys(input ?? {}).some((key) => key !== "approval_id") ||
+                typeof id !== "string" ||
+                id.length < 1 ||
+                id.length > 64
+              )
+                return invalid();
+              try {
+                const view = await approvals.getApproval(auth.principal, id);
+                if (!view)
+                  return finish({ kind: "ok", data: { status: "not_found" }, maskedFields: [] });
+                const consumed = view.consumedAt !== undefined;
+                const ranOut =
+                  view.status === "approved" &&
+                  !consumed &&
+                  new Date(view.expiresAt).getTime() <= (options.now?.() ?? new Date()).getTime();
+                return finish({
+                  kind: "ok",
+                  data: {
+                    status: ranOut ? "expired" : view.status,
+                    tool: view.tool,
+                    expiresAt: view.expiresAt,
+                    ...(view.decidedAt === undefined ? {} : { decidedAt: view.decidedAt }),
+                    consumed,
+                  },
+                  maskedFields: [],
+                });
+              } catch {
+                return failed();
+              }
+            }
+            let idempotencyKey: string | undefined;
+            if (
+              item.spec.effect === "write" &&
+              input !== null &&
+              typeof input === "object" &&
+              Object.hasOwn(input, KEY_ARGUMENT)
+            ) {
+              const { [KEY_ARGUMENT]: key, ...rest } = input as Record<string, unknown>;
+              if (typeof key !== "string" || key.length > 128 || !IDEMPOTENCY_KEY.test(key))
+                return invalid();
+              idempotencyKey = key;
+              input = rest;
+            }
             let args: Record<string, unknown>;
             try {
-              args = item.compiled.parse(request.params.arguments);
+              args = item.compiled.parse(input);
             } catch {
-              const result: ToolResult = { kind: "error", message: "参数错误", traceId };
-              c.set("resultKind", "error");
-              toolSpan.setAttribute("result.kind", "error");
-              return server.projectCallToolResult(
-                toMcpToolResult(result, traceId) as CallToolResult,
-                TOOL_RESULT_SCHEMA,
-              );
+              return invalid();
             }
-            let result: ToolResult;
             try {
-              result = await governance.invoke(item.connector, auth.principal, {
-                tool: name,
-                args,
-                traceId,
-              });
-              const mapped = toMcpToolResult(result, traceId) as CallToolResult;
-              const kind = mapped.isError ? "error" : result.kind;
-              c.set("resultKind", kind);
-              toolSpan.setAttribute("result.kind", kind);
-              return server.projectCallToolResult(mapped, TOOL_RESULT_SCHEMA);
-            } catch {
-              result = { kind: "error", message: "Tool execution failed", traceId };
-              c.set("resultKind", "error");
-              toolSpan.setAttribute("result.kind", "error");
-              return server.projectCallToolResult(
-                toMcpToolResult(result, traceId) as CallToolResult,
-                TOOL_RESULT_SCHEMA,
+              return finish(
+                await governance.invoke(item.connector, auth.principal, {
+                  tool: name,
+                  args,
+                  traceId,
+                  ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+                }),
+              );
+            } catch (error) {
+              return failed(
+                error instanceof IdempotencyConflictError ? "idempotency_conflict" : undefined,
               );
             }
           } finally {

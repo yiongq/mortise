@@ -235,7 +235,10 @@ test("12 验收 4: 合法令牌的工具交集、Principal 和日志 integration
     const reviewer = token("a", "approver", { sub: APPROVER_A });
     const client = await modern(s.base, requester);
     try {
-      expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(["demo_read"]);
+      expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual([
+        "demo_read",
+        "mortise_approval_status",
+      ]);
       const read = await client.callTool({ name: "demo_read", arguments: { id: "a-own" } });
       expect(read.structuredContent).toMatchObject({ kind: "ok", data: { value: "a-value" } });
     } finally {
@@ -247,10 +250,12 @@ test("12 验收 4: 合法令牌的工具交集、Principal 和日志 integration
       role: "requester",
       via: "casdoor-mcp",
     });
-    // The reviewer role allows no demo tool, so the intersection is empty.
+    // The reviewer role allows no demo tool, so only the built-in status tool is listed.
     const other = await modern(s.base, reviewer);
     try {
-      expect((await other.listTools()).tools).toEqual([]);
+      expect((await other.listTools()).tools.map((tool) => tool.name)).toEqual([
+        "mortise_approval_status",
+      ]);
     } finally {
       await other.close();
     }
