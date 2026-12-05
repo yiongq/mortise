@@ -90,7 +90,7 @@ python3 -I mortise_fetch.py --out <目录> --tables <表名,表名,...> [--site-
 退出码：0 至少一张表取到；10 缺凭据；11 地址不合要求；12 工厂时区定不下来；13 Mortise 回 401 或 403；14 一张表都没取到
 ```
 
-- 先查环境变量和地址，不合要求就退出，一个请求都不发。https 一律校验证书和主机名，不提供关掉校验的开关（信任的根证书用 Python 默认的，测试里用 `SSL_CERT_FILE` 指向测试 CA）。代理只认一种情况：`MORTISE_URL` 是 https，Mortise 的主机不在 `NO_PROXY` 里（按 Python 标准库 `urllib.request.proxy_bypass_environment` 的规则判，不看系统代理设置），而且 `HTTPS_PROXY` 是 `http://` 开头、主机字面是 `127.0.0.1`、`::1`、`localhost` 的地址（大写变量没设时才看小写的 `https_proxy`、`no_proxy`）；这时用 CONNECT 建隧道连 Mortise，CONNECT 请求里只带代理地址里的用户名口令（放进 `Proxy-Authorization`），不带两个 Mortise 凭据；代理对 CONNECT 回的不是 2xx 时，这张表记 `failed`（连不上），不算 Mortise 的 401、403。其余情况一律不用环境变量里的代理（`HTTP_PROXY`、`ALL_PROXY`、非回环的 `HTTPS_PROXY` 等），直连。代理地址和它的口令同凭据一样不进文件、输出和报错。不跟重定向，单次时限 30 秒。
+- 先查环境变量和地址，不合要求就退出，一个请求都不发。https 一律校验证书和主机名，不提供关掉校验的开关（信任的根证书用 Python 默认的，测试里用 `SSL_CERT_FILE` 指向测试 CA）。代理只认一种情况：`MORTISE_URL` 是 https，Mortise 的主机不在 `NO_PROXY` 里（取大写优先的那个值，作为 `proxies={"no": 值}` 传给 Python 标准库的 `urllib.request.proxy_bypass_environment` 判，不看系统代理设置），而且 `HTTPS_PROXY` 是 `http://` 开头、主机字面是 `127.0.0.1`、`::1`、`localhost` 的地址（大写变量没设时才看小写的 `https_proxy`、`no_proxy`）；这时用 CONNECT 建隧道连 Mortise，CONNECT 请求里只带代理地址里的用户名口令（放进 `Proxy-Authorization`），不带两个 Mortise 凭据；代理对 CONNECT 回的不是 2xx 时，这张表记 `failed`（连不上），不算 Mortise 的 401、403。其余情况一律不用环境变量里的代理（`HTTP_PROXY`、`ALL_PROXY`、非回环的 `HTTPS_PROXY` 等），直连。代理地址和它的口令同凭据一样不进文件、输出和报错。不跟重定向，单次时限 30 秒。
 - 先取 `site_profile`（定工厂时区），再按 `--tables` 的顺序给其余每张表发一次（`site_profile` 只取一次） `POST <MORTISE_URL>/api/v1/tools/<工具名>`，请求体 `{"limit": 500}`。应答怎么记：
 
 | 应答 | 这张表的状态 | 写不写 CSV |
