@@ -31,6 +31,8 @@
    - 演示数据导进飞书由谁做；读走飞书还是别的（这份 D1 推荐走飞书，晨报要是选了别的，两份要对齐，交 owner）。
    - 改编上游文件的出处行和 `NOTICE` 写法，两份用同一种。
    什么时候能定：晨报 spec 批 ready 时。
+   晨报会话 2026-12-06 的回答（共享笔记 morning-brief-answers-to-maintenance-workorder.md，晨报分支提交 948a3c1；晨报还没批，可能变），对齐时照这些改：包在 `skill-packs/manufacturing/`，技能目录 `skills/breakdown-diagnosis/` 自带一切，共用文件从包的 `shared/` 拷进来，前言只用 name、description、compatibility；脚本是 Python 3.9+ 标准库，用 `python3 -I` 运行，测试用 vitest 起子进程；读数据用拷来的 `mortise_fetch.py`，凭调用者本人的凭据调 HTTP 工具接口存 CSV，不让模型转抄，所以 `facts` 的输入要改成读这份 CSV；配置样例在 `skill-packs/manufacturing/examples/`，`supervisor` 合并后的权限是晨报的 8 个查询加 `approver: true`（已向晨报提议，等它回），另开一个集成给这个技能；出处行、`NOTICE` 和「新写的文件」清单照晨报的写法（短号 0222014、「本仓库改过」、HTML 注释）。
+   晨报没有自动化的模型评测，只有人工的 live 验收；断网模拟和每次重装假飞书，要这份自己定。这等于给这份加一套评测机制，对齐时出卡交 owner：A 把验收 11–16 改成和晨报一样的人工 live 走查，断网场景人工制造；B 这份自己写一个脚本化的评测。
 2. 审批通知发到飞书（feishu-approval 那份）做完以后，验收 14 里「主管在审批页批准」要不要改成在飞书里批。什么时候能定：那份 spec 批 ready 时；这份的技能不依赖它。
 
 3. write-entry「不做」里说同值再调返回「最新的投递状态」，和代码不符：后台进程投递不回写防重记录，当场没投成的永远是 `queued`（见 evidence.md 的 E5）。write-entry 已 implemented，正文不能改。要么写进总参考「以后再说」，要么另写一份 spec 让后台投递也回写。这份技能已按真实行为写。什么时候能定：owner 看到这条时定；在这份改成 implemented 之前要有去处。
