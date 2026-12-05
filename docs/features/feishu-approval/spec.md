@@ -1,6 +1,7 @@
 # feishu-approval
 
-Status: draft
+Status: ready
+Approved: ready · 2026-12-06 · 「feishu-approval 改 ready」 · 对话
 Tier: heavy — 碰凭据（飞书应用密钥、回调口令和加密密钥）和审批权，审批内容要进飞书，还要先实测飞书审批的真实行为
 
 ## 给你看的一页
