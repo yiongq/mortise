@@ -90,3 +90,4 @@
 单点核对：f4d03a2 · 新上下文评审看了 `git diff 0703f3d f4d03a2`（记 owner「都按推荐」、总参考「以后再说」加一行、supervisor 带 approver） · 通过（另提 2 条措辞建议：D2 不该写成已确认、档位要留 D1=A 前提，在 c5c0732 改了）
 单点核对：c5c0732 · 同一评审看了 `git diff f4d03a2 c5c0732` · 通过
 单点核对：6f3e9f2 · 同一评审看了 `git diff 487cbe7 6f3e9f2`（记 owner「D1=A，D4=A」） · 通过（建议 plan 步骤 1 注明 D2 转告待确认，已在同一提交里补）
+单点核对：a57b7bf · 同一评审看了 `git diff 703c4e1 a57b7bf`（记 owner 确认 D2 转告那条） · 通过
