@@ -37,6 +37,8 @@ const TYPE_EXPORTS = [
   "WebSessionStore",
 ];
 const CONTRACT_TYPES = [
+  "ApprovalSync",
+  "ApprovalSyncMessage",
   "Connector",
   "DeliveryOutcome",
   "Governance",

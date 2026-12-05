@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { appendAudit, type AuditSigner } from "./audit-chain.js";
 import {
+  APPROVAL_SYNC_PREFIX,
   approvalGate,
   consumeApproval,
   createApprovalDesk,
+  insertApprovalSync,
   type ApprovalDesk,
   type ApprovalView,
 } from "./approvals.js";
@@ -40,7 +42,15 @@ import { checkInFlightLimits, createInFlightLimiter, type InFlightLimits } from 
 import { roleHasApprovalRule, roleHasGradedRule, withSystemRole, type RoleRule } from "./rbac.js";
 import { withTenantTx } from "./tenant-tx.js";
 import { createTx, TxStatementError, verifyConnection } from "./tx.js";
-import type { Connector, Governance, Principal, ToolCall, ToolResult, Tx } from "./types.js";
+import type {
+  ApprovalSync,
+  Connector,
+  Governance,
+  Principal,
+  ToolCall,
+  ToolResult,
+  Tx,
+} from "./types.js";
 
 export { IdempotencyConflictError } from "./idempotency.js";
 export { loadRbacConfig } from "./rbac.js";
@@ -60,6 +70,8 @@ export interface GovernanceOptions {
    */
   inFlight?: Partial<InFlightLimits>;
   now?: () => Date;
+  /** Mirrors new and decided approvals elsewhere through the outbox; leave out to mirror nothing. */
+  approvalSync?: ApprovalSync;
 }
 type Refusal = Extract<ToolResult, { kind: "refusal" }>;
 type Ok = Extract<ToolResult, { kind: "ok" }>;
@@ -248,7 +260,8 @@ export function createGovernance(o: GovernanceOptions): Governance & ApprovalDes
                 m.system !== ctx.connector.system ||
                 !ctx.connector.deliver ||
                 typeof m.operation !== "string" ||
-                !m.operation.trim()
+                !m.operation.trim() ||
+                m.operation.startsWith(APPROVAL_SYNC_PREFIX)
               )
                 throw new TxStatementError();
               const payloadJson = canonicalJson(m.payload);
@@ -437,6 +450,14 @@ export function createGovernance(o: GovernanceOptions): Governance & ApprovalDes
         if (gate.kind === "approved") return { kind: "execute", approval: gate.approval };
         const id = gate.approval.id;
         if (gate.kind === "pending") {
+          if (options.approvalSync)
+            await insertApprovalSync(
+              client,
+              ctx.principal.tenantId,
+              gate.approval,
+              options.approvalSync.onPending(ctx.principal.tenantId, gate.approval),
+              now,
+            );
           await auditIn(
             client,
             { ...ctx, now },
@@ -687,6 +708,7 @@ export function createGovernance(o: GovernanceOptions): Governance & ApprovalDes
       signer: options.signer,
       now: options.now,
       lockTimeoutMs: options.lockTimeoutMs,
+      ...(options.approvalSync ? { approvalSync: options.approvalSync } : {}),
     }),
     allowedTools(c, p) {
       const binding = bindings.get(c.system);
