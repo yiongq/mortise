@@ -3,6 +3,13 @@
 一句话：企业 Agent 治理底座，管住 AI 在企业系统里能做什么；行业技能包插在它上面。
 
 ## 目标和不做
+给谁用：公司，按产品做，不是演示（见下面「定位」）。
+典型场景：
+- 晨报：工厂主管让 AI 汇总产线数据，只读，按调用者本人的权限过滤。
+- 故障诊断并起草保养工单：AI 查数据给出诊断、起草工单，经审批后才写入系统。
+怎样算成功：在托管的试用实例上，外人能自己走完一遍：读数据、发起写操作、审批、查审计。
+不做什么：见下面「搬迁范围」和「没有沿用的旧规矩」两段。
+
 定位：Mortise 是企业 Agent 治理底座，管住 AI 在企业系统里能做什么。底座是核心：按调用者本人权限判定、写操作先审批、同样的请求不重复执行、每一步进签名审计链。给公司用，按产品做，不是演示。
 
 技能包：插在底座上，以 Anthropic 开源的技能包为基础，按国内法规准则和业务系统做适配，不是简单翻译成中文。owner 点名的两个来源：`anthropics/knowledge-work-plugins`（2026-12-04 核实：公开，Apache-2.0）和 Claude for Manufacturing（2026-12-04 核实：开源，Apache-2.0，在 `anthropics/claude-plugins-official` 仓库的 `plugins/claude-for-manufacturing/` 目录下，2026-11-12 加入，带独立的 LICENSE 文件；不是一个单独的仓库，所以按仓库名查不到。README 写明它是参考实现、不维护、不收贡献）。其它可改编的官方仓库：`anthropics/financial-services`、`claude-for-legal`、`claude-for-financial-advisors`（Apache-2.0）。抄进来时保留原文件头并列进 `NOTICE`（AGENTS.md 硬规矩）。
@@ -25,7 +32,7 @@
 
 原仓库「永远不做」的其余七条（SaaS 化、把审批幂等审计交给平台、搬平台源码、让模型算钱和日期、用真实个人信息、部分平台只写接入说明、编造用量）owner 还没说在这里成不成立，先不写。
 
-出处：owner 2026-12-04 对话。定位、技能包、接入三段是 owner 给的原文（核实情况是 agent 加的）；搬迁范围和旧规矩两段的原话是「后面可能会接个能用langGraph的功能还有 如果接入dify啥的 需要自定义对话界面 ，只要底座」「这四个是不做了的」，以及随后的澄清「我说迁移过来的内容 只有底座，或者你绝得以这个方向需要的内容」。
+出处：owner 2026-12-04 对话。定位、技能包、接入三段是 owner 给的原文（核实情况是 agent 加的）；搬迁范围和旧规矩两段的原话是「后面可能会接个能用langGraph的功能还有 如果接入dify啥的 需要自定义对话界面 ，只要底座」「这四个是不做了的」，以及随后的澄清「我说迁移过来的内容 只有底座，或者你绝得以这个方向需要的内容」。 典型场景和怎样算成功两项是 owner 2026-12-05 在对话里从选项中选的（「晨报」「故障诊断并起草工单」「外人能走通试用」），措辞是 agent 写的。
 
 ## 阶段表
 
@@ -35,6 +42,17 @@
 |---|---|---|---|---|
 | 0 | `00-baseline` | 记下现状和已被别处依赖的格式，不提新设计 | implemented | 无 |
 | 1 | `docs/features/systems-config`、`docs/features/factory-demo-data`、`docs/features/connector-settings`、`docs/features/feishu-connector`，其余待定 | 提议（owner 2026-12-04，整体还没定）：面向技能的统一写入入口，加工厂的两个技能：晨报（只读）、故障诊断并起草保养工单（经审批）。已开两份（owner 2026-12-04「开 A 和 E」）：按配置文件接系统；演示数据，行业定为半导体封测（owner 2026-12-04「半导体封测」）。这两份放在 features 下、不用两位编号，是为了避开旧用例名占着的编号 | systems-config：implemented；factory-demo-data：implemented；connector-settings：implemented；feishu-connector：implemented | 各自的 decisions.md |
+
+### 当前阶段的 spec
+阶段 1 现在包含的 spec。这张表只是计划：开工规则不看它，仍然只认 `Status: ready`。状态不在这里写，`--status` 从各份 spec 的页头读。阶段 1 其余的还没定，定了再加行。
+
+| spec | 依赖 |
+|---|---|
+| `features/systems-config` | 无 |
+| `features/factory-demo-data` | 无 |
+| `features/connector-settings` | systems-config |
+| `features/feishu-connector` | connector-settings |
+| `features/write-entry` | 无 |
 
 ## 以后再说
 这一节记说好以后回来做的事，每条一行，格式是：什么事 · 谁做 · 什么时候做或挡着什么 · 出处。挡着上线的事，第三栏写「挡上线」，`--status` 会单独列出来。
