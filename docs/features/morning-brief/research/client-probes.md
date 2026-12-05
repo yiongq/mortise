@@ -30,4 +30,4 @@ codex exec -c 'mcp_servers.mortise.url="http://127.0.0.1:<端口>/mcp"' \
 用一个 10 行的 Python 脚本模仿取数：`urllib` 带两个请求头 POST 一次工具接口，把结果写成文件。
 - Codex `--sandbox workspace-write`：`URLError: [Errno 1] Operation not permitted`。加 `-c 'sandbox_workspace_write.network_access=true'` 后：成功，写出文件。
 - Claude Code（owner 的全局设置开着沙箱）连本机地址：成功。
-- 在开着沙箱的 Claude Code 会话里连外部主机：不经代理直连报 `[Errno 8] nodename nor servname provided`（域名解析都被拦）；经环境变量里的代理（`127.0.0.1` 上的端口，带一次性用户名口令）成功。`NO_PROXY` 含 `localhost`、`127.0.0.1`、`::1` 和私有网段。
+- 在开着沙箱的 Claude Code 会话里连外部主机（测的是 `https://github.com`，它在 owner 沙箱的 `allowedDomains` 里；不在名单里的主机没测）：不经代理直连报 `[Errno 8] nodename nor servname provided`（域名解析都被拦）；经环境变量里的代理（`127.0.0.1` 上的端口，带一次性用户名口令）成功。`NO_PROXY` 含 `localhost`、`127.0.0.1`、`::1` 和私有网段。
