@@ -325,14 +325,46 @@ export function createGovernance(o: GovernanceOptions): Governance & ApprovalDes
     const record = await withTenantTx(
       options.pool,
       ctx.principal.tenantId,
-      (client) => {
+      async (client) => {
         const now = options.now();
-        return lookupRecord(client, {
+        const found = await lookupRecord(client, {
           tenantId: ctx.principal.tenantId,
           callerId: ctx.principal.userId,
           key: ctx.key,
           notBefore: new Date(now.getTime() - options.idempotencyTtlMs),
         });
+        // The worker settles a queued delivery on the outbox row only; read it here, store nothing.
+        const queued = found?.writes?.filter((write) => write.status === "queued") ?? [];
+        if (!found?.writes || !queued.length) return found;
+        const { rows } = await client.query<{
+          id: string;
+          status: "pending" | "delivered" | "failed";
+          response: unknown;
+        }>(
+          `SELECT o.id, o.status,
+             (SELECT a.response FROM biz.outbox_attempts a
+              WHERE a.tenant_id = o.tenant_id AND a.outbox_id = o.id
+                AND a.phase = 'result' AND a.outcome = 'delivered'
+              ORDER BY a.attempt DESC LIMIT 1) AS response
+           FROM biz.outbox o WHERE o.tenant_id = $1 AND o.id = ANY($2::uuid[])`,
+          [ctx.principal.tenantId, queued.map((write) => write.outboxId)],
+        );
+        const current = new Map(rows.map((row) => [row.id, row]));
+        return {
+          ...found,
+          writes: found.writes.map((write) => {
+            const row = write.status === "queued" ? current.get(write.outboxId) : undefined;
+            if (!row || row.status === "pending") return write;
+            return {
+              outboxId: write.outboxId,
+              system: write.system,
+              status: row.status,
+              ...(row.status === "delivered" && row.response !== null
+                ? { response: row.response }
+                : {}),
+            };
+          }),
+        };
       },
       { readOnly: true, lockTimeoutMs: options.lockTimeoutMs },
     );
