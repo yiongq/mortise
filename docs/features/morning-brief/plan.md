@@ -1,8 +1,8 @@
 # morning-brief · plan
 
 ## 当前 / 需要你
-当前：spec 是 ready。探针 P2、P3 跑完了，都通了（evidence.md）；Codex 的装法照结果写清了，记了修订记录。实测发现开着沙箱的 Claude Code 连远程 Mortise 时取数脚本连不上，出了卡 D5。
-需要你：回 decisions.md 的 D5（★A：只在 https 加本机回环代理时走代理）。它不挡步骤 4 到 7，演示在本机地址上跑；只影响取数脚本里一个判断和 README 一段。
+当前：spec 是 ready，D1–D5 都定了。探针 P2、P3 跑完；D5=A 已改进 spec（取数脚本可以走本机回环上的 https 隧道代理），记了修订记录。下一步是步骤 4：包骨架和格式检查。
+需要你：没有。PR yiongq/mortise#13 是只有文档的 spec，CI 绿了你可以合；实现另开分支接着做。
 
 ## 步骤
 - [x] 1. owner 回决策卡和档位；按回答改 spec。D2 选 A 时，在总参考「以后再说」或新 spec 里登记「演示数据装进飞书」
@@ -18,7 +18,7 @@
 - [ ] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-06：跑了探针 P2、P3（本机 Postgres 要口令，服务端用真的 HTTP 入口和身份验证、治理层换成桩），结果在 evidence.md 和 `research/client-probes.md`。spec 第 1 节规则 9 的 Codex 装法改清楚了，开放问题加了第 3 条，decisions.md 加了 D5。下一步：步骤 4（包骨架和格式检查），D5 等 owner。
+2026-12-06：owner 定 D5=A，spec 第 2 节、验收 11 等五处照改，修订记录记了。探针记录在 evidence.md 和 `research/client-probes.md`。下一步：步骤 4（包骨架和格式检查）；取数脚本实现时用真的 Claude Code 沙箱补测「不在 allowedDomains 的主机被拒」（开放问题 3）。
 
 ## Open
 1. 计算脚本自检不过的退出码 2 和 Python 参数错的退出码相同（复审建议）：实施改编 `pulse_compute.py` 时看要不要换成专用退出码，换了就在修订记录里记一行。
