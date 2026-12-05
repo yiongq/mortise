@@ -27,6 +27,7 @@ const TYPE_EXPORTS = [
   "FailedDeliveryReader",
   "FailedDeliveryView",
   "GovernanceOptions",
+  "OperationDeliver",
   "RbacConfig",
   "RetryPolicy",
   "RoleRule",
