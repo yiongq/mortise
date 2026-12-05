@@ -1,12 +1,12 @@
 # feishu-approval · plan
 
 ## 当前 / 需要你
-当前：spec 按「在飞书审批应用里批」重写完，加了每条任务的签名和 D6（高风险工具只能在审批页批），还是 draft。owner 已整批按推荐回了 D1 到 D6，D3 还差一行「D3=A」；下一步是步骤 3（探针，P1 是能不能做的关口）。
-需要你：一是 D3 单独回一行「D3=A」（同步进飞书的摘要收不回，算难退）；二是确认档位 heavy（理由：碰凭据和审批权，审批内容要进飞书，还要先实测飞书审批）；三是为探针 P1 在飞书开发者后台给应用「Mortise」开通 `approval:external_approval`、`approval:external_instance`、`approval:approval:readonly` 并发布新版本，告诉我你的飞书 `user_id`（管理后台成员详情里有），我再问你批不批跑 P1。实现到步骤 11 前，还要你生成回调口令、加密密钥、签名密钥三个随机值放进钥匙串（runbook 会写命令）。
+当前：spec 按「在飞书审批应用里批」重写完，加了每条任务的签名和 D6（高风险工具只能在审批页批），还是 draft。owner 已回 D1 到 D6，全按推荐（D3 另单独确认）；下一步是步骤 3（探针，P1 是能不能做的关口）。
+需要你：一是确认档位 heavy（理由：碰凭据和审批权，审批内容要进飞书，还要先实测飞书审批）；二是为探针 P1 在飞书开发者后台给应用「Mortise」开通 `approval:external_approval`、`approval:external_instance`、`approval:approval:readonly` 并发布新版本，告诉我你的飞书 `user_id`（管理后台成员详情里有），我再问你批不批跑 P1。实现到步骤 11 前，还要你生成回调口令、加密密钥、签名密钥三个随机值放进钥匙串（runbook 会写命令）。
 
 ## 步骤
 - [x] 1. 起草 spec、plan、evidence、决策卡；owner 改成在飞书审批应用里批后重写，依赖的飞书事实重读一手文档
-- [ ] 2. owner 回决策卡 D1 到 D6；选了非推荐项的，照那张卡的代价改 spec（D2 选 B、C 时先补核通讯录和网页授权的文档）
+- [x] 2. owner 回决策卡 D1 到 D6；选了非推荐项的，照那张卡的代价改 spec（D2 选 B、C 时先补核通讯录和网页授权的文档）
 - [ ] 3. 探针 P1（关口）、P2、P3、P4（每个先问 owner），结果填进 evidence.md，照「结果是 X 就改什么」改 spec；owner 在管理后台看月调用量上限，写进 E9
 - [ ] 4. evidence.md 的 E1 到 E9 派一个没参与起草的子 agent 对抗核查，结论填进各条的「核查」
 - [ ] 5. 挑刺评审（含测试视角和安全视角），带证据的发现修进 spec；再做可测性试译，清单逐条处置；记录进 log.md。之后请 owner 批 ready
@@ -23,7 +23,7 @@
 
 ## 交接
 2026-12-06：owner 看了第一版（只发群提醒、去网页批）说不对，要在飞书「审批」应用里批，于是整份重写：spec、plan、evidence、decisions 都是新版，Status 是 draft。没跑任何探针，没真调飞书，没读钥匙串。E1 到 E9 是起草的会话自己读的一手文档，还没有对抗核查。没改总参考「当前阶段的 spec」那张表。下一步：等 owner 回决策卡、开权限、给 `user_id`。
-同日再补：owner 说 D1 到 D6「都按推荐」，结果填进 decisions.md；D3 选错难退，等 owner 单独一行确认。spec 正文本来就按推荐写，不用改。
+同日再补：owner 说 D1 到 D6「都按推荐」，结果填进 decisions.md；D3 选错难退，owner 随后单独回了「D3=A」。spec 正文本来就按推荐写，不用改。
 同日补：owner 担心回调只靠口令和密钥，于是加了每条任务的 HMAC 签名（必做，密钥 `FEISHU_APPROVAL_CONTEXT_KEY` 只在 Mortise）、验收 20 和决策卡 D6；P3 加了核 `action_context` 原样带回和来源 IP。
 
 ## Open
