@@ -1,7 +1,7 @@
 # write-entry · plan
 
 ## 当前 / 需要你
-当前：实现在 `9f1f2f2`，第一轮评审（三个视角加汇总，记录在 `0961712`）结论不通过：3 条 major，都是测试守得不够。修复在 `0214f87`（补测试断言、验收 13 的超时、验收 8 的 spec 修订、状态工具说明里点明发起人），等复审。分支 `write-entry` 只在本地，没推。
+当前：实现在 `9f1f2f2`，评审修复在 `0214f87`。独立评审两轮：第一轮不通过（3 条 major，都是测试守得不够），第二轮复审通过（记录在 `0896372`，审过 `7259fdb`，`caf9f79` 单点核对通过）。`spec-check` 拦 0 条。步骤 9 只差 `pnpm test:pg` 没在本机跑。分支 `write-entry` 只在本地，没推。下一步是步骤 10 的走查。
 需要你：
 1. 看一眼状态工具说明的新写法（spec「接口」第 3 节）：「由提交这条请求的人本人（不是审批人）用原来的参数……再调一次」。不同意就说，我换回去。
 2. 找个时间在场跑探针 P2（用你的 Claude Code 连本机服务，看模型会不会自己填防重值）。
@@ -21,7 +21,7 @@
 - [ ] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-05：步骤 3 到 8 做完并提交（`9f1f2f2`），`packages/core` 没动。步骤 9 做到一半：第一轮评审记录在 log.md（审过 `9f1f2f2`，不通过），修复在 `0214f87`，只改了测试、`packages/server/src/http.ts` 里状态工具的说明文字和 spec（验收 8、「接口」第 3 节，各有一行修订记录）。`pnpm check` 在沙箱里只剩 AGENTS.md 写的那条 `cli.test.ts` 已知失败。`python3 .sdd/spec-check.py --mutants` 要在沙箱外跑（要建临时 worktree）。下一步：派复审只看 `9f1f2f2..0214f87` 的增量，带上处置清单；通过后做步骤 10 的走查。探针 P2 还没跑，等 owner。
+2026-12-05：步骤 3 到 8 做完（`9f1f2f2`），`packages/core` 没动。步骤 9 的评审走完两轮，结论通过，记录和处置都在 log.md；修复（`0214f87`、`caf9f79`）只改了测试、`packages/server/src/http.ts` 里状态工具的说明文字和 spec（验收 8、验收 10 的例子日期、「接口」第 3 节，各有一行修订记录）。`pnpm check` 在沙箱里只剩 AGENTS.md 写的那条 `cli.test.ts` 已知失败；`pnpm test:pg` 没跑。`python3 .sdd/spec-check.py --mutants` 要在沙箱外跑（要建临时 worktree），56 个全红。下一步：owner 说推就推分支开 PR（CI 会跑 `pg`）；然后做步骤 10 的走查。探针 P2 还没跑，等 owner。
 
 ## Open
 1. `tests/server/write-entry.test.ts` 跑的时候会往标准输出打请求日志，和 `tests/server/http.test.ts` 一样，不影响结果。
