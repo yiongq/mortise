@@ -10,7 +10,7 @@
 - [x] 3. 探针 P1（关口）、P2、P3、P4（每个先问 owner），结果填进 evidence.md，照「结果是 X 就改什么」改 spec；owner 在管理后台看月调用量上限，写进 E9
 - [x] 4. evidence.md 的 E1 到 E9 派一个没参与起草的子 agent 对抗核查，结论填进各条的「核查」
 - [x] 5. 挑刺评审（含测试视角和安全视角），带证据的发现修进 spec；再做可测性试译，清单逐条处置；记录进 log.md。之后请 owner 批 ready
-- [ ] 6. 配置：`feishuApproval` 的解析和校验（含 `pageOnly`）、四个必需环境变量、`systems-check`。先写验收 14、15 的测试（用例名带「feishu-approval 验收 N」），看它红再写实现
+- [x] 6. 配置：`feishuApproval` 的解析和校验（含 `pageOnly`）、四个必需环境变量、`systems-check`。先写验收 14、15 的测试（用例名带「feishu-approval 验收 N」），看它红再写实现
 - [ ] 7. 核心入队（含验收 21、23）：`ApprovalSync` 接进 `approvalGate` 的待批路径和 `ApprovalDesk.decide`，防重值去重，保留 `approval_sync.` 操作名。先写验收 4、5 和 1、10 的核心部分测试，再实现
 - [ ] 8. 核心投递（含验收 22、24、25）：`createOutboxWorker` 的 `operations`、`only_if_undecided` 的检查、迁移 `0003`。先写验收 10、11、13 的核心部分测试（碰数据库权限的进 `test:pg`），再实现
 - [ ] 9. 服务端要同步什么：`createApprovalSync`、`taskContext`，审批人的算法、任务编号、任务签名、能不能一键批、参数摘要的抹、截、转义。先写验收 2、3 的测试，再实现
