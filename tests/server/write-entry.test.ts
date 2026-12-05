@@ -179,18 +179,22 @@ test("write-entry 验收 1: 工具列表里的防重值和内置工具", async (
     expect(tools.map((tool) => tool.name)).toEqual(["w", "r", STATUS]);
     const [w, r, status] = tools as [(typeof tools)[0], (typeof tools)[0], (typeof tools)[0]];
 
-    expect(Object.keys(w.inputSchema.properties!).sort()).toEqual(["idempotency_key", "note"]);
-    expect(w.inputSchema.properties!.idempotency_key).toEqual({
-      type: "string",
-      minLength: 1,
-      maxLength: 128,
-      pattern: "^[\\x21-\\x2b\\x2d-\\x7e]+$",
+    // 除了 properties 多一项，其余（required、additionalProperties 等）和原来的格式一样。
+    const base = compileToolInput(W.input).jsonSchema as { properties: Record<string, unknown> };
+    expect(Object.keys(base.properties)).toEqual(["note"]);
+    expect(w.inputSchema).toEqual({
+      ...base,
+      properties: {
+        ...base.properties,
+        idempotency_key: {
+          type: "string",
+          minLength: 1,
+          maxLength: 128,
+          pattern: "^[\\x21-\\x2b\\x2d-\\x7e]+$",
+        },
+      },
     });
-    expect(w.inputSchema.properties!.note).toEqual(
-      (compileToolInput(W.input).jsonSchema as { properties: Record<string, unknown> }).properties
-        .note,
-    );
-    expect(w.inputSchema.required ?? []).not.toContain("idempotency_key");
+    expect(w.inputSchema.required).toEqual(["note"]);
     expect(w.description).toBe(`写一条\n${KEY_NOTE}`);
 
     expect(r.description).toBe("查一下");
@@ -204,19 +208,23 @@ test("write-entry 验收 1: 工具列表里的防重值和内置工具", async (
     expect(mcp).toHaveLength(5);
     for (const [index, variant] of mcp.entries()) {
       if (variant.properties.kind.const === "error") {
+        // 只多一个可选的 code，其余（message 的取值、required）和 HTTP 的那一种一样。
+        expect(variant).toEqual({
+          ...http[index],
+          properties: { ...http[index]!.properties, code: { const: "idempotency_conflict" } },
+        });
         expect(Object.keys(variant.properties).sort()).toEqual([
           "code",
           "kind",
           "message",
           "traceId",
         ]);
-        expect(variant.properties.code).toEqual({ const: "idempotency_conflict" });
         expect((variant as unknown as { required: string[] }).required).not.toContain("code");
       } else expect(variant).toEqual(http[index]);
     }
 
     expect(status.description).toBe(
-      "查一张审批单的状态。只读，不会执行任何写入。写工具返回 pending 时给的 approvalId 填在这里。状态是 approved 且 consumed 为 false 时，用原来的参数和原来的 idempotency_key 再调一次那个写工具，才会执行；再调时如果得到 idempotency_conflict，换一个新的 idempotency_key 重新提交。状态是 expired 或 denied 时，要重新提交。",
+      "查一张审批单的状态。只读，不会执行任何写入。写工具返回 pending 时给的 approvalId 填在这里。状态是 approved 且 consumed 为 false 时，由提交这条请求的人本人（不是审批人）用原来的参数和原来的 idempotency_key 再调一次那个写工具，才会执行；再调时如果得到 idempotency_conflict，换一个新的 idempotency_key 重新提交。状态是 expired 或 denied 时，要重新提交。",
     );
     expect(status.inputSchema).toEqual({
       type: "object",
@@ -254,11 +262,11 @@ test("write-entry 验收 4: 防重值格式不对按参数错误拒绝", async (
       expect(result.content[0]!.text).not.toContain("note");
     }
     expect(calls).toHaveLength(0);
-    for (const key of ["a".repeat(128), "!~"]) {
+    for (const key of ["a".repeat(128), "!~", "a+b/c=", "-"]) {
       await call("w", { note: "a", idempotency_key: key });
       expect(calls.at(-1)!.call.idempotencyKey).toBe(key);
     }
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(4);
   });
 });
 
@@ -291,6 +299,8 @@ test("write-entry 验收 6: 防重冲突能认出来", async () => {
             requestInit: { headers: { authorization: `Bearer ${credential}` } },
           }),
         );
+        // 旧客户端只有先列过工具，才会照 outputSchema 校验结构化结果。
+        expect((await legacy.listTools()).tools.map((tool) => tool.name)).toContain("w");
         const old = (await legacy.callTool({ name: "w", arguments: args })) as McpResult;
         expectError(old, "工具执行失败", "idempotency_conflict");
         expect(old.content[0]!.text).toBe(JSON.stringify(old.structuredContent));
@@ -336,12 +346,12 @@ test("write-entry 验收 9: 保留的名字被占时起不来", () => {
 const approval = (patch: Partial<ApprovalView> = {}): ApprovalView => ({
   id: "0b0d1a52-6f0e-4d5b-9d53-3f1f6f1c2a10",
   system: "synthetic",
-  createdAt: "2026-12-05T00:00:00.000Z",
+  createdAt: "2031-01-05T00:00:00.000Z",
   status: "approved",
   tool: "w",
-  expiresAt: "2026-12-06T00:00:00.000Z",
-  decidedAt: "2026-12-05T01:00:00.000Z",
-  consumedAt: "2026-12-05T02:00:00.000Z",
+  expiresAt: "2031-01-06T00:00:00.000Z",
+  decidedAt: "2031-01-05T01:00:00.000Z",
+  consumedAt: "2031-01-05T02:00:00.000Z",
   args: { note: "SENTINEL-arg" },
   initiatorId: "SENTINEL-user",
   approverId: "SENTINEL-boss",
@@ -356,8 +366,8 @@ const without = (view: ApprovalView, ...keys: (keyof ApprovalView)[]): ApprovalV
 test("write-entry 验收 10: 查到审批单的状态", async () => {
   let view = approval();
   await withServer(
-    { getApproval: async () => view, now: () => new Date("2026-12-05T03:00:00.000Z") },
-    async ({ call }) => {
+    { getApproval: async () => view, now: () => new Date("2031-01-05T03:00:00.000Z") },
+    async ({ call, gets }) => {
       const ask = async (next: ApprovalView) => {
         view = next;
         const result = await call(STATUS, { approval_id: "id-1" });
@@ -372,39 +382,44 @@ test("write-entry 验收 10: 查到审批单的状态", async () => {
         data: {
           status: "approved",
           tool: "w",
-          expiresAt: "2026-12-06T00:00:00.000Z",
-          decidedAt: "2026-12-05T01:00:00.000Z",
+          expiresAt: "2031-01-06T00:00:00.000Z",
+          decidedAt: "2031-01-05T01:00:00.000Z",
           consumed: true,
         },
         maskedFields: [],
       });
       expect(JSON.stringify(full)).not.toContain("SENTINEL");
+      expect(gets).toHaveLength(1);
 
       expect(
         await ask(without(approval({ status: "pending" }), "decidedAt", "consumedAt")),
       ).toEqual({
         status: "pending",
         tool: "w",
-        expiresAt: "2026-12-06T00:00:00.000Z",
+        expiresAt: "2031-01-06T00:00:00.000Z",
         consumed: false,
       });
 
       const open = without(approval(), "consumedAt");
       expect(await ask(open)).toMatchObject({ status: "approved", consumed: false });
-      for (const expiresAt of ["2026-12-05T03:00:00.000Z", "2026-12-05T02:59:59.999Z"])
+      for (const expiresAt of ["2031-01-05T03:00:00.000Z", "2031-01-05T02:59:59.999Z"])
         expect(await ask({ ...open, expiresAt })).toMatchObject({
           status: "expired",
           consumed: false,
           expiresAt,
         });
-      expect(await ask(approval({ expiresAt: "2026-12-01T00:00:00.000Z" }))).toMatchObject({
+      expect(await ask(approval({ expiresAt: "2031-01-01T00:00:00.000Z" }))).toMatchObject({
         status: "approved",
+        consumed: true,
+      });
+      expect(await ask(approval({ status: "denied" }))).toMatchObject({
+        status: "denied",
         consumed: true,
       });
       for (const status of ["pending", "denied", "expired"] as const)
         expect(
           await ask(
-            without(approval({ status, expiresAt: "2026-12-01T00:00:00.000Z" }), "consumedAt"),
+            without(approval({ status, expiresAt: "2031-01-01T00:00:00.000Z" }), "consumedAt"),
           ),
         ).toMatchObject({ status, consumed: false });
     },
@@ -452,11 +467,11 @@ test("write-entry 验收 11: 查不到和参数错", async () => {
 
 test("write-entry 验收 12: 查状态只调查询", async () => {
   await withServer({}, async ({ call, calls, gets, others }) => {
-    await call(STATUS, { approval_id: "id-9" });
+    await call(STATUS, { approval_id: " id-9 " });
     expect(calls).toHaveLength(0);
     expect(gets).toHaveLength(1);
     expect(others).toEqual([]);
-    expect(gets[0]!.id).toBe("id-9");
+    expect(gets[0]!.id).toBe(" id-9 ");
     await call("w", { note: "a" });
     expect(gets[0]!.principal).toEqual(calls[0]!.principal);
     expect(gets).toHaveLength(1);

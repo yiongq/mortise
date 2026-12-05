@@ -92,7 +92,7 @@ content: [{ "type": "text", "text": <structuredContent 的 JSON 文本> }]
 
 ```text
 name: "mortise_approval_status"
-description: "查一张审批单的状态。只读，不会执行任何写入。写工具返回 pending 时给的 approvalId 填在这里。状态是 approved 且 consumed 为 false 时，用原来的参数和原来的 idempotency_key 再调一次那个写工具，才会执行；再调时如果得到 idempotency_conflict，换一个新的 idempotency_key 重新提交。状态是 expired 或 denied 时，要重新提交。"
+description: "查一张审批单的状态。只读，不会执行任何写入。写工具返回 pending 时给的 approvalId 填在这里。状态是 approved 且 consumed 为 false 时，由提交这条请求的人本人（不是审批人）用原来的参数和原来的 idempotency_key 再调一次那个写工具，才会执行；再调时如果得到 idempotency_conflict，换一个新的 idempotency_key 重新提交。状态是 expired 或 denied 时，要重新提交。"
 inputSchema: { "type": "object", "properties": { "approval_id": { "type": "string", "minLength": 1, "maxLength": 64 } }, "required": ["approval_id"], "additionalProperties": false }
 outputSchema: MCP_TOOL_RESULT_SCHEMA
 ```
@@ -157,7 +157,7 @@ outputSchema: MCP_TOOL_RESULT_SCHEMA
 5. 调 W，`arguments` 是 `{ note: 1, idempotency_key: "k-1" }`：结果是参数错误，假核心没被调。
 6. 假核心抛 `new IdempotencyConflictError()`（从 `@mortise/core` 导入）时调 W：结果 `isError` 为 `true`，`structuredContent` 深度等于 `{ kind: "error", message: "工具执行失败", traceId, code: "idempotency_conflict" }`，用 `@modelcontextprotocol/client` 和 `@modelcontextprotocol/sdk` 两个库的客户端（仓库已有的依赖，版本见 evidence.md E4）各用 `callTool` 调一次，都不抛错，拿到的 `isError` 和 `structuredContent` 如上。假核心抛别的错时，`structuredContent` 没有 `code` 这个键。
 7. 调 R，`arguments` 是 `{ q: "x", idempotency_key: "k-1" }`：结果是参数错误，假核心没被调。
-8. HTTP：`POST` 调 W，请求体是 `{ note: "a", idempotency_key: "k-1" }`，返回 400，响应体的 `code` 是 `invalid_request`；请求体 `{ note: "a" }` 加请求头 `Idempotency-Key: k-1`，假核心收到 `idempotencyKey` 是 `"k-1"`。`GET /api/openapi-3.1.json` 和 `GET /api/openapi-3.0.json` 都返回 200；两份文档的文本里都没有 `idempotency_key`、`mortise_approval_status`、`idempotency_conflict` 这三个词；两份文档的 `components.schemas.ToolResultError` 的属性都正好是 `kind`、`message`、`traceId` 三个。
+8. HTTP：`POST` 调 W，请求体是 `{ note: "a", idempotency_key: "k-1" }`，返回 400，响应体的 `code` 是 `invalid_request`；请求体 `{ note: "a" }` 加请求头 `Idempotency-Key: k-1`，假核心收到 `idempotencyKey` 是 `"k-1"`。`GET /api/openapi-3.1.json` 和 `GET /api/openapi-3.0.json` 都返回 200；两份文档的文本里都没有 `idempotency_key`、`mortise_approval_status` 这两个词，两份文档的 `components.schemas` 里没有 `idempotency_conflict`（文档里 HTTP 的 409 响应一直带这个词，不算）；两份文档的 `components.schemas.ToolResultError` 的属性都正好是 `kind`、`message`、`traceId` 三个。
 9. 连接器有一个工具叫 `mortise_approval_status` 时，`createHttpApp` 抛错，报错的 `message` 全等于 `reserved_name mortise_approval_status`。连接器有一个写工具 `w2`、输入里有 `idempotency_key` 时，报错信息是 `reserved_name w2`。读工具的输入里有 `idempotency_key` 时不抛错。
 10. 假的审批台对某个编号返回一张单 A 时调 `mortise_approval_status`。A 是 `{ status: "approved", tool: "w", expiresAt: "2026-12-06T00:00:00.000Z", decidedAt: "2026-12-05T01:00:00.000Z", consumedAt: "2026-12-05T02:00:00.000Z", args: { note: "SENTINEL-arg" }, initiatorId: "SENTINEL-user", approverId: "SENTINEL-boss" }`，再加 `ApprovalView` 其余必填的字段（`id`、`system`、`createdAt`，值任取）。`now` 给的是 `2026-12-05T03:00:00.000Z`。
     - `structuredContent` 深度等于 `{ kind: "ok", data: { status: "approved", tool: "w", expiresAt: "2026-12-06T00:00:00.000Z", decidedAt: "2026-12-05T01:00:00.000Z", consumed: true }, maskedFields: [] }`，整个响应里没有 `SENTINEL`。
@@ -182,3 +182,5 @@ outputSchema: MCP_TOOL_RESULT_SCHEMA
 
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
+- 2026-12-05 · 验收标准第 8 条 · 原文说文档全文没有 `idempotency_conflict`，不成立：HTTP 的 409 响应一直带这个词（`packages/server/src/openapi.ts` → `buildOpenApi`）。改成只查 `components.schemas`。owner 点名批准：「write-entry 验收 8 照建议改」（对话） · 实现在 9f1f2f2，这行在下一个提交
+- 2026-12-05 · 「接口」第 3 节 `mortise_approval_status` 的 `description` · 澄清：把「用原来的参数……再调一次」写成「由提交这条请求的人本人（不是审批人）用原来的参数……再调一次」。审批人也查得到这张单，照原来的说法自己去调写工具，会以审批人身份另写一次（评审 9f1f2f2 的安全视角）。行为不变，只改说明文字；实现和测试在评审修复的那个提交。

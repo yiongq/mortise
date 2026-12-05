@@ -8,6 +8,9 @@ import { createTestDatabase } from "../../packages/core/test/pglite.js";
 import { createHttpApp } from "../../packages/server/src/http.js";
 import { signer } from "../core/approvals-fixture.js";
 
+// 真核心加内存库：单独跑不到 1 秒，全量并发时偶尔超过默认的 5 秒。
+vi.setConfig({ testTimeout: 30_000 });
+
 const users = {
   requester: { tenantId: "t1", userId: "u1", role: "requester" },
   reviewer: { tenantId: "t1", userId: "boss", role: "reviewer" },
