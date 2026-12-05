@@ -68,8 +68,13 @@
 发现：
 - [major] 参数摘要自相矛盾：接口第 4 节要「先用核心的 `maskFields`……递归抹一遍，被抹的值是「已隐藏」」，但 `maskFields` 删键、不写「已隐藏」，照接口实现做不到验收 3 和规矩「被抹的字段只出现「已隐藏」」；要做到得改 `maskFields`（读结果和投递应答在用，`packages/core/src/governance.ts`、`packages/core/src/delivery.ts`）或另写，spec 没定。定级依据防谁表 major 行（违反验收，不越权不泄漏）。 · 证据：`packages/core/src/guard.ts` → `maskFields` 的 `.filter(([key]) => !blocked.has(key))`；`maskFields({phone:"x",customer:{phone:"y",name:"Li"},contacts:[{phone:"z"}]}, ["phone"])` 输出 `{"customer":{"name":"Li"},"contacts":[{}]}` · 已修 bbe449b（复审核对属实：接口第 4 节写明按键名递归、保留键、值换「已隐藏」，不改 `maskFields`、服务端另写；修订记录有行，属澄清）
 - [建议] 后台进程读几列前后不一：「给你看的一页」写三列、plan 矩阵第 24 行写「三列」，接口第 3 节迁移和验收 24 是四列（含 `tenant_id`）。 · 证据：spec.md「代价和已知限制」那行、接口第 3 节迁移 `0003`、验收 24；plan.md 矩阵第 24 行 · 已修 bbe449b（复审核对属实：一页改成「租户、编号、状态、过期时间」，矩阵改「四列」）
-- [建议] 「怎么算做完」没列验收 21–27，owner 验收按这张清单走会漏掉。 · 证据：spec.md「怎么算做完」第 1–8 条的验收号；docs/spec-driven-dev.md「怎么算做完每条标（验收 N）」 · 没修好：bbe449b 第 2、4、7 条补了 21–26，但验收 27（签名验过前报错一致）仍不在任何一条里（第 3 条只到 6、7、8、9、20）
+- [建议] 「怎么算做完」没列验收 21–27，owner 验收按这张清单走会漏掉。 · 证据：spec.md「怎么算做完」第 1–8 条的验收号；docs/spec-driven-dev.md「怎么算做完每条标（验收 N）」 · 没修好：bbe449b 第 2、4、7 条补了 21–26，但验收 27（签名验过前报错一致）仍不在任何一条里（第 3 条只到 6、7、8、9、20） → 已修 90cba92（第 2 轮核对）
 - [建议] 「要你定的」写「选错难退的 0 张」又在括号里举 D3。 · 证据：spec.md「要你定的」；decisions.md D3「选错难退吗」 · 已修 bbe449b（复审核对属实：改成「1 张（D3：……）」）
 - [建议] 接口第 5 节 `open` 没写实例本身的 `update_time`，写成发送时间就会退回 PENDING。 · 证据：sync-interleavings.py 输出 `open.ut=send_time : final=PENDING   <-- regressed to PENDING` · 已修 bbe449b（复审核对属实：写明实例的 `update_time` 也是建单时间、不用发送时刻；修订记录有行）
 - [建议] 两个 research 程序文件头写的是修之前的 spec，没注明。 · 证据：`research/sync-interleavings.py` docstring、`research/summary-mask-leak.ts` 第 1 行 · 已修 bbe449b（复审核对属实：两个文件头都加了「Written against the spec BEFORE commit 3947942」并说明输出是反例）
 单点核对：d4a6f6a · 对比 bbe449b 与 d4a6f6a 的 spec.md，唯一差别是回调入口那行在「→ 400」处拆成两行（「；」改「。」、新行加「- 回调入口的应答：」），其余逐字相同 · 通过
+
+## 评审 · 2026-12-06 · 审过 90cba92
+结论：通过    评审：第 2 轮复审，同一个新上下文的 Opus 子 agent，只看增量 `git diff 2662513 90cba92`（不含 log.md）：bbe449b、d4a6f6a 上一轮已核对；本轮看 90cba92，只改 spec.md 两行。「怎么算做完」第 3 条末尾加「报错不泄露名单」、验收号加 27，现在 1–27 每条都在「怎么算做完」里；修订记录那行由「补列验收 21–26、24」改成「补列验收 21–27」，和正文一致，属和正文对齐、不放宽。两个 research 文件在 2662513 之后只改了文件头注释（bbe449b，上一轮已核对）。「给你看的一页」行数没变；门禁文件没改；未开自动合并：PR 是草稿，合并留给 owner。
+突变：无（没有生产代码）
+发现：本轮没有新发现；上一轮第 3 条已由 90cba92 修好，处置已补在那条后面。
