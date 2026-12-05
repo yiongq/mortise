@@ -22,7 +22,7 @@ Tier: heavy — 碰凭据（飞书应用密钥、回调口令和加密密钥）�
 - 飞书的回调本身只靠一个固定口令和一把加密密钥证明来源，没有时间戳和签名。所以 Mortise 给每条任务另加一个签名，签名的密钥只在 Mortise 这边、从不发给飞书；口令和加密密钥泄漏了也伪造不出某张单的回调。三把都泄漏才防不住。重放已处理的回调不会改结果。
 - 配置里标成「只能在审批页批」的工具，飞书里只有「查看详情」，没有一键同意。
 - 参数摘要（最多 5 项，每项最多 100 字，敏感字段已抹）会存进飞书，审批人的飞书里看得到；超过 5 项要点详情看全。
-- 快捷「同意」「拒绝」在手机待办列表上能用；电脑上的待办列表不行，电脑上的机器人卡片行不行要实测。
+- 快捷「同意」「拒绝」在手机待办列表和审批机器人卡片上能用（电脑端卡片 P3 实测能按）；电脑上的待办列表没有快捷按钮，要点详情去审批页批。
 - 回调口令、加密密钥、签名密钥要定期换：换环境变量、重跑一次 setup 命令；换签名密钥后，换之前发出的待办在飞书里按同意会被拒，要去审批页批。
 - 名单里的角色和身份提供方里的角色是两份，对不上时以名单为准（只对在飞书里批生效）。
 - 每张单大约占 2 次加审批人数次飞书月调用量，和飞书连接器共用额度；超了以后同步标失败、不重试，单子照样能在网页上批。
@@ -61,7 +61,7 @@ Tier: heavy — 碰凭据（飞书应用密钥、回调口令和加密密钥）�
 ```
 
 - `appId` 的格式规则同飞书连接器设置里的 `appId`。`approvalCode` 可以先不写（第一次跑 setup 之前），但服务和后台进程见到 `feishuApproval` 而没有 `approvalCode` 时不启动。
-- `approvers` 1 到 200 条。`feishuUserId` 在整份名单里唯一；同一对 `tenant` + `issuer` + `sub` 只出现一次。`roles` 的每个键必须是 `systems` 里某个系统，值必须是那个系统权限表里的角色。
+- `approvers` 1 到 200 条。`feishuUserId` 在整份名单里唯一；同一对 `tenant` + `issuer` + `sub` 只出现一次；`tenant` 的 UTF-8 不超过 48 字节（要放进 `action_context`，见「接口」第 4 节）。`roles` 的每个键必须是 `systems` 里某个系统，值必须是那个系统权限表里的角色。
 - `pageOnly` 可选，最多 64 条，每条的系统必须在 `systems` 里，同一对系统 + 工具只出现一次；列在这里的工具只能在审批页批（D6）。工具名只查格式（同工具名规则），不查是否存在：连接器的工具清单要到运行时才有。
 - 名单里一条的 Mortise 身份是 `{ tenantId: tenant, userId: actorUserId(issuer, sub), role: "", rolesBySystem: roles, via: "feishu" }`，和网页登录算出的用户编号相同（`packages/server/src/identity.ts` → `actorUserId`）。
 - 有 `feishuApproval` 时这四个环境变量必需，服务、后台进程、setup 命令缺了就不启动：`FEISHU_APP_SECRET`、`FEISHU_APPROVAL_CALLBACK_TOKEN`、`FEISHU_APPROVAL_CALLBACK_KEY`、`FEISHU_APPROVAL_CONTEXT_KEY`（后三个各至少 32 个字符）。前三个飞书那边也有；`FEISHU_APPROVAL_CONTEXT_KEY` 只在 Mortise，从不发给飞书。
@@ -118,6 +118,7 @@ operations?: Record<string, (m: OutboxDelivery, o: { deadline: Date; signal: Abo
 - 参数摘要：取参数的顶层键，按键名排序；这个系统所有角色 `mask` 的并集里的键，值换成「已隐藏」；值不是字符串的转成 JSON；每个值截到 100 个字符，多了加「…」；最多 5 项。键和值里的 Markdown 符号（`\ * _ [ ] ( ) # > ~ |` 和反引号）前面加 `\`，换行换成空格。
 
 - 任务签名：`HMAC-SHA256(FEISHU_APPROVAL_CONTEXT_KEY, 租户 + "\n" + 审批单号 + "\n" + 任务编号 + "\n" + feishuUserId)`，写成 base64url。只在后台进程发 `open`、`notify` 的那一刻算，不进载荷和发件箱。
+- 任务上下文 `taskContext`：`v1.<租户的 UTF-8 写成 base64url>.<审批单号>.<任务编号>.<任务签名>`，放进 `action_context`。飞书的卡片回调只带操作人、`message_id` 和 `action_context`，不带单号和任务编号（P3），所以单号、任务编号只能从这里读。名单里的租户编号 UTF-8 不超过 48 字节（配置校验拦），这样整串不超过 200 个字符（P3 实测 200 个字符原样带回）。
 
 实现位置：`packages/server/src/feishu-approval.ts` → `createApprovalSync`、`taskContext`
 
@@ -134,21 +135,21 @@ export function createFeishuApprovalBridge(options: {
   setup(): Promise<{ approvalCode: string }>;
   readCallback(body: Uint8Array): FeishuCallback | { kind: "invalid"; reason: string };
 };
-export type FeishuCallback = { kind: "action"; action: "approved" | "denied"; feishuUserId: string; instanceId: string; taskId?: string; context: string };
+export type FeishuCallback = { kind: "action"; action: "approved" | "denied"; feishuUserId: string; tenantId: string; approvalId: string; taskId: string; signature: string };
 ```
 
-- `setup`：调 E2，定义名「Mortise 写操作审批」，回调地址、口令、密钥照配置，可见人 `viewers` 设成 NONE（单子都由 Mortise 发起，没人需要在飞书里发起；按人设可见要带 `user_id_type`，就要多开通讯录权限，P1），请求不带 `user_id_type`，返回飞书给的编号。
-- `open`：调 E3，`update_mode` 为 UPDATE，`instance_id` 是审批单号，状态 PENDING，发起人只写 `user_name`「AI 技能（经 Mortise）」，标题「<系统> · <工具>」，`form` 依次是过期时间（北京时间到分钟）和参数摘要，`links` 两端都是详情链接，`display_method` 为 SIDEBAR，每个审批人一条 PENDING 任务，`action_context` 是这条任务的签名；能一键批的单带 APPROVE、REJECT 两个快捷操作、不要求填意见，不能的不带。
-- `notify`：调 E5，模板 1028，收件人是那个审批人，`uuid` 是防重值的 SHA-256 前 32 位，摘要同 `form`，「查看详情」链到详情链接，能一键批的单带 `action_callback`：回调地址、口令、密钥（发送时从环境变量取）和 `action_context`（这条任务的签名）；不能的不带 `action_callback`，只有「查看详情」。
+- `setup`：调 E2，定义名「Mortise 写操作审批」，回调地址、口令、密钥照配置，可见人 `viewers` 设成 NONE（单子都由 Mortise 发起，没人需要在飞书里发起；按人设可见要带 `user_id_type`，就要多开通讯录权限，P1），请求不带 `user_id_type`，`approval_code` 每次都传固定的自定义编号 `mortise_write_approval`：飞书按这个传入值匹配，匹配到就更新；传它返回的那个编号反而会新建一个定义（P3）。返回飞书给的编号。
+- `open`：调 E3，`update_mode` 为 UPDATE，`instance_id` 是审批单号，状态 PENDING，发起人只写 `user_name`「AI 技能（经 Mortise）」，标题「<系统> · <工具>」，`form` 依次是过期时间（北京时间到分钟）和参数摘要，`links` 两端都是详情链接，`display_method` 为 SIDEBAR，每个审批人一条 PENDING 任务，`action_context` 是这条任务的 `taskContext`；能一键批的单带 APPROVE、REJECT 两个快捷操作、不要求填意见，不能的不带。
+- `notify`：调 E5，模板 1028，收件人是那个审批人，`uuid` 是防重值的 SHA-256 前 32 位，摘要同 `form`，「查看详情」链到详情链接，能一键批的单带 `action_callback`：回调地址、口令、密钥（发送时从环境变量取）和 `action_context`（这条任务的 `taskContext`）；不能的不带 `action_callback`，只有「查看详情」。
 - `result`：调 E3，实例状态 APPROVED 或 REJECTED；决定人的任务记同样的结果，其余任务记 DONE；`update_time` 用发送时刻。
 - `expire`：调 E3，实例 TERMINATED，所有任务 DONE。
 - 应答分类、原因词、`response` 只放 `{ reason, code?, log_id? }`（成功时 `open`、`result`、`expire` 放 `{}`，`notify` 放 `{ message_id }`），全部同飞书连接器（feishu-connector spec「接口」第 7 节）。
-- `readCallback`：请求体先限 64 KiB 再解析；必须是带 `encrypt` 的 JSON，按 E4 解密，解出来的 `token` 和配置的口令按定长比较；`action_type` 只认 APPROVE、REJECT；`approval_code` 要等于配置的；`instance_id` 要是 UUID；`action_context` 必须有。任何一处不对返回 `invalid` 和原因词，不抛出飞书原文。
+- `readCallback`：请求体先限 64 KiB 再解析；必须是带 `encrypt` 的 JSON，按 E4 解密，解出来的 `token` 和配置的口令按定长比较；`action_type` 只认 APPROVE、REJECT；`action_context` 必须有，并按 `taskContext` 的格式拆成租户、单号（UUID）、任务编号（32 位十六进制）、签名（43 个字符）。回调有两种形状（P3）：机器人卡片上按的只有 `user_id`、`message_id`、`action_context`；待办列表上按的另有 `approval_code`、`instance_id`、`task_id`，这时 `approval_code` 要等于配置的，`instance_id`、`task_id` 要等于 `action_context` 里的。不读 `message_id`：飞书把它写成超过 2^53 的 JSON 数字，按普通 JSON 解析会丢精度。任何一处不对返回 `invalid` 和原因词，不抛出飞书原文。
 
 实现位置：`packages/connectors/src/feishu-approval.ts` → `createFeishuApprovalBridge`
 
 ### 6. 服务端：回调入口和命令
-- `POST /feishu/approval/callback`：不要登录会话和防跨站表单令牌。`readCallback` 不是 `action` → HTTP 400。是 `action` → 按 `feishuUserId` 找名单（找不到 → 400）；带了 `taskId` 就要等于这个人在这张单上的任务编号（不等 → 400）；按租户、单号、这个人的任务编号重算任务签名，和 `context` 定长比较（不等 → 400）；单子的工具在 `pageOnly` 里 → 400，提示「这张单要在审批页批」；用名单那条的身份调 `ApprovalDesk.decide`，拒绝（没审批权、自己的单、已处理、过期、找不到）→ 400；成功 → 200。400 时带 `message`（中文短句，比如「这张单已经处理过了」）和 `without_prefix: true`；成功响应的格式等 P3。日志只记原因词。
+- `POST /feishu/approval/callback`：不要登录会话和防跨站表单令牌。`readCallback` 不是 `action` → HTTP 400。是 `action` → 按租户和 `feishuUserId` 找名单（找不到 → 400）；`taskId` 要等于这个人在这张单上的任务编号（不等 → 400）；按租户、单号、任务编号、`feishuUserId` 重算任务签名，和 `signature` 定长比较（不等 → 400）；单子的工具在 `pageOnly` 里 → 400，提示「这张单要在审批页批」；用名单那条的身份调 `ApprovalDesk.decide`，拒绝（没审批权、自己的单、已处理、过期、找不到）→ 400；成功 → HTTP 200，响应体 `{"code":0}`（P3 实测空响应体和 `{"code":0}` 都让卡片变成已同意；HTTP 500 时待办状态不变）。400 时带 `message`（中文短句，比如「这张单已经处理过了」）和 `without_prefix: true`；飞书会不会把这句显示给审批人没实测，显示不出来也不影响状态。日志只记原因词。
 - `feishu-approval-setup`：读和 `serve` 一样的配置，调 `setup`，把返回的编号打印到标准输出，别的不打印。
 - `serve` 给核心和审批台传 `createApprovalSync` 的结果；`worker` 给 `createOutboxWorker` 传 `operations`。
 
@@ -192,15 +193,15 @@ export type FeishuCallback = { kind: "action"; action: "approved" | "denied"; fe
 3. 参数里被抹的字段只显示「已隐藏」；参数值里的 Markdown 链接写法、星号、换行在请求里已经转义或替换。
 4. 同一个人用同样参数在过期前再调一次，发件箱不多行，假飞书不再收到请求。
 5. 这些情况发件箱里没有同步行：没配 `feishuApproval`；租户不在名单里；系统 S 在名单里没有发起人以外的审批人；不需要审批的写、读、被拒的调用。
-6. 用正确的口令和密钥加密一个 APPROVE 回调（操作人是那位审批人、任务编号对）：回调返回 200，单子变已批准，审计导出里有一条审批决定，审批人是名单里他的 Mortise 编号；发起人再调，写操作执行。
+6. 用正确的口令和密钥加密一个 APPROVE 回调（操作人是那位审批人、`action_context` 是这条任务的 `taskContext`），卡片形状（只有 `user_id`、`message_id`、`action_context`，`message_id` 是超过 2^53 的数字）和待办形状（另有 `approval_code`、`instance_id`、`task_id`）各测一次：回调返回 200，单子变已批准，审计导出里有一条审批决定，审批人是名单里他的 Mortise 编号；发起人再调，写操作执行。
 7. 同样方式的 REJECT 回调：单子变已拒绝，发起人再调得到「审批被拒」。
-8. 这些回调都返回 400、单子状态不变：口令错；密钥错或没加密；超过 64 KiB；`approval_code` 不对；`instance_id` 不是 UUID 或不存在；名单外的 `user_id`；名单里但在 S 没审批权；操作人是发起人；任务编号是别人的；`action_context` 缺失、是别的单或别人的签名、或用别的签名密钥算的；单子已过期。
+8. 这些回调都返回 400、单子状态不变：口令错；密钥错或没加密；超过 64 KiB；待办形状里 `approval_code` 不对、`instance_id` 或 `task_id` 和 `action_context` 里的不一致；`action_context` 格式不对或单号不存在；名单外的 `user_id`；名单里但在 S 没审批权；操作人是发起人；任务编号是别人的；`action_context` 缺失、是别的单或别人的签名、或用别的签名密钥算的；单子已过期。
 9. 第 6 条的回调原样再发一次：返回 400（已处理），状态和审计不变。
 10. 在网页审批页批准一张已同步的单：后台跑一轮后假飞书收到 APPROVED 同步，这位审批人的任务 APPROVED、其余 DONE；经回调批的同样。之后到了过期时间，不再有任何同步请求。
 11. 一张单到过期时间还没批：后台在过期之后的一轮里同步 TERMINATED、所有任务 DONE。
 12. 假飞书对同步依次回限流、HTTP 500、超时，按现有退避重试，同一条机器人消息每次的 `uuid` 相同；明确拒绝的标失败、不重试，这个系统的审批人在「失败写回」页看得到这一行，操作名 `approval_sync.open` 之类。
 13. 假飞书一直挂着时：工具调用照样立即返回「待审批」，审批页批准照样立即生效，写操作照常执行；工具调用和审批页这两条路径上一个飞书请求都不发。
-14. `feishuApproval` 写错时 `loadSystemsConfig` 和 `systems-check` 拒绝，报错带位置和原因词、不带值：多了未知键、`appId` 格式不对、名单为空或超过 200 条、`feishuUserId` 重复、同一身份重复、`roles` 里的系统不存在、角色不在那个系统的权限表里。
+14. `feishuApproval` 写错时 `loadSystemsConfig` 和 `systems-check` 拒绝，报错带位置和原因词、不带值：多了未知键、`appId` 格式不对、名单为空或超过 200 条、`tenant` 超过 48 字节、`feishuUserId` 重复、同一身份重复、`roles` 里的系统不存在、角色不在那个系统的权限表里。
 15. 配了 `feishuApproval` 而缺任一必需环境变量、口令或密钥短于 32 个字符、或没有 `approvalCode` 时，服务和后台进程不启动，报错只说哪一项；不配时现有测试和行为不变。
 16. `feishu-approval-setup` 对假飞书发一次建定义请求（回调地址是 `approvalBaseUrl` 的源加 `/feishu/approval/callback`，可见人是 NONE、请求不带 `user_id_type`），把假飞书返回的编号打印到标准输出，输出里没有别的内容。
 17. 用标记值当 `FEISHU_APP_SECRET`、回调口令、回调密钥、签名密钥、假飞书发的令牌、被抹字段的值和发起人编号，跑完验收 1、6、8、12：标记值不出现在发件箱、尝试记录、审计导出、进程日志、报错和回调响应里（口令和加密密钥只出现在发给假飞书的建定义和机器人消息请求里，签名密钥在任何发给假飞书的请求里都不出现，任务签名只出现在 `action_context` 里）；假飞书回的 `msg`、`error.message` 标记文字也不出现在这些地方。
@@ -210,8 +211,8 @@ export type FeishuCallback = { kind: "action"; action: "approved" | "denied"; fe
 
 ## 开放问题
 1. 探针 P1 到 P5 还没跑，要 owner 开权限、准备隧道后逐个批准；P1 是关口，免费版不能用三方审批就整份重来。批 ready 之前跑完 P1 到 P4，P5 可以放到走查时。结果照 evidence.md 各探针的「结果是 X 就改什么」改这份 spec。
-2. 回调成功时飞书要什么响应体（E4 没写），P3 跑完定，写进「接口」第 6 节。
-3. 要不要再只收飞书出口 IP 发来的回调：P3 顺带看回调的来源 IP 在不在飞书公布的出口 IP 清单里，在的话写成以后的一份 spec，不在就不做。
+2. （已定）回调成功时回 HTTP 200 加 `{"code":0}`，P3 实测，见「接口」第 6 节。
+3. 要不要再只收飞书出口 IP 发来的回调：P3 里 4 次回调来自 4 个不同的 IP，有 IPv4 也有 IPv6，还没和飞书公布的出口 IP 清单比对。比对后都在清单里就写成以后的一份 spec，否则不做。
 4. 飞书免费版这个月的调用量上限：owner 在管理后台「费用中心 > 权益数据」看一眼就能定，写进 evidence.md 的 E9 和「代价和已知限制」。
 
 ## 修订记录
