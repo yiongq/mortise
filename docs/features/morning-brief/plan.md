@@ -1,14 +1,13 @@
 # morning-brief · plan
 
 ## 当前 / 需要你
-当前：spec 是 draft，档位 heavy。owner 2026-12-06 定了 D1–D4 全选 A，记在 decisions.md；「演示数据装进飞书」登记进了总参考「以后再说」。探针 P1 做完了，评审都过了，记在 log.md。
+当前：spec 是 draft，档位 heavy。owner 2026-12-06 定了 D1–D4 全选 A，D2 转告的那条也确认了，记在 decisions.md；「演示数据装进飞书」登记进了总参考「以后再说」。探针 P1 做完了，评审都过了，记在 log.md。
 需要你：
-1. 确认 D2 里转告的「保养工单已选导进飞书」。
-2. 约个时间在场跑探针 P2（Claude Code）、P3（Codex）：要用你本机的 Claude Code 账号和 Codex。
-3. P2/P3 跑完、spec 照结果改好后，回一句「morning-brief 改 ready」。
+1. 约个时间在场跑探针 P2（Claude Code）、P3（Codex）：要用你本机的 Claude Code 账号和 Codex。
+2. P2/P3 跑完、spec 照结果改好后，回一句「morning-brief 改 ready」。
 
 ## 步骤
-- [x] 1. owner 回决策卡和档位（D2 转告的「保养工单已选导进飞书」还待确认，见「需要你」）；按回答改 spec。D2 选 A 时，在总参考「以后再说」或新 spec 里登记「演示数据装进飞书」
+- [x] 1. owner 回决策卡和档位；按回答改 spec。D2 选 A 时，在总参考「以后再说」或新 spec 里登记「演示数据装进飞书」
 - [ ] 2. 跑探针 P2（Claude Code 从本地市场装插件、`.mcp.json` 带环境变量连本机 Mortise，顺带看验收 3）、P3（Codex 装技能目录、`env_http_headers` 连本机 Mortise），结果填进 evidence.md，照「结果是 X 就改什么」改 spec
 - [x] 3. 挑刺评审和可测性试译，带证据的发现修进 spec，记录进 log.md；之后请 owner 批 ready
 - [ ] 4. 包骨架和格式检查：`skill-packs/manufacturing/` 的必需文件、上游 LICENSE 副本、README、`examples/` 里的演示系统配置和集成配置（两个角色、只开 8 个查询工具、不配服务账号）、仓库根 marketplace.json；先写验收 1、2、13 的测试（`tests/skill-packs/manufacturing/format.test.ts`），看它红再补文件；`package.json` 的 `format`、`format:check` 路径清单加上新目录
