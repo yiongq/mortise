@@ -159,10 +159,10 @@ outputSchema: MCP_TOOL_RESULT_SCHEMA
 7. 调 R，`arguments` 是 `{ q: "x", idempotency_key: "k-1" }`：结果是参数错误，假核心没被调。
 8. HTTP：`POST` 调 W，请求体是 `{ note: "a", idempotency_key: "k-1" }`，返回 400，响应体的 `code` 是 `invalid_request`；请求体 `{ note: "a" }` 加请求头 `Idempotency-Key: k-1`，假核心收到 `idempotencyKey` 是 `"k-1"`。`GET /api/openapi-3.1.json` 和 `GET /api/openapi-3.0.json` 都返回 200；两份文档的文本里都没有 `idempotency_key`、`mortise_approval_status` 这两个词，两份文档的 `components.schemas` 里没有 `idempotency_conflict`（文档里 HTTP 的 409 响应一直带这个词，不算）；两份文档的 `components.schemas.ToolResultError` 的属性都正好是 `kind`、`message`、`traceId` 三个。
 9. 连接器有一个工具叫 `mortise_approval_status` 时，`createHttpApp` 抛错，报错的 `message` 全等于 `reserved_name mortise_approval_status`。连接器有一个写工具 `w2`、输入里有 `idempotency_key` 时，报错信息是 `reserved_name w2`。读工具的输入里有 `idempotency_key` 时不抛错。
-10. 假的审批台对某个编号返回一张单 A 时调 `mortise_approval_status`。A 是 `{ status: "approved", tool: "w", expiresAt: "2026-12-06T00:00:00.000Z", decidedAt: "2026-12-05T01:00:00.000Z", consumedAt: "2026-12-05T02:00:00.000Z", args: { note: "SENTINEL-arg" }, initiatorId: "SENTINEL-user", approverId: "SENTINEL-boss" }`，再加 `ApprovalView` 其余必填的字段（`id`、`system`、`createdAt`，值任取）。`now` 给的是 `2026-12-05T03:00:00.000Z`。
-    - `structuredContent` 深度等于 `{ kind: "ok", data: { status: "approved", tool: "w", expiresAt: "2026-12-06T00:00:00.000Z", decidedAt: "2026-12-05T01:00:00.000Z", consumed: true }, maskedFields: [] }`，整个响应里没有 `SENTINEL`。
+10. 假的审批台对某个编号返回一张单 A 时调 `mortise_approval_status`。A 是 `{ status: "approved", tool: "w", expiresAt: "2031-01-06T00:00:00.000Z", decidedAt: "2031-01-05T01:00:00.000Z", consumedAt: "2031-01-05T02:00:00.000Z", args: { note: "SENTINEL-arg" }, initiatorId: "SENTINEL-user", approverId: "SENTINEL-boss" }`，再加 `ApprovalView` 其余必填的字段（`id`、`system`、`createdAt`，值任取）。`now` 给的是 `2031-01-05T03:00:00.000Z`。
+    - `structuredContent` 深度等于 `{ kind: "ok", data: { status: "approved", tool: "w", expiresAt: "2031-01-06T00:00:00.000Z", decidedAt: "2031-01-05T01:00:00.000Z", consumed: true }, maskedFields: [] }`，整个响应里没有 `SENTINEL`。
     - 审批单没有 `decidedAt`、`consumedAt` 时，`data` 里没有 `decidedAt`，`consumed` 是 `false`。
-    - 把 A 的 `consumedAt` 去掉：`expiresAt` 是 `2026-12-06T00:00:00.000Z` 时 `status` 是 `approved`；是 `2026-12-05T03:00:00.000Z` 或更早时 `status` 是 `expired`，`consumed` 是 `false`。
+    - 把 A 的 `consumedAt` 去掉：`expiresAt` 是 `2031-01-06T00:00:00.000Z` 时 `status` 是 `approved`；是 `2031-01-05T03:00:00.000Z` 或更早时 `status` 是 `expired`，`consumed` 是 `false`。
     - 有 `consumedAt` 的单不管 `expiresAt` 多早都是 `approved`。`pending`、`denied`、`expired` 的单原样回答。
 11. 假的审批台返回 `null` 时：`structuredContent` 深度等于 `{ kind: "ok", data: { status: "not_found" }, maskedFields: [] }`，`isError` 不为 `true`。`arguments` 是 `{}`、`{ approval_id: "" }`、`{ approval_id: 1 }`、`{ approval_id: "x", extra: 1 }`、`approval_id` 是 65 个字符时：参数错误，假审批台没被调。假审批台抛错时：`{ kind: "error", message: "工具执行失败", traceId }`。
 12. 调 `mortise_approval_status` 时，假核心的 `invoke` 没被调；假审批台的 `getApproval` 被调了正好一次，`listPending`、`decide` 没被调；`getApproval` 收到的第一个参数深度等于同一个调用者调 W 时假核心收到的身份，第二个参数是 `approval_id` 原样。
@@ -182,5 +182,6 @@ outputSchema: MCP_TOOL_RESULT_SCHEMA
 
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
-- 2026-12-05 · 验收标准第 8 条 · 原文说文档全文没有 `idempotency_conflict`，不成立：HTTP 的 409 响应一直带这个词（`packages/server/src/openapi.ts` → `buildOpenApi`）。改成只查 `components.schemas`。owner 点名批准：「write-entry 验收 8 照建议改」（对话） · 实现在 9f1f2f2，这行在下一个提交
-- 2026-12-05 · 「接口」第 3 节 `mortise_approval_status` 的 `description` · 澄清：把「用原来的参数……再调一次」写成「由提交这条请求的人本人（不是审批人）用原来的参数……再调一次」。审批人也查得到这张单，照原来的说法自己去调写工具，会以审批人身份另写一次（评审 9f1f2f2 的安全视角）。行为不变，只改说明文字；实现和测试在评审修复的那个提交。
+- 2026-12-05 · 验收标准第 8 条 · 原文说文档全文没有 `idempotency_conflict`，不成立：HTTP 的 409 响应一直带这个词（`packages/server/src/openapi.ts` → `buildOpenApi`）。改成只查 `components.schemas`。owner 点名批准：「write-entry 验收 8 照建议改」（对话） · 实现在 9f1f2f2，这行在 0214f87
+- 2026-12-05 · 「接口」第 3 节 `mortise_approval_status` 的 `description` · 澄清：把「用原来的参数……再调一次」写成「由提交这条请求的人本人（不是审批人）用原来的参数……再调一次」。审批人也查得到这张单，照原来的说法自己去调写工具，在审批人的角色调这个写工具不用审批时，会以审批人身份另写一次（评审 9f1f2f2 的安全视角）。行为不变，只改说明文字；实现和测试在 0214f87。
+- 2026-12-05 · 验收标准第 10 条 · 澄清：例子里的日期从 2026-12 整体挪到 2031-01（各时刻之间的先后和间隔不变）。原来的日期贴着写测试的那天，测试分不出用的是传进来的 `now` 还是系统时钟（评审 9f1f2f2 的对照 spec 视角）。行为不变；测试在 0214f87，这行在它之后的提交。
