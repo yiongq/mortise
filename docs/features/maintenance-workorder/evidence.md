@@ -40,7 +40,7 @@
 
 ### E5 · 本仓库写工具的防重值和审批状态工具的行为
 结论：MCP 写工具可带 `idempotency_key`，24 小时内同值重试只执行一次；同值配不同内容得到 `code: "idempotency_conflict"`；旧值还在待批时换了内容会另开一张待批单；审批单认「谁、哪个工具、什么内容」，不认防重值；`mortise_approval_status` 回答 `pending`、`approved`、`denied`、`expired`、`not_found` 和 `consumed`；批准后要由提交人本人用原参数再调一次才执行；本人执行后查状态得到 `approved` 且 `consumed` 为真；同值再调重放执行那一刻的结果。
-更正 write-entry 的一句：它「不做」里说同值再调返回「最新的投递状态」，和代码不符。投递状态只在执行后当场投递那一次写进防重记录（`packages/core/src/governance.ts` 的提交后投递），后台进程投递（`packages/core/src/delivery.ts`）不回写防重记录，所以当场没投成的，同值再调永远是 `queued`。防重的 24 小时从执行时建防重记录起算（`packages/core/src/idempotency.ts` → `claimKey`），过期后同值再调得到新的待批单，不会直接执行。改稿后两张防重值不同的待批单都批准、都再调，会写两行。
+更正 write-entry 的一句：它「不做」里说同值再调返回「最新的投递状态」，和代码不符。投递状态只在执行后当场投递那一次写进防重记录（`packages/core/src/governance.ts` 的提交后投递），后台进程投递（`packages/core/src/delivery.ts`）不回写防重记录，所以当场没投成的，同值再调永远是 `queued`。这一条已由 fix-replay-delivery-status 修掉（2026-12-06 合进 main，yiongq/mortise#12）：重放时按发件箱现查，后台投成回 `delivered` 并带回执，最终失败回 `failed` 且不带 `response`，还没投仍是 `queued`；防重记录里存的那份不更新。防重的 24 小时从执行时建防重记录起算（`packages/core/src/idempotency.ts` → `claimKey`），过期后同值再调得到新的待批单，不会直接执行。改稿后两张防重值不同的待批单都批准、都再调，会写两行。
 一手来源：本仓库 `docs/features/write-entry/spec.md`「给你看的一页」「接口」（implemented）；上面提到的三处代码；挑刺评审用真核心加假飞书跑的探针（记在 log.md「挑刺评审 · 2026-12-06」）。
 核查：核实 · agent 读 spec 和代码，挑刺评审跑探针 · 2026-12-06
 什么时候重核：write-entry 被新 spec 改动时。
