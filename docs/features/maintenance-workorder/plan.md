@@ -1,8 +1,8 @@
 # maintenance-workorder · plan
 
 ## 当前 / 需要你
-当前：spec 已 ready（2026-12-06），等依赖。
-需要你：无。spec 2026-12-06 批了 ready；实现要等晨报那份的实现合进 main，和「演示数据装进飞书」那份做完。
+当前：分支 `maintenance-workorder-impl` 上做完了不依赖别人的部分：两个脚本和验收 4–8 的测试、技能的四个说明文件和验收 2、3 的测试（提交 7f13212、c7a6ffd）。其余等晨报实现合进 main（第 4 步剩下的、第 6 步），和「演示数据装进飞书」那份（第 3、7 步）。
+需要你：开「演示数据装进飞书」那份 spec 的会话（已出卡）。
 
 ## 步骤
 - [x] 1. 评审和决策卡
@@ -13,8 +13,10 @@
   - [x] 2.2 owner 回 D5（选 A，2026-12-06），验收 11 到 16 照人工跑写
   - [x] 2.3 owner 批 ready（2026-12-06「maintenance-workorder 改 ready」）
 - [ ] 3. 等「演示数据装进飞书」那份做完（它要满足「接口」第 2 节对 `maintenance_work_orders` 的要求），跑探针 P1，结果填进 evidence.md。每次真调飞书前先问 owner
-- [ ] 4. 等晨报那份实现合进 main（包骨架、`shared/scripts/mortise_fetch.py`、格式检查、配置样例）。改编 `SKILL.md`、`reference/evidence-sources.md`、`reference/computed-figures.md`、`shared/write-protocol.md`（拷进 `reference/`），拷 `mortise_fetch.py`，加出处行、登记 `NOTICE`、补 README。先写验收 1、2、3 的测试；重拉上游核对提交号（E1 的重核）
-- [ ] 5. 两个脚本 `facts.py`、`draft.py`。先写验收 4 到 8 的测试，看它红再写
+- [ ] 4. 技能文件
+  - [x] 4.1 改编 `SKILL.md`、`reference/evidence-sources.md`、`reference/computed-figures.md`、`shared/write-protocol.md`（拷进 `reference/`），加出处行；验收 2（出处行部分）、3 的测试
+  - [ ] 4.2 晨报实现合进 main 后：拷 `mortise_fetch.py`，`NOTICE` 补五行（`- ` 开头，放在「改编自 Anthropic 的 Claude for Manufacturing」那段下面），README 加 breakdown-diagnosis 的三级标题一节，列六个工具；补齐验收 1、2 的测试；重拉上游核对提交号（E1 的重核）
+- [x] 5. 两个脚本 `facts.py`、`draft.py`。先写验收 4 到 8 的测试，看它红再写
 - [ ] 6. 配置样例：先写验收 9、10 的测试（真核心 + 假飞书），再把表、角色、集成加进 `examples/`。之后问 owner 的时间跑探针 P2
 - [ ] 7. 真模型的验收：照 D5（人工跑）跑验收 11 到 16，结果逐条记进 log.md
 - [ ] 8. 同一个 PR 里更新文档：overview「给你看的一页」里「还没有的：行业技能包」改成写现状；总参考「当前阶段的 spec」加这一行要等 PR yiongq/mortise#11 合了再看还要不要补；factory-demo-data 的两条开放问题（保养周期单位、写回哪张表）在这份 decisions.md 里已回答，挪进「以后再说」时写明已定；重新生成 `docs/README.md`
@@ -23,7 +25,8 @@
 - [ ] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-06：对齐晨报做完。技能放 `skill-packs/manufacturing/skills/breakdown-diagnosis/`，读数据改用拷来的 `mortise_fetch.py` 存 CSV，`facts.py` 读 CSV（看不到的表写 null、不报错），`draft.py` 从 `site_profile` 读时区和厂名，新单写 `site` 和 `source_ref`；出处行照晨报规则 4；配置加 `technician`、独立集成；「接口」第 5 节就是晨报规则 5 留的写操作约定。真模型验收出了 D5，owner 选了 A（人工跑）。晨报分支 `claude/morning-brief-spec-v2-9559d1` 提交 `002cc73`（PR 13 未合）。没做的：没推送、没开 PR；总参考「当前阶段的 spec」表按约定没动。owner 2026-12-06 批了 ready。下一个会话：实现要等晨报实现合进 main 和「演示数据装进飞书」那份。
+2026-12-06（实现）：从 main 开了分支 `maintenance-workorder-impl`（没推送）。`facts.py`、`draft.py` 和验收 4–8 的测试写完，测试先红后绿，手工突变都能拦住（评审又找出 6 个漏的，补了用例，见 log.md「实现评审」）。四个说明文件由 Opus 子 agent 起草，验收 2、3 的测试过。spec 第 5 节第 5 步补了一句澄清（记了修订）。晨报会话 2026-12-06 在 `claude/morning-brief-impl` 做实现，已在 README「新写的文件」加了这份的三行；工具清单、NOTICE 五行、examples 里 `maintenance_work_orders` 的写入设置、`technician`、`breakdown-diagnosis` 集成留给这份在它合进 main 后补，它不占这些键。下一个会话：晨报实现合进 main 后，把它合进这个分支，做 4.2 和第 6 步。
+2026-12-06（spec）：对齐晨报做完。技能放 `skill-packs/manufacturing/skills/breakdown-diagnosis/`，读数据改用拷来的 `mortise_fetch.py` 存 CSV，`facts.py` 读 CSV（看不到的表写 null、不报错），`draft.py` 从 `site_profile` 读时区和厂名，新单写 `site` 和 `source_ref`；出处行照晨报规则 4；配置加 `technician`、独立集成；「接口」第 5 节就是晨报规则 5 留的写操作约定。真模型验收出了 D5，owner 选了 A（人工跑）。晨报分支 `claude/morning-brief-spec-v2-9559d1` 提交 `002cc73`（PR 13 未合）。没做的：没推送、没开 PR；总参考「当前阶段的 spec」表按约定没动。owner 2026-12-06 批了 ready。下一个会话：实现要等晨报实现合进 main 和「演示数据装进飞书」那份。
 
 ## Open
 1. 实现依赖晨报那份的实现：包骨架、`shared/scripts/mortise_fetch.py`、规则 8 的格式检查、`examples/` 里的配置样例和 `supervisor` 角色（8 个查询加 `approver: true`，晨报会话 2026-12-06 同意）。什么时候能定：晨报实现合进 main 时开工第 4 步；那之前晨报改了「接口」第 1 到 3 节，这份跟着改并记修订。

@@ -98,14 +98,22 @@ def load(exports):
             report_tables = report["tables"]
         except (ValueError, KeyError, TypeError):
             raise Refusal("bad_input")
+        if not isinstance(report, dict) or not isinstance(report_tables, dict):
+            raise Refusal("bad_input")
     data, unavailable = {}, []
     for table in TABLES:
         if report is None:
             info = {"status": "ok"}
         else:
             info = report_tables.get(table) or {"status": "missing"}
+        if not isinstance(info, dict):
+            raise Refusal("bad_input")
         status = info.get("status", "missing")
-        masked = list(info.get("masked") or [])
+        masked = info.get("masked") or []
+        if not isinstance(status, str) or not isinstance(masked, list) \
+                or not all(isinstance(c, str) for c in masked):
+            raise Refusal("bad_input")
+        masked = list(masked)
         path = os.path.join(exports, table + ".csv")
         if status == "ok" and not os.path.exists(path):
             status = "missing"
@@ -115,18 +123,21 @@ def load(exports):
         if masked:
             unavailable.append({"table": table, "status": status, "masked": masked})
         expected = [c for c in COLUMNS[table] if c not in masked]
-        with open(path, encoding="utf-8-sig", newline="") as f:
-            reader = csv.reader(f)
-            header = next(reader, None)
-            if header != expected:
-                raise Refusal("bad_input")
-            rows = []
-            for values in reader:
-                if not values:
-                    continue
-                if len(values) != len(header):
+        try:
+            with open(path, encoding="utf-8-sig", newline="") as f:
+                reader = csv.reader(f)
+                header = next(reader, None)
+                if header != expected:
                     raise Refusal("bad_input")
-                rows.append({k: (v if v != "" else None) for k, v in zip(header, values)})
+                rows = []
+                for values in reader:
+                    if not values:
+                        continue
+                    if len(values) != len(header):
+                        raise Refusal("bad_input")
+                    rows.append({k: (v if v != "" else None) for k, v in zip(header, values)})
+        except (UnicodeDecodeError, csv.Error, OSError):
+            raise Refusal("bad_input")
         data[table] = {"rows": rows, "masked": masked}
     if sum(len(t["rows"]) for t in data.values()) > MAX_ROWS:
         raise Refusal("too_many_rows")
@@ -208,8 +219,9 @@ def compute(data, unavailable, fetched_at, asset_id, terms, dropped):
     note_gap = gap(MWO, ["asset_id", "close_out_note"])
     make_gap = asset_gap or gap("assets", ["make"])
     groups = None
-    if note_gap is None:
-        makes = {} if make_gap else {r["asset_id"]: r.get("make") for r in rows("assets")}
+    # 没有品牌就分不出模板；整组给空、value 给 null，免得模板备注被当成这台的证据。
+    if note_gap is None and make_gap is None:
+        makes = {r["asset_id"]: r.get("make") for r in rows("assets")}
         by_text = {}
         for r in rows(MWO):
             note = r.get("close_out_note")
@@ -265,8 +277,8 @@ def compute(data, unavailable, fetched_at, asset_id, terms, dropped):
             for r in rows(table):
                 if r.get("asset_id") != asset_id:
                     continue
-                text = "".join(normalize(r.get(c)) for c in cols)
-                hit = [k for k in SAFETY_KEYWORDS if k in text]
+                texts = [normalize(r.get(c)) for c in cols]
+                hit = [k for k in SAFETY_KEYWORDS if any(k in t for t in texts)]
                 if not hit:
                     continue
                 item = {"table": table, "source_ref": r.get("source_ref")}

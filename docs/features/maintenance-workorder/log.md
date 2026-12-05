@@ -63,3 +63,11 @@
 - major `facts` 表看不到时整列清空，会把停机表里的安全证据一起丢掉 → 跨表的列表在看得到的部分上照算，验收 7 加「缺一部分」用例。
 - major `delivered` 不一定带 `record_id`（飞书判重复提交时回 `duplicate: true`，feishu-connector「接口」第 7 节）→ 第 5 节第 4 步和验收 14 补上。
 - 建议：拷贝件 `mortise_fetch.py` 列进 README「新写的文件」；`write-protocol.md` 源头放包的 `shared/`；排序、空工单号、被抹掉的列可缺写清；验收 9 日期写法照晨报；decisions「结构化记录」的理由更新。
+
+## 实现评审 · 2026-12-06 · 审过 c7a6ffd
+范围：分支 `maintenance-workorder-impl` 的 `facts.py`、`draft.py`、技能四个说明文件、`shared/write-protocol.md` 和两份测试。新上下文 Opus 只读评审，临时改脚本跑测试验突变。0 blocker、3 major、若干建议，全部处置：
+- major 看不到设备表或品牌被抹掉时，`note_groups` 的 `template` 全为假，模板备注会被当证据 → 缺品牌时整组为空、value 为 null；补用例（删设备表、抹掉 make）。
+- major 验收 4 测不出把本机算进同型号 → 补 `WB-03` 的同型号不含本机的断言。
+- major 同一天排序、词数/字数/行数上限三处改坏拦不住 → 补同一天两张单的夹具和上限能过的用例。
+- 建议：`fetch_report.json` 结构不对、CSV 不是 UTF-8 统一 `bad_input`（补用例）；安全关键词逐列匹配；`write-protocol.md` 写明先看 `code`、其余 `error` 当调用出错（spec 第 5 节记修订）；`computed-figures.md` 前后矛盾的一处删掉；`SKILL.md` 里和演示数据埋点重合的例子换成光栅；三处直译腔改写；确定性补换当前目录的断言。
+复跑突变（本机算进同型号、去掉同日排序、三个上限调小、去掉缺品牌判断）全部被测试拦下。
