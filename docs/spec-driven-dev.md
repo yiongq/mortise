@@ -2,7 +2,7 @@
 
 > 下面两个标记之间的内容由 sdd skill 管理，升级时会被整块换掉，不要手改。本项目自己的规则写在后面的「本项目补充」。
 
-<!-- sdd:process v=2.5.0 tier=standard modules=roadmap,architecture,index,decisions hash=3b8b3f4ebf70 -->
+<!-- sdd:process v=2.6.0 tier=standard modules=roadmap,architecture,index,decisions hash=2b490ff659bb -->
 ## 术语
 
 - **owner**：本项目的主人。**agent**：在本项目里干活的 Claude，包括主会话和它派出的子 agent。
@@ -190,7 +190,7 @@ standard、heavy 的 spec 按这个顺序排；lite 的 spec 没有第 1 节，�
 
 这个模块管整个项目，跟着项目默认档。standard、heavy 默认开。
 
-- 总参考：`docs/architecture/master-reference.md`，整份不超过约 80 行。它由三块组成：一张阶段表，一节「## 目标和不做」，一节「## 以后再说」。
+- 总参考：`docs/architecture/master-reference.md`，整份不超过约 80 行。它由三块组成：一节「## 目标和不做」（产品简报），一张阶段表（下面带当前阶段的 spec 清单），一节「## 以后再说」。
 - 阶段表每个阶段一行，列为「阶段｜目录｜一句话｜状态｜关键决策」。
 - 阶段性的 spec 放在 `docs/architecture/NN-<目标>/`，页头写 `Phase: N`。NN 是两位数编号，不重复（`numbering` 会拦）；开工时先挑编号最小的，见核心细则第 2 条。
 
@@ -203,9 +203,26 @@ standard、heavy 的 spec 按这个顺序排；lite 的 spec 没有第 1 节，�
 - 总参考每个阶段只占一行，不写实施过程。
 - 决定不做的阶段：按核心细则第 3 条处理，总参考里那一行不删。
 
+**当前阶段的 spec 清单**
+
+- 写在阶段表下面，标题 `### 当前阶段的 spec`，一张两列的表：spec、依赖。只列当前阶段包含的 spec，不排更远的阶段；换阶段时把表换成新阶段的。
+- 「spec」写目录名，比如 `01-search`、`features/export`。还没建文件夹的可以先列。「依赖」写要先做完的 spec，没有写「无」。
+- 不写状态。`--status` 从各份 spec 的页头读出来显示，还没建文件夹的显示「没开始」。
+- 它只是计划：开工规则不看它，仍然只认 `Status: ready`（核心细则第 2 条）。
+- 新开一份属于当前阶段的 spec，同一个 PR 里在清单加一行。draft 或 ready 的 spec 不在清单里，`roadmap` 检查报警，不拦。
+
+```
+### 当前阶段的 spec
+
+| spec | 依赖 |
+|---|---|
+| `01-search` | 无 |
+| `features/export` | 01-search |
+```
+
 **「目标和不做」一节**
 
-- 写三件事：给谁用，解决什么问题，永远不做什么。不超过 15 行。init 或 adopt 时顺带向 owner 问出来。
+- 这一节是产品简报，写四项：给谁用，两三个典型场景，怎样算成功，不做什么。不超过 30 行。init 或 adopt 时顺带向 owner 问出来，owner 没说的不编。
 - 写新 spec 之前先读它，冲突时出卡，见核心细则第 1 条。改这一节要有 owner 的原话，原话记进 `docs/decisions.md`。
 
 **「以后再说」一节**

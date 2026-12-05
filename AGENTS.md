@@ -4,7 +4,7 @@
 spec 怎么写、怎么改、怎么评审，见 docs/spec-driven-dev.md。各阶段的先后、项目的目标和不做，见 docs/architecture/master-reference.md。
 现在的架构和技术栈，见 docs/architecture/overview.md；owner 在 spec 之外拍的板，见 docs/decisions.md。
 
-<!-- sdd:core v=2.5.0 tier=standard hash=3abb7c1d2050 -->
+<!-- sdd:core v=2.6.0 tier=standard hash=3abb7c1d2050 -->
 ## 规格驱动开发（sdd 核心）
 1. 两个文件：每个目标一个文件夹。spec.md 写做什么、怎样算做完；plan.md 是唯一的进度表；有记录时才建 log.md，只往后追加。
 2. 开工与交接：说「继续」「开工」或没有指令时，按 python3 .sdd/spec-check.py --status 选中的 spec 和步骤做，选中多份就问 owner；
