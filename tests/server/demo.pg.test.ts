@@ -152,9 +152,15 @@ test("02 验收 4、6、7、8、9、12、15: 真客户端跨 HTTP、审批、RLS
     expect((await requester.listTools()).tools.map((tool) => tool.name)).toEqual([
       "demo_read",
       "demo_write",
+      "mortise_approval_status",
     ]);
-    expect((await reviewer.listTools()).tools).toEqual([]);
-    expect((await otherTenant.listTools()).tools.map((tool) => tool.name)).toEqual(["demo_read"]);
+    expect((await reviewer.listTools()).tools.map((tool) => tool.name)).toEqual([
+      "mortise_approval_status",
+    ]);
+    expect((await otherTenant.listTools()).tools.map((tool) => tool.name)).toEqual([
+      "demo_read",
+      "mortise_approval_status",
+    ]);
 
     const before = await counts();
     const bad = await rawCall(requesterToken, "demo_write", {

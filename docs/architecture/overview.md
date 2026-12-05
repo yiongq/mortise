@@ -10,7 +10,7 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 
 一次典型的写操作：技能发来请求 → 服务入口验明身份 → 核心查权限、查是不是重复请求 → 需要审批就先返回一个审批链接，等人在网页上批 → 批了之后执行，把结果、待发的消息和签名记录一起存进数据库 → 把消息发给外部系统，发不出去就由后台进程接着重试。
 
-还没有的：行业技能包、给技能用的统一写入入口、飞书以外的国内系统的连接器、安装文档。
+还没有的：行业技能包、飞书以外的国内系统的连接器、安装文档。
 
 运行在哪：还没有线上部署；要人动手配的步骤见 `docs/ops/runbook.md`。
 
@@ -25,7 +25,7 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 | 锚定 | 定期把链头摘要交给时间戳服务并保存回执 | 发网络请求 | `packages/core/src/anchor.ts` → `createAnchorer` |
 | 迁移与事务 | 数据库迁移（含运行时建的 `biz.schema_migrations`）、租户事务、限制连接器能跑的 SQL | 连接池 | `packages/core/src/migrate.ts` → `migrate`；`packages/core/src/tenant-tx.ts` → `withTenantTx`；`packages/core/src/tx.ts` → `createTx` |
 | 网页会话存储 | 会话记录的存取 | Cookie、表单校验 | `packages/core/src/web-session.ts` → `createWebSessionStore` |
-| HTTP 与 MCP 入口 | 路由、工具注册、参数校验、OpenAPI 文档、MCP 端点 | 审批和幂等的状态 | `packages/server/src/http.ts` → `createHttpApp`；`packages/server/src/openapi.ts` → `buildOpenApi` |
+| HTTP 与 MCP 入口 | 路由、工具注册、参数校验、OpenAPI 文档、MCP 端点（写工具可带防重值 `idempotency_key`；内置只读工具 `mortise_approval_status` 查审批单状态） | 审批和幂等的状态 | `packages/server/src/http.ts` → `createHttpApp`；`packages/server/src/openapi.ts` → `buildOpenApi` |
 | 身份与令牌 | 调用者令牌、OAuth 访问令牌的验证，映射出租户和角色 | 发放 OAuth 令牌（由 Casdoor 做） | `packages/server/src/token.ts` → `verifyActorIdentity`、`verifyOAuthAccessToken`；`packages/server/src/config.ts` → `loadRequestConfig` |
 | 审批网页 | 登录、待批列表、审批详情、失败投递 | 审批决定本身（调核心） | `packages/server/src/web-routes.ts`、`web-views.ts`、`web-auth.ts`、`web-oidc.ts` |
 | 后台进程 | 循环跑发件箱重试和锚定 | 重试策略的判定（在核心） | `packages/server/src/worker.ts`；入口 `packages/server/src/cli/worker.ts` |
