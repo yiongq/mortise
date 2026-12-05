@@ -29,7 +29,7 @@ Tier: heavy — 碰凭据（飞书应用密钥、回调口令和加密密钥）�
 - 飞书的去重只管 1 小时，超时后的重试偶尔会让审批人多收一条卡片。
 - 后台进程要多一个只读权限：读审批单的编号、状态、决定时间三列（看不到参数），用来判断过期时还要不要同步。
 - 飞书基础免费版能不能用三方审批，文档没写，要先实测；不能用就整份重来。
-要你定的：6 张卡（D1 到 D6），都标了推荐，选错难退的 0 张（D3 选 A 后已同步到飞书的摘要收不回）；另有 13 项 agent 自定，列在 decisions.md。
+要你定的：6 张卡（D1 到 D6），都标了推荐，选错难退的 0 张（D3 选 A 后已同步到飞书的摘要收不回）；另有 14 项 agent 自定，列在 decisions.md。
 怎么算做完：
 1. 新待批单同步到飞书：名单里有审批权的人收到待办和卡片，内容对，参数摘要抹过、转义过（验收 1、2、3）
 2. 同一张单只同步一次；不该同步的情形不同步（验收 4、5）
@@ -137,7 +137,7 @@ export function createFeishuApprovalBridge(options: {
 export type FeishuCallback = { kind: "action"; action: "approved" | "denied"; feishuUserId: string; instanceId: string; taskId?: string; context: string };
 ```
 
-- `setup`：调 E2，定义名「Mortise 写操作审批」，回调地址、口令、密钥照配置，只对名单里的人可见，返回飞书给的编号。
+- `setup`：调 E2，定义名「Mortise 写操作审批」，回调地址、口令、密钥照配置，可见人 `viewers` 设成 NONE（单子都由 Mortise 发起，没人需要在飞书里发起；按人设可见要带 `user_id_type`，就要多开通讯录权限，P1），请求不带 `user_id_type`，返回飞书给的编号。
 - `open`：调 E3，`update_mode` 为 UPDATE，`instance_id` 是审批单号，状态 PENDING，发起人只写 `user_name`「AI 技能（经 Mortise）」，标题「<系统> · <工具>」，`form` 依次是过期时间（北京时间到分钟）和参数摘要，`links` 两端都是详情链接，`display_method` 为 SIDEBAR，每个审批人一条 PENDING 任务，`action_context` 是这条任务的签名；能一键批的单带 APPROVE、REJECT 两个快捷操作、不要求填意见，不能的不带。
 - `notify`：调 E5，模板 1028，收件人是那个审批人，`uuid` 是防重值的 SHA-256 前 32 位，摘要同 `form`，「查看详情」链到详情链接，能一键批的单带 `action_callback`：回调地址、口令、密钥（发送时从环境变量取）和 `action_context`（这条任务的签名）；不能的不带 `action_callback`，只有「查看详情」。
 - `result`：调 E3，实例状态 APPROVED 或 REJECTED；决定人的任务记同样的结果，其余任务记 DONE；`update_time` 用发送时刻。
@@ -202,7 +202,7 @@ export type FeishuCallback = { kind: "action"; action: "approved" | "denied"; fe
 13. 假飞书一直挂着时：工具调用照样立即返回「待审批」，审批页批准照样立即生效，写操作照常执行；工具调用和审批页这两条路径上一个飞书请求都不发。
 14. `feishuApproval` 写错时 `loadSystemsConfig` 和 `systems-check` 拒绝，报错带位置和原因词、不带值：多了未知键、`appId` 格式不对、名单为空或超过 200 条、`feishuUserId` 重复、同一身份重复、`roles` 里的系统不存在、角色不在那个系统的权限表里。
 15. 配了 `feishuApproval` 而缺任一必需环境变量、口令或密钥短于 32 个字符、或没有 `approvalCode` 时，服务和后台进程不启动，报错只说哪一项；不配时现有测试和行为不变。
-16. `feishu-approval-setup` 对假飞书发一次建定义请求（回调地址是 `approvalBaseUrl` 的源加 `/feishu/approval/callback`，可见人是名单里的人），把假飞书返回的编号打印到标准输出，输出里没有别的内容。
+16. `feishu-approval-setup` 对假飞书发一次建定义请求（回调地址是 `approvalBaseUrl` 的源加 `/feishu/approval/callback`，可见人是 NONE、请求不带 `user_id_type`），把假飞书返回的编号打印到标准输出，输出里没有别的内容。
 17. 用标记值当 `FEISHU_APP_SECRET`、回调口令、回调密钥、签名密钥、假飞书发的令牌、被抹字段的值和发起人编号，跑完验收 1、6、8、12：标记值不出现在发件箱、尝试记录、审计导出、进程日志、报错和回调响应里（口令和加密密钥只出现在发给假飞书的建定义和机器人消息请求里，签名密钥在任何发给假飞书的请求里都不出现，任务签名只出现在 `action_context` 里）；假飞书回的 `msg`、`error.message` 标记文字也不出现在这些地方。
 18. 用 owner 的应用和飞书：AI 发起一笔要审批的写，owner 的飞书待办和审批机器人里出现这张单；手机上按「同意」，单子批准，AI 再调执行；电脑端卡片能不能按照实记录。（live）
 19. 在飞书电脑端点「查看详情」，侧边栏打开这张单的审批页，登录后能批。（人工）
