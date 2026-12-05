@@ -1,11 +1,11 @@
 # morning-brief · plan
 
 ## 当前 / 需要你
-当前：spec 是 draft。探针 P1（上游脚本原样跑演示数据）做完了；P2、P3 要在 owner 回卡以后跑。
+当前：spec 是 draft。探针 P1 做完了；挑刺评审（2 blocker、15 major 全修）、可测性试译、复审都过了，记在 log.md。P2、P3 等 owner 回卡后跑（要 owner 在场）。
 需要你：
 1. 确认档位：建议 heavy（取数脚本碰调用者凭据，客户端行为要先实测）；D1 不选 A 就降 standard。
-2. 回 decisions.md 的 4 张卡（D1、D4 选错难退，各回一行，比如「D1=A」），顺带看一眼 agent 自定的 10 项。
-3. 读 spec 开头「给你看的一页」，确认「怎么算做完」写对了。卡定了、P2/P3 跑完、挑刺评审修完以后，再回一句「morning-brief 改 ready」。
+2. 回 decisions.md 的 4 张卡。D1（计算脚本怎么拿数据）、D4（技能包格式）选错难退，各回一行，比如「D1=A」；D2 请顺带确认「保养工单已选导进飞书」。agent 自定的 10 项一并看。
+3. 读 spec 开头「给你看的一页」，确认「怎么算做完」写对了。卡定了、P2/P3 跑完以后，再回一句「morning-brief 改 ready」。
 
 ## 步骤
 - [ ] 1. owner 回决策卡和档位；按回答改 spec。D2 选 A 时，在总参考「以后再说」或新 spec 里登记「演示数据装进飞书」
@@ -21,10 +21,11 @@
 - [ ] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-06：起草了 spec、decisions.md、evidence.md 和探针 P1 的记录（`research/engine-probe.md`）。没写代码。下一步：等 owner 回卡和档位。
+2026-12-06：起草了 spec、decisions.md、evidence.md（E1–E8、P1–P3）、log.md 和 `research/`（探针 P1 的记录、客户端安装调研和对抗核查）。挑刺评审、可测性试译、复审和两次单点核对都做完，最后审过 43f9c84。没写代码。保养工单会话已按这份的格式对齐（共享笔记 `morning-brief-answers-to-maintenance-workorder.md`）。总参考「当前阶段的 spec」表没加这一行（PR yiongq/mortise#11 在加）。下一步：等 owner 回卡和档位，再跑 P2、P3。
 
 ## Open
 1. 计算脚本自检不过的退出码 2 和 Python 参数错的退出码相同（复审建议）：实施改编 `pulse_compute.py` 时看要不要换成专用退出码，换了就在修订记录里记一行。
+2. 保养工单会话提议（2026-12-06）：示例配置里的 `supervisor` 加 `approver: true`（保养工单的工单要它审批），晨报不受影响；另加的 `technician` 角色和保养工单自己的集成归那份 spec。owner 回卡后改 spec 时写进 decisions.md 的角色那一行。
 
 ## 验收矩阵
 每行一条验收，说明这条验收最低要在哪一层测、由哪个门禁拦、被哪个突变盯着。门禁是必须通过的检查，用 `.sdd/config.json` 的 gates 里的通用名写，比如 test、test:e2e。突变是故意改坏一处生产代码、看测试会不会变红；这一列写 log.md 里评审登记的突变编号，评审还没出时先空着，写 `—`。层从下到上是：单元、集成、e2e、live。
