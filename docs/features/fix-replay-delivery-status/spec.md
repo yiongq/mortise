@@ -1,10 +1,11 @@
 # fix-replay-delivery-status
 
-Status: ready
+Status: implemented
 Tier: standard — 修的是核心里防重重放返回的投递状态，这个结果技能和客户端都在用；不动权限判定、凭据和表结构
 Phase: 1
 Changes: 00-baseline（§接口）
 Approved: ready · 2026-12-06 · 「fix-replay-delivery-status 改 ready」 · 对话
+Approved: implemented · 2026-12-06 · 「fix-replay-delivery-status 改 implemented」 · 对话
 
 ## 给你看的一页
 做什么：修一个 bug。一笔写入执行完以后，往企业系统的投递如果当场没成，会留给后台进程接着投。现在用同一个防重值再调一次，看到的投递状态永远停在「排队中」，哪怕后台早就投成了或者彻底失败了。修成：再调时返回这一刻真实的投递状态。write-entry 的 spec 里写过「再调一次返回最新的投递状态」，当时代码做不到，这份把它补上。
