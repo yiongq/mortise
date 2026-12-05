@@ -14,6 +14,7 @@
 结论：Claude Code、Claude 的自定义连接器、Codex CLI、Cursor、Dify 的文档里，能配置的都是连接级的请求头（静态值、环境变量或连接时跑一次的脚本），没有按每次调用设置 `_meta` 或请求头的办法。Dify 的源码调 MCP 工具时只传工具名和参数。所以要让模型驱动的客户端带防重值，只能放在工具的参数里。
 一手来源：[Claude Code MCP 文档](https://code.claude.com/docs/en/mcp)、[Claude 自定义连接器](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)、[Dify MCP 文档](https://docs.dify.ai/en/use-dify/build/mcp)、[Dify 源码](https://github.com/langgenius/dify/blob/main/api/core/tools/mcp_tool/tool.py)
 核查：未对抗核查。只有调研子 agent 2026-12-05 读了文档和源码，没有实测，主会话没有复核这几页。Codex CLI 和 Cursor 的文档链接跳到了别的域名，按跳转后的内容引用，这两家算未核实。这是「没找到」的结论：查的是各家 MCP 配置页，不排除别处有。
+开工前重核（2026-12-05，抓取子 agent 重读三页，没有实测）：Claude Code（`headers`、`headersHelper`）、Codex CLI（`http_headers`、`env_http_headers`、`bearer_token_env_var`、`http_headers_helper`，页面跳到 learn.chatgpt.com/docs/extend/mcp）、Dify（Custom Headers）都只有连接级的请求头，没有写按调用设置 `_meta` 的办法，结论不变。Claude Code 和 Codex 两页过长被截断，后半段靠摘要。Cursor 的链接跳到了别家域名，没有读，仍算未核实。
 什么时候重核：哪家客户端发布按调用设置 `_meta` 的功能时；这份 spec 开工前。
 
 ### E3 · 出错结果和输出格式
