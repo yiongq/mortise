@@ -53,3 +53,6 @@
 - [建议] `pnpm lint` 会扫到这两个文件，类型检查和格式检查不会 · 证据：`package.json` 的 `lint` 扫整个仓库，`tsconfig.json` 的 include 和 `format:check` 的路径清单里没有 `docs` · 不修：作者跑了 `pnpm lint`，通过；`research/` 不进类型检查和格式检查是这个仓库现有的做法（feishu-connector 的 `research/` 也一样）
 单点核对：0582508 · 看了 `git diff 7565bba 0582508`：只改了 `docs/features/write-entry/spec.md` 和 `log.md`，两个小程序没动，没碰生产代码和测试 · 通过
 单点核对：5479ff7 · 看了 `git diff 0582508 5479ff7`：只改了这份的 spec.md（开放问题一句）、evidence.md（探针 P2 一句）、plan.md、log.md 和重新生成的 `docs/README.md`，把 P2 挪到实现第一步之后；两个小程序没动，没碰生产代码和测试 · 通过
+
+## 批准 · 2026-12-05
+owner 原话：「write-entry 改 ready」（对话）。批之前 agent 在对话里列了要读的两处：spec「给你看的一页」和 decisions.md 的「agent 自定」9 项；owner 没有推翻哪一项。Status 改成 ready。
