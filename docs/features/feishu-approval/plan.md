@@ -64,7 +64,7 @@
 | 21 | 单元 | feishu-approval 验收 21: 连接器不能入队审批同步操作 | test | — |
 | 22 | 集成 | feishu-approval 验收 22: 未知同步操作名不被领 | test | — |
 | 23 | 集成 | feishu-approval 验收 23: 事务回滚没有同步行 | test:pg | — |
-| 24 | 集成 | feishu-approval 验收 24: 后台进程只读审批单三列 | test:pg | — |
+| 24 | 集成 | feishu-approval 验收 24: 后台进程只读审批单四列 | test:pg | — |
 | 25 | 集成 | feishu-approval 验收 25: 压线批准不被同步成已终止 | test:pg | — |
 | 26 | 集成 | feishu-approval 验收 26: 先决定后同步的顺序 | test | — |
 | 27 | 集成 | feishu-approval 验收 27: 签名验过前报错一致 | test | — |

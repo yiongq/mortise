@@ -1,3 +1,4 @@
+// Written against the spec BEFORE commit 3947942 (current spec masks recursively); kept as the counter-example.
 // Spec review 2026-12-06: the spec's summary masks top-level keys only, then JSON-encodes
 // non-string values; core's maskFields masks by key name recursively.
 // Run: node_modules/.bin/tsx docs/features/feishu-approval/research/summary-mask-leak.ts

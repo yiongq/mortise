@@ -1,4 +1,6 @@
 """Model of feishu-approval sync orderings (spec review, 2026-12-06). Run: python3 <this file>
+Written against the spec BEFORE commit 3947942; the current spec fixed these orderings,
+so the violations printed below are the counter-examples that motivated the fix.
 
 Feishu rule modelled from evidence E3/P2: UPDATE mode applies a push only if its
 update_time is strictly larger than the stored one; first push creates the instance.
