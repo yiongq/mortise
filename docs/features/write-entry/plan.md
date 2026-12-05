@@ -1,11 +1,10 @@
 # write-entry · plan
 
 ## 当前 / 需要你
-当前：实现在 `9f1f2f2`，评审修复在 `0214f87`。独立评审两轮：第一轮不通过（3 条 major，都是测试守得不够），第二轮复审通过（记录在 `0896372`，审过 `7259fdb`，`caf9f79` 单点核对通过）。`spec-check` 拦 0 条。步骤 9 只差 `pnpm test:pg` 没在本机跑。分支 `write-entry` 只在本地，没推。下一步是步骤 10 的走查。
+当前：只剩 owner 验收。实现、两轮独立评审（第二轮通过）、走查、探针 P2 都做完了，记录在 log.md 和 evidence.md。PR yiongq/mortise#10 开着，没合。
 需要你：
-1. 看一眼状态工具说明的新写法（spec「接口」第 3 节）：「由提交这条请求的人本人（不是审批人）用原来的参数……再调一次」。不同意就说，我换回去。
-2. 找个时间在场跑探针 P2（用你的 Claude Code 连本机服务，看模型会不会自己填防重值）。
-3. `pnpm test:pg` 要本机起数据库（`bash scripts/pg-test-up.sh`，沙箱里起不了），这次没跑；这份没碰数据库代码，CI 会跑。要我在沙箱外跑就说一声。
+1. 验收：点名这份 spec 改 implemented（步骤 11）。
+2. 决定合并 PR yiongq/mortise#10。
 
 ## 步骤
 - [x] 1. owner 回决策卡；跑探针 P1（evidence.md），结果填进 evidence.md，照「结果是 X 就改什么」改 spec（P2 挪到步骤 3 之后）
@@ -16,12 +15,12 @@
 - [x] 6. 查审批状态的内置工具。先写验收 10、11、12 的测试，再实现
 - [x] 7. HTTP 不变的守卫测试（验收 8）；和真的核心一起走完整流程（验收 13、14，`tests/server/write-entry.core.test.ts`）
 - [x] 8. 同一个 PR 里更新文档：`docs/architecture/overview.md`（去掉「还没有的」里的统一写入入口，MCP 入口一行补上内置工具）；总参考阶段表加这一份，「以后再说」里「MCP 上分不出幂等冲突」那条换成指向这份 spec，加一条「给工具加 MCP 的只读、幂等标注」；重新生成 `docs/README.md`
-- [ ] 9. 跑 `pnpm check`、`pnpm test:pg` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审，带证据的问题按细则分类处置，突变编号补进验收矩阵
-- [ ] 10. 准备走查：带 owner 看两个场景，确认每个都有自动测试守着。一是用 MCP 客户端连本机服务，提一条要审批的写入、查状态、批准、再调执行、再调返回上次结果（验收 13）；二是同一个防重值换了内容被认出是冲突，换一个防重值能再提一条相同的（验收 6、14）。agent 先自己开着录制走通一遍
+- [x] 9. 跑 `pnpm check`、`pnpm test:pg` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审，带证据的问题按细则分类处置，突变编号补进验收矩阵
+- [x] 10. 准备走查：带 owner 看两个场景，确认每个都有自动测试守着。一是用 MCP 客户端连本机服务，提一条要审批的写入、查状态、批准、再调执行、再调返回上次结果（验收 13）；二是同一个防重值换了内容被认出是冲突，换一个防重值能再提一条相同的（验收 6、14）。agent 先自己开着录制走通一遍
 - [ ] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-05：步骤 3 到 8 做完（`9f1f2f2`），`packages/core` 没动。步骤 9 的评审走完两轮，结论通过，记录和处置都在 log.md；修复（`0214f87`、`caf9f79`）只改了测试、`packages/server/src/http.ts` 里状态工具的说明文字和 spec（验收 8、验收 10 的例子日期、「接口」第 3 节，各有一行修订记录）。`pnpm check` 在沙箱里只剩 AGENTS.md 写的那条 `cli.test.ts` 已知失败；`pnpm test:pg` 没跑。`python3 .sdd/spec-check.py --mutants` 要在沙箱外跑（要建临时 worktree），56 个全红。下一步：owner 说推就推分支开 PR（CI 会跑 `pg`）；然后做步骤 10 的走查。探针 P2 还没跑，等 owner。
+2026-12-06：步骤 1 到 10 做完。评审之后的改动只有三处，都有单点核对（记在「审过 7259fdb」那条评审里）：`07321be` 改三个 pg 测试文件里的工具清单期望值（CI 的 `pg` 组在这之前失败过）；`0405c62`、`17676f1` 把探针 P2 的结果填进 evidence.md。`pnpm test:pg` 本机和 CI 都过了。走查两个场景 owner 都说对；状态工具说明的写法 owner 已同意。没验证的：真实 Postgres 上并发消费审批单；evidence E2 里 Cursor 一家仍是未核实；P2 只试了一个客户端、一个模型、各一次。走查脚本在 `.sdd/local/walkthrough/write-entry/`（不进仓库），本机服务用完已关。下一步：等 owner 验收，不自己改 Status。
 
 ## Open
 1. `tests/server/write-entry.test.ts` 跑的时候会往标准输出打请求日志，和 `tests/server/http.test.ts` 一样，不影响结果。
