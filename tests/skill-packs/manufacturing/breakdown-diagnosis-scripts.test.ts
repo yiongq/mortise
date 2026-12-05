@@ -1,20 +1,21 @@
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
 
 // maintenance-workorder spec「接口」第 3 节：facts.py、draft.py 读取数目录（和 demo-data/factory/ 同格式）。
-const skillDir = "skill-packs/manufacturing/skills/breakdown-diagnosis";
-const exportsDir = "demo-data/factory";
+const skillDir = resolve("skill-packs/manufacturing/skills/breakdown-diagnosis");
+const exportsDir = resolve("demo-data/factory");
 const temps: string[] = [];
 afterAll(() => {
   for (const dir of temps) rmSync(dir, { recursive: true, force: true });
 });
 
-function run(script: string, args: string[], env: Record<string, string> = {}) {
+function run(script: string, args: string[], env: Record<string, string> = {}, cwd?: string) {
   const result = spawnSync("python3", ["-I", join(skillDir, "scripts", script), ...args], {
     encoding: "utf8",
+    cwd,
     env: { PATH: process.env.PATH ?? "", ...env },
   });
   return { code: result.status, stdout: result.stdout, stderr: result.stderr.trim() };
@@ -90,6 +91,8 @@ describe("facts.py", () => {
         "演示封测厂,MWO-T-9,DA-01,故障维修,断线,2026-11-01,,已完成,,,t/9\n",
     );
     expect(wo(facts("WB-04", ["断线"], other).sibling_hits)).toEqual(threeBreaks);
+    // 本机的工单不算同型号的。
+    expect(facts("WB-03", ["断线"]).sibling_hits.filter((r) => r.asset_id === "WB-03")).toEqual([]);
   });
 
   test("maintenance-workorder 验收 5: 本机历史和模板备注", () => {
@@ -130,18 +133,28 @@ describe("facts.py", () => {
     expect(groups.find((g) => g.text === "两品牌备注")!.template).toBe(true);
     expect(groups.find((g) => g.text === "同品牌备注")!.template).toBe(false);
     for (const [key, value] of Object.entries(f))
-      if (
-        Array.isArray(value) &&
-        key !== "unavailable" &&
-        key !== "figures" &&
-        key !== "note_groups"
-      )
+      if (Array.isArray(value) && key !== "unavailable" && key !== "figures")
         expect(figure(f, key).value).toBe(value.length);
 
     const args = ["--exports", exportsDir, "--asset", "WB-03", "--term", "断线"];
     expect(run("facts.py", args).stdout).toBe(
       run("facts.py", args, { TZ: "America/New_York" }).stdout,
     );
+    expect(run("facts.py", args).stdout).toBe(run("facts.py", args, {}, tmpdir()).stdout);
+
+    // 同一天开的单按工单号升序，和 CSV 行序无关。
+    const sameDay = copyExports();
+    writeFileSync(
+      join(sameDay, "maintenance_work_orders.csv"),
+      readFileSync(join(sameDay, "maintenance_work_orders.csv"), "utf8") +
+        "演示封测厂,MWO-T-B,WB-03,计划保养,x,2026-12-01,,待处理,,,t/b\n" +
+        "演示封测厂,MWO-T-A,WB-03,计划保养,x,2026-12-01,,待处理,,,t/a\n",
+    );
+    expect(
+      facts("WB-03", ["断线"], sameDay)
+        .own_history.slice(0, 3)
+        .map((r) => r.maintenance_wo),
+    ).toEqual(["MWO-T-A", "MWO-T-B", "MWO-2611-019"]);
 
     expect(wo(facts("WB-03", ["断线报警"]).symptom_hits)).toEqual(threeBreaks);
     const split = facts("WB-03", ["断线", "报警"]);
@@ -197,6 +210,13 @@ describe("facts.py", () => {
       ) + "\n",
     );
     refused("facts.py", ["--exports", big, "--asset", "WB-03", "--term", "断线"], "too_many_rows");
+    writeFileSync(
+      join(big, "pm_plans.csv"),
+      [header, ...csv.split("\n").slice(1).filter(Boolean), ...Array(2500 - 98).fill(first)].join(
+        "\n",
+      ) + "\n",
+    );
+    facts("WB-03", ["断线"], big);
 
     const base = ["--exports", exportsDir, "--asset", "WB-03"];
     refused("facts.py", base, "bad_terms");
@@ -210,6 +230,9 @@ describe("facts.py", () => {
     );
     refused("facts.py", [...base, "--term", "断".repeat(21)], "bad_terms");
     refused("facts.py", [...base, "--term", "，。"], "bad_terms");
+    // 上限本身能过：8 个词、20 个字的词。
+    facts("WB-03", ["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛"]);
+    facts("WB-03", ["断".repeat(20)]);
     refused(
       "facts.py",
       ["--exports", join(tmpdir(), "no-such-breakdown-dir"), "--asset", "WB-03", "--term", "断线"],
@@ -238,6 +261,49 @@ describe("facts.py", () => {
     }
     expect(h.ongoing_downtime).toHaveLength(1);
     expect(h.fetched_at).toBe("2026-12-06T08:00:00+08:00");
+
+    // 看不到设备表就分不出模板：note_groups 为空、value 为 null。
+    const noAssets = copyExports();
+    rmSync(join(noAssets, "assets.csv"));
+    const na = facts("WB-03", ["断线"], noAssets);
+    expect(na.note_groups).toEqual([]);
+    expect(figure(na, "note_groups").value).toBeNull();
+    expect(figure(na, "sibling_hits").value).toBeNull();
+
+    // 被抹掉的列可以缺：品牌被抹掉时同样分不出模板。
+    const masked = copyExports();
+    const assetsCsv = readFileSync(join(masked, "assets.csv"), "utf8")
+      .split("\n")
+      .map((line) =>
+        line
+          .split(",")
+          .filter((_, i) => i !== 3)
+          .join(","),
+      )
+      .join("\n");
+    writeFileSync(join(masked, "assets.csv"), assetsCsv);
+    const okTables = Object.fromEntries(
+      ["site_profile", "assets", "downtime_events", "maintenance_work_orders", "pm_plans"].map(
+        (t) => [t, t === "assets" ? { status: "ok", masked: ["make"] } : { status: "ok" }],
+      ),
+    );
+    writeFileSync(join(masked, "fetch_report.json"), JSON.stringify({ tables: okTables }));
+    const m = facts("WB-03", ["断线"], masked);
+    expect(m.unavailable).toEqual([{ table: "assets", status: "ok", masked: ["make"] }]);
+    expect(m.note_groups).toEqual([]);
+    expect(figure(m, "note_groups").filter).toContain("assets.make 被抹掉");
+    expect(wo(m.sibling_hits)).toEqual([]);
+
+    // fetch_report.json 结构不对一律 bad_input。
+    const broken = copyExports();
+    for (const report of [
+      { tables: [] },
+      { tables: { assets: "ok" } },
+      { tables: { assets: { status: "ok", masked: "make" } } },
+    ]) {
+      writeFileSync(join(broken, "fetch_report.json"), JSON.stringify(report));
+      refused("facts.py", ["--exports", broken, "--asset", "WB-03", "--term", "断线"], "bad_input");
+    }
 
     const partial = facts("MD-02", ["联锁"], hidden);
     expect(partial.safety_hits).toEqual([
