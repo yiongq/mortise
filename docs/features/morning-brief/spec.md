@@ -54,6 +54,7 @@ skill-packs/
     .mcp.json                            Claude Code 用：声明 Mortise 的 MCP 服务，地址和请求头取环境变量（见第 3 节）
     LICENSE                              上游 Apache-2.0 全文的副本
     README.md                            中文：各客户端的装法、环境变量、技能清单、和上游的对照
+    examples/                            按需：演示用的系统配置和集成配置样例（规则 6）
     shared/                              源头：多个技能共用的文件（*.md、scripts/*.py），客户端不直接读
     skills/<技能目录名>/                 自带要用的一切，单拷走也能用
       SKILL.md                           必有
