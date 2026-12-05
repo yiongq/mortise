@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "mortise": {
+      "type": "http",
+      "url": "${MORTISE_URL}/mcp",
+      "headers": {
+        "Authorization": "Bearer ${MORTISE_PLATFORM_TOKEN}",
+        "X-Actor-Token": "${MORTISE_ACTOR_TOKEN}"
+      }
+    }
+  }
+}
