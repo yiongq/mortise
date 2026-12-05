@@ -8,7 +8,7 @@
 - [x] 1. 起草 spec、plan、evidence、决策卡；owner 改成在飞书审批应用里批后重写，依赖的飞书事实重读一手文档
 - [x] 2. owner 回决策卡 D1 到 D6；选了非推荐项的，照那张卡的代价改 spec（D2 选 B、C 时先补核通讯录和网页授权的文档）
 - [x] 3. 探针 P1（关口）、P2、P3、P4（每个先问 owner），结果填进 evidence.md，照「结果是 X 就改什么」改 spec；owner 在管理后台看月调用量上限，写进 E9
-- [ ] 4. evidence.md 的 E1 到 E9 派一个没参与起草的子 agent 对抗核查，结论填进各条的「核查」
+- [x] 4. evidence.md 的 E1 到 E9 派一个没参与起草的子 agent 对抗核查，结论填进各条的「核查」
 - [ ] 5. 挑刺评审（含测试视角和安全视角），带证据的发现修进 spec；再做可测性试译，清单逐条处置；记录进 log.md。之后请 owner 批 ready
 - [ ] 6. 配置：`feishuApproval` 的解析和校验（含 `pageOnly`）、四个必需环境变量、`systems-check`。先写验收 14、15 的测试（用例名带「feishu-approval 验收 N」），看它红再写实现
 - [ ] 7. 核心入队：`ApprovalSync` 接进 `approvalGate` 的待批路径和 `ApprovalDesk.decide`，防重值去重，保留 `approval_sync.` 操作名。先写验收 4、5 和 1、10 的核心部分测试，再实现

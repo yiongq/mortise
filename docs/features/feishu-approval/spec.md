@@ -140,7 +140,7 @@ export type FeishuCallback = { kind: "action"; action: "approved" | "denied"; fe
 
 - `setup`：调 E2，定义名「Mortise 写操作审批」，回调地址、口令、密钥照配置，可见人 `viewers` 设成 NONE（单子都由 Mortise 发起，没人需要在飞书里发起；按人设可见要带 `user_id_type`，就要多开通讯录权限，P1），请求不带 `user_id_type`，`approval_code` 每次都传固定的自定义编号 `mortise_write_approval`：飞书按这个传入值匹配，匹配到就更新；传它返回的那个编号反而会新建一个定义（P3）。返回飞书给的编号。
 - `open`：调 E3，`update_mode` 为 UPDATE，`instance_id` 是审批单号，状态 PENDING，发起人只写 `user_name`「AI 技能（经 Mortise）」，标题「<系统> · <工具>」，`form` 依次是过期时间（北京时间到分钟）和参数摘要，`links` 两端都是详情链接，`display_method` 为 SIDEBAR，每个审批人一条 PENDING 任务，`action_context` 是这条任务的 `taskContext`；能一键批的单带 APPROVE、REJECT 两个快捷操作、不要求填意见，不能的不带。
-- `notify`：调 E5，模板 1028，收件人是那个审批人，`uuid` 是防重值的 SHA-256 前 32 位，摘要内容同 `form`、写法用 Markdown 那种（见第 4 节），「查看详情」链到详情链接，能一键批的单带 `action_callback`：回调地址、口令、密钥（发送时从环境变量取）和 `action_context`（这条任务的 `taskContext`）；不能的不带 `action_callback`，只有「查看详情」。
+- `notify`：调 E5，模板 1028，收件人是那个审批人，`uuid` 是防重值的 SHA-256 前 32 位（防重值里有审批人的 `feishuUserId`；飞书这个模板只按 `uuid` 去重、不看收件人，同一个 `uuid` 发给第二个人会被吞掉，E5 核查），摘要内容同 `form`、写法用 Markdown 那种（见第 4 节），「查看详情」链到详情链接，能一键批的单带 `action_callback`：回调地址、口令、密钥（发送时从环境变量取）和 `action_context`（这条任务的 `taskContext`）；快捷操作的 `action_configs` 里 APPROVE 带 `next_status` APPROVED、REJECT 带 REJECTED，不带的话飞书在回调成功后不更新卡片（E5 核查）；不能一键批的不带 `action_callback` 和 `action_configs`，只有「查看详情」。四端链接 `url`、`android_url`、`ios_url`、`pc_url` 都填详情链接。
 - `result`：调 E3，实例状态 APPROVED 或 REJECTED；决定人的任务记同样的结果，其余任务记 DONE；`update_time` 用发送时刻。
 - `expire`：调 E3，实例 TERMINATED，所有任务 DONE。
 - 应答分类、原因词、`response` 只放 `{ reason, code?, log_id? }`（成功时 `open`、`result`、`expire` 放 `{}`，`notify` 放 `{ message_id }`），全部同飞书连接器（feishu-connector spec「接口」第 7 节）。
