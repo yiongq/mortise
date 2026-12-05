@@ -1,0 +1,7 @@
+{
+  "name": "mortise-manufacturing",
+  "version": "0.1.0",
+  "description": "制造业技能包：晨报等技能经 Mortise 按调用者本人的权限读工厂数据。改编自 Anthropic 的 Claude for Manufacturing。",
+  "author": { "name": "yiongq" },
+  "license": "Apache-2.0"
+}
