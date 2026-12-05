@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# sdd:spec-check v=2.5.0 hash=58340915c1d4
+# sdd:spec-check v=2.6.0 hash=f2912fac9747
 """sdd spec-check：规格驱动开发（sdd）的检查脚本。
 
 单文件，只用 Python 标准库（兼容 3.9），调子进程和 git，不联网。
@@ -23,6 +23,7 @@ import os
 import posixpath
 import re
 import select
+import shlex
 import shutil
 import signal
 import subprocess
@@ -32,7 +33,7 @@ import time
 import traceback
 import unicodedata
 
-VERSION = "2.5.0"
+VERSION = "2.6.0"
 TIERS = ("lite", "standard", "heavy")
 TIER_RANK = {"lite": 0, "standard": 1, "heavy": 2}
 BLOCK = "block"
@@ -40,7 +41,7 @@ WARN = "warn"
 LEVEL_LABEL = {BLOCK: "拦", WARN: "警"}
 
 # 7.2 检查一览：每项检查在 lite / standard / heavy 三档的力度（None = 不跑）。
-# gate-files、docs-sync、later 三项一律只警，调用时直接写 ctx.warn，不查这张表
+# gate-files、docs-sync、later、roadmap 四项一律只警，调用时直接写 ctx.warn，不查这张表
 LEVEL_TABLE = {
     "status": (BLOCK, BLOCK, BLOCK),
     "approval": (BLOCK, BLOCK, BLOCK),
@@ -3418,6 +3419,80 @@ def chk_later(ctx, pj):
                      "、".join(left))
 
 
+BREAKDOWN_HEAD_RE = re.compile(r"^#{2,4}\s*当前阶段的\s*spec")
+BREAKDOWN_NOT_STARTED = ("", "没开始", "未开始", "待定")
+
+
+def breakdown_entries(text):
+    """总参考里「当前阶段的 spec」清单：这个标题下面的表，每行「spec｜依赖」。
+    没有这个标题返回 None；否则返回 [(名字, 依赖, 手写的状态)]。状态不用手填，第三格只是容错。"""
+    lines = split_lines(text or "")
+    fenced = fence_lines(lines)
+    start = None
+    for i, l in enumerate(lines):
+        if (i + 1) not in fenced and BREAKDOWN_HEAD_RE.match(l):
+            start = i + 1
+            break
+    if start is None:
+        return None
+    out = []
+    for i in range(start, len(lines)):
+        l = lines[i]
+        if (i + 1) in fenced:
+            continue
+        if re.match(r"^#{1,6}\s", l):
+            break
+        if not l.lstrip().startswith("|"):
+            continue
+        cells = [c.strip() for c in l.strip().strip("|").split("|")]
+        name = cells[0]
+        if re.match(r"^:?-+:?$", name) or name.lower() in ("spec", "名字") or strip_punct(name) in ("", "待定", "暂无", "无"):
+            continue
+        out.append((name, cells[1] if len(cells) > 1 else "", cells[2] if len(cells) > 2 else ""))
+    return out
+
+
+def breakdown_spec(pj, name):
+    """清单里的名字对应哪份 spec：编号、目录名、指向 spec.md 的链接都认，也认 `features/x`、`docs/features/x` 这种路径。"""
+    s = pj.specs.resolve(name, MASTER_REF_PATH)
+    if s is not None:
+        return s
+    n = re.sub(r"/spec\.md$", "", name.strip("`").strip()).strip("/")
+    for s in pj.specs.list:
+        if n and (s.dir == n or s.dir.endswith("/" + n)):
+            return s
+    return None
+
+
+def chk_roadmap(ctx, pj):
+    """总参考的产品简报和「当前阶段的 spec」清单。只警。清单只是计划，开工规则不看它。"""
+    if not ctx.has_module("roadmap") or MASTER_REF_PATH not in pj.files:
+        return
+    sc = pj.scope
+    text = sc.read_state(MASTER_REF_PATH) or ""
+    entries = breakdown_entries(text)
+    full = sc.mode == "all"
+    if full:  # 缺简报、缺清单只在 --all --report 里提醒，平时的 PR 不报
+        goal = re.sub(r"<!--.*?-->", "", "\n".join(section_lines_of(text, "目标和不做") or []), flags=re.S)
+        if "典型场景" not in goal or "怎样算成功" not in goal:
+            ctx.warn("roadmap", MASTER_REF_PATH, "「目标和不做」里还没有产品简报的四项（给谁用、典型场景、怎样算成功、不做什么）；由本项目的会话问过 owner 再补，不补不拦")
+        if entries is None:
+            ctx.warn("roadmap", MASTER_REF_PATH, "阶段表下面还没有「### 当前阶段的 spec」清单（每行：spec、依赖）；由本项目的会话补，不补不拦")
+    if entries is None:
+        return
+    listed = set()
+    for name, _, hand in entries:
+        s = breakdown_spec(pj, name)
+        if s is not None:
+            listed.add(s.path)
+        elif (full or MASTER_REF_PATH in sc.changes) and strip_punct(hand) not in BREAKDOWN_NOT_STARTED:
+            ctx.warn("roadmap", MASTER_REF_PATH, "清单里的「%s」写了状态「%s」，却找不到对应的 spec；名字要和 spec 的目录名一致，状态不用手填" %
+                     (short(name.strip("`"), 40), short(hand, 20)))
+    for s in (pj.specs.list if full else pj.touched):
+        if s.status in ("draft", "ready") and s.path not in listed:
+            ctx.warn("roadmap", s.path, "这份 spec（%s）不在总参考「当前阶段的 spec」清单里；属于当前阶段就加一行" % s.status)
+
+
 def later_entries(pj):
     """「以后再说」里的条目：总参考的「## 以后再说」一节，和 lite 的 docs/later.md 整份。
     返回 ([有这一节或这个文件的路径], [(路径, 条目全文, 挡不挡上线)])。条目 = 列表项，格式「什么事 · 谁做 · 什么时候做或挡着什么 · 出处」；第三段以「挡」开头算挡上线。"""
@@ -3727,6 +3802,14 @@ def mode_status(ctx, pj):
                     print("这份 spec 放宽过的测试，请看有没有不认的：")
                     for _, f, case, why in tc:
                         print("  %s · %s · %s" % (f, case, why))
+    if ctx.has_module("roadmap") and MASTER_REF_PATH in pj.files:
+        listed = breakdown_entries(pj.scope.read_state(MASTER_REF_PATH))
+        if listed:
+            print("当前阶段的 spec（总参考的清单，共 %d 条；只是计划，开工仍只认 Status: ready）：" % len(listed))
+            for name, deps, _ in listed:
+                s = breakdown_spec(pj, name)
+                label = re.sub(r"^\[([^\]]*)\]\([^)]*\)$", r"\1", name).strip("`")
+                print("  - %s · %s · 依赖：%s" % (label, (s.status_raw or "无 Status") if s is not None else "没开始", deps or "无"))
     places, entries = later_entries(pj)
     blockers = [e for e in entries if e[2]]
     if places:
@@ -3950,6 +4033,7 @@ def run_checks(ctx, pj, mode):
     chk_delivery(ctx, pj)
     if mode != "staged":
         chk_index(ctx, pj)
+        chk_roadmap(ctx, pj)
     if mode == "range":
         chk_handoff(ctx, pj)
         chk_timing(ctx, pj)
@@ -4149,6 +4233,31 @@ def mode_red_on_base(ctx, args):
     return 1 if nb else 0
 
 
+def related_cmd(template, path):
+    """把相关测试命令模板里的 {file} 换成转义过的路径。"""
+    return template.replace("{file}", shlex.quote(path))
+
+
+def related_templates(ctx, root):
+    """读 config 的 related_gates：门禁名 → 带 {file} 的命令模板。写得不对的条目报警并忽略，那个门禁照旧跑全量。"""
+    conf = ctx.cfg.get("related_gates")
+    if conf is None:
+        return {}
+    where = ".sdd/config.json"
+    if not isinstance(conf, dict):
+        ctx.warn("mutants", where, "related_gates 要写成对象（门禁名 → 命令模板），这次忽略，突变都跑全量门禁")
+        return {}
+    res = {}
+    for gate, tpl in sorted(conf.items()):
+        if not isinstance(tpl, str) or "{file}" not in tpl:
+            ctx.warn("mutants", where, "related_gates 的 %s 要是带 {file} 的命令字符串，这一条忽略，这个门禁的突变跑全量" % gate)
+        elif not gate_cmd(ctx, gate, root):
+            ctx.warn("mutants", where, "related_gates 的 %s 不是已配置的门禁（gates 里没有），这一条忽略" % gate)
+        else:
+            res[gate] = tpl
+    return res
+
+
 def mode_mutants(ctx, args):
     if ctx.is_push:
         print("这是 push 事件（不经 PR），--mutants 不跑（直接通过）。")
@@ -4177,21 +4286,40 @@ def mode_mutants(ctx, args):
         return 0
     head = ctx.git.rev("HEAD")
     start = len(ctx.findings)
-    killed = survived = stale = 0
+    killed = survived = stale = related_killed = 0
     timeouts = []
     with TempWorktree(ctx, head) as wt:
         prepare_worktree(ctx, wt)
+        related = related_templates(ctx, wt.path)
         base_secs = {}
+        rel_base = {}  # (门禁, 文件) → 相关命令的基线耗时；None = 基线不绿，这个文件走全量
+
+        def full_baseline(gate):
+            """全量门禁的基线：用到时才跑，每个门禁只跑一次；不绿就中止。"""
+            if gate not in base_secs:
+                rc, secs, to, out = exec_cmd(gate_cmd(ctx, gate, wt.path), wt.path, timeout=GATE_TIMEOUT, env=gate_env())
+                if rc != 0 or to:
+                    raise EnvError("基线上门禁 %s 就不绿（退出码 %s），--mutants 中止，免得把偶发失败当成「杀死了突变」" % (gate, "超时" if to else rc))
+                base_secs[gate] = secs
+            return base_secs[gate]
+
+        def related_baseline(gate, path):
+            key = (gate, path)
+            if key not in rel_base:
+                rc, secs, to, out = exec_cmd(related_cmd(related[gate], path), wt.path, timeout=GATE_TIMEOUT, env=gate_env())
+                if rc != 0 or to:
+                    ctx.warn("mutants", path, "相关测试命令（related_gates 的 %s）在没打突变的代码上就不绿（退出码 %s），这个文件的突变改跑全量门禁" %
+                             (gate, "超时" if to else rc))
+                    secs = None
+                rel_base[key] = secs
+            return rel_base[key]
+
         for _, _, m in todo:
-            if m.gate in base_secs:
-                continue
-            cmd = gate_cmd(ctx, m.gate, wt.path)
-            if not cmd:
+            if not gate_cmd(ctx, m.gate, wt.path):
                 raise EnvError("突变 %s 登记的门禁「%s」没配" % (m.id, m.gate))
-            rc, secs, to, out = exec_cmd(cmd, wt.path, timeout=GATE_TIMEOUT, env=gate_env())
-            if rc != 0 or to:
-                raise EnvError("基线上门禁 %s 就不绿（退出码 %s），--mutants 中止，免得把偶发失败当成「杀死了突变」" % (m.gate, "超时" if to else rc))
-            base_secs[m.gate] = secs
+        for _, _, m in todo:
+            if m.gate not in related:  # 没配相关命令的门禁，和以前一样先跑基线
+                full_baseline(m.gate)
         for s, lp, m in todo:
             where = lp
             if not (m.path and m.original is not None and m.replacement is not None):
@@ -4220,10 +4348,27 @@ def mode_mutants(ctx, args):
             new = norm.replace(m.original, m.replacement, 1)
             if crlf:
                 new = new.replace("\n", "\r\n")
+            # 先跑相关测试：它是全量的子集，变红就一定杀死；全绿或超时说明不了问题，退回全量
+            rel_secs = related_baseline(m.gate, m.path) if m.gate in related else None
+            by_related = False
+            if rel_secs is not None:
+                try:
+                    with open(fpath, "wb") as f:
+                        f.write(new.encode("utf-8"))
+                    rc, secs, to, out = exec_cmd(related_cmd(related[m.gate], m.path), wt.path,
+                                                 timeout=max(rel_secs * 3, 5.0), env=gate_env())
+                finally:
+                    with open(fpath, "wb") as f:
+                        f.write(raw)
+                by_related = rc != 0 and not to
+            if by_related:
+                killed += 1
+                related_killed += 1
+                continue
+            limit = max(full_baseline(m.gate) * 3, 5.0)
             try:
                 with open(fpath, "wb") as f:
                     f.write(new.encode("utf-8"))
-                limit = max(base_secs[m.gate] * 3, 5.0)
                 rc, secs, to, out = exec_cmd(gate_cmd(ctx, m.gate, wt.path), wt.path, timeout=limit, env=gate_env())
             finally:
                 with open(fpath, "wb") as f:
@@ -4243,7 +4388,12 @@ def mode_mutants(ctx, args):
     for f in sorted(new_f, key=lambda f: 0 if f.level == BLOCK else 1):
         print(f.line())
     nb = len([f for f in new_f if f.level == BLOCK])
-    print("--mutants 汇总 · 共 %d 个 · 变红（杀死）%d · 存活 %d · 过期或不合格 %d · 拦 %d 条" % (len(todo), killed, survived, stale, nb))
+    tail = ""
+    if related:
+        tail = " · 其中相关测试杀死 %d 个" % related_killed
+        if not base_secs:
+            tail += "（全量门禁这一轮没跑）"
+    print("--mutants 汇总 · 共 %d 个 · 变红（杀死）%d · 存活 %d · 过期或不合格 %d · 拦 %d 条%s" % (len(todo), killed, survived, stale, nb, tail))
     return 1 if nb else 0
 
 
