@@ -838,4 +838,4 @@ AND args_hash = $5 AND expires_at > $6 AND args = $7::jsonb
 - 当场记下的不对之处：没有。排练时的一处顺序问题见上面「实施 · 2026-12-06」第三条，是走查脚本排错，不是实现的问题。
 - 录制：`.sdd/local/walkthrough/write-entry/walk-25ee0d6.txt`（命令和原始输出）；脚本是同目录的 `serve.ts`、`walk.ts`。都不进仓库。
 - 状态工具说明的写法（spec「接口」第 3 节，修订记录 2026-12-05 那行）：owner 说「状态工具的说明就按你改的来」（对话，2026-12-06）。
-
+- owner 验收：「write-entry 改 implemented」（对话，2026-12-06）。spec 页头的 Status 和 Approved、总参考阶段表的状态列随之改了。README 里的启动命令这次没有核对：这份没改启动方式，本机也没起演示用的 compose。

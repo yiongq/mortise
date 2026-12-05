@@ -1,10 +1,8 @@
 # write-entry · plan
 
 ## 当前 / 需要你
-当前：只剩 owner 验收。实现、两轮独立评审（第二轮通过）、走查、探针 P2 都做完了，记录在 log.md 和 evidence.md。PR yiongq/mortise#10 开着，没合。
-需要你：
-1. 验收：点名这份 spec 改 implemented（步骤 11）。
-2. 决定合并 PR yiongq/mortise#10。
+当前：做完了。owner 2026-12-06 验收，Status 改成 implemented。PR yiongq/mortise#10 开着，没合。
+需要你：决定合并 PR yiongq/mortise#10。
 
 ## 步骤
 - [x] 1. owner 回决策卡；跑探针 P1（evidence.md），结果填进 evidence.md，照「结果是 X 就改什么」改 spec（P2 挪到步骤 3 之后）
@@ -17,10 +15,10 @@
 - [x] 8. 同一个 PR 里更新文档：`docs/architecture/overview.md`（去掉「还没有的」里的统一写入入口，MCP 入口一行补上内置工具）；总参考阶段表加这一份，「以后再说」里「MCP 上分不出幂等冲突」那条换成指向这份 spec，加一条「给工具加 MCP 的只读、幂等标注」；重新生成 `docs/README.md`
 - [x] 9. 跑 `pnpm check`、`pnpm test:pg` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审，带证据的问题按细则分类处置，突变编号补进验收矩阵
 - [x] 10. 准备走查：带 owner 看两个场景，确认每个都有自动测试守着。一是用 MCP 客户端连本机服务，提一条要审批的写入、查状态、批准、再调执行、再调返回上次结果（验收 13）；二是同一个防重值换了内容被认出是冲突，换一个防重值能再提一条相同的（验收 6、14）。agent 先自己开着录制走通一遍
-- [ ] 11. owner 验收 → 改 Status
+- [x] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-06：步骤 1 到 10 做完。评审之后的改动只有三处，都有单点核对（记在「审过 7259fdb」那条评审里）：`07321be` 改三个 pg 测试文件里的工具清单期望值（CI 的 `pg` 组在这之前失败过）；`0405c62`、`17676f1` 把探针 P2 的结果填进 evidence.md。`pnpm test:pg` 本机和 CI 都过了。走查两个场景 owner 都说对；状态工具说明的写法 owner 已同意。没验证的：真实 Postgres 上并发消费审批单；evidence E2 里 Cursor 一家仍是未核实；P2 只试了一个客户端、一个模型、各一次。走查脚本在 `.sdd/local/walkthrough/write-entry/`（不进仓库），本机服务用完已关。下一步：等 owner 验收，不自己改 Status。
+2026-12-06：步骤 1 到 10 做完。评审之后的改动只有三处，都有单点核对（记在「审过 7259fdb」那条评审里）：`07321be` 改三个 pg 测试文件里的工具清单期望值（CI 的 `pg` 组在这之前失败过）；`0405c62`、`17676f1` 把探针 P2 的结果填进 evidence.md。`pnpm test:pg` 本机和 CI 都过了。走查两个场景 owner 都说对；状态工具说明的写法 owner 已同意。没验证的：真实 Postgres 上并发消费审批单；evidence E2 里 Cursor 一家仍是未核实；P2 只试了一个客户端、一个模型、各一次。走查脚本在 `.sdd/local/walkthrough/write-entry/`（不进仓库），本机服务用完已关。owner 已验收（「write-entry 改 implemented」），Status 已改。下一步：等 owner 说合并 PR。
 
 ## Open
 1. `tests/server/write-entry.test.ts` 跑的时候会往标准输出打请求日志，和 `tests/server/http.test.ts` 一样，不影响结果。
