@@ -177,7 +177,7 @@ outputSchema: MCP_TOOL_RESULT_SCHEMA
 14. 另起一个真的核心，角色和验收 13 一样，再加一个调 W 不要审批的角色 `free`。`requester` 调 W 两次，`{ note: "a", idempotency_key: "k-1" }` 和 `{ note: "a", idempotency_key: "k-2" }`：两次都是 `pending`，`approvalId` 相同。`reviewer` 批准后，`k-1` 再调：`ok`；`k-2` 再调：`pending`，`approvalId` 和前一张不同；`execute` 一共被调一次。`free` 调 W，`{ note: "c", idempotency_key: "k-3" }`、`{ note: "c", idempotency_key: "k-4" }`、`{ note: "c" }`、`{ note: "c" }` 各一次：结果依次是 `ok`、`ok`、`ok`、`replayed`，`execute` 多了三次。
 
 ## 开放问题
-- 真实的模型会不会照说明用防重值（重试用旧值、新请求换新值）。evidence.md 的探针 P2 在 ready 之前用 Claude Code 连本机服务试一次，结果只影响工具说明那句话怎么写，不影响接口。
+- 真实的模型会不会照说明用防重值（重试用旧值、新请求换新值）。evidence.md 的探针 P2 等防重值这一步实现完（plan 步骤 3）、本机有能连的服务以后，由 owner 在场用 Claude Code 试一次，owner 验收之前定。结果只影响工具说明那句话怎么写，不影响接口；要改那句话时在修订记录记一行。
 
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
