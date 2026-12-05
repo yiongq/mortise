@@ -156,7 +156,8 @@ export type FeishuCallback = { kind: "action"; action: "approved" | "denied"; fe
 实现位置：`packages/connectors/src/feishu-approval.ts` → `createFeishuApprovalBridge`
 
 ### 6. 服务端：回调入口和命令
-- `POST /feishu/approval/callback`：不要登录会话和防跨站表单令牌。`readCallback` 不是 `action` → HTTP 400。签名验过之前的各种 400 都回同一句 `message`「这张单没法在飞书里处理，请到审批页」，免得从报错里试出名单里有谁；验过之后才回具体原因。是 `action` → 按租户和 `feishuUserId` 找名单（找不到 → 400）；`taskId` 要等于这个人在这张单上的任务编号（不等 → 400）；按租户、单号、任务编号、`feishuUserId` 重算任务签名，和 `signature` 定长比较（不等 → 400）；单子的工具在 `pageOnly` 里 → 400，提示「这张单要在审批页批」；用名单那条的身份调 `ApprovalDesk.decide`，拒绝（没审批权、自己的单、已处理、过期、找不到）→ 400；成功 → HTTP 200，响应体 `{"code":0}`（P3 实测空响应体和 `{"code":0}` 都让卡片变成已同意；HTTP 500 时待办状态不变）。400 时带 `message` 和 `without_prefix: true`：签名验过之后，已处理的单回「这张单已经处理过了」、过期的回「这张单已经过期了」、`pageOnly` 的回「这张单要在审批页批」、其余回「你不能批这张单」；飞书会不会把这句显示给审批人没实测，显示不出来也不影响状态。日志只记原因词。
+- `POST /feishu/approval/callback`：不要登录会话和防跨站表单令牌。`readCallback` 不是 `action` → HTTP 400。签名验过之前的各种 400 都回同一句 `message`「这张单没法在飞书里处理，请到审批页」，免得从报错里试出名单里有谁；验过之后才回具体原因。是 `action` → 按租户和 `feishuUserId` 找名单（找不到 → 400）；`taskId` 要等于这个人在这张单上的任务编号（不等 → 400）；按租户、单号、任务编号、`feishuUserId` 重算任务签名，和 `signature` 定长比较（不等 → 400）；单子的工具在 `pageOnly` 里 → 400，提示「这张单要在审批页批」；用名单那条的身份调 `ApprovalDesk.decide`，拒绝（没审批权、自己的单、已处理、过期、找不到）→ 400。
+- 回调入口的应答：成功 → HTTP 200，响应体 `{"code":0}`（P3 实测空响应体和 `{"code":0}` 都让卡片变成已同意；HTTP 500 时待办状态不变）。400 时带 `message` 和 `without_prefix: true`：签名验过之后，已处理的单回「这张单已经处理过了」、过期的回「这张单已经过期了」、`pageOnly` 的回「这张单要在审批页批」、其余回「你不能批这张单」；飞书会不会把这句显示给审批人没实测，显示不出来也不影响状态。日志只记原因词。
 - `feishu-approval-setup`：读和 `serve` 一样的配置，调 `setup`，把返回的编号加一个换行打印到标准输出，别的不打印；没有 `feishuApproval` 或缺前三个环境变量时非零退出，报错写法同服务启动时。
 - 不配 `feishuApproval` 时不注册 `/feishu/approval/callback`（404）。
 - `serve` 给核心和审批台传 `createApprovalSync` 的结果；`worker` 给 `createOutboxWorker` 传 `operations`。
