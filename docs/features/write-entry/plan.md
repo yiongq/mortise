@@ -1,12 +1,12 @@
 # write-entry · plan
 
 ## 当前 / 需要你
-当前：spec 是 draft，可以批了。三张决策卡都按推荐定了；探针 P1 跑过；挑刺评审（4 条 major 已修）和可测性试译（21 条已处置）都做完，记录在 log.md。探针 P2 还没跑，它只影响工具说明那句话怎么写。
-需要你：读 spec 开头「给你看的一页」和 decisions.md 的「agent 自定」（9 项），同意的话回一句「write-entry 改 ready」。P2 要你在场、用你的 Claude Code 连本机服务，定个时间。
+当前：spec 是 ready（owner 2026-12-05 批的）。步骤 1、2 做完，下一步是步骤 3：写工具的防重值。全部在本地分支 `write-entry`，没推送。
+需要你：暂时没有。步骤 3 做完后要你在场跑探针 P2（用你的 Claude Code 连本机服务）。
 
 ## 步骤
 - [x] 1. owner 回决策卡；跑探针 P1（evidence.md），结果填进 evidence.md，照「结果是 X 就改什么」改 spec（P2 挪到步骤 3 之后）
-- [ ] 2. 挑刺评审和可测性试译，带证据的发现修进 spec，记录进 log.md；之后请 owner 批 ready
+- [x] 2. 挑刺评审和可测性试译，带证据的发现修进 spec，记录进 log.md；之后请 owner 批 ready
 - [ ] 3. 写工具的防重值：`tools/list` 的输入格式和说明、`tools/call` 拿掉防重值再校验、传给核心。先写验收 1 到 5、7 的测试（`tests/server/write-entry.test.ts`，用例名带「write-entry 验收 N」），看它红再写实现。做完后问 owner 的时间跑探针 P2
 - [ ] 4. 防重冲突的结果：`TOOL_RESULT_SCHEMA` 加可选的 `code`，MCP 入口接住 `IdempotencyConflictError`。先写验收 6 的测试，再实现
 - [ ] 5. 保留的名字：建服务时检查。先写验收 9 的测试，再实现
@@ -18,7 +18,7 @@
 - [ ] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-05：spec 起草、决策卡、探针 P1、挑刺评审、可测性试译都做完并提交在分支 `write-entry`（本地，没推送）。步骤 2 只差 owner 批 ready。P2 没跑：实现完步骤 3 之后本机才有带防重值的写工具可连，到时问 owner 的时间。开工前要重核 evidence.md 的 E2（模型只能填参数），它只读过文档。`research/` 下两个小程序是评审证据，跑法写在 log.md。
+2026-12-05：owner 说「write-entry 改 ready」，Status 已改，agent 自定的 9 项 owner 没推翻。从这里起改 spec 要记修订记录，只许收紧或澄清。下一步是步骤 3，先写验收 1 到 5、7 的测试看它红。开工前先重核 evidence.md 的 E2（模型只能填参数），它只读过文档。`research/` 下两个小程序是评审证据，跑法写在 log.md。
 
 ## Open
 （无）

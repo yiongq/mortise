@@ -1,9 +1,10 @@
 # write-entry
 
-Status: draft
+Status: ready
 Tier: heavy — 碰审批和防重（权限相关的机制），并且改了已有客户端在用的 MCP 接口
 Phase: 1
 Changes: 00-baseline（§接口）
+Approved: ready · 2026-12-05 · 「write-entry 改 ready」 · 对话
 
 ## 给你看的一页
 做什么：补上技能经 MCP 做写操作时缺的三处。不加通用的「提交写入」工具，每张表各自的写工具照旧。
