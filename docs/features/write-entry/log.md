@@ -774,3 +774,27 @@ AND args_hash = $5 AND expires_at > $6 AND consumed_at IS NULL AND args = $7::js
 ```ts
 AND args_hash = $5 AND expires_at > $6 AND args = $7::jsonb
 ```
+
+## 修复和处置清单 · 2026-12-05 · 针对「审过 9f1f2f2」那条评审
+作者提的处置，等复审核对。修复都在 `0214f87`，生产代码只改了一处说明文字，其余是测试和 spec。
+
+发现按评审记录里的顺序：
+1. [major] 验收 8 的测试和 spec 原文对不上 · 已修 0214f87：spec 验收 8 改成「全文没有 `idempotency_key`、`mortise_approval_status`，`components.schemas` 里没有 `idempotency_conflict`」，修订记录记了 owner 的原话「write-entry 验收 8 照建议改」。测试没动，本来就是这样断言的。
+2. [major] 验收 1 只钉住了格式里的一部分键 · 已修 0214f87：W 的 `inputSchema` 整体等于 `compileToolInput(W.input).jsonSchema` 加上 `idempotency_key` 那一项；error 那一种整体等于 `TOOL_RESULT_SCHEMA` 的 error 加上 `code`。
+3. [major] 验收 13 在全量里偶发超时 · 已修 0214f87：`tests/server/write-entry.core.test.ts` 顶上 `vi.setConfig({ testTimeout: 30_000 })`，只管这个文件，没动 `vitest.config.ts`。
+4. [建议] 验收 12 的「只调一次」只在查不到时测了 · 已修 0214f87：验收 10 查到单子后断言 `gets` 长度是 1。
+5. [建议] 验收 10 的时钟夹具贴着真实日期 · 已修 0214f87：夹具日期整体挪到 2031-01。
+6. [建议] 验收 6 旧客户端那一半是空的 · 已修 0214f87：旧客户端先 `listTools()` 再 `callTool`。
+7. [建议] `+` 边界没有测试 · 已修 0214f87：验收 4 的合法值加了 `a+b/c=` 和 `-`。
+8. [建议] 没有「已拒绝且已用掉」的情形 · 已修 0214f87：验收 10 加了这一种，期望 `consumed: true`。
+9. [建议] `approval_id` 原样传给核心测不出来 · 已修 0214f87：验收 12 改用带首尾空格的 `" id-9 "`。
+10. [建议] `approval_id` 长度按 UTF-16 码元数 · 不修：只算建议。审批单编号是 UUID，都是 ASCII。
+11. [建议] 状态工具不受连接的工具清单约束 · 不修：只算建议。decisions.md 已定所有验明身份的调用者都能用，看到的仍只是本人能看的单。
+12. [建议] 状态工具的说明会把审批人引到多写一次 · 已修 0214f87：说明改成「由提交这条请求的人本人（不是审批人）用原来的参数和原来的 idempotency_key 再调一次」，spec「接口」第 3 节同步，修订记录记了一行。只改文字，行为不变。
+
+修复交回的三样：
+- 改了哪些函数：`packages/server/src/http.ts` → `STATUS_TOOL.description`（一句文字）。其余改动在 `tests/server/write-entry.test.ts`（验收 1、4、6、10、12）和 `tests/server/write-entry.core.test.ts`（超时），没有改函数。
+- 新风险：说明变长了一点，模型读到的提示变了，真实模型照不照做要等探针 P2；验收 1 逐字钉着这句，改动不会悄悄漂。30 秒的超时会让这个文件里真卡住的用例晚一点才报红，不会放过失败。夹具日期挪到 2031 年后，验收 10 不再依赖今天是哪天。测试只加严，没有放宽的断言。
+- 边界怎么验的：在沙箱外跑 `python3 .sdd/spec-check.py --mutants`（基于 `0214f87`），登记的 56 个突变全部变红，存活 0 个，包括上一轮存活的 M41、M42、M45、M56、M59。没登记的 M1、M2、M12、M17、M10 对应第 2、4、5、6 条的新断言，没有单独重跑。`pnpm check` 在沙箱里 1068 条过 1067 条，剩 AGENTS.md 写的那条 `cli.test.ts`。
+
+既有问题（HTTP 请求头的 `+` 边界没有测试）：验收 4 新加的值走的是共用的 `IDEMPOTENCY_KEY`，M45 现在会被杀死；HTTP 那条路自己的边界测试没加，记进「以后再说」。
