@@ -41,7 +41,7 @@
 | 阶段 | 目录 | 一句话 | 状态 | 关键决策 |
 |---|---|---|---|---|
 | 0 | `00-baseline` | 记下现状和已被别处依赖的格式，不提新设计 | implemented | 无 |
-| 1 | `docs/features/systems-config`、`docs/features/factory-demo-data`、`docs/features/connector-settings`、`docs/features/feishu-connector`、`docs/features/write-entry`；还没写 spec 的三份见下面「当前阶段的 spec」 | 提议（owner 2026-12-04，整体还没定）：面向技能的统一写入入口，加工厂的两个技能：晨报（只读）、故障诊断并起草保养工单（经审批）。已开两份（owner 2026-12-04「开 A 和 E」）：按配置文件接系统；演示数据，行业定为半导体封测（owner 2026-12-04「半导体封测」）。这两份放在 features 下、不用两位编号，是为了避开旧用例名占着的编号 | systems-config：implemented；factory-demo-data：implemented；connector-settings：implemented；feishu-connector：implemented；write-entry：implemented | 各自的 decisions.md |
+| 1 | `docs/features/systems-config`、`docs/features/factory-demo-data`、`docs/features/connector-settings`、`docs/features/feishu-connector`、`docs/features/write-entry`；还没写 spec 的三份见下面「当前阶段的 spec」 | 提议（owner 2026-12-04，整体还没定）：面向技能的统一写入入口，加工厂的两个技能：晨报（只读）、故障诊断并起草保养工单（经审批）。已开两份（owner 2026-12-04「开 A 和 E」）：按配置文件接系统；演示数据，行业定为半导体封测（owner 2026-12-04「半导体封测」）。这两份放在 features 下、不用两位编号，是为了避开旧用例名占着的编号 | systems-config：implemented；factory-demo-data：implemented；connector-settings：implemented；feishu-connector：implemented；write-entry：implemented；fix-replay-delivery-status：implemented | 各自的 decisions.md |
 
 ### 当前阶段的 spec
 阶段 1 现在包含的 spec。这张表只是计划：开工规则不看它，仍然只认 `Status: ready`。状态不在这里写，`--status` 从各份 spec 的页头读。后三行是 owner 2026-12-06 加进阶段 1 的（对话：「这三个包含在阶段一中」），都还没写 spec：morning-brief 是技能「晨报」（只读），maintenance-workorder 是技能「故障诊断并起草保养工单」（经审批），feishu-approval 是把审批通知发到飞书（已有调研稿）。前两个目录名是暂定的，写 spec 时定。阶段 1 还有没有别的，没定，定了再加行。
@@ -56,6 +56,7 @@
 | `features/morning-brief` | feishu-connector、factory-demo-data |
 | `features/maintenance-workorder` | feishu-connector、write-entry；技能包的格式跟 morning-brief 定的走 |
 | `features/feishu-approval` | feishu-connector |
+| `features/fix-replay-delivery-status` | 无 |
 
 ## 以后再说
 这一节记说好以后回来做的事，每条一行，格式是：什么事 · 谁做 · 什么时候做或挡着什么 · 出处。挡着上线的事，第三栏写「挡上线」，`--status` 会单独列出来。
@@ -72,6 +73,8 @@
 - `.dependency-cruiser.cjs` 里有几条规则指向本仓库没有的目录（`adapters/`、`clients/`、`packages/domain-*`、`packages/eval`），现在空转，要不要删 · agent · 下一次改依赖方向规则或加新包时 · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「00 改 implemented」
 - 核心公开函数用到的 `VerifyOptions`、`InFlightLimits` 没从 `packages/core/src/index.ts` 导出，调用方拿不到这两个类型的名字 · agent · 第一个要在 core 之外写这两个类型的 spec · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「00 改 implemented」
 - MCP 上分不出幂等冲突：已写成 spec，见 [write-entry](../features/write-entry/spec.md)「接口」第 2 节
+- 同一个防重值再调，看不到后台投递的最新状态（write-entry「给你看的一页」的「不做」里说能看到，和代码不符）：已修，见 [fix-replay-delivery-status](../features/fix-replay-delivery-status/spec.md)
+- `tests/core/replay-delivery-status.pg.test.ts` 的用例「规矩 4」断言重放只发一句碰 `biz.outbox` 的 SQL、参数里带 outboxId；以后把那句查询改成逐条查或 JOIN，它会误报成红，到时候改用例（fix-replay-delivery-status 复审建议）
 - 给工具加 MCP 的只读、幂等标注（`annotations` 里的 `readOnlyHint`、`idempotentHint`），让客户端不用读说明也知道哪些工具能放心重试 · agent · 第一个依赖这类标注的客户端或技能包接入之前 · write-entry decisions.md
 - 从原仓库搬过来时暂时拿掉、还没补回的几项（分层守卫测试；CI 里的登录测试、浏览器测试、突变分片三个 job；Python 检查；`biz_importer` 角色；登录部分的独立评审）各自写成哪份 spec · owner 定，agent 做 · 按用到的时候；提交钩子和 CI 的主体已由 restore-hooks-ci 补回，登录和浏览器两个 job 等登录部分补评审时一起加（restore-hooks-ci 决策卡 D1） · 00-baseline spec.md「开放问题」；owner 2026-12-04「00 改 implemented」
 - CI 的 `spec-check` job 没有数据库，`--mutants` 在里面重放不了门禁是 `test:pg` 的突变：第一份登记这种突变的 heavy spec 会让这个 job 报环境错、PR 合不了（不会放过，只会拦住） · agent 做 · 写那份 spec 时，给 `spec-check` job 加服务容器或把突变拆成单独的 job · restore-hooks-ci 的评审（审过 a6e71e2）
