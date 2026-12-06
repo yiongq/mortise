@@ -1001,3 +1001,16 @@ options: ["待处理", "处理中", "已完成", "已取消"] },
 - [建议] `other_rows` 和 `blank_rows` 谁优先没有用例 · 证据：M12 · 不修：只算建议（突变已红，验收 11）
 - [建议] 另有约 19 个同类存活没列（突变视角） · 无证据（没列突变块） · 不修：只算建议
 - [建议] 复审新看到：验收 5 第三段删掉 `expectAllEqualCsv(fake)` 后，`clean --rows skill` 不改演示行这件事只靠 `deletedIds == [skill]` 守，非删除的写请求没断言；可以补一句「这段时间的写请求只有那一个删除」。不是 blocker，也不是修复造成的生产代码退化 · 证据：`git diff 71a47242 ffeef9cf -- tests/repo/factory-demo-feishu-load.test.ts` 里验收 5 第三段 · 不修：只算建议
+
+## 走查 · 2026-12-06 · 对真表格「Mortise 演示封测厂」
+owner 逐条同意（经主会话转达）：a「同意跑 a」；b 到 e「同意跑 b、c、d、e」。原始命令和输出在 `.sdd/local/walkthrough/factory-demo-feishu-load/`，下面编号已打码。密钥只经环境变量传给进程。
+
+| 条 | 命令 | 退出码 | 请求数 | 结果 |
+|---|---|---|---|---|
+| a | `load --app-token <app> --dry-run` | 0 | 2 | 打算建 9 张表，加 429 行，删 0 行 |
+| b | `load --app-token <app>` | 0 | 39 | 建了 9 张表（`table_id` 都是 `<tbl>`），加 429 行（1、13、3、15、105、208、46、19、19），删 0 |
+| c | `verify --app-token <app>` | 0 | 12 | 9 张表全是 synthetic 行，行数同上，逐格一致，`result: ok` |
+| d | `load --app-token <app>` | 0 | 30 | 各表 `added`、`deleted` 都是 0 |
+| e | `config --app-token <app> --template skill-packs/manufacturing/examples/systems.json --out .sdd/local/systems.factory-demo.json`，再 `systems-check` | 0、0 | 2 | 写好本机配置，没有占位符留下；`systems-check` 输出 `ok`。`pm_plans` 不在样例模板里，`table_id` 为 null |
+
+表格里原有的「Table」（5 行空行）和 `zz_probe`（0 行）没被读、没被改。验收 15 还差 owner 打开表格抽查。
