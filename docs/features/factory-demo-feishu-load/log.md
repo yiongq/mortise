@@ -109,3 +109,918 @@
 
 ## 实施 · 2026-12-06（批 ready）
 - owner 点名批准，原话「factory-demo-feishu-load 改 ready」，是他对主会话说的，由主会话转达给这个会话；页头照此记了 Approved。批之前他读的是 26905f47 的 spec（02aba8ff 只加了评审记录）。
+
+## 评审 · 2026-12-06 · 审过 71a47242
+结论：不通过    评审：对照 spec（Opus）、安全（Opus）、突变（Sonnet）三个视角；汇总评审 Sonnet 5.5（claude-sonnet-5-5）。不开自动合并：结论是不通过，这个分支也还没有 PR
+突变：三个视角共出了 110 个（对照 spec 25、安全 9、突变 76），首跑存活 57 个（对照 spec 11、安全 8、突变 38），安全视角另有 1 个等价突变不算存活。登记 71 个块：对照 spec 25 个（M1–M25）、安全 8 个（M26、M27、M125–M130）、突变 38 个（M40–M124 里的 38 个）；其中存活 27 个（对照 spec 11、安全 8、突变 8），其余 44 个变红。处理：存活块都挂在下面的发现下，补测试后应变红；其中 M3、M6–M9、M12、M130 挂的是处置写「不修：只算建议」的建议，不补测试的话 CI 的 `--mutants` 会报它们存活，交作者补测试或另请评审写「撤销突变」；突变视角没登记的 30 个存活（5 个写在建议里，25 个同类没列块，类别见最后一条建议）和安全视角的 1 个等价突变不登记
+说明：①验收 1 到 14 各有测试，验收 15 标（live）（人工）；视角在 71a47242 上跑过 `tests/repo/factory-demo-feishu-load.test.ts`，14 条全绿，全量单测里的红（对照 spec、安全数到 6 条，突变数到 10 条）是解包副本里的环境原因，不碰这次改动；没有 blocker。②不通过的原因：下面第 3 到 6 条 major 带证据，处置还是「待处置」。③处置栏：各视角写的「交汇总」「待汇总评审和作者定」不是合法处置，记成「待处置」；对照 spec 视角自己写的「交 owner」「不修：只算建议」照录；突变视角的建议没写处置，按它写的「只算建议」记成「不修：只算建议」。④安全视角和对照 spec 视角撞号（M20–M25），安全视角的这六个改成 M125–M130（M20→M125、M21→M126、M22→M127、M23→M128、M24→M129、M25→M130），发现里的编号跟着改。⑤合成的几条：第 1 条（对照 spec 的 `verify` 一条 + 突变的 `verify` 一条）、第 2 条（对照 spec 的编号校验一条 + 突变的建表应答 `table_id` 一条）、第 4 条（安全的 `msg` 一条 + 突变的 `msg` 一条）、第 6 条（突变的 dry-run 和 clean 一条 + 安全的 `clean --rows skill` 一条 + 对照 spec 的 `config` 缺表一条）、第 8 条（对照 spec 的重试一条 + 突变的重试一条）。⑥评审期间这个工作区里有别人没提交的 `tests/repo/factory-demo-feishu-load.test.ts` 改动，不是被审的 71a47242，也不在这次提交里。
+发现：
+- [major] `verify` 和 `load` 末尾的核对发现不了多出来的演示行和重复的演示行（对照 spec、突变两个视角报的，两边都是 major）：同一个 `source_ref` 的演示行有两条，或者有 CSV 里没有的演示行，这两种情况下它报一致、退出码 0。依据表里的「`verify` 该报不一致时报了一致」，违反第 5 节「有任何差异，退出码 14」和「等于 CSV」里的「此外没有别的演示行」；突变视角另依「`load` 报成功但表和 CSV 不一致」。验收 11 的用例里没有重复行，也没有 CSV 外的演示行。这个核对是 `load` 报成功前的最后一道保险，去掉后没有任何用例变红。 · 证据：对照 spec 视角：M1（删掉 `compare` 里的 `group.length === 1 &&`）、M2（删掉 `|| strays > 0`），全量都绿；突变视角：M82（`compare` 里 `differ.length > 0 || strays > 0` 去掉 `|| strays > 0`）、M83（`group.length === 1 &&` 改成 `>= 1`），假飞书复现：加一行 `synthetic/parts/99` 后跑 `verify`，原代码退出码 14（`rows_differ`），M82 退出码 0；`production_output` 复制一行后跑 `verify`，原代码退出码 14，M83 退出码 0；同一状态下让 `batch_delete` 应答 `{code:0,data:{records:[]}}`（真飞书对不存在的编号就是这么回），再跑 `load`，原代码退出码 14（`mismatch`），M83 退出码 0，输出 `result: "ok"`，飞书里 `production_output` 还是 209 行，CSV 是 208 行 · 交 owner（对照 spec 视角写的处置；突变视角写的「待汇总评审和作者定」不是合法处置）
+- [major] 第 6 节要求校验飞书回来的编号，只有「列出数据表」回的 `table_id` 有用例（对照 spec 视角报 major，突变视角报建议）。建表应答里的 `table_id`、读行应答里的 `record_id`，删掉校验测试照样全绿。对照 spec 视角的依据：表里的「违反任一条规矩」：建表应答回 `../../im` 这种编号会被拼进地址，打破「每个请求都是第 6 节七种之一」；飞书应答里的地址又在「防谁」里。删一行检查很像无心之失。突变视角的依据：这是规矩「每个请求都是七种之一」的另一条入口；验收 10 只试了「列出数据表」应答里的 `../../im`，建表应答里的 `table_id` 之后也会拼进读行的地址。两边定级不同，照 spec「防谁和怎么定级」的定级表，对应的行是 major 行里的「验收写得测不出它要守的行为」（第 6 节要求三处都校验，验收 10 只测了一处），按 major 定。 · 证据：对照 spec 视角：M4（删掉 `load` 里建表后的 `TABLE_ID` 检查）、M11（删掉 `readRows` 里的 `RECORD_ID.test`），全量都绿；突变视角：M78（建表应答里 `table_id` 的格式校验）、M79（读行时 `record_id` 的校验），去掉校验后没有变红（M78、M79 没有登记块，按描述和 M4、M11 是同两处） · 交 owner（对照 spec 视角写的处置；突变视角没写处置）
+- [major] 编号格式检查的锚点没人守：去掉 `APP_TOKEN` 或 `TABLE_ID` 正则末尾的 `$`，或把 `RECORD_ID` 放宽成 `/^rec/`，测试仍全绿。验收 10 只用 `abc/defghij`（开头不到 8 个字母，正则一开始就不匹配）和 `../../im`（不以 tbl 开头）测，测不出锚点。漏掉 `$` 是常见的无心之失。依据定级表 major 行「违反任一条验收或规矩」：验收 10 要求含 `/` 的 `--app-token` 退出码 2，飞书回来的 `table_id` 不拿来拼地址；还违反规矩 1「令牌只发往 `.../apps/<app-token>/tables` 开头的地址」。 · 证据：存活突变 M125、M126、M26。复现：在 M125 下跑 `load --app-token FakeAppToken0001/../../../../im/v1/messages`，退出码 13 而不是 2，带 `Authorization` 的请求发往 `.../apps/FakeAppToken0001/../../../../im/v1/messages/tables`，Node 的真 URL 把它解析成 `https://open.feishu.cn/open-apis/im/v1/messages/tables`。在 M126 下，列出数据表时让假飞书回 `tbl12345678/../../../../../im/v1/x`，脚本会发出地址含 `..` 的列字段请求。应补：含 `/` 但前 8 个字符合法的 app-token；以 `tbl` 加 8 位开头、后面带 `/..` 的 table_id；以 `rec` 开头、格式不对的 record_id。 · 待处置（安全视角写的「交汇总」不是合法处置）
+- [major] 飞书应答的 `msg` 不出现在输出里，只在部分失败路径上查过（安全、突变两个视角报的，两边都是 major）：在 `call` 的「其它 code」分支，错误信息里加上 `msg`，测试仍全绿。验收 8 注入 1254000 时没调 `expectNoLeak`，它的所有失败运行（回 1254000）都走这条路径，但只断言退出码不是 0，不查输出；验收 9、10 查泄漏，走的却是别的路径（忙码、99991403、1254302、重定向、非法 `table_id`），只覆盖忙、月调用量用完、没权限、重定向和坏编号几条路径。安全视角的依据：接口第 1 节「两处都不出现……`msg`」和「防谁」一节边界「`msg` 不带出来」，定 major。突变视角的依据：定级表 major 行「验收写得测不出它要守的行为」，spec 接口第 1 节写「两处都不出现…飞书应答里的 `msg`」，验收 9、10 点名了这一类检查。应补：「其它 code」和「读不出 code」两条路径的 expectNoLeak。 · 证据：安全视角：存活突变 M127，复现：M127 下让 batch_create 回 `failure(1254000)`，退出码 13，标准错误含 `SENTINEL-load-msg-8f1e`；突变视角：M81（`call` 末尾 `throw failed(...)` 后面拼上 `reply.body.msg`），复现：假飞书让建表回 `failure(1254000)`，跑 `load`，原代码标准错误是 `建 site_profile：飞书返回错误码 1254000`，M81 是 `…1254000 SENTINEL-load-msg-8f1e` · 待处置（安全视角写的「交汇总」、突变视角写的「待汇总评审和作者定」都不是合法处置）
+- [major] 行归类的前缀少了 `/` 时测试测不出：`startsWith("synthetic/")` 改成 `"synthetic"`，或 `"mortise/"` 改成 `"mortise"`，测试全绿。测试里的其它行只用了空 `source_ref`、`x/1` 和只填「备注」的行，没有前缀相近的。依据规矩 4「其它行的 record_id 从不出现在删除请求里」（定级表里删其它行属 blocker 那一行；按「存活突变」的规矩定成 major）。`synthetic-notes/1` 这样的行不属于「不防什么」里写明接受的情形。 · 证据：存活突变 M128、M129。复现：M128 下先装好，再往 `plan` 加一行 `source_ref: "synthetic-notes/1"`，再跑 `load`：退出码 0（原代码是 14），这一行的 record_id 进了批量删除请求。 · 待处置（安全视角写的「交汇总」不是合法处置）
+- [major] 规矩「`--dry-run` 不发写请求」「clean 只删该删的」「`config` 缺表退出 11」只在一个起点状态上验过（突变、安全、对照 spec 三个视角各报了一处：突变视角报 major；安全视角那一处是 `clean --rows skill` 有空行，报 major；对照 spec 视角那一处是 `config` 缺表，报建议）。突变视角的依据：定级表 major 行「违反任一条验收或规矩；验收写得测不出它要守的行为」；真出这种错就是 blocker 行「`--dry-run` 发了写请求」。M40 最像无心之失：`id === undefined` 看起来已经管住了 dry-run，删掉它像是在化简；运行手册还建议每次先跑 `--dry-run`，而重跑时表已存在、有差异，这正是它最常被用到的状态。安全视角：`clean --rows skill` 有空行时会把空行也删掉：target 写成 `["skill", "empty"]` 测试仍绿；验收 5 的 skill 那种情况表里没有空行，所以 `deletedIds == [skill]` 拦不住；依据规矩 4「`clean --rows skill` 时是技能行」，定 major（后果轻：空行本来就会被 load 删掉）。对照 spec 视角：`config` 遇到「飞书里缺模板里的表」应退 11（第 5 节），没有用例，验收 12 只测了模板里有清单外的表。定级：这条整体按定级表 major 行定；其中 `config` 缺表一处，对照 spec 视角报建议、突变视角把 M90 算在 major 里，第 5 节要求它退出码 11 而没有验收点名它，表里没有对应的行，取两边里高的一级，也是 major。 · 证据：突变视角，存活的突变，作用在 `scripts/factory-demo-data/feishu-load.ts`：M40（`load` 第 4 步里 `if (args.dryRun || id === undefined)` 删掉 `args.dryRun ||`；验收 1 的起点是表格里一张清单内的表都没有，所以 `id === undefined` 恒真，这个条件测不出来）、M56（`clean --rows skill` 的目标行类里多加 `"empty"`；验收 5 的技能状态里没有空行）、M59（`clean` 里删掉 `id === undefined` 的 continue）、M122（`readAndCheck` 的列不一致退出只对 `load` 生效，`clean` 照删）、M90（`config` 删掉「飞书里缺模板里的表」的守卫）；复现，在临时副本上加一个探针测试（作者那边没有这个测试），用假飞书先装好再改状态：M40：装好后删 `plan` 一行、改 `downtime_events` 一行、`assets` 加一个空行，再跑 `load --dry-run`，原代码退出码 0、写请求为空，打了突变发了 `batch_delete`、`batch_create`、`batch_delete`、`batch_create` 共 4 个写请求；M56：`assets` 加空行，再跑 `clean --rows skill`，原代码空行没被删，打了突变空行的 record_id 进了删除请求；M59：去掉 `pm_plans` 表后跑 `clean`，原代码退出码 0，打了突变抛 `TypeError: Cannot read properties of undefined (reading 'filter')`、没有退出码；M122：`plan` 缺 `uom` 列后跑 `clean`，原代码退出码 11、0 个删除，打了突变退出码 0、发了 9 个删除请求；M90：去掉 `pm_plans` 表后用含它的模板跑 `config`，原代码退出码 11、不写文件，打了突变写出文件、里面缺 `tableId`，`loadSystemsConfig` 抛错；安全视角：存活突变 M27（和 M56 是同一个改动）；对照 spec 视角：M5（`config` 里缺表时 `throw new Stop(...)` 的那段改成 `continue`），存活（全量里多出的红在不相关的测试里），和 M90 是同一处守卫 · 待处置（突变视角写的「待汇总评审和作者定」、安全视角写的「交汇总」不是合法处置；对照 spec 视角对 `config` 缺表那一处写的「不修：只算建议」是按建议定的，这一条合成 major 后不再适用）
+- [建议] `clean --rows synthetic` 删空行这件事没有用例（第 3 节表），验收 6 开始时表里没有空行。后果是留下空行，无害。 · 证据：M3（`["synthetic", "empty"]` 改成 `["synthetic"]`），全量绿 · 不修：只算建议
+- [建议] 重试和错误分类里 spec 第 6 节列的几项没有用例（对照 spec、突变两个视角报的，两边都是建议）：重试的判定只测了 1254291 一个码；HTTP 429、其余几个「飞书忙」的码、令牌换不到时退 12，都没有用例，验收 9 本身只点名了那几个码（对照 spec 视角）。改掉别的码、HTTP 429/5xx 无 code 的重试、换令牌 5xx 重发、第 4、5 次等待 8 秒和 16 秒，测试都不变红，同类共 8 个存活，只列最像无心之失的 1 个；依据：这些只写在接口里，没有任何验收点名它们，所以只算建议（突变视角）。 · 证据：对照 spec 视角：M6（去掉 429）、M7（忙码只留 1254291），存活；突变视角：M67（`BUSY_CODES` 去掉 99991400（频控）），存活，没有登记块 · 不修：只算建议
+- [建议] 请求数上限只从上面卡了「不超过 200」，改成 100 也测不出来。 · 证据：M9，存活 · 不修：只算建议
+- [建议] 去重时「留 `record_id` 字典序最小的一条」（第 4 节第 4 步）没有用例。验收 4 写的是「哪条都行」，验收本身没有要求它。 · 证据：M8（去掉 `.sort()`），全量绿 · 不修：只算建议
+- [建议] `page_token` 去掉 `encodeURIComponent` 后测试仍绿（假飞书只回 `p500`、`again`）。它只影响查询串，到不了路径，哪条验收都没要求它，所以定为建议。 · 证据：存活突变 M130 · 不修：只算建议
+- [建议] 命令行入口那 10 行没有任何用例（同类 3 个存活，列 M99）：删掉 `process.exitCode = code;`，所有失败命令都会退出 0；验收 15（live）要求的四次都是 0，也抓不到。突变视角对真入口跑过：不带环境变量退出 10，不带 `--app-token` 退出 2，`--data` 指向不存在目录退出 2，输出正常；这条只是没有自动测试。 · 证据：M99，存活（突变视角，没有登记块） · 不修：只算建议
+- [建议] `exchange` 里的 `clearTimeout(timer)` 没有用例（M107）：删掉后所有测试照绿，但真的 `node` 进程在跑完后还要多挂 15 秒。 · 证据：M107，在临时副本上用假飞书跑过，原代码 `process exit after 25 ms`，M107 是 `process exit after 15051 ms`（突变视角，没有登记块） · 不修：只算建议
+- [建议] 翻页的两处守卫没有用例（同类 3 个存活，列 M72）：`pageOf` 里「`has_more` 为真却没给 `page_token`」的报错整段删掉，翻页会无声地提前停；同类 M74（列出数据表一页写成 1000）假飞书照样静默截成 100，所以测不出；读行的翻页反而是被验收 8 那 6 份重复行（1248 行）间接验到的，M73 被杀。 · 证据：M72、M74，存活（突变视角，没有登记块） · 不修：只算建议
+- [建议] `other_rows` 和 `blank_rows` 谁优先没有用例，只影响原因词，定级表里算建议；对照 spec 视角的建议已经列满 5 条，这一条没再单列。 · 证据：M12（`rows.other > 0` 和 `rows.empty > 0` 两个分支调换顺序），存活；突变视角未列清单里的「同时有其它行和空行时报 `other_rows`」是同一类 · 不修：只算建议
+- [建议] 另有约 19 个同类存活没列（突变视角）：输出字段：`requests` 恒为 0、`command` 恒为 `load`、`load` 的 `rows` 不填，验收 9 只断言 `requests ≤ 200`，对 0 也成立；spec 第 2 节的值翻译分支：单选值不在选项里、时刻秒不为 `00`、整数写成小数、引号格子的 CSV 解析，验收 13 只试了日期写成斜杠；重复行保留 `record_id` 字典序最小的一条（验收 4 写「留下一条」）；建表按清单顺序；时区硬编码上海；同时有其它行和空行时报 `other_rows`；差异列表最多 20 个；`deleted` 计确认数 · 无证据（没列突变块） · 不修：只算建议
+
+### 突变 M1 · factory-demo-feishu-load 验收 11 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+      group.length === 1 &&
+      table.columns.every((column) => {
+```
+改成：
+```
+      table.columns.every((column) => {
+```
+
+### 突变 M2 · factory-demo-feishu-load 验收 11 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+differ.length > 0 || strays > 0
+```
+改成：
+```
+differ.length > 0
+```
+
+### 突变 M3 · factory-demo-feishu-load 验收 6 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+["synthetic", "empty"]
+```
+改成：
+```
+["synthetic"]
+```
+
+### 突变 M4 · factory-demo-feishu-load 验收 10 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    if (typeof created.table_id !== "string" || !TABLE_ID.test(created.table_id))
+      throw failed(`建 ${table.name}：飞书返回的数据表编号格式不对`);
+    snapshot.ids.set(table.name, created.table_id);
+```
+改成：
+```
+    snapshot.ids.set(table.name, created.table_id);
+```
+
+### 突变 M5 · factory-demo-feishu-load 验收 12 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    if (id === undefined) {
+      run.output.tables[table.name as string]!.problem = "missing_table";
+      throw new Stop(EXIT.schema_mismatch, "飞书里缺模板里的表");
+    }
+```
+改成：
+```
+    if (id === undefined) continue;
+```
+
+### 突变 M6 · factory-demo-feishu-load 验收 9 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+if (reply.status === 429 || (reply.status >= 500
+```
+改成：
+```
+if ((reply.status >= 500
+```
+
+### 突变 M7 · factory-demo-feishu-load 验收 9 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+[99991400, 1254290, 1254291, 1254607, 1255040]
+```
+改成：
+```
+[1254291]
+```
+
+### 突变 M8 · factory-demo-feishu-load 验收 4 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+          .sort()[0]
+```
+改成：
+```
+          [0]
+```
+
+### 突变 M9 · factory-demo-feishu-load 验收 9 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+const MAX_REQUESTS = 200;
+```
+改成：
+```
+const MAX_REQUESTS = 100;
+```
+
+### 突变 M10 · factory-demo-feishu-load 验收 8 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+const BATCH = 500;
+```
+改成：
+```
+const BATCH = 1000;
+```
+
+### 突变 M11 · factory-demo-feishu-load 验收 10 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+        typeof item.record_id !== "string" ||
+        !RECORD_ID.test(item.record_id)
+```
+改成：
+```
+        typeof item.record_id !== "string"
+```
+
+### 突变 M12 · factory-demo-feishu-load 验收 11 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    rows.other > 0
+      ? "other_rows"
+      : rows.empty > 0
+        ? "blank_rows"
+```
+改成：
+```
+    rows.empty > 0
+      ? "blank_rows"
+      : rows.other > 0
+        ? "other_rows"
+```
+
+### 突变 M13 · factory-demo-feishu-load 验收 1 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    if (args.dryRun) continue;
+    const created
+```
+改成：
+```
+    const created
+```
+
+### 突变 M14 · factory-demo-feishu-load 验收 2 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+        return moment;
+      }
+      case "moment"
+```
+改成：
+```
+        return day;
+      }
+      case "moment"
+```
+
+### 突变 M15 · factory-demo-feishu-load 验收 3 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+  for (let at = 0; at < ids.length; at += BATCH) {
+```
+改成：
+```
+  for (let at = 0; at <= ids.length; at += BATCH) {
+```
+
+### 突变 M16 · factory-demo-feishu-load 验收 4 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+  return table.columns.every(
+    (column) => readCell
+```
+改成：
+```
+  return table.columns.some(
+    (column) => readCell
+```
+
+### 突变 M17 · factory-demo-feishu-load 验收 5 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+  if (typeof ref === "string" && ref.startsWith("mortise/")) return "skill";
+  if (!Object.values
+```
+改成：
+```
+  if (!Object.values
+```
+
+### 突变 M18 · factory-demo-feishu-load 验收 6 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    output.tables[table.name]!.deleted = args.dryRun
+```
+改成：
+```
+    output.tables[table.name]!.deleted = false
+```
+
+### 突变 M19 · factory-demo-feishu-load 验收 7 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+!column.options.every((option) => field.options.includes(option))
+```
+改成：
+```
+!column.options.some((option) => field.options.includes(option))
+```
+
+### 突变 M20 · factory-demo-feishu-load 验收 8 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    for (const row of group) if (row.id !== keep) remove.push(row.id);
+```
+改成：
+```
+    for (const row of group) if (keep === undefined) remove.push(row.id);
+```
+
+### 突变 M21 · factory-demo-feishu-load 验收 9 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+const WAITS_MS = [1000, 2000, 4000, 8000, 16000];
+```
+改成：
+```
+const WAITS_MS = [1000, 2000, 3000, 8000, 16000];
+```
+
+### 突变 M22 · factory-demo-feishu-load 验收 10 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+      return base(input, { ...init, redirect: "error" });
+```
+改成：
+```
+      return base(input, init);
+```
+
+### 突变 M23 · factory-demo-feishu-load 验收 12 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+  settings.appId = run.appId;
+  writeFileSync(
+```
+改成：
+```
+  writeFileSync(
+```
+
+### 突变 M24 · factory-demo-feishu-load 验收 13 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    if (header.join(",") !== table.columns.map((column) => column.name).join(","))
+      throw usage(`${table.name}.csv 的表头和清单不一致`);
+    rows.slice(1)
+```
+改成：
+```
+    rows.slice(1)
+```
+
+### 突变 M25 · factory-demo-feishu-load 验收 14 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+      c("last_done_date", "上次完成", "date"),
+      REF,
+```
+改成：
+```
+      c("last_done_date", "上次完成", "date"),
+```
+
+### 突变 M125 · factory-demo-feishu-load 验收 10 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```ts
+const APP_TOKEN = /^[A-Za-z0-9]{8,64}$/;
+```
+改成：
+```ts
+const APP_TOKEN = /^[A-Za-z0-9]{8,64}/;
+```
+
+### 突变 M126 · factory-demo-feishu-load 验收 10 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```ts
+const TABLE_ID = /^tbl[A-Za-z0-9]{8,32}$/;
+```
+改成：
+```ts
+const TABLE_ID = /^tbl[A-Za-z0-9]{8,32}/;
+```
+
+### 突变 M127 · factory-demo-feishu-load 验收 9 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```ts
+throw failed(`${what}：飞书返回错误码 ${code}`);
+```
+改成：
+```ts
+throw failed(`${what}：飞书返回错误码 ${code}（${String((reply.body as Record<string, unknown>).msg)}）`);
+```
+
+### 突变 M128 · factory-demo-feishu-load 验收 5 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```ts
+if (typeof ref === "string" && ref.startsWith("synthetic/")) return "synthetic";
+```
+改成：
+```ts
+if (typeof ref === "string" && ref.startsWith("synthetic")) return "synthetic";
+```
+
+### 突变 M129 · factory-demo-feishu-load 验收 5 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```ts
+if (typeof ref === "string" && ref.startsWith("mortise/")) return "skill";
+```
+改成：
+```ts
+if (typeof ref === "string" && ref.startsWith("mortise")) return "skill";
+```
+
+### 突变 M130 · factory-demo-feishu-load 验收 9 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```ts
+`page_size=${size}${token === undefined ? "" : `&page_token=${encodeURIComponent(token)}`}`;
+```
+改成：
+```ts
+`page_size=${size}${token === undefined ? "" : `&page_token=${token}`}`;
+```
+
+### 突变 M26 · factory-demo-feishu-load 验收 10 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```ts
+const RECORD_ID = /^rec[A-Za-z0-9]{6,40}$/;
+```
+改成：
+```ts
+const RECORD_ID = /^rec/;
+```
+
+### 突变 M27 · factory-demo-feishu-load 验收 5 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```ts
+const target: RowClass[] = args.rows === "skill" ? ["skill"] : ["synthetic", "empty"];
+```
+改成：
+```ts
+const target: RowClass[] = args.rows === "skill" ? ["skill", "empty"] : ["synthetic", "empty"];
+```
+
+### 突变 M40 · factory-demo-feishu-load 验收 1 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    if (args.dryRun || id === undefined) {
+```
+改成：
+```
+    if (id === undefined) {
+```
+
+### 突变 M41 · factory-demo-feishu-load 验收 1 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    if (args.dryRun) continue;
+    const created = await call(
+```
+改成：
+```
+    const created = await call(
+```
+
+### 突变 M43 · factory-demo-feishu-load 验收 2 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+? { formatter: "0.0000" }
+```
+改成：
+```
+? { formatter: "0.00" }
+```
+
+### 突变 M44 · factory-demo-feishu-load 验收 2 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    if (value !== null && value !== undefined) fields[column.name] = value;
+```
+改成：
+```
+    if (value !== undefined) fields[column.name] = value;
+```
+
+### 突变 M46 · factory-demo-feishu-load 验收 8 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+const BATCH = 500;
+```
+改成：
+```
+const BATCH = 1000;
+```
+
+### 突变 M48 · factory-demo-feishu-load 验收 2 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+? { options: column.options!.map((name) => ({ name })) }
+```
+改成：
+```
+? { options: [...column.options!].reverse().map((name) => ({ name })) }
+```
+
+### 突变 M51 · factory-demo-feishu-load 验收 4 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+  return table.columns.every(
+    (column) => readCell(column.kind, row.fields[column.name]) === csv.values[column.name],
+  );
+```
+改成：
+```
+  return table.columns.some(
+    (column) => readCell(column.kind, row.fields[column.name]) === csv.values[column.name],
+  );
+```
+
+### 突变 M52 · factory-demo-feishu-load 验收 4 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    if (kind === "empty") remove.push(row.id);
+```
+改成：
+```
+
+```
+
+### 突变 M55 · factory-demo-feishu-load 验收 5 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+["skill"] : ["synthetic", "empty"];
+```
+改成：
+```
+["skill"] : ["synthetic", "empty", "skill"];
+```
+
+### 突变 M56 · factory-demo-feishu-load 验收 5 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+["skill"] : ["synthetic", "empty"];
+```
+改成：
+```
+["skill", "empty"] : ["synthetic", "empty"];
+```
+
+### 突变 M58 · factory-demo-feishu-load 验收 6 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    output.tables[table.name]!.deleted = args.dryRun
+      ? doomed.length
+      : await deleteRows(run, table.name, id, doomed);
+```
+改成：
+```
+    output.tables[table.name]!.deleted = await deleteRows(run, table.name, id, doomed);
+```
+
+### 突变 M59 · factory-demo-feishu-load 验收 6 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    const id = snapshot.ids.get(table.name);
+    if (id === undefined) continue;
+    const doomed = snapshot.rows
+```
+改成：
+```
+    const id = snapshot.ids.get(table.name)!;
+    const doomed = snapshot.rows
+```
+
+### 突变 M60 · factory-demo-feishu-load 验收 7 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    if (field.type !== FEISHU_TYPE[column.kind]) return "wrong_type";
+
+```
+改成：
+```
+
+```
+
+### 突变 M61 · factory-demo-feishu-load 验收 7 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    if (column.options && !column.options.every((option) => field.options.includes(option)))
+```
+改成：
+```
+    if (column.options && !column.options.some((option) => field.options.includes(option)))
+```
+
+### 突变 M63 · factory-demo-feishu-load 验收 7 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+  if (mismatch) throw new Stop(EXIT.schema_mismatch, "表格里有表的列和清单对不上，一行没写");
+```
+改成：
+```
+
+```
+
+### 突变 M64 · factory-demo-feishu-load 验收 8 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    // A new table may come with empty rows.
+    snapshot.rows.set(
+      table.name,
+      await readRows(io, client, args.appToken, table.name, created.table_id),
+    );
+```
+改成：
+```
+
+```
+
+### 突变 M65 · factory-demo-feishu-load 验收 8 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    if (resent === WAITS_MS.length) throw
+```
+改成：
+```
+    if (resent === WAITS_MS.length + 1) throw
+```
+
+### 突变 M71 · factory-demo-feishu-load 验收 9 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+      if (client.requests >= MAX_REQUESTS) {
+```
+改成：
+```
+      if (client.requests > MAX_REQUESTS) {
+```
+
+### 突变 M75 · factory-demo-feishu-load 验收 9 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    const fields = await listFields(io, client, args.appToken, table.name, id);
+    const problem = schemaProblem(table, fields);
+    if (problem) {
+      output.tables[table.name]!.problem = problem;
+      mismatch = true;
+    }
+    const read = await readRows(io, client, args.appToken, table.name, id);
+```
+改成：
+```
+    const [fields, read] = await Promise.all([
+      listFields(io, client, args.appToken, table.name, id),
+      readRows(io, client, args.appToken, table.name, id),
+    ]);
+    const problem = schemaProblem(table, fields);
+    if (problem) {
+      output.tables[table.name]!.problem = problem;
+      mismatch = true;
+    }
+```
+
+### 突变 M76 · factory-demo-feishu-load 验收 10 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+      return base(input, { ...init, redirect: "error" });
+```
+改成：
+```
+      return base(input, init);
+```
+
+### 突变 M77 · factory-demo-feishu-load 验收 10 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+      if (typeof item.table_id !== "string" || !TABLE_ID.test(item.table_id))
+```
+改成：
+```
+      if (typeof item.table_id !== "string")
+```
+
+### 突变 M81 · factory-demo-feishu-load 验收 9 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    throw failed(`${what}：飞书返回错误码 ${code}`);
+```
+改成：
+```
+    throw failed(`${what}：飞书返回错误码 ${code} ${String((reply.body as { msg?: unknown }).msg)}`);
+```
+
+### 突变 M82 · factory-demo-feishu-load 验收 11 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+        : differ.length > 0 || strays > 0
+          ? "rows_differ"
+```
+改成：
+```
+        : differ.length > 0
+          ? "rows_differ"
+```
+
+### 突变 M83 · factory-demo-feishu-load 验收 11 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+      group.length === 1 &&
+```
+改成：
+```
+      group.length >= 1 &&
+```
+
+### 突变 M86 · factory-demo-feishu-load 验收 11 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+ref.startsWith("mortise/")) rows.skill++;
+```
+改成：
+```
+ref.startsWith("mortise/")) rows.other++;
+```
+
+### 突变 M87 · factory-demo-feishu-load 验收 11 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+      out.problem = reason ? reason[0] : "feishu_failed";
+```
+改成：
+```
+      out.problem = "feishu_failed";
+```
+
+### 突变 M90 · factory-demo-feishu-load 验收 12 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    if (id === undefined) {
+      run.output.tables[table.name as string]!.problem = "missing_table";
+      throw new Stop(EXIT.schema_mismatch, "飞书里缺模板里的表");
+    }
+
+```
+改成：
+```
+
+```
+
+### 突变 M91 · factory-demo-feishu-load 验收 12 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    table.appToken = run.args.appToken;
+```
+改成：
+```
+
+```
+
+### 突变 M96 · factory-demo-feishu-load 验收 13 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    if (header.join(",") !== table.columns.map((column) => column.name).join(","))
+      throw usage(`${table.name}.csv 的表头和清单不一致`);
+```
+改成：
+```
+
+```
+
+### 突变 M97 · factory-demo-feishu-load 验收 14 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+options: ["待处理", "处理中", "已完成"] },
+```
+改成：
+```
+options: ["待处理", "处理中", "已完成", "已取消"] },
+```
+
+### 突变 M98 · factory-demo-feishu-load 验收 14 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+  {
+    name: "pm_plans",
+```
+改成：
+```
+  {
+    name: "pm_plans_x",
+```
+
+### 突变 M104 · factory-demo-feishu-load 验收 10 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    io.stderr(`建了 ${table.name}\n`);
+```
+改成：
+```
+    io.stderr(`建了 ${table.name} ${client.token}\n`);
+```
+
+### 突变 M109 · factory-demo-feishu-load 验收 12 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+  settings.appId = run.appId;
+```
+改成：
+```
+
+```
+
+### 突变 M111 · factory-demo-feishu-load 验收 5 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    if (kind === "empty") remove.push(row.id);
+```
+改成：
+```
+    if (kind === "empty" || kind === "other") remove.push(row.id);
+```
+
+### 突变 M112 · factory-demo-feishu-load 验收 5 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+    if (kind === "empty") remove.push(row.id);
+```
+改成：
+```
+    if (kind === "empty" || kind === "skill") remove.push(row.id);
+```
+
+### 突变 M117 · factory-demo-feishu-load 验收 11 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+                ...(column.options ? { options: [...column.options] } : {}),
+```
+改成：
+```
+
+```
+
+### 突变 M122 · factory-demo-feishu-load 验收 7 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+  if (mismatch) throw new Stop(EXIT.schema_mismatch, "表格里有表的列和清单对不上，一行没写");
+```
+改成：
+```
+  if (mismatch && args.command === "load")
+    throw new Stop(EXIT.schema_mismatch, "表格里有表的列和清单对不上，一行没写");
+```
+
+### 突变 M124 · factory-demo-feishu-load 验收 13 · 门禁 test
+文件：scripts/factory-demo-data/feishu-load.ts
+原文：
+```
+/^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+        const day
+```
+改成：
+```
+/^(\d{4})[-/](\d{2})[-/](\d{2})$/.exec(text);
+        const day
+```
+
+## 评审 · 2026-12-06 · 审过 ffeef9cf
+结论：通过    评审：第二轮复审，新派子 agent，Opus；增量：只看 71a47242..ffeef9cf
+突变：重跑上一轮登记的 71 个块（M1–M27、M40–M124 里登记的、M125–M130），71 个红，0 个仍存活；上一轮存活的 27 个（M1–M9、M11、M12、M26、M27、M40、M56、M59、M81–M83、M90、M122、M125–M130）全部变红，各自红在点名的验收用例上（如 M1、M2、M82、M83 红在验收 11，M4、M11、M26、M125、M126 红在验收 10，M127、M81 红在验收 8，M128、M129、M27、M56 红在验收 5，M5、M90 红在验收 12，M40 红在验收 1，M59 红在验收 6，M122 红在验收 7）。跑法：`git archive ffeef9cf` 解到临时目录、软链 node_modules，未改动时 `tests/repo/factory-demo-feishu-load.test.ts` 14 条全绿，逐个打突变跑这个文件，跑完还原、删临时目录。没登记块的 M67、M72、M74、M99、M107 不在重跑范围
+说明：①增量核过：71a47242..ffeef9cf 除 log.md 外只改了 `tests/repo/factory-demo-feishu-load.test.ts`，`scripts/factory-demo-data/feishu-load.ts` 等生产代码没动，所以没有调用方会被改坏，也没有新增状态、机制或接口要 owner 点名。②作者没在 log.md 里写处置清单和风险清单；改动只在测试文件，按突变重跑结果判定。③测试有没有改弱：验收 5 的第一、第二段把 `not.toContain(other)` 收紧成精确的删除清单或保留清单，验收 9 把 `≤ 200` 收紧成 `= 200`，验收 4 把「哪条都行」收紧成「留 record_id 最小的」，验收 11 的 `refs` 断言按表分开，原有 `plan` 那一处不变，这几处都没放宽。只有验收 5 第三段（`clean --rows skill`）删了 `expectAllEqualCsv(fake)`：新加的 `assets` 空行会让它必然失败，删它是被逼的；换上的 `deletedIds == [skill]` 管住了删除，但没管住非删除的写请求，算轻微放宽，见最后一条建议。
+发现：
+- [major] `verify` 和 `load` 末尾的核对发现不了多出来的演示行和重复的演示行 · 证据：M1、M2、M82、M83 在 ffeef9cf 上都红在验收 11（新加的「production_output 复制一行」「parts 加 `synthetic/parts/99`」两种情况） · 已修 ffeef9cf（上一轮处置是交 owner）
+- [major] 建表应答的 `table_id`、读行应答的 `record_id` 的编号校验没有用例 · 证据：M4、M11 在 ffeef9cf 上红在验收 10（新加的 `badIds` 三种应答） · 已修 ffeef9cf（上一轮处置是交 owner）
+- [major] 编号格式检查的锚点没人守 · 证据：M125、M126、M26 在 ffeef9cf 上红在验收 10 · 已修 ffeef9cf
+- [major] 飞书应答的 `msg` 不出现在输出里，只在部分失败路径上查过 · 证据：M127、M81 在 ffeef9cf 上红在验收 8（`everyWriteFails` 加了 `expectNoLeak`） · 已修 ffeef9cf
+- [major] 行归类的前缀少了 `/` 时测试测不出 · 证据：M128、M129 在 ffeef9cf 上红在验收 5（加了 `synthetic-notes/1`、`mortise-x/1` 两行） · 已修 ffeef9cf
+- [major] `--dry-run`、clean、`config` 缺表只在一个起点状态上验过 · 证据：M40 红在验收 1，M56、M27 红在验收 5，M59 红在验收 6，M122 红在验收 7，M90、M5 红在验收 12 · 已修 ffeef9cf
+- [建议] `clean --rows synthetic` 删空行没有用例 · 证据：M3 · 不修：只算建议（突变已红，验收 5）
+- [建议] 重试和错误分类里第 6 节列的几项没有用例 · 证据：M6、M7、M67 · 不修：只算建议（M6、M7 突变已红，验收 9；M67 没登记块，没重跑）
+- [建议] 请求数上限只从上面卡了「不超过 200」 · 证据：M9 · 不修：只算建议（突变已红，验收 9）
+- [建议] 去重时「留 `record_id` 字典序最小的一条」没有用例 · 证据：M8 · 不修：只算建议（突变已红，验收 4）
+- [建议] `page_token` 去掉 `encodeURIComponent` 后测试仍绿 · 证据：M130 · 不修：只算建议（突变已红，验收 9）
+- [建议] 命令行入口那 10 行没有任何用例 · 证据：M99（没登记块，没重跑） · 不修：只算建议
+- [建议] `exchange` 里的 `clearTimeout(timer)` 没有用例 · 证据：M107（没登记块，没重跑） · 不修：只算建议
+- [建议] 翻页的两处守卫没有用例 · 证据：M72、M74（没登记块，没重跑） · 不修：只算建议
+- [建议] `other_rows` 和 `blank_rows` 谁优先没有用例 · 证据：M12 · 不修：只算建议（突变已红，验收 11）
+- [建议] 另有约 19 个同类存活没列（突变视角） · 无证据（没列突变块） · 不修：只算建议
+- [建议] 复审新看到：验收 5 第三段删掉 `expectAllEqualCsv(fake)` 后，`clean --rows skill` 不改演示行这件事只靠 `deletedIds == [skill]` 守，非删除的写请求没断言；可以补一句「这段时间的写请求只有那一个删除」。不是 blocker，也不是修复造成的生产代码退化 · 证据：`git diff 71a47242 ffeef9cf -- tests/repo/factory-demo-feishu-load.test.ts` 里验收 5 第三段 · 不修：只算建议
+
+## 走查 · 2026-12-06 · 对真表格「Mortise 演示封测厂」
+owner 逐条同意（经主会话转达）：a「同意跑 a」；b 到 e「同意跑 b、c、d、e」。原始命令和输出在 `.sdd/local/walkthrough/factory-demo-feishu-load/`，下面编号已打码。密钥只经环境变量传给进程。
+
+| 条 | 命令 | 退出码 | 请求数 | 结果 |
+|---|---|---|---|---|
+| a | `load --app-token <app> --dry-run` | 0 | 2 | 打算建 9 张表，加 429 行，删 0 行 |
+| b | `load --app-token <app>` | 0 | 39 | 建了 9 张表（`table_id` 都是 `<tbl>`），加 429 行（1、13、3、15、105、208、46、19、19），删 0 |
+| c | `verify --app-token <app>` | 0 | 12 | 9 张表全是 synthetic 行，行数同上，逐格一致，`result: ok` |
+| d | `load --app-token <app>` | 0 | 30 | 各表 `added`、`deleted` 都是 0 |
+| e | `config --app-token <app> --template skill-packs/manufacturing/examples/systems.json --out .sdd/local/systems.factory-demo.json`，再 `systems-check` | 0、0 | 2 | 写好本机配置，没有占位符留下；`systems-check` 输出 `ok`。`pm_plans` 不在样例模板里，`table_id` 为 null |
+
+表格里原有的「Table」（5 行空行）和 `zz_probe`（0 行）没被读、没被改。验收 15 还差 owner 打开表格抽查。
+
+## 人工抽查 · 2026-12-06 · 验收 15 人工那一半
+主会话在浏览器里替 owner 点开表格，owner 在旁边看（经主会话转达）。九张表的行数，以及每张表第一行抽的三个值（清单见上面「走查」之后发给主会话的抽查清单：日期、时刻、整数、4 位小数、单选各有覆盖）全部和 CSV 对上；`downtime_events` 第一行的时刻显示 08:12 / 08:49，没有时区偏差。
+
+## 验收 · 2026-12-06
+- 主会话问之前先向 owner 说明：数据已装进真表格，九张表抽查全对；然后出选择题「演示数据装进飞书这份 spec（factory-demo-feishu-load）：数据已装进真表格，九张表抽查全对。要把它改成『已实现』吗？」，选项「factory-demo-feishu-load 改 implemented」和「先不改」。
+- owner 验收：点选「factory-demo-feishu-load 改 implemented」（2026-12-06，由主会话转达；不是逐字打的）。此前两次回「都按这个办」，没点名，不算。spec 页头的 Status 和 Approved、总参考阶段表的状态列随之改。
+- 收尾时把 main（含 feishu-approval，c5f23aa）合进分支，冲突只在 runbook，两边都留；合并后 `pnpm check` 1186 个用例、`pnpm test:pg` 123 个用例全过。
+
+单点核对：adb8fe24 · 看了 spec「开放问题」收口和修订记录、plan Open、总参考「以后再说」新增行，没有改要求 · 通过
