@@ -115,3 +115,18 @@
 - [建议] 运维手册那句没说清哪个命令查不出来 · 证据：`cli/systems-check.ts` 只读系统配置 · 已修 f7c4a8bc：写明 `systems-check` 查不出，以 serve 启动为准
 单点核对：f7c4a8bc · 原评审看了 659246bf..f7c4a8bc 的 spec（卡号、第 7 节、验收 16、一页、§6、运维手册那句）、decisions、plan，对照 06c0fc10 的 `packages/server/src/http.ts` → `compileToolRegistry` · 通过
 - 单点核对指出 75b8c233 误改了挑刺评审的一行旧处置（写成了 f7c4a8bc）· 已修：恢复原文，log 相对 8efc0b9f 只有追加
+
+## 实施 · 2026-12-06
+- 从 `main`（170b448b）另开分支 `claude/approval-decision-channel-impl`。步骤 1 的复现测试先提交（f3f92bf6，红），再按步骤 2 到 7 实现，验收 1 到 11、13、15、16 都有用例；14 在 `casdoor.oauth.test.ts`（`test:oauth`），12 是（live）（人工）。
+- 步骤 6 演示：`packages/server/demo/approve-as-operator.mjs` 照 serve 读 `SERVER_CONFIG_FILE`、`DATABASE_URL`、`SERVER_DEMO_ENABLED` 和审计签名的两个变量（`decide` 要写审计）；决定人编号是 `operator:approve-as-operator`，角色取演示系统里 `approver: true` 的那个；租户取服务配置里唯一的租户，配置里不止一个租户就报错退出（只给演示用）。`smoke.mjs` 用 `docker compose exec -T serve node --import tsx demo/approve-as-operator.mjs <单号>` 批。
+- 步骤 6 浏览器门禁：`tests/browser/fixture.ts` 加了仿 Casdoor（`tests/server/oidc-fixture.ts`）和一个服务账号集成，要批的单放在公司组织的租户里、由服务账号发起；`helpers.ts` 加 `companyLogin`，把授权请求交给仿 Casdoor 回跳，浏览器带自己的登录 Cookie 走完回调。令牌登录本身的用例（Cookie、登录表单攻击、returnTo）照旧用令牌登录。`page.goto` 走已评审的 `${harness.origin}${path}` 写法，没放宽 `tests/repo/browser-secrets.test.ts` 的白名单。
+- 没改 spec 的要求，也没有要记修订记录的收紧或澄清。
+- 测试改动：tests/server/http.test.ts · 02 验收 9 · REST 决定路由去掉了，两种请求体都改断言 404 `not_found`、`decide` 没被调用，GET 那半不变
+- 测试改动：tests/server/web-routes.test.ts · 03 验收 9: 自批隐藏表单… · 要能批才看得出自批提示和其他审批人能批，改用公司账号会话（tenant-casdoor-a）；断言不变
+- 测试改动：tests/server/web-routes.test.ts · 来源、表单解析和绑定令牌任一失败不调用核心 · 令牌会话现在在校验来源之后就被拒，测不到后面几层，改用公司账号会话；断言不变
+- 测试改动：tests/server/oauth-web.test.ts · 12 验收 15: 成功时先撤旧会话… · 用 `iat` 早 300 秒的令牌登录，加了 `auth_time` 检查后会失败，显式给新鲜的 `auth_time`（spec「接口」第 6 节点名）
+- 测试改动：tests/server/demo.pg.test.ts · 02 验收 4…15 真客户端闭环 · 批准从 REST 改成跑 `approve-as-operator.mjs`，另断言审计里决定人以 `operator:` 开头（验收 10）；其余断言不变
+- 测试改动：tests/server/request-isolation.pg.test.ts · 02 验收 9: 审批拒绝矩阵与决定不执行 · REST 决定的拒绝矩阵（403、404、400、409）没了，改成每种调用者、每种请求体都回 404 `not_found` 且单子仍待批；GET 的矩阵不变；过期单 409 那段删掉，过期规则由核心和公司会话的用例守
+- 测试改动：tests/server/oauth-mcp.pg.test.ts · B 的审批人决定不了 A 的单 · JSON 决定路由去掉了，期望从 401 改 404；经核心的断言不变
+- 测试改动：tests/server/web-routes.pg.test.ts · 03 验收 9、03 验收 10 · 令牌会话批不了，改用公司账号会话（并发那段两个夹具都用 `companyWebFixture`）；断言不变
+- 测试改动：tests/browser/security.spec.ts、workflow.spec.ts · 要看决定表单或批单的用例 · 改用 `companyLogin`，单子由公司租户的服务账号发起，状态和审计导出按公司租户查；断言不变
