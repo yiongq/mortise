@@ -1,12 +1,15 @@
+import { timingSafeEqual } from "node:crypto";
 import {
+  type FeishuCallback,
   feishuTaskId,
   type NotifyData,
   type ResultData,
   type SummaryItem,
   type SyncInstance,
   taskContext,
+  taskSignature,
 } from "../../connectors/src/feishu-approval.js";
-import type { ApprovalView } from "../../core/src/approvals.js";
+import type { ApprovalDesk, ApprovalView } from "../../core/src/approvals.js";
 import type { SystemBinding } from "../../core/src/guard.js";
 import type { ApprovalSync, ApprovalSyncMessage } from "../../core/src/types.js";
 import type { FeishuApprovalConfig, FeishuApprover } from "./feishu-approval-config.js";
@@ -148,5 +151,75 @@ export function createApprovalSync(o: {
       };
       return [{ operation: "approval_sync.result", key: "result", payload: data }];
     },
+  };
+}
+
+/** Every 400 before the task signature checks out says the same, so the list cannot be probed. */
+export const CALLBACK_UNUSABLE = "这张单没法在飞书里处理，请到审批页";
+export type CallbackReason =
+  | "decided"
+  | "invalid"
+  | "unknown_user"
+  | "bad_task"
+  | "bad_signature"
+  | "page_only"
+  | "not_pending"
+  | "expired"
+  | "refused";
+export interface CallbackAnswer {
+  status: 200 | 400;
+  body: Record<string, unknown>;
+  /** A reason word for the log; nothing from the request. */
+  reason: CallbackReason;
+}
+
+/**
+ * One quick approve or reject from Feishu: checked by the bridge (size, decryption, token, shape),
+ * then the list, the task id, the task signature and `pageOnly`, and decided only through
+ * `ApprovalDesk.decide` as the listed person.
+ */
+export function createFeishuCallback(o: {
+  readCallback(body: Uint8Array): FeishuCallback | { kind: "invalid"; reason: string };
+  config: FeishuApprovalConfig;
+  contextKey: string;
+  approvals: ApprovalDesk;
+}): (body: Uint8Array) => Promise<CallbackAnswer> {
+  const pageOnly = new Set(o.config.pageOnly.map((e) => JSON.stringify([e.system, e.tool])));
+  const no = (reason: CallbackReason, message = CALLBACK_UNUSABLE): CallbackAnswer => ({
+    status: 400,
+    body: { message, without_prefix: true },
+    reason,
+  });
+  const cannot = "你不能批这张单";
+  return async (body) => {
+    const callback = o.readCallback(body);
+    if (callback.kind !== "action") return no("invalid");
+    const person = o.config.approvers.find(
+      (p) => p.tenant === callback.tenantId && p.feishuUserId === callback.feishuUserId,
+    );
+    if (!person) return no("unknown_user");
+    if (callback.taskId !== feishuTaskId(callback.approvalId, person.feishuUserId))
+      return no("bad_task");
+    const expected = Buffer.from(
+      taskSignature(o.contextKey, {
+        tenantId: person.tenant,
+        approvalId: callback.approvalId,
+        taskId: callback.taskId,
+        feishuUserId: person.feishuUserId,
+      }),
+    );
+    const given = Buffer.from(callback.signature);
+    if (given.length !== expected.length || !timingSafeEqual(given, expected))
+      return no("bad_signature");
+    // From here on the caller holds this task's context, so the specific reason may be told.
+    const view = await o.approvals.getApproval(person.principal, callback.approvalId);
+    if (!view) return no("refused", cannot);
+    if (pageOnly.has(JSON.stringify([view.system, view.tool])))
+      return no("page_only", "这张单要在审批页批");
+    const result = await o.approvals.decide(person.principal, callback.approvalId, callback.action);
+    if (result.kind === "decided") return { status: 200, body: { code: 0 }, reason: "decided" };
+    if (result.reason === "not_pending") return no("not_pending", "这张单已经处理过了");
+    if (result.reason === "expired") return no("expired", "这张单已经过期了");
+    return no("refused", cannot);
   };
 }
