@@ -88,8 +88,9 @@ test("演示配置里的八张表、两个角色和占位符", () => {
 
   // 密钥位都是占位符：真的凭据不进仓库
   expect(feishu.settings.appId).toMatch(/replace/i);
+  // 加载器要求各集成的凭证摘要互不相同，所以占位符是同一个数字重复 64 位
   for (const integration of requestFile.integrations)
-    expect(integration.credentialSha256, integration.id).toBe("0".repeat(64));
+    expect(integration.credentialSha256, integration.id).toMatch(/^([0-9a-f])\1{63}$/);
 });
 
 test("演示配置里的集成都没配服务账号", () => {

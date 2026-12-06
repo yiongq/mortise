@@ -117,17 +117,44 @@
             "name": "maintenance_work_orders",
             "appToken": "REPLACEWITHAPPTOKEN",
             "tableId": "tblREPLACE08",
+            "writable": true,
             "fields": [
-              { "name": "site", "column": "site", "type": "text" },
+              { "name": "site", "column": "site", "type": "text", "required": true },
               { "name": "maintenance_wo", "column": "maintenance_wo", "type": "text" },
-              { "name": "asset_id", "column": "asset_id", "type": "text" },
-              { "name": "type", "column": "type", "type": "text" },
-              { "name": "description", "column": "description", "type": "text" },
-              { "name": "opened_date", "column": "opened_date", "type": "date" },
+              { "name": "asset_id", "column": "asset_id", "type": "text", "required": true },
+              {
+                "name": "type",
+                "column": "type",
+                "type": "select",
+                "options": ["故障维修", "计划保养"],
+                "required": true
+              },
+              { "name": "description", "column": "description", "type": "text", "required": true },
+              { "name": "opened_date", "column": "opened_date", "type": "date", "required": true },
               { "name": "closed_date", "column": "closed_date", "type": "date" },
-              { "name": "status", "column": "status", "type": "text" },
+              {
+                "name": "status",
+                "column": "status",
+                "type": "select",
+                "options": ["待处理", "处理中", "已完成"],
+                "required": true
+              },
               { "name": "technician", "column": "technician", "type": "text" },
               { "name": "close_out_note", "column": "close_out_note", "type": "text" },
+              { "name": "source_ref", "column": "source_ref", "type": "text", "required": true }
+            ]
+          },
+          {
+            "name": "pm_plans",
+            "appToken": "REPLACEWITHAPPTOKEN",
+            "tableId": "tblREPLACE09",
+            "fields": [
+              { "name": "site", "column": "site", "type": "text" },
+              { "name": "pm_plan_id", "column": "pm_plan_id", "type": "text" },
+              { "name": "asset_id", "column": "asset_id", "type": "text" },
+              { "name": "task", "column": "task", "type": "text" },
+              { "name": "interval_days", "column": "interval_days", "type": "number" },
+              { "name": "last_done_date", "column": "last_done_date", "type": "date" },
               { "name": "source_ref", "column": "source_ref", "type": "text" }
             ]
           }
@@ -159,6 +186,17 @@
               "feishu_downtime_events_search"
             ],
             "mask": ["std_cost"]
+          },
+          "technician": {
+            "tools": [
+              "feishu_site_profile_search",
+              "feishu_assets_search",
+              "feishu_downtime_events_search",
+              "feishu_maintenance_work_orders_search",
+              "feishu_pm_plans_search",
+              "feishu_maintenance_work_orders_create"
+            ],
+            "approval": ["feishu_maintenance_work_orders_create"]
           }
         }
       }

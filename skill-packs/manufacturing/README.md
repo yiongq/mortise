@@ -23,6 +23,21 @@
 
 工具名是 `<前缀><表名>_search`，前缀默认 `feishu_`，可用环境变量 `MORTISE_TOOL_PREFIX` 改。
 
+### `breakdown-diagnosis` 故障诊断并起草保养工单
+
+说「3 号焊线机又断线了，帮我看看」：按你本人的权限读 5 张表，先报安全隐患，再按可能性排出原因，每条引用旧工单号；然后起草一张「计划保养」工单，你看过整张草稿说「提交」后，经 Mortise 审批写进维修保养工单表。写操作的约定（防重值、待批、冲突怎么处理）见 [shared/write-protocol.md](shared/write-protocol.md)，包里写数据的技能都照它。
+
+要在 Mortise 集成里开的工具（5 个查询加 1 个写工具；`mortise_approval_status` 是 Mortise 内置的，不用开）：
+
+- `feishu_site_profile_search`
+- `feishu_assets_search`
+- `feishu_downtime_events_search`
+- `feishu_maintenance_work_orders_search`
+- `feishu_pm_plans_search`
+- `feishu_maintenance_work_orders_create`
+
+写工具要在角色配置里配审批（演示配置的 `technician` 角色就是这样），审批人在 Mortise 审批页批。
+
 ## 先准备
 
 - Python 3.9 以上（脚本只用标准库）。
@@ -108,3 +123,6 @@ brief-output/
 - `shared/scripts/mortise_fetch.py`
 - `skills/morning-plant-pulse/scripts/mortise_fetch.py`
 - `skills/morning-plant-pulse/reference/brief-page.md`
+- `skills/breakdown-diagnosis/scripts/facts.py`
+- `skills/breakdown-diagnosis/scripts/draft.py`
+- `skills/breakdown-diagnosis/scripts/mortise_fetch.py`
