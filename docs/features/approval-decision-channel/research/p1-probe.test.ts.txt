@@ -1,0 +1,103 @@
+// 探针 P1（approval-decision-channel）：技能手里那套凭证能不能批别人发起的单。
+// 跑法：复制到 tests/server/ 下，`pnpm exec vitest run tests/server/zz-probe-decision.test.ts --project unit`。不进 CI。
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { createTestDatabase } from "../../packages/core/test/pglite.js";
+import { formFields, origin, webFixture } from "./web-route-fixture.js";
+
+let db: Awaited<ReturnType<typeof createTestDatabase>>;
+let f: ReturnType<typeof webFixture>;
+beforeAll(async () => {
+  db = await createTestDatabase();
+  f = webFixture(db.pool);
+}, 30_000);
+afterAll(async () => {
+  await f?.close();
+  await db?.close();
+});
+
+const api = (token: string) => ({
+  authorization: `Bearer ${f.identity.credential}`,
+  "x-actor-token": token,
+  "content-type": "application/json",
+});
+
+test("P1a 路 1：平台凭证 + 审批人的调用者令牌，REST 一次调用批掉别人的单", async () => {
+  const approval = await f.seed("requester");
+  const r = await f.request(`/api/v1/approvals/${approval.id}/decision`, {
+    method: "POST",
+    headers: api(f.token("reviewer", "reviewer")),
+    body: JSON.stringify({ decision: "approved" }),
+  });
+  const body = await r.json();
+  console.log("P1a", r.status, body.approval?.status);
+  expect(r.status).toBe(200);
+});
+
+test("P1b 路 1 的边界：自己发起的单 REST 批不了", async () => {
+  const approval = await f.seed("reviewer");
+  const r = await f.request(`/api/v1/approvals/${approval.id}/decision`, {
+    method: "POST",
+    headers: api(f.token("reviewer", "reviewer")),
+    body: JSON.stringify({ decision: "approved" }),
+  });
+  console.log("P1b", r.status, (await r.json()).code);
+  expect(r.status).toBe(403);
+});
+
+test("P1c 路 3：同一个调用者令牌，不用浏览器走令牌登录 → 详情页 → 批准", async () => {
+  const approval = await f.seed("requester");
+  // 1. 取登录页：拿挑战 Cookie 和表单令牌
+  const page = await f.request("/login?returnTo=%2Fapprovals");
+  const challengeCookie = page.headers.getSetCookie()[0].split(";", 1)[0];
+  const loginFields = formFields(await page.text(), "/login");
+  // 2. 用技能的调用者令牌登录（Origin 头是脚本自己填的）
+  const login = await f.post(
+    "/login",
+    { ...loginFields, integrationId: "integration-a", actorToken: f.token("reviewer", "reviewer") },
+    challengeCookie,
+  );
+  const session = login.headers
+    .getSetCookie()
+    .find((c) => c.startsWith("__Host-biz-session="))!
+    .split(";", 1)[0];
+  // 3. 待批列表里就能看到单号，不用事先知道
+  const list = await (await f.request("/approvals", { headers: { cookie: session } })).text();
+  const listed = list.includes(`/approvals/${approval.id}`);
+  // 4. 详情页拿「批准」的表单令牌，再提交
+  const detail = await (
+    await f.request(`/approvals/${approval.id}`, { headers: { cookie: session } })
+  ).text();
+  const path = `/approvals/${approval.id}/decision`;
+  const decide = await f.post(path, formFields(detail, path, "approved"), session);
+  const after = await f.approvals.getApproval(
+    { tenantId: "tenant-a", userId: "x", role: "reviewer", via: "integration-a" },
+    approval.id,
+  );
+  console.log("P1c", login.status, listed, decide.status, after?.status);
+  expect(after?.status).toBe("approved");
+});
+
+test("P1d 路 2：集成的服务账号角色是审批人时，只凭平台凭证（不带调用者令牌）就能批", async () => {
+  const integration = f.config.integrations.find((i) => i.id === "integration-a")!;
+  const saved = integration.serviceAccount;
+  (integration as { serviceAccount?: unknown }).serviceAccount = {
+    tenantId: "tenant-a",
+    userId: "bot",
+    role: "reviewer",
+  };
+  try {
+    const approval = await f.seed("requester");
+    const r = await f.request(`/api/v1/approvals/${approval.id}/decision`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${f.identity.credential}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ decision: "approved" }),
+    });
+    console.log("P1d", r.status, (await r.json()).approval?.status);
+    expect(r.status).toBe(200);
+  } finally {
+    (integration as { serviceAccount?: unknown }).serviceAccount = saved;
+  }
+});

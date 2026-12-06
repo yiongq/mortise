@@ -1,0 +1,26 @@
+// 探针 P3（approval-decision-channel）：Bearer 换出的码和输密码换出的码，ID 令牌里的 auth_time、amr 有没有区别。
+import { test } from "vitest";
+import { ISSUER, WEB_REDIRECT, clients, mintTokens, pkce, decodeJwt, users, tokenRequest } from "./casdoor-real.js";
+
+async function code(label: string, accessToken: string | undefined, withPassword: boolean) {
+  const { challenge, verifier } = pkce();
+  const url = new URL("/api/login", ISSUER);
+  for (const [k, v] of Object.entries({ clientId: clients["biz-web-a"].clientId, responseType: "code", redirectUri: WEB_REDIRECT, type: "code", scope: "openid", state: "s", nonce: "n", code_challenge_method: "S256", code_challenge: challenge }))
+    url.searchParams.set(k, v);
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (accessToken) headers.authorization = `Bearer ${accessToken}`;
+  const body = withPassword
+    ? { application: "biz-web-a", organization: "demo-org", username: "mgr-a", password: users["demo-org/mgr-a"], type: "code", signinMethod: "Password" }
+    : { application: "biz-web-a", organization: "demo-org", type: "code" };
+  const r = await (await fetch(url, { method: "POST", headers, body: JSON.stringify(body) })).json() as { status: string; data: string };
+  const t = await tokenRequest({ grant_type: "authorization_code", client_id: clients["biz-web-a"].clientId, code: r.data, code_verifier: verifier, redirect_uri: WEB_REDIRECT });
+  const p = decodeJwt(String(t.body.id_token)).payload;
+  console.log(`P3 ${label}: status=${r.status} now=${Math.floor(Date.now() / 1000)} iat=${p.iat} auth_time=${p.auth_time ?? "(none)"} amr=${JSON.stringify(p.amr ?? null)} acr=${JSON.stringify(p.acr ?? null)} sub=${p.sub}`);
+}
+
+test("P3 auth_time", async () => {
+  const mcp = await mintTokens("biz-mcp-a", "demo-org/mgr-a", { resource: "http://127.0.0.1:18080/mcp" });
+  await code("password login", undefined, true);
+  await new Promise((r) => setTimeout(r, 3000));
+  await code("bearer only (3s later)", mcp.access_token, false);
+});
