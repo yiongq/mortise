@@ -1022,3 +1022,5 @@ owner 逐条同意（经主会话转达）：a「同意跑 a」；b 到 e「同�
 - 主会话问之前先向 owner 说明：数据已装进真表格，九张表抽查全对；然后出选择题「演示数据装进飞书这份 spec（factory-demo-feishu-load）：数据已装进真表格，九张表抽查全对。要把它改成『已实现』吗？」，选项「factory-demo-feishu-load 改 implemented」和「先不改」。
 - owner 验收：点选「factory-demo-feishu-load 改 implemented」（2026-12-06，由主会话转达；不是逐字打的）。此前两次回「都按这个办」，没点名，不算。spec 页头的 Status 和 Approved、总参考阶段表的状态列随之改。
 - 收尾时把 main（含 feishu-approval，c5f23aa）合进分支，冲突只在 runbook，两边都留；合并后 `pnpm check` 1186 个用例、`pnpm test:pg` 123 个用例全过。
+
+单点核对：adb8fe24 · 看了 spec「开放问题」收口和修订记录、plan Open、总参考「以后再说」新增行，没有改要求 · 通过
