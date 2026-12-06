@@ -20,8 +20,13 @@ Mortise 的飞书连接器（`packages/connectors/src/feishu.ts`）依赖的飞�
 | 频控 | 超频返回 99991400（HTTP 429）；新增 50 次/秒，查询 20 次/秒 | 2026-12-04 | E11 | — |
 | 月调用量 | 企业下所有自建应用合计有月上限，超了返回 99991403（HTTP 429）。上限是多少文档前后不一致（1 万次或限时 100 万次），管理后台显示的数还没查 | 2026-12-04 | E10 | owner 在管理后台查到数以后 |
 | 行数上限 | 基础免费版一张表 2,000 行，限时可领到 2 万；超了报 1254103 | 2026-12-04 | E14 | 演示数据要装进飞书之前 |
+| 三方审批定义 | `POST .../approval/v4/external_approvals`，按请求里的自定义 `approval_code` 匹配，匹配到就更新，返回飞书给的编号；传返回的编号反而新建一个。可见人按人设要通讯录权限，设成 NONE 不要。基础免费版能用 | 2026-12-06 | feishu-approval E2、P1、P3 | 建定义或更新回调地址失败时 |
+| 三方审批实例 | `POST .../approval/v4/external_instances`，UPDATE 模式下 `update_time` 比上次小的同步被丢掉；TERMINATED 让待办消失；同步不发提醒；响应只是回显，要确认用 `.../external_instances/check` | 2026-12-06 | feishu-approval E3、E6、P2 | 待办状态和 Mortise 对不上时 |
+| 审批机器人消息 | `POST .../approval/v1/message/send`，模板 1028；`uuid` 1 小时内只发一次、不看收件人；快捷操作要带 `next_status` 卡片才会更新；摘要按 Markdown 渲染，裸网址会变链接 | 2026-12-06 | feishu-approval E5、P3、P4 | 卡片不更新或显示乱时 |
+| 快捷审批回调 | 回调体是 `{"encrypt": ...}`，AES-256-CBC、密钥是回调密钥的 SHA-256、密文前 16 字节是 IV，口令在里面，没有时间戳和签名；卡片形状只有 `action_type`、`user_id`、`message_id`（超过 2^53 的数字）、`action_context`、`token`，待办形状另有 `approval_code`、`instance_id`、`task_id`；`action_context` 200 字符内原样带回；回 200 加 `{"code":0}` 算成功 | 2026-12-06 | feishu-approval E4、P3 | 回调验不过或卡片报错时 |
 | 官方 Node SDK | `@larksuiteoapi/node-sdk`（MIT）默认还在调旧的令牌接口；Mortise 不用它，直接用 Node 自带的 `fetch` | 2026-12-04 | E15 | 要用 SDK 才有的能力时 |
 
 ## 修订
 - 2026-12-05 · 建立 · 飞书连接器实现时从 evidence.md 抄出现行的事实 · feishu-connector
+- 2026-12-06 · 加三方审批四行 · feishu-approval 实现时从 evidence.md 抄出 · feishu-approval
 - 2026-12-05 · 权限、查询记录、查询的筛选、新增的防重四行 · 独立评审指出一处写反（`isGreater`）、三处说过头，照 evidence.md 改回 · feishu-connector
