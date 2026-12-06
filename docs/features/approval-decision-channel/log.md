@@ -184,3 +184,11 @@
 - 测试改动：tests/skill-packs/manufacturing/fetch.pg.test.ts · beforeAll 的 `createRuntimeSystems` · 示例配置加了飞书审批后加载器要三个环境变量，补占位值；只加不删，断言不变。
 单点核对：489e24bb · 原评审看了 fetch.pg.test.ts 的 beforeAll 只补三把飞书审批占位环境变量、断言不变、serve 校验没动，以及 log 的测试改动行 · 通过
 - 真库复跑（owner 原话「同意跑这 3 条」，经主会话转达）：colima 起一次性 `mortise-adc-pg`（127.0.0.1:55472），`pnpm test:pg` 26 个文件 124 条全过（含 fetch.pg），容器已删。
+
+## 验收 · 2026-12-07 · owner 验收（Codex 里的飞书批彩排）
+owner 原话：主会话问「把今天这次彩排算作 #23 的验收，可以吗？」，owner 答「可以，算验收」（2026-12-07 主会话对话，经主会话转达）。
+- 环境：本机笔记本一套（owner「可以，按笔记本跑」）：一次性库、serve/worker 用本分支 e449920c、cloudflared 临时隧道、`feishu-approval-setup` 新建的审批定义，名单一人（owner 的飞书账号映射到主管）。Codex 桌面版用演示合并身份（集成 `plant-demo`、sub `demo-operator`，角色 `demo_operator`，建保养工单要审批、不是审批人）起一次；Full access 模式；保养工单技能是本分支的版本，回复里还带原始 JSON 代码块。主会话操作，owner 旁观并在飞书里点同意。
+- 经过：诊断 →「提交」→ 回 pending，审批单 01a24ceb-d804-7de6-8684-889dd4139d19 → owner 在飞书点同意 →「批了」→ 写入飞书维修保养工单表一行（WB-03）。
+- 我核对的事实：单子 approved、已消费；这张单的 `approval_decision` 审计 1 条，`approver_id` 解开是名单里映射 owner 的主管 sub（demo-supervisor），`initiator_id` 是 demo-operator，两人不同；serve 日志里同一刻有一次 `POST /feishu/approval/callback`（200，reason decided），即飞书回调批的；发件箱 `approval_sync.open`、`notify`、`result` 和 `bitable.create` 都已投递。飞书表 dry-run 只列出这 1 条技能行，随后 clean 删掉、`verify` 结果 ok。
+- 范围：这次只走了「提交 → 飞书同意 → 重调写入」这一条顺路。拒绝、过期、自批、令牌会话只读、工具凭证批不了等由测试覆盖：拒绝和过期见 `tests/core/approvals.test.ts`、`tests/core/governance.approval.test.ts`，飞书回调里拒绝见 `tests/server/feishu-approval.core.test.ts`；令牌会话只读见验收 5–7（`tests/server/web-routes.pg.test.ts`、`tests/server/approval-decision-channel.pg.test.ts`、浏览器门禁）；决定接口不在了见验收 1–3、11；模型读到注入指令也批不成见验收 12 的真跑（2026-12-06）。
+- 待定（owner 提，未改）：「提交」后的回复把 Mortise 审批链接说成「飞书审批」，owner 觉得不准。
