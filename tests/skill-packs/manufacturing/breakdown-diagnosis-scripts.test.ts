@@ -357,6 +357,32 @@ describe("facts.py", () => {
   });
 });
 
+describe("给人看的说法", () => {
+  test("skill-output-alignment 验收 13: figures 每一行有中文说法，写入协议和技能说明照着写", () => {
+    const f = facts("WB-03", ["断线"]) as unknown as { figures: Record<string, unknown>[] };
+    expect(f.figures.length).toBeGreaterThanOrEqual(9);
+    const labels = f.figures.map((row) => String(row.label ?? ""));
+    for (const [i, row] of f.figures.entries()) {
+      expect(Object.keys(row).sort()).toEqual(["figure", "filter", "label", "source", "value"]);
+      expect(labels[i], String(row.figure)).toMatch(/^[\u4e00-\u9fff][\u4e00-\u9fff、，（）]+$/);
+    }
+    expect(new Set(labels).size).toBe(labels.length);
+
+    const skill = readFileSync(join(skillDir, "SKILL.md"), "utf8");
+    expect(skill).toContain("数字｜值｜来自哪张表｜怎么筛的");
+    expect(skill).toContain("不写 `figure` 那个键名");
+    expect(skill).toContain("不显示 `source_ref` 和防重值");
+    expect(skill).toContain("opened_date_local");
+    const shared = readFileSync(
+      resolve("skill-packs/manufacturing/shared/write-protocol.md"),
+      "utf8",
+    );
+    expect(readFileSync(join(skillDir, "reference/write-protocol.md"), "utf8")).toBe(shared);
+    expect(shared).toContain("新增一行");
+    expect(shared).toContain("不说「已投递」");
+  });
+});
+
 describe("draft.py", () => {
   test("maintenance-workorder 验收 8: 草稿的防重值和日期", () => {
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -376,6 +402,12 @@ describe("draft.py", () => {
     }
     expect(a.idempotency_key).not.toBe(b.idempotency_key);
     expect(draft("2026-12-05T15:59:59.000Z").opened_date).toBe("2026-12-04T16:00:00.000Z");
+    // skill-output-alignment 验收 13：给人看的当地日期，和 opened_date 是同一天
+    expect(a.opened_date_local).toBe("2026-12-06");
+    expect(draft("2026-12-05T15:59:59.000Z").opened_date_local).toBe("2026-12-05");
+    expect(Object.keys(a).sort()).toEqual(
+      ["idempotency_key", "opened_date", "opened_date_local", "site", "source_ref"].sort(),
+    );
 
     const empty = mkdtempSync(join(tmpdir(), "breakdown-"));
     temps.push(empty);

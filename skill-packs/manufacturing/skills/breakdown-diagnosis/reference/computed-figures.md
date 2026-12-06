@@ -13,8 +13,8 @@
 
 **回复里的每个计数、合计、比例，都从这次 `facts.py` 的输出里抄，不重打、不凭印象取整、不换个说法。**
 
-- 条数从 `figures` 里抄。`figures` 每个列表一行：`figure` 是列表的键名，`value` 是条数，
-  `source` 是哪张表，`filter` 是按什么条件筛的。
+- 条数从 `figures` 里抄。`figures` 每个列表一行：`figure` 是列表的键名，`label` 是这个数的中文说法，
+  `value` 是条数，`source` 是哪张表，`filter` 是按什么条件筛的。
 - **说「没有」时写出筛选条件。** 「这台没有含『卡料』的工单」要连着 `filter` 一起说，
   比如「按 maintenance_work_orders 里 asset_id = XX-01、内容或结单备注含 卡料 查，0 张」。
   说「没查到」和「不存在」是两回事，前者才是查出来的。
@@ -31,8 +31,9 @@
 
 光说要核对没用，得把核对写进回复里，让人看得见。
 
-**回复里的「数字来源表」一段，就是 `facts` 的 `figures` 原样列成表**，四列：figure / value / source / filter。
-`value` 为 null 的格子写「看不到」。记录文件里的 `figures` 也是它原样，null 保持 null。
+**回复里的「数字来源表」一段，就是 `facts` 的 `figures` 一行对一行列成表**，四列的列名是中文：
+数字｜值｜来自哪张表｜怎么筛的。第一列写 `label`，是给人读的说法；键名 `figure` 是给脚本和记录文件用的，不写进回复。
+`value` 为 null 的格子写「看不到」。记录文件里的 `figures` 是 `facts` 输出的原样（键名和 `label` 都在），null 保持 null。
 
 列出来之后，读的人不用重跑就能核对两件事：
 
