@@ -83,3 +83,5 @@
 - `packages/server/src/cli/systems-check.ts` 入口的子进程测试只走了带 `--` 的写法（`pnpm systems-check -- <文件>`），直接传文件名的写法没有测试 · agent · 下一次改这个命令或它的参数解析时 · systems-config log.md 评审第 2、3 轮的建议
 - HTTP 的 `Idempotency-Key` 请求头在 `+` 这个字符边界上没有自己的测试（MCP 那条路由 write-entry 验收 4 守着，两条路共用 `packages/server/src/http.ts` 的 `IDEMPOTENCY_KEY`）；`mortise_approval_status` 的 `approval_id` 长度按 UTF-16 码元数，和对外声明的 `maxLength` 按码点数不一致，编号都是 ASCII 所以没有后果 · agent · 下一次改 `packages/server/src/http.ts` 的防重值校验时 · write-entry log.md「评审 · 2026-12-05 · 审过 9f1f2f2」的既有问题和建议
 - `mortise_approval_status` 不看连接上配的工具清单（`resource.oauth.tools`、集成的 `tools`），所有验明身份的调用者都能调，看到的只是本人发起或能审批的单；要不要让运维能按连接关掉它 · owner 定，agent 做 · 第一个只想开放读工具的 OAuth 接入之前 · write-entry log.md「评审 · 2026-12-05 · 审过 9f1f2f2」安全视角的建议；decisions.md「agent 自定」
+- 飞书审批的多级、会签、转交和飞书账号自动绑定（现在一张单一个人批、名单手写在配置里） · owner 定，agent 做 · 有真实用户要多级审批或名单人多到手写不过来时 · feishu-approval spec.md「给你看的一页」的「不做」
+- 飞书审批回调要不要只收飞书出口 IP：先拿 P3 里那 4 个来源 IP 和飞书公布的出口清单比对，都在清单里再写 spec · agent · 回调地址上线到固定域名之前 · feishu-approval spec.md「开放问题」第 3 条
