@@ -1,7 +1,7 @@
 # approval-decision-channel · plan
 ## 当前 / 需要你
-当前：实现在分支 `claude/approval-decision-channel-impl`（从 `main` 170b448b 起），步骤 1 到 8 做完，单元测试全绿；在跑步骤 9（pg、oauth、浏览器门禁要沙箱外的 Docker，命令已列给主会话；独立评审在新上下文里跑）。
-需要你：同意主会话转达的 Docker 命令；步骤 10 的真模型走查跑之前要你点头（会真调飞书）。
+当前：步骤 1 到 8 做完；步骤 9 除 `pnpm test:oauth` 外都过了（`pnpm check` 1198 条、`pnpm test:pg` 124 条、`pnpm test:browser` 9 条全绿，spec-check 无拦），独立评审通过、单点核对通过。草稿 PR 已开。
+需要你：保养工单走查放出 18080/18081 后，同意跑 `pnpm test:oauth`（验收 14）和 `node packages/server/demo/verify.mjs`（smoke.mjs 真跑一次）；步骤 10 的真模型走查（会真调飞书）跑之前点头。
 ## 步骤
 - [x] 1. 写复现的失败测试：P1 的三条路和 P2 的「访问令牌走完公司登录」都还能批，用例名带「复现」和验收号（验收 1、2、6、14）
 - [x] 2. 去掉 `POST /api/v1/approvals/{id}/decision` 路由和它的日志标签（验收 1、2、3、4）
@@ -19,7 +19,7 @@
 - [ ] 11. 准备走查：带 owner 走验收 5、6、8、12、14；确认 5、6、8、14 有自动测试守着，自己先录一遍
 - [ ] 12. owner 验收 → 改 Status
 ## 交接
-2026-12-06 实现会话：步骤 1 到 8 已提交（复现测试 f3f92bf6 先红）；测试改动逐条记在 log.md。下一步：跑 `pnpm test:pg`、`pnpm test:oauth`、`pnpm test:browser`（colima 起一次性 Postgres，命令见主会话），处置独立评审的发现，推草稿 PR；之后步骤 10、11 要 owner。
+2026-12-06 实现会话：实现和测试迁移都在分支 `claude/approval-decision-channel-impl`，评审记录、突变 M1 到 M28、三条建议的处置都在 log.md。剩下：test:oauth 和演示 compose 真跑（等端口和 owner）；步骤 10、11 要 owner。
 ## Open
 - 没配公司账号登录也没配飞书审批、却会起单的调用者令牌租户，写操作会卡到过期：启动要不要也报错（扩大第 7 节的检查，新增机制），等 owner 定；不定就照现在的「不报警、写进运维手册」。
 - maintenance-workorder 的跑法（主管在审批页批）在本 spec 实现后要改成在飞书批：请做那份的会话改 spec、记修订记录。
