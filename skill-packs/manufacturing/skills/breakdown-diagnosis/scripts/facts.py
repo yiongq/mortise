@@ -174,11 +174,11 @@ def compute(data, unavailable, fetched_at, asset_id, terms, dropped):
         "own_history": "这台设备的历史维修保养工单",
         "sibling_hits": "同型号别的设备上含症状词的工单",
         "symptom_hits": "这台设备上含症状词的工单",
-        "note_groups": "结单备注按原文分成的组",
+        "note_groups": "全部工单的结单备注按原文分成的组",
         "open_orders": "这台设备没完成的工单",
         "ongoing_downtime": "这台设备还没结束的停机",
         "pm_plans": "这台设备的保养计划",
-        "safety_hits": "命中安全关键词的记录",
+        "safety_hits": "这台设备命中安全关键词的记录",
         "dropped_terms": "没参与匹配的泛词",
     }
 
