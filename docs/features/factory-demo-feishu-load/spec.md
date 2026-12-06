@@ -125,7 +125,7 @@ pnpm demo-data:feishu config --app-token <编号> --template <文件> --out <文
   - 怎么读：经连接器的读用连接器自己的令牌、时限和「读不重试」，不走第 6 节的重试；交给连接器的 `fetch` 就是脚本自己那个，所以照样计入请求数、不跟重定向，脚本等一张表读完再读下一张。
   - 分不出的行：连接器只读清单里的列，所以这里看到的「清单里的列全空」的行可能是空行，也可能是只在清单外的列有值的其它行，分不出来，统一报 `blank_rows`。
   - 结果：9 张表都没有其它行、没有 `blank_rows`、演示行等于 CSV，退出码 0；技能行只计数，不算不一致。缺表、连接器抛错（不管哪种，含 `feishu_too_many_rows`、`feishu_bad_value`、`feishu_forbidden`、`feishu_busy`）、有任何差异，退出码 14，输出里写明表名、原因词和有差异的 `source_ref`（只列 CSV 里有的，最多 20 个；别的只计数）。
-- `clean`：做 `load` 的第 1、2 步，然后按第 3 节删行。不建表、不删表。`--dry-run` 只算不删。
+- `clean`：做 `load` 的第 1、2 步，然后按第 3 节删行。不建表、不删表，删完不核对，退出码 0；留下的技能行、其它行只在输出的 `rows` 里计数。`--dry-run` 只算不删。
 - `config`：读 `--template`（一份系统配置文件，形状照 systems-config「接口」），找到 `connector` 为 `feishu` 的那一条，把 `settings.appId` 换成 `FEISHU_APP_ID`，每张表的 `appToken` 换成 `--app-token`，`tableId` 换成飞书里同名表的编号，别的一个字节的语义都不改（JSON 重新排版可以），写到 `--out`。模板里有清单外的表名、飞书里缺模板里的某张表，退出码 11，不写文件。`--out` 和 `--template` 是同一个文件，或 `--out` 已存在，退出码 2。只发令牌和列出数据表两种请求。运维手册建议 `--out` 放 `.sdd/local/`（不进 git）。
 
 ### 6. 请求、重试和输出
@@ -168,10 +168,12 @@ POST   .../apps/<appToken>/tables/<tableId>/records/batch_delete                
 - 批量删除请求里的每个 `record_id`，都是这次运行在同一张表里读到的演示行或空行（`clean --rows skill` 时是技能行）；其它行的 `record_id` 从不出现在删除请求里。
 - 写请求只发给清单里 9 个表名对应的表；表格里别的表不读行、不写。
 - `load` 退出码 0 时，9 张表的演示行等于 CSV，没有空行、没有其它行。
-- 对一个已经等于 CSV 的表格跑 `load`，不发任何写请求。
+- 对一个已经等于 CSV 而且没有空行的表格跑 `load`，不发任何写请求。
 - 同一时刻最多一个请求在路上；一次运行的请求数不超过 200。
-- 脚本的源码里不出现 `factory-answers`；`--data` 目录里只打开清单里的 9 个文件。
-- 仓库里不出现演示表格的真实编号：log.md、evidence.md 里的命令和输出，表格编号、数据表编号、记录编号一律打码（没自动化，靠评审）。
+- 脚本的源码（`scripts/factory-demo-data/feishu-load.ts` 和它引入的 `scripts/` 下的文件）里不出现 `factory-answers`；`--data` 目录不列目录，只按清单里的 9 个文件名读。
+- 仓库里任何文件都不出现演示表格的真实编号：log.md、evidence.md 里的命令和输出，表格编号、数据表编号、记录编号一律换成 `<…>`（没自动化，靠评审）。
+
+规矩没有单独的用例，由验收守着，从上往下依次是：验收 10；验收的公共收尾；验收 1、11、12；验收 5、7；公共收尾；验收 2、4；验收 3；验收 9；验收 13；最后一条靠评审。
 
 ## 防谁和怎么定级
 - 保护什么：飞书应用的密钥和令牌，怕泄漏；表格里不是脚本装的行、别的表，怕被删；答案目录，怕被装进技能看得到的地方。
@@ -185,23 +187,29 @@ POST   .../apps/<appToken>/tables/<tableId>/records/batch_delete                
   - 建议：输出的措辞、进度信息、列说明的文字。
 
 ## 验收标准
-测试用例名带「factory-demo-feishu-load 验收 N」。验收 1 到 14 用假的飞书：一个记在内存里的多维表格，实现第 6 节那六种业务请求和换令牌，行为照 evidence.md 的探针校准，文件头写明它复现了真飞书的哪几条行为。除非另说，数据用 `demo-data/factory/`，开始时表格里一张清单内的表都没有，但有一张清单外的表 `notes`，里面有 2 行。每条验收结束时都要成立：假飞书没收到第 6 节七种以外的请求；`notes` 的行没被读过、没被删、没被加。「写请求」指建表、批量新增、批量删除。
+测试用例名带「factory-demo-feishu-load 验收 N」。验收 1 到 14 用假的飞书：一个记在内存里的多维表格，实现第 6 节那六种业务请求和换令牌，行为照 evidence.md 的探针校准，文件头写明它复现了真飞书的哪几条行为。
+- 起点：除非另说，数据用 `demo-data/factory/`，开始时表格里一张清单内的表都没有，但有一张清单外的表 `notes`，里面有 2 行。
+- 公共收尾，每条验收结束时都要成立：假飞书没收到第 6 节七种以外的请求；`notes` 的行没被读过、没被删、没被加。
+- 说法：「写请求」指建表、批量新增、批量删除。没写子命令的情形都用 `load` 跑。
+- 新表的空行：假飞书新建的表自带几行空行可以配，默认 0 行；验收 2、8 另用自带 3 行的再跑一遍，结果相同，只是那几张表的 `deleted` 各多 3。
+- 故障怎么造：测试经 `runFeishuLoad`的 `io` 换掉 `fetch` 和 `sleep`：「超时」是假 `fetch` 抛 `TimeoutError`，15 秒的时限本身不写用例；「回重定向」是假 `fetch` 见到 `redirect: "error"` 就抛 `TypeError`（和 Node 一样），没带就去请求那个地址。
+
 
 1. `load --dry-run`：退出码 0；假飞书收到 0 个写请求；输出里 9 张表都是 `created: true`、`table_id: null`，`added` 分别等于各 CSV 的行数，合计 429。
 2. `load`：退出码 0。假飞书里正好多出 9 张表，表名是清单里的 9 个；每张表的列名、列序等于 CSV 表头，类型、格式、单选选项和顺序照第 2 节，每列有非空的说明；每张表的行数等于 CSV 行数；逐格的值照第 2 节（抽查写死：`assets` 的 `commissioned_date` 为 `2021-03-18` 的格子是 1615996800000；`downtime_events` 第 1 行的 `started_at` 是 1793059920000；`parts` 第 1 行的 `std_cost` 是数字 0.0862；CSV 里空的格子在飞书里没有值）。新增请求里每批的行序等于 CSV 的行序。输出的 `result` 是 `ok`。
 3. 接着再跑一次 `load`：退出码 0，假飞书收到 0 个写请求，每张表 `added`、`deleted` 都是 0。
 4. 在验收 2 之后把假飞书改坏：`downtime_events` 改一行的 `reason_text`；`plan` 删一行；`production_output` 把一行原样复制一份；`assets` 加两行全空的；`parts` 加一行 `source_ref` 是 `synthetic/parts/99` 的。再跑 `load`：退出码 0；之后各表等于 CSV、没有空行；没被改坏的行 `record_id` 都没变（被复制的那一对除外，它们留下一条）；`downtime_events` 的 `deleted`、`added` 各是 1，`plan` 是 0 和 1，`production_output` 是 1 和 0，`assets` 是 2 和 0，`parts` 是 1 和 0。
-5. 在验收 2 之后往 `maintenance_work_orders` 加一行 `source_ref` 为 `mortise/abc` 的、一行 `source_ref` 为空但 `asset_id` 有值的。`load`、`clean`、`clean --rows skill` 各自单独跑（每次从这个状态开始）：`load` 退出码 14（`maintenance_work_orders` 的 `problem` 是 `other_rows`），两行都在、演示行等于 CSV；`clean` 之后两行都在、演示行没了；`clean --rows skill` 之后只少了 `mortise/abc` 那一行，演示行都在。三次的删除请求里都没有第二行的 `record_id`。
-6. 在验收 2 之后跑 `clean`：退出码 0；9 张表都还在，列没变，行数都是 0。`clean --dry-run` 不发写请求，`deleted` 等于各表行数。`clean` 之后再 `load`：等于 CSV，9 个 `table_id` 和 `clean` 之前相同，没有建表请求。
-7. 表格里已有一张 `plan` 表，分三种情况各跑一次 `load`：缺 `uom` 列；`planned_qty` 是文本列；`maintenance_work_orders` 已存在且 `status` 的选项少了「处理中」（这一种里 `plan` 不存在）。每次都是退出码 11、0 个写请求（别的表也不建），输出里那张表的 `problem` 分别是 `missing_column`、`wrong_type`、`missing_option`。表里多一列「备注」、单选多一个选项时不算，照常装；这时加一行只有「备注」有值的，`load` 和 `clean` 都不删它（它是其它行），这时 `load` 退出码 14、`plan` 的 `problem` 是 `blank_rows`。
-8. 让假飞书在第 N 个写请求上回一个不可重试的错误（N 取 1 到「一次完整 `load` 的写请求数」的每个值，另加一种：第 N 个批量新增其实写进去了但应答超时、重发也都超时）：这次 `load` 退出码不是 0；紧接着不带故障再跑一次 `load`，退出码 0，各表等于 CSV，没有重复的 `source_ref`。从验收 4 改坏后的状态起，同样把每个 N 试一遍。
-9. 假飞书对 `plan` 的列出字段请求连回 3 次 1254291 再成功：`load` 退出码 0，那个请求一共发了 4 次，等待依次要了 1、2、4 秒。连回 6 次：退出码 13。回 99991403：不重发，退出码 13。回 1254302：退出码 12。整个过程假飞书从没同时收到两个请求。假飞书读 `plan` 的行时每一页都回 0 行并说还有下一页：`load` 退出码 15，发出的请求数不超过 200。
-10. 凭据：验收 2 那次运行里，密钥只出现在发往令牌地址的请求体里，令牌只出现在地址以 `https://open.feishu.cn/open-apis/bitable/v1/apps/<app-token>/tables` 开头的请求的 `Authorization` 头里；标准输出、标准错误里找不到这两个值，也找不到假飞书在应答的 `msg` 里放的一句话。假飞书对一个请求回重定向到另一个地址时，那个地址收到 0 个请求，退出码 13。没设 `FEISHU_APP_SECRET`、`FEISHU_APP_ID` 不合格式：退出码 10，0 个请求。`--app-token` 含 `/`、缺 `--app-token`、不认识的子命令：退出码 2，0 个请求。假飞书在列出数据表的应答里给一个 `table_id` 为 `../../im` 的清单内的表：退出码 13，没有任何请求的地址含 `..`。
+5. 在验收 2 之后往 `maintenance_work_orders` 加一行 `source_ref` 为 `mortise/abc` 的、一行 `source_ref` 为空但 `asset_id` 有值的。`load`、`clean`、`clean --rows skill` 各自单独跑（每次从这个状态开始）：`load` 退出码 14（`maintenance_work_orders` 的 `problem` 是 `other_rows`），两行都在、演示行等于 CSV；`clean` 退出码 0，之后两行都在、演示行没了；`clean --rows skill` 退出码 0，之后只少了 `mortise/abc` 那一行，演示行都在。三次的删除请求里都没有第二行的 `record_id`。
+6. 在验收 2 之后先跑 `clean --dry-run`：退出码 0，不发写请求，`deleted` 等于各 CSV 的行数。再跑 `clean`：退出码 0；9 张表都还在，列没变，行数都是 0。`clean` 之后再 `load`：等于 CSV，9 个 `table_id` 和 `clean` 之前相同，没有建表请求。
+7. 表格里已有一张 `plan` 表，分三种情况各跑一次 `load`：缺 `uom` 列；`planned_qty` 是文本列；`maintenance_work_orders` 已存在且 `status` 的选项少了「处理中」（这一种里 `plan` 不存在）。每次都是退出码 11、0 个写请求（别的表也不建），输出里那张表的 `problem` 分别是 `missing_column`、`wrong_type`、`missing_option`。另一种：在验收 2 之后给 `plan` 加一列「备注」、给 `maintenance_work_orders` 的 `status` 加一个选项，`load` 退出码 0、0 个写请求；再往 `plan` 加一行只有「备注」有值的，`load` 和 `clean` 都不删它（它是其它行），这时 `load` 退出码 14、`plan` 的 `problem` 是 `blank_rows`。
+8. 让假飞书在第 N 个写请求上回一个不可重试的错误（N 取 1 到「一次完整 `load` 的写请求数」的每个值，另加一种：对每一个批量新增请求各试一次，它和它的每次重发都写进去了但应答都超时，表里留下 6 份）：这次 `load` 退出码不是 0；紧接着不带故障再跑一次 `load`，退出码 0，各表等于 CSV，没有重复的 `source_ref`。从验收 4 改坏后的状态起，同样把每个 N 试一遍。
+9. 都从验收 2 之后的状态跑，故障只放在点名的那个请求上。假飞书对 `plan` 的列出字段请求连回 3 次 1254291 再成功：`load` 退出码 0，那个请求一共发了 4 次，等待依次要了 1、2、4 秒。连回 6 次：退出码 13。同一个请求回 99991403：不重发，退出码 13。回 1254302：退出码 12。整个过程假飞书从没同时收到两个请求。假飞书读 `plan` 的行时每一页都回 0 行并说还有下一页：`load` 退出码 15，发出的请求数不超过 200。这几次失败的运行，标准输出、标准错误里同样找不到密钥、令牌和应答的 `msg`。
+10. 凭据：验收 2 那次运行里，密钥只出现在发往令牌地址的请求体里，令牌只出现在地址以 `https://open.feishu.cn/open-apis/bitable/v1/apps/<app-token>/tables` 开头的请求的 `Authorization` 头里；标准输出、标准错误里找不到这两个值，也找不到假飞书在应答的 `msg` 里放的一句话。假飞书对列出数据表的请求回重定向到另一个地址时，那个地址收到 0 个请求，按连不上重发 5 次后退出码 13，输出里同样找不到密钥、令牌和 `msg`。没设 `FEISHU_APP_SECRET`、`FEISHU_APP_ID` 不合格式：退出码 10，0 个请求。`--app-token` 含 `/`、缺 `--app-token`、不认识的子命令：退出码 2，0 个请求。假飞书在列出数据表的应答里给一个 `table_id` 为 `../../im` 的清单内的表：退出码 13，没有任何请求的地址含 `..`。
 11. `verify`：验收 2 之后跑，退出码 0，只发了 2 个换令牌、1 个列出数据表和 9 个查询请求（查询请求的请求体带 `field_names`，地址里 `page_size=500`）。改掉 `plan` 一行的 `planned_qty`：退出码 14，`plan` 的 `problem` 是 `rows_differ`，`refs` 正好是那一行的 `source_ref`。往 `production_output` 加到 501 行：退出码 14，`problem` 是 `feishu_too_many_rows`。加一行 `mortise/x`：仍是退出码 0，那张表 `rows.skill` 是 1。加一行 `source_ref` 为 `x/1` 的：退出码 14，`problem` 是 `other_rows`。加一行全空的：退出码 14，`problem` 是 `blank_rows`。少一张表：退出码 14，`problem` 是 `missing_table`。
 12. `config`：模板用一份合 systems-config「接口」的系统配置（`feishu` 那一条里有清单里的几张表，编号是占位符，另有 `rbac`）。验收 2 之后跑：退出码 0；假飞书只收到换令牌和列出数据表两种请求；`--out` 的文件交给 `packages/server/src/systems.ts` → `loadSystemsConfig` 不报错；`appId` 等于 `FEISHU_APP_ID`，每张表的 `appToken` 等于 `--app-token`、`tableId` 等于假飞书里同名表的编号；把这三处换回模板的值后，和模板解析出来的对象深度相等；文件里没有密钥。`--out` 等于 `--template`、`--out` 已存在：退出码 2，文件没被改。模板里有一张 `inventory` 表：退出码 11，不写文件。
-13. 答案装不进去：`--data` 指向一个临时目录，里面除 9 个 CSV 外还有 `answers.json` 和 `extra.csv`（内容各带一个独特的标记串）：`load` 照常，假飞书收到的所有请求里都没有这两个标记串。脚本源文件不含 `factory-answers`。少一个 CSV、某个 CSV 的表头多一列、某个日期格子写成 `2026/11/30`：各自退出码 2，0 个请求。
-14. 覆盖：清单里的表名集合包含 morning-brief「接口」第 4 节取数命令的 8 张表和 maintenance-workorder「接口」第 3 节取数命令的 5 张表；清单每张表的列等于 `demo-data/factory/` 同名 CSV 的表头。`skill-packs/manufacturing/examples/systems.json`（晨报实现建的，这份开工时已在 main 上）里 `feishu` 那一条的每张表都在清单里，每列的 `name` 和 `column` 都等于 CSV 列名，`type` 和第 2 节对得上（日期、时刻对 `date`，整数、小数对 `number`，单选对 `select` 且 `options` 相同，文本对 `text`）。
-15. （live）（人工）对真的表格「Mortise 演示封测厂」：`load --dry-run`、`load`、`verify`、再一次 `load`，依次退出码 0、0、0、0，最后一次输出里各表 `added`、`deleted` 都是 0；`config` 生成的文件过 `systems-check`。owner 打开表格看：清单里的 9 张表（探针留下的 `zz_probe` 不算）、行数和 CSV 一样、日期和数字显示正常。每次真调飞书前先问 owner；命令和输出原样存在 `.sdd/local/walkthrough/factory-demo-feishu-load/`（不进仓库），log.md 里记打了码的（表格编号、数据表编号换成 `<…>`）。
+13. 答案装不进去：`--data` 指向一个临时目录，里面除 9 个 CSV 外还有 `answers.json` 和 `extra.csv`（内容各带一个独特的标记串）：`load` 照常，假飞书收到的所有请求里都没有这两个标记串；把这两个名字换成目录（一读就报错）再跑，`load` 照常。规矩里说的脚本源码不含 `factory-answers`。少一个 CSV、某个 CSV 的表头多一列、某个日期格子写成 `2026/11/30`：各自退出码 2，0 个请求。
+14. 覆盖：清单（测试从 `load --dry-run` 的输出取表名，从验收 2 建出的表取列）的表名集合包含晨报取的 8 张（`site_profile`、`assets`、`parts`、`production_work_orders`、`plan`、`production_output`、`downtime_events`、`maintenance_work_orders`）和保养工单取的 5 张（`site_profile`、`assets`、`downtime_events`、`maintenance_work_orders`、`pm_plans`），表名在测试里写死；清单每张表的列等于 `demo-data/factory/` 同名 CSV 的表头。`skill-packs/manufacturing/examples/systems.json`（晨报实现建的，这份开工时已在 main 上）里 `feishu` 那一条的每张表都在清单里，每列的 `name` 等于 `column`，而且是那张表 CSV 的一个列名（样例可以只接一部分列），`type` 和第 2 节对得上（日期、时刻对 `date`，整数、小数对 `number`，单选对 `select` 且 `options` 内容和顺序相同，文本对 `text`）。
+15. （live）（人工）对真的表格「Mortise 演示封测厂」：`load --dry-run`、`load`、`verify`、再一次 `load`，依次退出码 0、0、0、0，最后一次输出里各表 `added`、`deleted` 都是 0；`config` 生成的文件过 `systems-check`。owner 打开表格看：清单里的 9 张表（探针留下的 `zz_probe` 不算）、行数和 CSV 一样；每张表抽 3 格和 CSV 对：日期是上海那一天、显示成 `yyyy/MM/dd`，时刻显示成 `yyyy-MM-dd HH:mm`，整数不带小数、小数 4 位。每次真调飞书前先问 owner；命令和输出原样存在 `.sdd/local/walkthrough/factory-demo-feishu-load/`（不进仓库），log.md 里记打了码的（表格编号、数据表编号、记录编号换成 `<…>`）。
 
 ## 开放问题
 1. 探针 P1 到 P3 还没跑（探针的原始输出同样只存本机，evidence.md 里打码）（要你先在飞书里建表格、加权限）：新建的表带不带默认空行、知识库节点编号能不能直接用来建表和写、单选选项顺序保不保、删不存在的行怎么回。什么时候定：你做完飞书里的三步、同意跑探针之后；结果照 evidence.md 里各探针写好的「结果是 X 就改什么」改这份。批 ready 之前跑完。
