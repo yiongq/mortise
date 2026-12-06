@@ -978,3 +978,26 @@ options: ["待处理", "处理中", "已完成", "已取消"] },
 /^(\d{4})[-/](\d{2})[-/](\d{2})$/.exec(text);
         const day
 ```
+
+## 评审 · 2026-12-06 · 审过 ffeef9cf
+结论：通过    评审：第二轮复审，新派子 agent，Opus；增量：只看 71a47242..ffeef9cf
+突变：重跑上一轮登记的 71 个块（M1–M27、M40–M124 里登记的、M125–M130），71 个红，0 个仍存活；上一轮存活的 27 个（M1–M9、M11、M12、M26、M27、M40、M56、M59、M81–M83、M90、M122、M125–M130）全部变红，各自红在点名的验收用例上（如 M1、M2、M82、M83 红在验收 11，M4、M11、M26、M125、M126 红在验收 10，M127、M81 红在验收 8，M128、M129、M27、M56 红在验收 5，M5、M90 红在验收 12，M40 红在验收 1，M59 红在验收 6，M122 红在验收 7）。跑法：`git archive ffeef9cf` 解到临时目录、软链 node_modules，未改动时 `tests/repo/factory-demo-feishu-load.test.ts` 14 条全绿，逐个打突变跑这个文件，跑完还原、删临时目录。没登记块的 M67、M72、M74、M99、M107 不在重跑范围
+说明：①增量核过：71a47242..ffeef9cf 除 log.md 外只改了 `tests/repo/factory-demo-feishu-load.test.ts`，`scripts/factory-demo-data/feishu-load.ts` 等生产代码没动，所以没有调用方会被改坏，也没有新增状态、机制或接口要 owner 点名。②作者没在 log.md 里写处置清单和风险清单；改动只在测试文件，按突变重跑结果判定。③测试有没有改弱：验收 5 的第一、第二段把 `not.toContain(other)` 收紧成精确的删除清单或保留清单，验收 9 把 `≤ 200` 收紧成 `= 200`，验收 4 把「哪条都行」收紧成「留 record_id 最小的」，验收 11 的 `refs` 断言按表分开，原有 `plan` 那一处不变，这几处都没放宽。只有验收 5 第三段（`clean --rows skill`）删了 `expectAllEqualCsv(fake)`：新加的 `assets` 空行会让它必然失败，删它是被逼的；换上的 `deletedIds == [skill]` 管住了删除，但没管住非删除的写请求，算轻微放宽，见最后一条建议。
+发现：
+- [major] `verify` 和 `load` 末尾的核对发现不了多出来的演示行和重复的演示行 · 证据：M1、M2、M82、M83 在 ffeef9cf 上都红在验收 11（新加的「production_output 复制一行」「parts 加 `synthetic/parts/99`」两种情况） · 已修 ffeef9cf（上一轮处置是交 owner）
+- [major] 建表应答的 `table_id`、读行应答的 `record_id` 的编号校验没有用例 · 证据：M4、M11 在 ffeef9cf 上红在验收 10（新加的 `badIds` 三种应答） · 已修 ffeef9cf（上一轮处置是交 owner）
+- [major] 编号格式检查的锚点没人守 · 证据：M125、M126、M26 在 ffeef9cf 上红在验收 10 · 已修 ffeef9cf
+- [major] 飞书应答的 `msg` 不出现在输出里，只在部分失败路径上查过 · 证据：M127、M81 在 ffeef9cf 上红在验收 8（`everyWriteFails` 加了 `expectNoLeak`） · 已修 ffeef9cf
+- [major] 行归类的前缀少了 `/` 时测试测不出 · 证据：M128、M129 在 ffeef9cf 上红在验收 5（加了 `synthetic-notes/1`、`mortise-x/1` 两行） · 已修 ffeef9cf
+- [major] `--dry-run`、clean、`config` 缺表只在一个起点状态上验过 · 证据：M40 红在验收 1，M56、M27 红在验收 5，M59 红在验收 6，M122 红在验收 7，M90、M5 红在验收 12 · 已修 ffeef9cf
+- [建议] `clean --rows synthetic` 删空行没有用例 · 证据：M3 · 不修：只算建议（突变已红，验收 5）
+- [建议] 重试和错误分类里第 6 节列的几项没有用例 · 证据：M6、M7、M67 · 不修：只算建议（M6、M7 突变已红，验收 9；M67 没登记块，没重跑）
+- [建议] 请求数上限只从上面卡了「不超过 200」 · 证据：M9 · 不修：只算建议（突变已红，验收 9）
+- [建议] 去重时「留 `record_id` 字典序最小的一条」没有用例 · 证据：M8 · 不修：只算建议（突变已红，验收 4）
+- [建议] `page_token` 去掉 `encodeURIComponent` 后测试仍绿 · 证据：M130 · 不修：只算建议（突变已红，验收 9）
+- [建议] 命令行入口那 10 行没有任何用例 · 证据：M99（没登记块，没重跑） · 不修：只算建议
+- [建议] `exchange` 里的 `clearTimeout(timer)` 没有用例 · 证据：M107（没登记块，没重跑） · 不修：只算建议
+- [建议] 翻页的两处守卫没有用例 · 证据：M72、M74（没登记块，没重跑） · 不修：只算建议
+- [建议] `other_rows` 和 `blank_rows` 谁优先没有用例 · 证据：M12 · 不修：只算建议（突变已红，验收 11）
+- [建议] 另有约 19 个同类存活没列（突变视角） · 无证据（没列突变块） · 不修：只算建议
+- [建议] 复审新看到：验收 5 第三段删掉 `expectAllEqualCsv(fake)` 后，`clean --rows skill` 不改演示行这件事只靠 `deletedIds == [skill]` 守，非删除的写请求没断言；可以补一句「这段时间的写请求只有那一个删除」。不是 blocker，也不是修复造成的生产代码退化 · 证据：`git diff 71a47242 ffeef9cf -- tests/repo/factory-demo-feishu-load.test.ts` 里验收 5 第三段 · 不修：只算建议
