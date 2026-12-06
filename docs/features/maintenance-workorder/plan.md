@@ -1,8 +1,8 @@
 # maintenance-workorder · plan
 
 ## 当前 / 需要你
-当前：验收 11–16 都判过（16 带两处缺口，owner 2026-12-06「同意，不重跑」，见 log.md「验收 · 2026-12-06 · 验收 16 第 9 轮 owner 接受判过」）；第 8、9 步做完，独立评审复核通过。剩第 10 步走查和 owner 验收。
-需要你：同意推送到 #16；然后第 10 步走查（看 WB-03、MD-02 两场的真跑记录）。
+当前：做完。实现在 yiongq/mortise#16 合进 main（1f7e5a8e）；走查 owner 回「对」；owner 2026-12-06 点选「maintenance-workorder 改 implemented」。
+需要你：没有。
 ## 步骤
 - [x] 1. 评审和决策卡
   - [x] 1.1 挑刺评审和可测性试译，发现修进 spec，记进 log.md
@@ -21,12 +21,12 @@
   - [x] 6.2 探针 P2（真调飞书，先问 owner），等第 3 步
 - [x] 7. 真模型的验收：照 D5（人工跑）跑验收 11 到 16，结果逐条记进 log.md
 - [x] 8. 同一个 PR 里更新文档：overview「给你看的一页」里「还没有的：行业技能包」改成写现状；总参考「当前阶段的 spec」加这一行要等 PR yiongq/mortise#11 合了再看还要不要补；factory-demo-data 的两条开放问题（保养周期单位、写回哪张表）在这份 decisions.md 里已回答，挪进「以后再说」时写明已定；重新生成 `docs/README.md`
-- [ ] 9. 跑 `pnpm check` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审，按细则分类处置，突变编号补进验收矩阵
-- [ ] 10. 准备走查：带 owner 看两个场景，确认每个都有测试或人工验收守着。一是 `WB-03` 从问诊到提交、批准、写进飞书（验收 11、14）；二是 `MD-02` 先报安全隐患（验收 13）。agent 先自己开着录制走通一遍
-- [ ] 11. owner 验收 → 改 Status
+- [x] 9. 跑 `pnpm check` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审，按细则分类处置，突变编号补进验收矩阵
+- [x] 10. 准备走查：带 owner 看两个场景，确认每个都有测试或人工验收守着。一是 `WB-03` 从问诊到提交、批准、写进飞书（验收 11、14）；二是 `MD-02` 先报安全隐患（验收 13）。agent 先自己开着录制走通一遍
+- [x] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-06（真跑和收尾）：验收 11–16 照方案 1（审批页令牌登录）真跑完，每次写完 `clean --rows skill` 清回、verify `ok`，本机环境已拆；owner 定了 11、16 放宽和探针由真跑覆盖，重判和处置记在 log.md。第 8 步文档改完，第 9 步 `pnpm check` 过（沙箱里只有 AGENTS.md 说的那条 cli 用例失败，沙箱外全绿）。下一个会话：等 owner 回「需要你」；要重跑 16 就照 `side-session-notes` 里 maintenance-workorder-live-commands.md 重搭；然后第 10 步走查、owner 验收。
+2026-12-06（收尾）：#16 合进 main 后，从 main 开 `maintenance-workorder-close` 记走查、改 Status。之后这份正文不动；Open 第 7 条（approval-decision-channel 实现后改成在飞书批）要新写一份 spec 或由那份 spec 用 Changes / Changed by 连起来。
 
 ## Open
 1. 实现依赖晨报那份的实现：包骨架、`shared/scripts/mortise_fetch.py`、规则 8 的格式检查、`examples/` 里的配置样例和 `supervisor` 角色（8 个查询加 `approver: true`，晨报会话 2026-12-06 同意）。什么时候能定：晨报实现合进 main 时开工第 4 步；那之前晨报改了「接口」第 1 到 3 节，这份跟着改并记修订。
