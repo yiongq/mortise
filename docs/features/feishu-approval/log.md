@@ -1084,6 +1084,7 @@ GRANT SELECT (tenant_id, id, status) ON biz.approvals TO biz_worker;
 - CI 第一次跑 `test:pg`（PR yiongq/mortise#18）挂在 `tests/core/storage.pg.test.ts`「01 验收 11: 运行权限逐列严格匹配存储表，跨租户外键被拒」：它逐列钉死各角色的权限，没算 `0003` 给 `biz_worker` 的四列 `SELECT`。本机没有 Docker，实现时没跑到这条。
 - 测试改动：tests/core/storage.pg.test.ts · 01 验收 11 · `biz_worker` 在 `biz.approvals` 上多允许 `tenant_id`、`id`、`status`、`expires_at` 四列的 `SELECT`（spec 接口第 3 节和验收 24 要求的），其余列和其余权限照旧逐列判否，没放宽别的
 单点核对：8f4a264 · 看了 `tests/core/storage.pg.test.ts`「01 验收 11: 运行权限逐列严格匹配存储表，跨租户外键被拒」和 log.md 的「测试改动」行，另看 14aa8f5 的 stat（只带进 maintenance-workorder 文档和重新生成的 docs/README.md）：只新加 `columnSelect`，仅在 `biz_worker`、`approvals`、`tenant_id`/`id`/`status`/`expires_at`、`SELECT` 同时成立时期望为真；`workerGrants.approvals` 仍是 `[]`，表级权限照旧全判否，app 角色、其余列、INSERT/UPDATE/REFERENCES 照旧逐列精确判，0003 多给一列也会红；「测试改动」行与代码一致。本机没有 Docker，没跑 `test:pg` · 通过
+单点核对：4d778dd · 看了 `git show 4d778dd -- tests docs/features/feishu-approval/log.md`：`tests/connectors/feishu-approval.test.ts` 加「验收 17: 机器人消息的应答只留 message_id」「验收 12: 单次请求最多等 10 秒，后台截止时间更远也一样」，`tests/server/feishu-approval-sync.test.ts` 加「验收 10: 同一身份在两个租户的名单里，决定人按这张单的租户找」；只加用例和 `vi` 导入，没改弱已有断言。在 4d778dd 的临时 worktree 里按登记块打上 M45、M58、M52，各自只让对应的新用例变红（未打突变时两个文件 26 条全绿）。「实施」一节和代码一致；其中「63 个里 60 个变红」和那次偶发的警告是作者的记录，我没重跑全量 `--mutants`。本记录里 M45、M58、M52 三条原写「不修：只算建议」，log.md 只往后追加不改旧行，以这一行为准：这三条已由 4d778dd 修掉 · 通过
 
 ## 走查 · 2026-12-06 · 真飞书，跑在 73bd77f 合进 main 之后的 673f3c2
 owner 经协调会话转来放行（钥匙串三项放好后回「好了」），范围是清单 a–h；每步之前在本会话里先说，要 owner 动手的地方在本会话里叫他。
