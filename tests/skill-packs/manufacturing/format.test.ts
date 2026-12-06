@@ -143,15 +143,27 @@ describe.each(packs)("技能包 %s", (pack) => {
       }
     }
 
-    // README 在每个技能名下列出它要开的工具
+    // README 在每个技能名下列出它要开的工具；示例集成配置里有同名集成的，列的工具和它开的工具一一对上
     const readme = readFileSync(join(packDir, "README.md"), "utf8");
+    const examplePath = join(packDir, "examples/request-config.json");
+    const exampleIntegrations = existsSync(examplePath)
+      ? ((readJson(examplePath).integrations ?? []) as { id: string; tools: string[] }[])
+      : [];
     for (const skill of skills) {
       const section = new RegExp(
         `^### \`${skill}\`.*\\n([\\s\\S]*?)(?=^#{2,3} |(?![\\s\\S]))`,
         "m",
       ).exec(readme);
       expect(section, `README 有 ### \`${skill}\` 一节`).not.toBeNull();
-      expect(section![1], `${skill} 一节列了工具`).toMatch(/`[a-z][a-z0-9_]*_(search|create)`/);
+      const listed = [...section![1]!.matchAll(/^- `([a-z][a-z0-9_]*_(?:search|create))`/gm)].map(
+        (m) => m[1]!,
+      );
+      expect(listed.length, `${skill} 一节列了工具`).toBeGreaterThan(0);
+      const integration = exampleIntegrations.find((i) => i.id === skill);
+      if (integration)
+        expect([...listed].sort(), `${skill} 一节的工具和示例集成开的工具一致`).toEqual(
+          [...integration.tools].sort(),
+        );
     }
   });
 
