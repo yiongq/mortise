@@ -86,3 +86,7 @@
 - [建议] 安全关键词逐列匹配没有用例守 · 证据：存活突变 N3 · 不修：本批只算建议，plan 4.2 补一个只有跨列拼接才会命中的夹具
 - [建议] `write-protocol.md` 第 5 节举的「执行失败」「等锁超时」是审计类别，客户端只会收到「工具执行失败」「参数错误」（`packages/server/src/tool-results.ts` → `checkedResult`） · 不修：本批只算建议，plan 4.2 两份一起改，spec 第 5 节第 5 步的修订措辞一并收紧
 
+
+## 实施 · 2026-12-06 · 包里接上技能、验收 1、2、9、10
+晨报实现（yiongq/mortise#17）合进 main 后合进本分支，做 plan 4.2 和 6.1（提交 c7053da、1a22f81）。上游 0222014 上四个原路径用 `gh api` 核过都在。全量单元测试并发跑时 `tests/repo/core-http.test.ts`、`tests/server/cli.test.ts`、`tests/server/openapi.test.ts` 偶发超时，单独跑 30/30 绿，和本分支无关。
+测试改动：tests/skill-packs/manufacturing/examples.test.ts · 演示配置里的八张表、两个角色和占位符 · 凭证摘要从必须是 64 个 0 放宽成同一个数字重复 64 位：加载器要求各集成的 `credentialSha256` 互不相同（`packages/server/src/config.ts` → `parseRequestConfig`），两个集成不能都写 64 个 0；新写法仍然只认一眼看得出的占位符。

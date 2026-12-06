@@ -35,6 +35,7 @@
 3. 「演示数据装进飞书」那份 spec 还没写；它要满足这份「接口」第 2 节对 `maintenance_work_orders` 的要求（`opened_date` 是日期列，`type`、`status` 是单选且选项齐，`site`、`source_ref` 也装）。那份起草时要把这几条带上，由起草它的会话或 owner 转达。
 4. 审批通知发到飞书（feishu-approval 那份）做完以后，验收 14 里「主管在审批页批准」要不要改成在飞书里批。什么时候能定：那份 spec 批 ready 时；这份的技能不依赖它。
 5. write-entry「不做」里说同值再调返回「最新的投递状态」，和代码不符（见 evidence.md 的 E5）。已定：owner 2026-12-06「记下，另开 spec」（经主会话转达），由 `fix-replay-delivery-status` 修掉，2026-12-06 合进 main（yiongq/mortise#12），这份已对齐。
+6. 第 3 轮评审的两条建议，留给 owner 或收尾时定：一是 `write-protocol.md` 第 7 步（防重冲突后换新防重值）没提醒旧那张可能已经写进去，spec「接口」第 5 节第 7 步原文如此，要加得改 spec；二是 main 上已有的：审批决定接口和取数脚本用同一套凭证，调用者本人是主管时，模型手里就有能批单的令牌（`packages/server/src/http.ts` → `createHttpApp` 的 `/api/v1/approvals/:id/decision`），这份 spec「防谁」里「它拿不到审批人的身份」只在调用者不是审批人时成立。
 
 ## 验收矩阵
 每行一条验收，说明这条验收最低要在哪一层测、由哪个门禁拦、被哪个突变盯着。门禁是必须通过的检查，用 `.sdd/config.json` 的 gates 里的通用名写，比如 test、test:e2e。突变是故意改坏一处生产代码、看测试会不会变红；这一列写 log.md 里评审登记的突变编号，评审还没出时先空着，写 `—`。层从下到上是：单元、集成、e2e、live。
