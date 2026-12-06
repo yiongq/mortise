@@ -84,5 +84,5 @@
 发现：
 - [建议] 非 UTF-8 的 CSV 返回 `bad_input` 没有用例 · 证据：存活突变 N4 · 不修：本批只算建议，留到 plan 4.2 那一批补，下一轮评审覆盖
 - [建议] 安全关键词逐列匹配没有用例守 · 证据：存活突变 N3 · 不修：本批只算建议，plan 4.2 补一个只有跨列拼接才会命中的夹具
-- [建议] `write-protocol.md` 第 5 节举的「执行失败」「等锁超时」是审计类别，客户端只会收到「工具执行失败」「参数错误」（`packages/server/src/tool-results.ts` → `checkedResult`）· 不修：本批只算建议，plan 4.2 两份一起改，spec 第 5 节第 5 步的修订措辞一并收紧
+- [建议] `write-protocol.md` 第 5 节举的「执行失败」「等锁超时」是审计类别，客户端只会收到「工具执行失败」「参数错误」（`packages/server/src/tool-results.ts` → `checkedResult`） · 不修：本批只算建议，plan 4.2 两份一起改，spec 第 5 节第 5 步的修订措辞一并收紧
 
