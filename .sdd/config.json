@@ -17,6 +17,10 @@
     "lint",
     "typecheck"
   ],
+  "related_gates": {
+    "test": "pnpm exec vitest related {file} --run --project unit",
+    "test:pg": "pnpm exec vitest related {file} --run --project pg"
+  },
   "commit_time_limit_s": 30,
   "measured": {
     "date": "2026-12-04",
