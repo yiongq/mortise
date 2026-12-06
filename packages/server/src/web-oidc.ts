@@ -188,7 +188,12 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
     const idToken = await exchange(login.organization, code, login.verifier);
     try {
       return {
-        verified: verifyOAuthIdToken(resource, idToken, login, seconds()),
+        verified: verifyOAuthIdToken(
+          resource,
+          idToken,
+          { ...login, startedAt: login.exp - WEB_OIDC_SECONDS },
+          seconds(),
+        ),
         returnTo: login.returnTo,
       };
     } catch {

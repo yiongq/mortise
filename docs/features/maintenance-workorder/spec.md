@@ -6,6 +6,7 @@ Approved: ready · 2026-12-06 · 「maintenance-workorder 改 ready」 · 对话
 Tier: heavy — 技能要经审批往飞书写数据，写错或写重了要人去表里删
 Phase: 1
 Changed by: skill-output-alignment（§4. 回复的格式）；skill-output-alignment（§5. 提交和审批的做法）；skill-output-alignment（§一直要成立的规矩）；skill-output-alignment（§验收标准）
+Changed by: approval-decision-channel（§2. 配置样例）；approval-decision-channel（§5. 提交和审批的做法）
 
 ## 给你看的一页
 做什么：做阶段 1 的第二个技能「故障诊断并起草保养工单」。设备停了，用户跟 AI 说哪台、什么症状，AI 经 Mortise 读这台设备和同型号设备的维修历史、停机记录、保养计划，先提安全，再给出按可能性排的原因，每条带上引用的旧工单；然后起草一张保养工单，用户确认后提交，主管在 Mortise 审批页批准，用户回来说「批了」，AI 才真正写进飞书的维修保养工单表。底子是 Anthropic 开源的 Claude for Manufacturing 里的诊断技能，改成中文、改成封测厂的说法，并把它原来「一律不写回系统」改成「经审批写回」。
