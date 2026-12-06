@@ -1,6 +1,6 @@
 # approval-decision-channel · evidence
 
-这份 spec 不依赖第三方厂商的事实，依据都是本仓库的代码和一次探针。每条写明读的是哪个文件、哪个函数，核于 `main` 的 5ec3c31a。
+依据是本仓库的代码、Casdoor 的一条行为（E4）和三次探针。每条写明读的是哪个文件、哪个函数，核于 `main` 的 5ec3c31a。
 
 ## 事实
 
@@ -26,9 +26,25 @@
 核查：核实，起草会话 2026-12-06 读代码；（1）由探针 P1b 实测。
 什么时候重核：这份 spec 开工前。
 
+### E4 · Casdoor 把带来的访问令牌当登录状态
+结论：Casdoor 收到带 `Authorization: Bearer <访问令牌>` 或 `?access_token=` 的请求，会把令牌的主人当成已登录的用户；`/api/login` 遇到已登录的用户、`type` 是 `code` 时，不要密码就给请求里写的应用发授权码。请求里带 `prompt=login` 时它拒绝（「Please sign in again」），不带就放行。Mortise 的回调（`packages/server/src/web-oidc.ts` → `callback`）只核 `state`、`iss`、码的格式，再由 `packages/server/src/token.ts` → `verifyOAuthIdToken` 核签名、`azp`、受众和 `nonce`，不看 `auth_time`；登录 Cookie 里的校验串只签名不加密（`packages/server/src/web-security.ts` → `sealOidcLogin`），但程序不用读它，原样带回就行。
+一手来源：Casdoor 源码 `routers/auto_signin_filter.go`、`controllers/auth.go` → `Login`（挑刺评审 2026-12-06 读的是 master 分支）；本仓库演示固定的版本是 `compose.demo.yaml` 里的 `casbin/casdoor:v4.30.0`，在它上面由探针 P2 实测。
+核查：核实。源码由挑刺评审读，行为由起草会话 2026-12-06 在 v4.30.0 上用 P2 实测。
+什么时候重核：升级 Casdoor 时（验收 14 的真 Casdoor 测试会跟着跑）。
+
 ## 探针
 
 ### P1 · 技能手里那套凭证能不能批别人发起的单
 做什么：用审批页测试夹具（`tests/server/web-route-fixture.ts` → `webFixture`）起服务，建一张 `requester` 发起的待批单，再以审批人 `reviewer` 的身份试四种做法：（a）平台凭证加调用者令牌调 REST 决定接口；（b）同样做法批 `reviewer` 自己发起的单；（c）只用同一个调用者令牌，不经浏览器，依次取登录页、令牌登录、看待批列表、取详情页的表单令牌、提交批准；（d）把集成的服务账号角色设成审批人，只带平台凭证调 REST 决定接口。程序在 `research/p1-probe.test.ts.txt`，复制到 `tests/server/` 下、去掉 `.txt` 后用 `pnpm exec vitest run <文件> --project unit --reporter=verbose --silent=false` 跑。
 结果是 X 就改什么：（a）（c）（d）都批不成 → 问题不成立，不写这份 spec，只在「以后再说」记一条加测试守住；只有（a）（d）能批 → 方案只需去掉 REST 决定接口；（c）也能批 → 方案必须同时管审批页的令牌登录会话。
 实际结果：2026-12-06 在 5ec3c31a 上跑，四条都按「能批」的预期通过：（a）200，单子变 approved；（b）403 `self_approval`；（c）登录 303、待批列表里看得到单号、提交 303，单子变 approved；（d）200，单子变 approved。原始输出在 `research/p1-output.txt`。因此 spec 的方案同时管 REST 入口和审批页的令牌登录会话（「接口」第 1、2 节）。
+
+### P2 · 只拿 MCP 访问令牌，能不能给审批页换出授权码
+做什么：在 `test:oauth` 的真 Casdoor（v4.30.0）上，给审批人 `demo-org/mgr-a` 签一个 `biz-mcp-a` 的访问令牌，然后不带密码调 `POST /api/login`，`clientId` 是审批页的客户端 `biz-web-a`、回调是审批页的回调、`type` 是 `code`。四种：什么凭证都不带（对照）；令牌放 `Authorization: Bearer`；同上再加 `prompt=login`；令牌放 `?access_token=`。程序在 `research/p2-probe.oauth.test.ts.txt`；跑法：照 `packages/server/demo/oauth-test.sh` 起 Casdoor 和一个用完就删的 Postgres，把程序复制到 `tests/server/`、去掉 `.txt`，`DEMO_RUN_DIR=<演示目录> TEST_DATABASE_URL=<库> pnpm exec vitest run <文件> --project oauth --silent=false`，跑完 `casdoor.mjs down`。
+结果是 X 就改什么：换不出码 → 公司账号会话可以当「人在场」，spec 不加登录检查；换得出码 → 公司账号登录也要能分出「输过密码」，出卡 D3。
+实际结果：2026-12-06 实测：对照组被拒；Bearer 和 `?access_token=` 两种都拿到授权码；加了 `prompt=login` 的被拒。原始输出在 `research/p2-output.txt`。因此加了「接口」第 3 节和 D3。
+
+### P3 · 输密码换的码和访问令牌换的码，身份令牌有什么不同
+做什么：同一个 Casdoor、同一个审批人，先输密码给 `biz-web-a` 换码，3 秒后只带访问令牌换码；两个码都按公开客户端加 PKCE 换成身份令牌，比 `iat`、`auth_time`、`amr`、`acr`。程序在 `research/p3-probe.oauth.test.ts.txt`，跑法同 P2。
+结果是 X 就改什么：两种都带新鲜的 `auth_time` → 分不出，D3 改推荐别的办法；只有输密码的带 → 用 `auth_time` 分。
+实际结果：2026-12-06 实测：输密码的身份令牌 `auth_time` 等于签发时间；访问令牌换的没有 `auth_time`；两种都没有 `amr`、`acr`。原始输出在 `research/p3-output.txt`。因此「接口」第 3 节要求新鲜的 `auth_time`。
