@@ -177,3 +177,8 @@
 - 12-7：主会话把那一格改回原文。
 - 12-8：owner 原话「同意跑 verify」（经主会话转达）。只读 `verify` 结果 ok，9 张表和 CSV 逐格一致、没有技能行，那一格已回到原文。
 - 收尾：owner 原话「同意收尾」（经主会话转达）。停了 serve、worker、时间戳服务（18080、8080 不再有监听），删了容器 `mortise-adc-live`（别的容器没动），删了仓库外的走查目录（签名钥、凭证、令牌、本机系统配置都在里面）。Codex 的 `[mcp_servers.mortise]` 一段和技能链接由主会话删。
+
+## 实施 · 2026-12-06 · 修 #23 CI 的 pg 红
+- d3e96a4f 的 CI `pg` 红在 `tests/skill-packs/manufacturing/fetch.pg.test.ts`：`createRuntimeSystems` 报 `configuration rejected: missing_env FEISHU_APPROVAL_CALLBACK_TOKEN`。根因是本分支 97e955c7 给 `examples/systems.json` 加了 `feishuApproval`，这个测试一直读示例配置，环境变量只给了 `FEISHU_APP_SECRET`；那次改完我只跑了 `pnpm check`，没重跑 `test:pg`，所以本机没发现。不经数据库复现：同一份示例配置，旧环境变量报同样的错，补上三把占位值后能加载。
+- 修法：测试里补三把占位值（和 `examples.test.ts` 相同）。没把示例配置的 `feishuApproval` 从测试里去掉：这个测试就是要端到端读真的示例配置，配了飞书审批时 serve 要这三把值是对的；serve 的启动校验没动。
+- 测试改动：tests/skill-packs/manufacturing/fetch.pg.test.ts · beforeAll 的 `createRuntimeSystems` · 示例配置加了飞书审批后加载器要三个环境变量，补占位值；只加不删，断言不变。
