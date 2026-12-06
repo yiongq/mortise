@@ -1,8 +1,11 @@
 # morning-brief · plan
 
 ## 当前 / 需要你
-当前：spec 是 ready，D1–D5 都定了。实现在分支 `claude/morning-brief-impl`，草稿 PR yiongq/mortise#17。步骤 9：heavy 第 1 轮评审（审过 5f94415）不通过，7 条 major 都是测试缺口，已在 6c953e5、4337c09、7dd9bd1 补上测试（生产代码没改）；第 2 轮复审在跑。
-需要你：第 1 轮记录里那 7 条 major 的处置写成了「交 owner」（汇总评审照录了一个视角的写法），作者已按「已修」补了测试、交第 2 轮复审核对。复审确认修好后，请在 log.md 那条记录之后回一句（比如「owner 回复：全部 · 「按已修处理」」），否则 `--status` 会一直列着它们；不回也不挡合并（只有 blocker 挡）。步骤 10 的真跑（验收 15 到 18）要等演示数据装进飞书（另一份 spec）。
+当前：spec 是 ready，D1–D5 都定了。实现在分支 `claude/morning-brief-impl`，PR yiongq/mortise#17（含 #13 的 spec 提交）。步骤 9 做完：heavy 第 1 轮不通过（7 条 major，都是测试缺口），补测试后第 2 轮复审通过（记录 dbba5f0），spec-check 拦 0 条；沙箱外 `pnpm check`（1091 条）和 `pnpm test:pg`（123 条）全绿。剩步骤 10、11。
+需要你：
+- 合 PR：先合 yiongq/mortise#13（spec），再合 yiongq/mortise#17（实现）。#17 没改门禁文件；评审通过时它还是草稿，所以没开自动合并。
+- 第 1 轮记录里那 7 条 major 的处置写成了「交 owner」（汇总评审照录了一个视角的写法）；第 2 轮复审已核对它们都修好了（已修 6c953e5、4337c09、7dd9bd1）。请在 log.md 里回一句，比如 `owner 回复：全部 · 「按已修处理」`，否则 `--status` 会一直列着；不回也不挡合并。
+- 步骤 10 的真跑（验收 15 到 18）要等「演示数据装进飞书」那份 spec 做完。
 
 ## 步骤
 - [x] 1. owner 回决策卡和档位；按回答改 spec。D2 选 A 时，在总参考「以后再说」或新 spec 里登记「演示数据装进飞书」
@@ -13,13 +16,14 @@
 - [x] 6. 取数脚本和演示配置：先写验收 8 到 12、14 的测试（本机起服务入口和核心，飞书连接器接假的飞书应答），再实现 `mortise_fetch.py`
 - [x] 7. 技能文字：改编 `SKILL.md`，写 `reference/brief-page.md` 和从上游改编进来的规则文件；包的 README 写装法
 - [x] 8. 同一个 PR 里更新文档：overview「给你看的一页」「还没有的」和模块表加技能包；总参考阶段表（等 PR yiongq/mortise#11 合了再动）；AGENTS.md「开发」的目录布局加 `skill-packs/`；重新生成 `docs/README.md`
-- [ ] 9. 跑 `pnpm check` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审，带证据的问题按细则分类处置，突变编号补进验收矩阵
+- [x] 9. 跑 `pnpm check` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审，带证据的问题按细则分类处置，突变编号补进验收矩阵
 - [ ] 10. 准备走查：真跑验收 15 到 18（等演示数据装进飞书），带 owner 看主管和班组长两次晨报；确认验收 4、7、8、9 的自动测试守着同样的场景；agent 先自己开着录制走通一遍
 - [ ] 11. owner 验收 → 改 Status
 
 ## 交接
 2026-12-06：在 `claude/morning-brief-impl` 上做完步骤 4 到 8（计算脚本、取数脚本两块由子 agent 在各自的 worktree 里做，再合进来）。实现时补的澄清记在 spec 修订记录（取数脚本的退出码 1、2，计算脚本命令行写错退出 64，Open 1 因此关掉）。真库测试在本机用 colima 起的一次性 Postgres 跑（AGENTS.md 踩过的坑）。下一步：独立评审，按细则处置；然后开草稿 PR。
 2026-12-06：开了草稿 PR yiongq/mortise#17（含 #13 的 spec 提交）。heavy 第 1 轮：对照 spec、安全、突变三个 Opus 视角加 Opus 汇总，记录 b1d2378，不通过，7 条 major（缺的值当 0、自检失败分支、README 工具清单、代理那条路的证书和主机名校验、非 not_found 的 404、故障维修和币种、没有单位列时的参照）。都只缺测试，补在 6c953e5、4337c09、7dd9bd1，每条在工作区打上原突变确认变红。README「新写的文件」删了三个还不存在的 breakdown-diagnosis 条目：保养工单那边落地时要自己加回来。验收矩阵的突变列按登记的块填上，8、9、10、14 的门禁改成 test:pg（它们只在 fetch.pg.test.ts 里）。下一步：第 2 轮复审的记录；通过后转为可评审，清理 colima 容器 mortise-mb-pg。
+2026-12-06：第 2 轮复审（安全、突变两个 Opus 视角加 Opus 汇总）通过，记录 dbba5f0：上一轮存活的 14 个突变全部变红，没有退化。留了一条建议（验收 11 第 9 段「隧道里没有凭据」那条断言挡不住 M20，起作用的是退出码和服务端没收到请求），不修。下一步：owner 合 #13、#17；步骤 10 等演示数据装进飞书。colima 容器 mortise-mb-pg 已删，再跑真库测试照 AGENTS.md 重起一个。
 
 ## Open
 （没有。）
