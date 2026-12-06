@@ -71,8 +71,18 @@
 - [major] 看不到设备表或品牌被抹掉时，`note_groups` 的 `template` 全为假，模板备注会被当成这台的证据（定级表「引用了模板备注当证据」）· 证据：删掉 `assets.csv` 跑 `--asset WB-03 --term 断线`，「已处理，恢复生产。」那组 `makes: []`、`template: false` · 已修 9be1b6b：缺品牌时整组为空、value 为 null，补用例（删设备表、抹掉 make）
 - [major] 验收 4 测不出把本机算进同型号 · 证据：存活突变 M1 · 已修 9be1b6b：补 `WB-03` 的同型号不含本机的断言
 - [major] 同一天排序、词数/字数/行数上限改坏拦不住 · 证据：存活突变 M2–M5 · 已修 9be1b6b：补同一天两张单的夹具和三个上限能过的用例
-- [建议] `fetch_report.json` 结构不对、CSV 不是 UTF-8 时抛堆栈不报 `bad_input`，`masked` 是字符串时被拆成字母 · 已修 9be1b6b，补用例
+- [建议] `fetch_report.json` 结构不对、CSV 不是 UTF-8 时抛堆栈不报 `bad_input`，`masked` 是字符串时被拆成字母 · 已修 9be1b6b；结构不对的 `fetch_report.json` 补了用例，非 UTF-8 的 CSV 没补（第 2 轮复审指出，留到下一批）
 - [建议] 安全关键词跨列拼接可能假命中 · 已修 9be1b6b：逐列匹配
 - [建议] `write-protocol.md` 里冲突排在「调用出错」后面，冲突其实是带 `code` 的 `kind: "error"`（`packages/server/src/tool-results.ts` → `toMcpToolResult`），其余 `error` 没说重不重试 · 已修 9be1b6b：先看 `code`，其余 `error` 当调用出错；spec 第 5 节第 5 步记了修订（澄清）
 - [建议] `computed-figures.md` 前后矛盾一处；`SKILL.md` 一个例子和演示数据的埋点重合；三处直译腔 · 已修 9be1b6b
 - [建议] 确定性只换了时区，没换当前目录；没有带 `masked` 的用例 · 已修 9be1b6b
+
+## 评审 · 2026-12-06 · 审过 9be1b6b
+结论：通过    评审：复审，第 2 轮；增量：只看 c7a6ffd..9be1b6b（之后两个提交只改 log.md、plan.md）；新派子 agent，Opus（claude-opus-5-5），只读上一轮的发现、这段差异和作者的处置；突变在工作区临时打、跑 `tests/skill-packs`，跑完恢复；PR yiongq/mortise#16 草稿，不开自动合并
+突变：重打 M1–M5，全红。新打 N1–N5：N1 去掉缺品牌判断、N2 删掉 `info` 的 dict 检查、N5 删掉 `report_tables` 的 dict 检查，各红；N3 安全关键词退回跨列拼接、N4 去掉 `UnicodeDecodeError` 捕获，存活，行为本身对（手工放非 UTF-8 的 CSV 返回 `bad_input`），缺的是用例，写成下面两条建议
+核对：上一轮 3 条 major 已修、有用例；测试只收紧没放松（相对路径改 `resolve`，`note_groups` 从免检名单拿掉）；`tests/skill-packs` 7/7 绿；两份 `write-protocol.md` 逐字节相同；spec 第 5 节第 5 步的修订是澄清，没有放宽或新增机制
+发现：
+- [建议] 非 UTF-8 的 CSV 返回 `bad_input` 没有用例 · 证据：存活突变 N4 · 不修：本批只算建议，留到 plan 4.2 那一批补，下一轮评审覆盖
+- [建议] 安全关键词逐列匹配没有用例守 · 证据：存活突变 N3 · 不修：本批只算建议，plan 4.2 补一个只有跨列拼接才会命中的夹具
+- [建议] `write-protocol.md` 第 5 节举的「执行失败」「等锁超时」是审计类别，客户端只会收到「工具执行失败」「参数错误」（`packages/server/src/tool-results.ts` → `checkedResult`）· 不修：本批只算建议，plan 4.2 两份一起改，spec 第 5 节第 5 步的修订措辞一并收紧
+
