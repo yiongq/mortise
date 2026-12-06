@@ -78,3 +78,20 @@
 结论：通过    评审：第 2 轮复审，同一个新上下文的 Opus 子 agent，只看增量 `git diff 2662513 90cba92`（不含 log.md）：bbe449b、d4a6f6a 上一轮已核对；本轮看 90cba92，只改 spec.md 两行。「怎么算做完」第 3 条末尾加「报错不泄露名单」、验收号加 27，现在 1–27 每条都在「怎么算做完」里；修订记录那行由「补列验收 21–26、24」改成「补列验收 21–27」，和正文一致，属和正文对齐、不放宽。两个 research 文件在 2662513 之后只改了文件头注释（bbe449b，上一轮已核对）。「给你看的一页」行数没变；门禁文件没改；未开自动合并：PR 是草稿，合并留给 owner。
 突变：无（没有生产代码）
 发现：本轮没有新发现；上一轮第 3 条已由 90cba92 修好，处置已补在那条后面。
+
+## 实施 · 2026-12-06 · d349085 到 14f5ef2
+- 每步先写点名验收的测试、看它红再实现。步骤 7、8 把核心改动撤掉重跑，对应用例按预期变红；步骤 10 手工改坏飞书侧 5 处（任务编号的拼法、签名的输入、`update_time` 取决定时间、`pageOnly` 不带快捷操作、口令比较），都有用例变红。正式突变由评审登记。
+- `pnpm check`：1140/1141 通过，挂的是 AGENTS.md 写明的沙箱用例 `tests/server/cli.test.ts`「正式静默pnpm失败出口不回显参数、kid或文件路径」（读 `~/.npmrc` 报 EPERM）。`pnpm test:pg` 本机没有 Docker，没跑，交给 CI 的 `pg` job。
+- 和 spec 的出入（都是澄清，不放宽）：
+  - `taskContext`、`taskSignature`、`feishuTaskId` 写在 `packages/connectors/src/feishu-approval.ts`，`packages/server/src/feishu-approval.ts` 再导出。连接器包不能依赖服务端包（`config/workspace-layers.json`），而回调解析和同步载荷都要用它们。
+  - 验收 10、11、23、24、25 用 pglite 的单元测试（`createTestDatabase`、`SET ROLE biz_worker`）守着，门禁从 `test:pg` 改成 `test`；迁移 `0003` 也在 pg 的三份迁移列表测试里，由 CI 的 `test:pg` 跑。
+  - 验收 26 的「`open` 被拖住、`result` 先到」在飞书侧测：用一个记状态、按 `update_time` 丢旧同步的假飞书，不经后台进程。
+  - 参数摘要的键名也截到 100 个码点（spec 只说值），免得超长键名撑破卡片。
+  - 回调的 400 都带 `without_prefix:true`，让 HTTP 层不在提示前加通用前缀，验收 27 要求的「完全相同」才成立。
+  - 飞书的令牌和发送逻辑从 `createFeishuConnector` 抽成 `createFeishuTransport`，多维表格连接器和审批桥共用；原有 230 条连接器用例不改照过。
+- 顺手：`tsconfig.tsbuildinfo` 在 d349085 被误提交，14f5ef2 撤出跟踪并在 `.gitignore` 加 `*.tsbuildinfo`。
+- 测试改动：tests/repo/baseline-guards.test.ts · 公开入口导出清单 · 核心新增导出 `ApprovalSync`、`ApprovalSyncMessage`、`OperationDeliver`，清单跟着加三个名字，没放宽比较方式
+- 测试改动：tests/core/install.pg.test.ts · 迁移列表 · 新增迁移 `0003_worker_approval_status.sql`，期望列表加一项
+- 测试改动：tests/core/migrate-encoding.pg.test.ts · 迁移列表和校验和 · 同上，加 `0003` 一项
+- 测试改动：tests/core/web-migration.pg.test.ts · 迁移列表 · 同上，加 `0003` 一项
+- 测试改动：tests/support/fake-feishu.ts · 只加了 `approvalOk`、`sealedCallback` 两个帮手，原有的不动
