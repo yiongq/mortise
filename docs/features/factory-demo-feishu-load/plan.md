@@ -1,11 +1,10 @@
 # factory-demo-feishu-load · plan
 
 ## 当前 / 需要你
-当前：spec 是 draft，没有实现代码，只为探针调过飞书（P1、P2）。调研、对抗核查做完；挑刺评审三轮（前两轮不通过，第三轮通过），可测性试译 18 条都处置了，记录在 log.md。探针 P1、P2 跑完，结果都不用改设计；P3 还没跑，等你同意。
+当前：spec 是 draft，没有实现代码。调研、对抗核查、挑刺评审三轮（第三轮通过）、可测性试译都做完；探针 P1 到 P3 都跑完，结果都不用改设计，记在 evidence.md 和 log.md。只等你批 ready。
 需要你（都经主会话转达，agent 不在这个会话里等）：
-1. 同意跑探针 P3（evidence.md「探针」：在 `zz_probe` 里删 P2 写的行，3 个删除请求，只碰 `zz_probe`）。飞书里的三步已做完。
-2. P3 跑完、结果修进 spec 之后，读 spec 开头的「给你看的一页」，回一句「factory-demo-feishu-load 改 ready」。
-3. 想清掉临时表 `zz_probe` 的话在飞书里手删（脚本没有删表权限）；留着也不碍事，它不在清单里。
+1. 读 spec 开头的「给你看的一页」，回一句「factory-demo-feishu-load 改 ready」。
+2. 想清掉临时表 `zz_probe`（现在 0 行）的话在飞书里手删（脚本没有删表权限）；留着也不碍事，它不在清单里。
 
 ## 步骤
 - [ ] 1. 假的飞书多维表格（内存里的表、列、行，六种业务请求和换令牌），文件头写明复现了真飞书的哪几条行为，照探针结果校准
@@ -22,10 +21,9 @@
 - [ ] 12. owner 验收 → 改 Status
 
 ## 交接
-2026-12-06：spec、decisions、evidence、plan 起草完；调研两路加对抗核查；挑刺评审三轮、可测性试译一轮，处置都在 log.md，最后一条评审记录是通过。分支已合进当天的 origin/main，没 push、没开 PR。没写任何实现代码。探针 P1、P2 已跑、结果记在 evidence.md。下一步：等 owner 同意后跑 P3，把结果按 evidence.md 里写好的「结果是 X 就改什么」修进 spec 和 `docs/reference/feishu.md`，再请 owner 批 ready。实现要等晨报的实现合进 main（验收 14 和步骤 8 要用它的配置样例）。spec 有 3.3 万字，超过 heavy 档 2.5 万字的提醒线（只警不拦）。
+2026-12-06：spec、decisions、evidence、plan 起草完；调研两路加对抗核查；挑刺评审三轮、可测性试译一轮，处置都在 log.md，最后一条评审记录是通过。分支已合进当天的 origin/main，没 push、没开 PR。没写任何实现代码。探针 P1 到 P3 都跑完、结果记在 evidence.md，spec 只改了几处说明。下一步：等 owner 点名批 ready；实现时把探针核到的行写进 `docs/reference/feishu.md`（plan 第 9 步）。实现要等晨报的实现合进 main（验收 14 和步骤 8 要用它的配置样例）。spec 有 3.3 万字，超过 heavy 档 2.5 万字的提醒线（只警不拦）。
 
 ## Open
-- 探针 P3 的结果（spec「开放问题」第 1 条）：等 owner 同意后跑，批 ready 之前定。
 - 配置样例里两列改单选由哪份的实施来做（spec「开放问题」第 2 条）：看这份和保养工单哪份先开工。
 - maintenance-workorder「接口」第 2 节「样例写真实编号」和 D3 不一致（spec「开放问题」第 3 条）：那份实施开工时由那边记一行修订。
 
