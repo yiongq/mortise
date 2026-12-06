@@ -465,6 +465,7 @@ test("feishu-approval 验收 10: 决定后同步结果、过期不再同步", as
   const s = await setup();
   const web = await s.pending({ n: "web" });
   const viaFeishu = await s.pending({ n: "feishu" });
+  const rejected = await s.pending({ n: "reject" });
   await s.runWorker();
   const sent = s.fake.calls().length;
   expect(
@@ -477,24 +478,27 @@ test("feishu-approval 验收 10: 决定后同步结果、过期不再同步", as
     ).kind,
   ).toBe("decided");
   expect((await s.callback(s.card(viaFeishu, "fu_boss"))).status).toBe(200);
+  expect((await s.callback(s.card(rejected, "fu_boss", "REJECT"))).status).toBe(200);
   await s.runWorker();
-  const results = s.instanceCalls().slice(-2);
-  expect(s.fake.calls()).toHaveLength(sent + 2);
-  for (const [id, result] of [
-    [web, results.find((r) => r.instance_id === web)],
-    [viaFeishu, results.find((r) => r.instance_id === viaFeishu)],
+  const results = s.instanceCalls().slice(-3);
+  expect(s.fake.calls()).toHaveLength(sent + 3);
+  for (const [id, status] of [
+    [web, "APPROVED"],
+    [viaFeishu, "APPROVED"],
+    [rejected, "REJECTED"],
   ] as const) {
-    expect(result, id).toMatchObject({ status: "APPROVED" });
+    const result = results.find((r) => r.instance_id === id);
+    expect(result, id).toMatchObject({ status });
     expect(
       result.task_list.map((t: { user_id: string; status: string }) => [t.user_id, t.status]),
-    ).toEqual([["fu_boss", "APPROVED"]]);
+    ).toEqual([["fu_boss", status]]);
   }
-  // Past expiry plus the grace period nothing more is sent.
+  // Past expiry plus the grace period nothing more is sent, approved or denied.
   await withTenantTx(s.db.pool, T, (c) =>
     c.query("UPDATE biz.approvals SET expires_at = now() - interval '2 minutes'"),
   );
   await s.runWorker({ at: new Date(Date.now() + 2 * 3_600_000) });
-  expect(s.fake.calls()).toHaveLength(sent + 2);
+  expect(s.fake.calls()).toHaveLength(sent + 3);
 });
 
 test("feishu-approval 验收 11: 过期同步成已终止", async () => {

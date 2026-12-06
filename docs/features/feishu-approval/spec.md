@@ -112,7 +112,7 @@ operations?: Record<string, OperationDeliver>;
 - `only_if_undecided` 为真时，投之前读这张审批单：已批准或已拒绝，就不调 `operations`，这一行记成已送达、应答 `{ skipped: true }`。
 - `approval_sync.expire` 另加一道：按数据库时钟 `now()`，审批单的过期时间加 60 秒还没到就不投、改期到那一刻。`ApprovalDesk.decide` 用事务开始时取的时间判过期，事务可能在过期之后才提交；60 秒要大于决定事务的最长时长加服务端和数据库的时钟偏差。
 - 重试、试满标失败、审计、应答按系统抹字段存，沿用 `attemptDelivery`。
-- 迁移 `0003`：`GRANT SELECT (tenant_id, id, status, expires_at) ON biz.approvals TO biz_worker`（D5 卡写的三列），按现有的租户隔离给 `biz_worker` 加读策略，不加放开所有行的策略。
+- 迁移 `0003`：`GRANT SELECT (tenant_id, id, status, expires_at) ON biz.approvals TO biz_worker`（D5 卡写的三列）。租户隔离用 `0001` 已有的 `tenant` 策略（不限角色，`biz_worker` 也受它管），不另加策略，不加放开所有行的策略。
 
 实现位置：`packages/core/src/outbox.ts` → `createOutboxWorker`；`packages/core/migrations/0003_worker_approval_status.sql`
 
@@ -165,8 +165,8 @@ export type FeishuCallback = { kind: "action"; action: "approved" | "denied"; fe
 实现位置：`packages/server/src/http.ts` → `createHttpApp`；`packages/server/src/cli/feishu-approval-setup.ts`
 
 ### 迁移和回退
-- 加迁移 `0003`，只加权限和行策略，不改表。配置只扩不改。
-- 回退：先从配置删掉 `feishuApproval`（旧版本见到会拒绝启动），再回退代码；`0003` 给的权限留着无害，要收回就 `REVOKE`。发件箱里没发完的 `approval_sync.` 行，旧版本会交给系统连接器：飞书连接器标失败，演示连接器假装送达，都不往外发；想干净就先把它们标成 `failed`。飞书里已经同步的单子留在审批人的已办或待办里，要在飞书审批后台手动处理。
+- 加迁移 `0003`，只加列权限，不改表、不加策略。配置只扩不改。
+- 回退：先从配置删掉 `feishuApproval`（旧版本见到会拒绝启动），再回退代码；`0003` 给的权限留着无害。旧版本的 `db:migrate` 见到已执行的 `0003` 不在目录里会报 `applied migration was deleted` 拒绝执行（服务和后台进程不跑迁移，照常启动）；下次要跑旧版本的迁移之前，以 `biz_owner` 执行 `REVOKE SELECT (tenant_id, id, status, expires_at) ON biz.approvals FROM biz_worker` 并删掉 `biz.schema_migrations` 里 `name = '0003_worker_approval_status.sql'` 那一行。发件箱里没发完的 `approval_sync.` 行，旧版本会交给系统连接器：飞书连接器标失败，演示连接器假装送达，都不往外发；想干净就先把它们标成 `failed`。飞书里已经同步的单子留在审批人的已办或待办里，要在飞书审批后台手动处理。
 - 回不去的点：已经同步到飞书的参数摘要。
 
 ## 一直要成立的规矩
@@ -238,3 +238,4 @@ export type FeishuCallback = { kind: "action"; action: "approved" | "denied"; fe
 - 2026-12-06 · 接口第 4 节参数摘要 · 澄清：`maskFields` 删键而验收 3 要「已隐藏」，写明服务端另写一个保留键的递归抹法 · PR 评审（yiongq/mortise#14）
 - 2026-12-06 · 接口第 5 节 `open` · 澄清：实例的 `update_time` 也用建单时间 · 同上
 - 2026-12-06 · 给你看的一页 · 和正文对齐：后台读四列、补列验收 21–27，选错难退改成 1 张 · 同上
+- 2026-12-06 · 接口第 3 节迁移、迁移和回退 · 澄清：`0003` 不另加策略，靠 `0001` 的 `tenant` 策略隔离租户（效果相同，另加的策略还会让迁移测试的策略快照对不上）；回退写明旧版本 `db:migrate` 会拒绝、要撤权限并删迁移记录 · 实现评审（安全视角）
