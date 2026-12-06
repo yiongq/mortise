@@ -165,6 +165,9 @@ describe("晨报计算脚本", () => {
     expect(ongoing).toHaveLength(1);
     expect(ongoing[0].detail.minutes).toBeNull();
     expect(model.downtime.window.ongoing).toBe(1);
+    // 那台设备当天只有这一条还没结束的停机：分钟数算不出，不写成 0
+    const downAsset = rowOf(refsOf("ANS-02")[0]!).asset_id!;
+    expect(figures.get(`dt.${DAY}.asset.${downAsset}.minutes`)?.value).toBe(NOT_COMPUTABLE);
     for (const window of ["day", "week", "month", "window"]) {
       for (const ranking of ["by_asset", "by_code"]) {
         for (const entry of model.downtime[window][ranking]) {
@@ -442,6 +445,118 @@ describe("晨报计算脚本", () => {
     const model = readJson(join(sandbox, "brief-output"), "pulse_model.json");
     expect(withRefs(model.exceptions.late_jobs, refsOf("ANS-11"))).toHaveLength(1);
     expect(sortedRefs(model.downtime.window.uncoded)).toEqual(refsOf("ANS-09"));
+  }, 60_000);
+
+  test("morning-brief 计算脚本: 接口第 4 节的约定（币种、故障维修、单位参照、只有还停着的停机）", () => {
+    const baseOut = tempDir("c4base");
+    runOk(FACTORY, baseOut);
+    const base = readFigures(baseOut);
+
+    // 金额的单位取 site_profile.currency，不写死 USD
+    const currency = readTable(FACTORY, "site_profile")[0]!.currency!;
+    expect(currency).not.toBe("USD");
+    const money = [...base.keys()].filter((id) => id.startsWith("scrapusd."));
+    expect(money.length).toBeGreaterThan(0);
+    for (const id of money) expect(base.get(id)!.unit, id).toBe(currency);
+    expect(readJson(baseOut, "pulse_model.json").context.currency).toBe(currency);
+
+    // 维修类型「故障维修」算抢修
+    const breakdowns = readTable(FACTORY, "maintenance_work_orders").filter(
+      (r) => r.type === "故障维修",
+    ).length;
+    expect(breakdowns).toBeGreaterThan(0);
+    expect(num(base.get("maint.corrective")?.value)).toBe(breakdowns);
+
+    // 料号主表没有单位列：单位参照取产量表多数行的单位、标「未确认」，单位冲突照样认出
+    const noUom = tempDir("c4uom");
+    cpSync(FACTORY, noUom, { recursive: true });
+    const [header, ...rows] = parseCsv(readFileSync(join(noUom, "parts.csv"), "utf8"));
+    const drop = header!.indexOf("uom");
+    expect(drop).toBeGreaterThanOrEqual(0);
+    writeFileSync(
+      join(noUom, "parts.csv"),
+      [header!, ...rows.filter((r) => r.length > 1)]
+        .map((r) =>
+          r
+            .filter((_, i) => i !== drop)
+            .map(csvCell)
+            .join(","),
+        )
+        .join("\n") + "\n",
+    );
+    const uomOut = tempDir("c4uomout");
+    runOk(noUom, uomOut);
+    const uomModel = readJson(uomOut, "pulse_model.json");
+    expect(uomModel.context.unit_reference).not.toBe("item master");
+    expect(uomModel.context.unit_reference).toContain("unconfirmed");
+    const conflictPart = rowOf(refsOf("ANS-10")[0]!).part_number;
+    expect(Object.keys(uomModel.data_problems.waiting_on_decision.unit_conflicts)).toEqual([
+      conflictPart,
+    ]);
+
+    // 当天只剩一条还没结束的停机：当天停机总分钟算不出（null），不是 0
+    const onlyOngoing = tempDir("c4down");
+    cpSync(FACTORY, onlyOngoing, { recursive: true });
+    const [dtHeader, ...dtRows] = parseCsv(
+      readFileSync(join(onlyOngoing, "downtime_events.csv"), "utf8"),
+    );
+    const dayCol = dtHeader!.indexOf("production_day");
+    const endCol = dtHeader!.indexOf("ended_at");
+    const kept = dtRows.filter((r) => r.length > 1 && (r[dayCol] !== DAY || r[endCol] === ""));
+    expect(kept.filter((r) => r[dayCol] === DAY)).toHaveLength(1);
+    writeFileSync(
+      join(onlyOngoing, "downtime_events.csv"),
+      [dtHeader!, ...kept].map((r) => r.map(csvCell).join(",")).join("\n") + "\n",
+    );
+    const downOut = tempDir("c4downout");
+    runOk(onlyOngoing, downOut);
+    const day = (readJson(downOut, "day_records.json") as Json[]).find((r) =>
+      String(r.record_key).endsWith(`_${DAY}`),
+    );
+    expect(day).toBeDefined();
+    expect(day!.downtime_minutes_total).toBeNull();
+  }, 60_000);
+
+  test("morning-brief 计算脚本: 自检不过退出 2，不留下半套输出，也删掉上次的输出", () => {
+    const out = tempDir("a2");
+    runOk(FACTORY, out);
+    // 让真的 check() 记一条不过的自检（其余照常算），看脚本怎么收场
+    const harness = [
+      "import importlib.util, sys",
+      "spec = importlib.util.spec_from_file_location('pulse_compute', sys.argv[1])",
+      "mod = importlib.util.module_from_spec(spec)",
+      "spec.loader.exec_module(mod)",
+      "original = mod.Pulse.check",
+      "state = {'forced': False}",
+      "def check(self, ok, what):",
+      "    if not state['forced']:",
+      "        state['forced'] = True",
+      "        original(self, False, 'forced failure for the test')",
+      "    original(self, ok, what)",
+      "mod.Pulse.check = check",
+      "sys.exit(mod.main(sys.argv[2:]))",
+    ].join("\n");
+    const res = spawnSync(
+      "python3",
+      [
+        "-I",
+        "-c",
+        harness,
+        SCRIPT,
+        "--exports",
+        FACTORY,
+        "--out",
+        out,
+        "--day",
+        DAY,
+        "--run-time",
+        RUN_TIME,
+      ],
+      { encoding: "utf8", timeout: 60_000 },
+    );
+    expect(res.status, res.stderr).toBe(2);
+    expect(res.stderr).toContain("forced failure for the test");
+    expect(readdirSync(out)).toEqual([]);
   }, 60_000);
 
   test("morning-brief 计算脚本: 参数写错退出 64，不写任何输出", () => {
