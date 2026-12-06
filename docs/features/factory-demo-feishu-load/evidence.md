@@ -7,55 +7,55 @@
 ### E1 · 建数据表能一次带上全部列，没有防重参数
 结论：`POST /open-apis/bitable/v1/apps/:app_token/tables` 的请求体可以带 `table.name` 和 `table.fields`（1 到 300 个）；`fields` 的第一项就是索引列，文本、数字、日期都能当索引列。返回 `table_id`、`default_view_id`、`field_id_list`。表名 1 到 100 个字符，同名返回 1254013。没有 `client_token` 参数。频控 10 次/秒。
 一手来源：[新增一个数据表](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table/create)；`research/tables-and-fields.md` 第 1 节。
-核查：对抗核查 2026-12-06，见 log.md「调研核查」。
+核查：2026-12-06 另一个子 agent 自己取原文核过，数字和名字没有被推翻，措辞按它的意见改过；见 log.md「实施 · 2026-12-06」。
 什么时候重核：建表请求被拒或返回的结构对不上时。
 
 ### E2 · 四种列的类型和格式
-结论：文本是 `type` 1，没有属性。数字是 `type` 2，`property.formatter` 的枚举里有 `"0"`（整数）和 `"0.0000"`（四位小数），它是显示格式。单选是 `type` 3，`property.options` 给 `[{name}]`。日期是 `type` 5，`property.date_formatter` 的枚举是 `yyyy/MM/dd`、`yyyy-MM-dd HH:mm`、`MM-dd`、`MM/dd/yyyy`、`dd/MM/yyyy`，没有到秒的；值是毫秒时间戳。列说明是列一级的 `description: { disable_sync, text }`，建表时可以带。列出字段返回 `field_name`、`type`、`property`、`is_primary`。文档没写的：单选选项保不保序、显示格式会不会改存的值、日期的秒保不保留。
+结论：文本是 `type` 1，没有属性。数字是 `type` 2，`property.formatter` 的枚举里有 `"0"`（整数）和 `"0.0000"`（四位小数），它是显示格式。单选是 `type` 3，`property.options` 给 `[{name}]`。日期是 `type` 5，`property.date_formatter` 的枚举是 `yyyy/MM/dd`、`yyyy-MM-dd HH:mm`、`MM-dd`、`MM/dd/yyyy`、`dd/MM/yyyy`，没有到秒的（字段指南自己的示例用了枚举外的 `yyyy/MM/dd HH:mm`，枚举可能不全；这份只用枚举里的两个）；值是毫秒时间戳。数字列不指定 `formatter` 时默认是 `"0.0"`。列说明是列一级的 `description: { disable_sync, text }`，建表时可以带；这是写入时的样子，列出字段读回时默认是字符串。列出字段返回 `field_name`、`type`、`property`、`is_primary`。文档没写的：单选选项保不保序、显示格式会不会改存的值、日期的秒保不保留。
 一手来源：[字段编辑指南](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table-field/guide)、[列出字段](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table-field/list)；`research/tables-and-fields.md` 第 3 节。
-核查：同上。
+核查：同 E1。
 什么时候重核：读出的值翻不成配置的类型时。
 
 ### E3 · 批量新增一次最多 1,000 条
-结论：`POST .../records/batch_create`，请求体 `{ records: [{ fields }] }`，一次最多 1,000 条。文本写字符串，数字写数字，单选写选项名，日期写毫秒时间戳。概述页写批量接口「不存在部分成功」，接口页没写；一条不合法是否整批失败、返回顺序是否等于请求顺序，文档没写。有 `client_token` 参数，批量时的行为没实测过。权限 `base:record:create`，50 次/秒。
+结论：`POST .../records/batch_create`，请求体 `{ records: [{ fields }] }`，一次最多 1,000 条。文本写字符串，数字写数字，单选写选项名，日期写毫秒时间戳。概述页写批量接口「全部成功或者失败，不存在部分成功」，接口页没写，没实测；返回顺序是否等于请求顺序，文档没写。单选写一个表里没有的选项名不报错，会自动给表加这个选项。另有查询参数 `ignore_consistency_check`（默认 false），这份不用。有 `client_token` 参数，批量时的行为没实测过。权限 `base:record:create`，50 次/秒。
 一手来源：[新增多条记录](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table-record/batch_create)；`research/batch-records-and-permissions.md` 第 1 节。
-核查：同上。
+核查：同 E1。
 什么时候重核：批量新增返回的条数和请求对不上时。
 
 ### E4 · 批量删除一次最多 500 条，没有防重参数
-结论：`POST .../records/batch_delete`，请求体 `{ records: ["rec…"] }`，一次最多 500 条，返回每条的 `deleted`。权限 `base:record:delete`，50 次/秒。删一个不存在的编号是整批失败还是只标那一条，文档没写（错误码表里有 1254043「record_id 不存在」）。
+结论：`POST .../records/batch_delete`，请求体 `{ records: ["rec…"] }`，一次最多 500 条，返回每条的 `deleted`。权限 `base:record:delete`，50 次/秒。删一个不存在的编号是整批失败还是只标那一条，文档没有定论：概述页说批量接口没有部分成功，这个接口的应答却有逐条的 `deleted`；错误码表里有 1254043「record_id 不存在」，常见问题把它归在「刚创建完可能因主从延迟找不到」那一类。
 一手来源：[删除多条记录](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table-record/batch_delete)；`research/batch-records-and-permissions.md` 第 2 节。
-核查：同上。
+核查：同 E1。
 什么时候重核：删除报错或删完行还在时。
 
 ### E5 · 查询记录能翻页
-结论：`page_size`（最大 500）和 `page_token` 都是地址里的查询参数；应答带 `has_more`、`page_token`、`total`。不带视图时的返回顺序文档没写。
+结论：`page_size`（最大 500）和 `page_token` 都是地址里的查询参数；应答带 `has_more`、`page_token`、`total`。不带视图时的返回顺序文档没写。表格开了高级权限而应用不是「可管理」时，文档写查询「可能出现调用成功但返回数据为空」。
 一手来源：[查询记录](https://open.feishu.cn/document/docs/bitable-v1/app-table-record/search)；`research/batch-records-and-permissions.md` 第 4 节。
-核查：同上。
+核查：同 E1。
 什么时候重核：翻页读到的总数和 `total` 对不上时。
 
 ### E6 · 要加的应用权限和表格的文档权限
 结论：建数据表要 `base:table:create`，列出数据表要 `base:table:read`，删除记录要 `base:record:delete`；列出字段的 `base:field:read`、查询的 `base:record:retrieve`、新增的 `base:record:create` 应用已经有（feishu-connector evidence.md 的探针 P2）。新加的三项在 owner 的企业里是不是免审，文档查不到，要在后台看。文档级：建表、写记录、删记录的页面都写要「编辑等文档权限」，最低是不是正好「可编辑」没写明；表格开了高级权限时应用要「可管理」。
 一手来源：各接口页的「权限要求」；[如何为应用开通云文档相关资源的权限](https://open.feishu.cn/document/faq/trouble-shooting/how-to-add-permissions-to-app)；`research/batch-records-and-permissions.md` 第 5、6 节。
-核查：同上。
+核查：同 E1。
 什么时候重核：接口返回 99991672 或 1254302 时。
 
 ### E7 · 同一个多维表格不能并发写，文档建议加延迟重试
-结论：1254291 出现在批量新增、批量删除、建表的错误码表里；概述页建议对一个多维表格同时只发一个写请求；1254291 的建议是接口之间加 0.5 到 1 秒延迟并重试。1254290、1254607、1255040 也写的是稍后重试。刚建好的资源马上访问可能因主从延迟报找不到，文档建议等几秒重试。
+结论：1254291 出现在批量新增、批量删除、建表的错误码表里，写的是「同一个数据表不支持并发调用写接口」；概述页的说法范围更大，建议对一个多维表格同时只发一个写请求。接口之间加 0.5 到 1 秒延迟并重试的建议只写在批量新增（和查询、列出字段）页，建表和批量删除页没写。1254290、1254607、1255040 写的是稍后重试（建表页没列 1255040）。刚建好的资源马上访问可能因主从延迟报找不到，文档建议等几秒重试。
 一手来源：[多维表格概述](https://open.feishu.cn/document/server-docs/docs/bitable-v1/bitable-overview)、[多维表格常见问题](https://open.feishu.cn/document/docs/bitable-v1/faq)；`research/batch-records-and-permissions.md` 第 7 节。
-核查：同上。
+核查：同 E1。
 什么时候重核：装载时重试用完的次数变多时。
 
 ### E8 · 容量够用
-结论：一个多维表格里数据表加仪表盘最多 100 个，一张表最多 300 列；基础免费版一张表 2,000 行。这次 9 张表、最多 11 列、最大一张 208 行。批量接口按请求计月调用量还是按条数计，文档没写（推断按请求）。
+结论：一个多维表格里数据表加仪表盘最多 100 个，字段最多 300 个（概述页写在「单一多维表格」的限制下，建表接口的 `fields` 上限也是 300）；基础免费版一张表原有 2,000 行，可免费再领 1.8 万行，接口错误码 1254103 写的上限是 20,000。这次 9 张表、最多 11 列、最大一张 208 行。批量接口按请求计月调用量还是按条数计，文档没写（推断按请求）。
 一手来源：[多维表格概述](https://open.feishu.cn/document/server-docs/docs/bitable-v1/bitable-overview)、[多维表格行数扩容](https://www.feishu.cn/hc/zh-CN/articles/389918352455)；`research/tables-and-fields.md` 第 5 节。
-核查：同上。
+核查：同 E1。
 什么时候重核：演示数据的表或行数变多一个量级时。
 
 ### E9 · 知识库里的多维表格，文档要求先换编号
-结论：表格地址以 `/wiki/` 开头时，文档要求先调「获取知识空间节点信息」拿 `obj_token` 当 `app_token`，要 `wiki:node:read` 一类权限。连接器那一轮实测过把节点编号直接当 `app_token` 做查询能成（feishu-connector evidence.md 的探针 P4），建表和写没测过。另：用应用身份调「创建多维表格」建出来的表格在应用自己的云空间，人要另加协作者才看得到（D1 的 C 项因此不选）。
+结论：表格地址以 `/wiki/` 开头时，文档要求先调「获取知识空间节点信息」`obj_type` 为 `bitable` 时拿 `obj_token` 当 `app_token`，要 `wiki:node:read` 一类应用权限，应用还要有那个知识空间节点的阅读权限。连接器那一轮实测过把节点编号直接当 `app_token` 做查询能成（feishu-connector evidence.md 的探针 P4），建表和写没测过。另：用应用身份调「创建多维表格」建出来的表格在应用自己的云空间，人要另加协作者才看得到（这一句是从「创建在云空间根目录」「应用身份只能指定应用创建的文件夹」推出来的，官方页面没有原话；D1 的 C 项因此不选）。
 一手来源：[新增一个数据表](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table/create) 的 `app_token` 说明、[获取知识空间节点信息](https://open.feishu.cn/document/server-docs/docs/wiki-v2/space-node/get_node)；`research/tables-and-fields.md` 第 6、7 节。
-核查：同上。
+核查：同 E1。
 什么时候重核：用节点编号调接口报表格不存在时。
 
 ### E10 · 本仓库：连接器按配置的类型严格翻单元格
@@ -72,7 +72,7 @@
 结果是 X 就改什么：
 - 节点编号建不了表（报表格不存在）→ spec「接口」第 1 节写明 `--app-token` 要填多维表格自己的编号，运维手册写怎么找到它。
 - 应用是「可编辑」时建表被拒 → 运维手册写加文档应用时选「可管理」，「代价和已知限制」加一句。
-- 新表自带空行或默认列 → 空行已由 `load` 第 4 步删；有默认列的话，第 4 节第 2 步「多出来的列不管」不用改，在假飞书里照着复现。
+- 新表自带空行或默认列 → 第 4 节第 3 步已写「每建完一张读一次它的行」，空行在第 4 步删，不用改；在假飞书里照着复现（新表带同样条数的空行），验收 2 的假飞书跟着改。有默认列的话「多出来的列不管」不用改。
 - 列序或单选选项顺序和请求不同 → 验收 2 的「列序」「选项顺序」改成按集合比，第 2 节去掉「按这个顺序」。
 - 建完马上列字段报找不到 → 这个错误码加进第 6 节的可重试清单。
 - 新加的三项权限要管理员审核 → 运维手册写明等待步骤。
@@ -81,7 +81,7 @@
 ### P2 · 批量写再读回：值和顺序
 做什么：往 `zz_probe` 批量新增 3 行：小数 0.0862、一个秒不为 0 的时刻、带逗号和换行的文本、一行只填文本列；一行里放一个不合法的值（数字列给字符串）另发一次。然后查询读回，用连接器的读法翻一遍。
 结果是 X 就改什么：
-- 读回的小数不等于 0.0862，或数字被显示格式取整 → 第 2 节小数列的格式去掉、改成不指定格式，验收 2 跟着改。
+- 读回的小数不等于 0.0862（存的值被显示格式取整）→ 数字列存不住四位小数，`std_cost` 改成文本列不行（样例是 `number`）；交 owner 定怎么办，出卡。
 - 时刻的秒被抹掉 → 不用改（演示数据的秒都是 0），在 E2 记一笔；第 2 节「秒不是 00 报错」保留。
 - 一条不合法时其余两条写进去了（部分成功）→ 第 4 节加一句：批量新增报错后本次运行直接失败，靠重跑收敛（现在的写法已经如此），在假飞书里复现部分成功，验收 8 加这一种。
 - 读回的顺序和写入顺序不同 → 不用改（已写明行序不保证）。

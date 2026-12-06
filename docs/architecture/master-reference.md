@@ -53,11 +53,11 @@
 | `features/connector-settings` | systems-config |
 | `features/feishu-connector` | connector-settings |
 | `features/write-entry` | 无 |
-| `features/morning-brief` | feishu-connector、factory-demo-data |
-| `features/maintenance-workorder` | feishu-connector、write-entry；技能包的格式跟 morning-brief 定的走 |
+| `features/morning-brief` | feishu-connector、factory-demo-data；验收 15 到 18 的真跑另要 factory-demo-feishu-load |
+| `features/maintenance-workorder` | feishu-connector、write-entry；技能包的格式跟 morning-brief 定的走；验收 11 到 16 的真跑另要 factory-demo-feishu-load |
 | `features/feishu-approval` | feishu-connector |
 | `features/fix-replay-delivery-status` | 无 |
-| `features/factory-demo-feishu-load` | feishu-connector、factory-demo-data；晨报验收 15 到 18 和保养工单验收 11 到 16 的真跑等它 |
+| `features/factory-demo-feishu-load` | feishu-connector、factory-demo-data；实现要用 morning-brief 的配置样例 |
 
 ## 以后再说
 这一节记说好以后回来做的事，每条一行，格式是：什么事 · 谁做 · 什么时候做或挡着什么 · 出处。挡着上线的事，第三栏写「挡上线」，`--status` 会单独列出来。
