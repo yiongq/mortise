@@ -94,3 +94,7 @@
 单点核对：2bde98e8 · 原评审看了 c0032323..2bde98e8 的 decisions「owner 原话」、spec 限制、一页「要你定的」和「开放问题」、plan、log，以及 spec 页头（仍是 draft、没有 Approved）· 通过
 单点核对：503e35ee · 原评审看了 2bde98e8..503e35ee 的 spec 基线说明和先后那条、plan、log、总参考那一行，对照 c5f23aa9 上的代码和 5ec3c31a..c5f23aa9 的代码差异 · 通过
 - 单点核对的小建议（spec「接口」开头那句没写飞书回调的请求体上限）· 不修：不影响结论，log 已写全
+
+## 实施 · 2026-12-06
+- owner 批了 ready：选了「approval-decision-channel 改 ready」。owner 在主会话的选择题里点选这一项，不是逐字打的，由主会话转达。题目和两个选项照实写进了 spec 页头的 Approved 行。之前那句「都按这个办」没点名这份 spec，不算批准。
+- 改 ready 前核过基线：spec 以 c5f23aa9 为基线，见上一条实施记录。这个分支和 c5f23aa9 合并不冲突，相对 5ec3c31a 只改了 `docs/`。

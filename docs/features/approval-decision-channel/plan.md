@@ -1,7 +1,7 @@
 # approval-decision-channel · plan
 ## 当前 / 需要你
-当前：spec 是 draft，挑刺评审、可测性试译、独立评审已做，处置记在 log.md；D1 到 D3 owner 已按推荐定（2026-12-06），P4 之后 D3 又确认选 A，D1 也再次确认保持 A；等 owner 点名批 ready。feishu-approval 的实现（PR 18）已合进 `main`（c5f23aa9），批 ready 后实现从 `main` 另开分支。
-需要你：回一句点名这份 spec 的话，比如「approval-decision-channel 改 ready」（「都按这个办」没点名这份 spec，不算批准）。
+当前：spec 已批 ready（2026-12-06），挑刺评审、可测性试译、独立评审已做，处置记在 log.md；D1 到 D3 owner 已按推荐定（2026-12-06），P4 之后 D3 又确认选 A，D1 也再次确认保持 A；feishu-approval 的实现（PR 18）已合进 `main`（c5f23aa9），批 ready 后实现从 `main` 另开分支。
+需要你：决定推送和开 PR（这个分支只改了文档，先合进 `main`）；合进去之后，实现从 `main` 另开分支，从步骤 1 起。
 ## 步骤
 - [ ] 1. 写复现的失败测试：P1 的三条路和 P2 的「访问令牌走完公司登录」都还能批，用例名带「复现」和验收号（验收 1、2、6、14）
 - [ ] 2. 去掉 `POST /api/v1/approvals/{id}/decision` 路由和它的日志标签（验收 1、2、3、4）
