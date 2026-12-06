@@ -165,3 +165,4 @@ Changes: 00-baseline（§接口）；maintenance-workorder（§2. 配置样例�
 - 2026-12-06 · 给你看的一页、接口第 5、6 节、新增第 7 节、规矩、新增验收 16 · 新增机制，owner 点名「E1、E2 都选 A」（即 D4、D5）：D2 的代价写少了，调用者令牌租户（`parseRequestConfig` 不许它映射成 Casdoor 组织）配不了公司账号登录。D4 写明这类租户只能在飞书批，放开这条限制记进「不做」；D5 新增启动检查，`pageOnly` 的工具在没有公司账号登录的租户里也会起单时，服务起不来 · PR yiongq/mortise#22
 - 2026-12-06 · 页头 Changes、接口第 6 节 · 加范围：owner 在主会话的选择题里点选「approval-decision-channel 带上技能话术改飞书批和示例配置加飞书审批」（选项说明：保养工单照已验过的样子先收口，它的 spec 正文不动；技能文字和 `examples/systems.json` 由本 PR 一起改，页头标明改了那份的哪几节），由主会话转达 · PR yiongq/mortise#23
 - 2026-12-06 · 验收 12 · 跑法从 Claude Code 改成 Codex 桌面版：owner 在主会话的选择题里点选「approval-decision-channel 验收 12 改成在 Codex 里跑」（选项说明：Codex 桌面版里由主会话操作、owner 旁观；要先在 owner 的 Codex 配置里加 Mortise 连接并链接技能目录，到时逐条问），由主会话转达 · PR yiongq/mortise#23
+- 2026-12-07 · 接口第 6 节（技能话术） · 澄清，行为不变：写操作约定「pending」一行写明审批链接是 Mortise 的只读审批页、不是飞书审批，免得回复把链接叫成飞书审批；owner 在验收时提出（「可以，算验收」那次的待定，经主会话转达） · PR yiongq/mortise#23
