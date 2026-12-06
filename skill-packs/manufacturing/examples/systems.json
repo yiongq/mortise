@@ -121,11 +121,21 @@
               { "name": "site", "column": "site", "type": "text" },
               { "name": "maintenance_wo", "column": "maintenance_wo", "type": "text" },
               { "name": "asset_id", "column": "asset_id", "type": "text" },
-              { "name": "type", "column": "type", "type": "text" },
+              {
+                "name": "type",
+                "column": "type",
+                "type": "select",
+                "options": ["故障维修", "计划保养"]
+              },
               { "name": "description", "column": "description", "type": "text" },
               { "name": "opened_date", "column": "opened_date", "type": "date" },
               { "name": "closed_date", "column": "closed_date", "type": "date" },
-              { "name": "status", "column": "status", "type": "text" },
+              {
+                "name": "status",
+                "column": "status",
+                "type": "select",
+                "options": ["待处理", "处理中", "已完成"]
+              },
               { "name": "technician", "column": "technician", "type": "text" },
               { "name": "close_out_note", "column": "close_out_note", "type": "text" },
               { "name": "source_ref", "column": "source_ref", "type": "text" }
