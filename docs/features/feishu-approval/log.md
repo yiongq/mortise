@@ -1022,3 +1022,60 @@ return rows[0]!.status
 ```
 ```
 （M94 重新登记：删掉这个分支）
+
+## 评审 · 2026-12-06 · 审过 8c8a672
+结论：通过    评审：第 2 轮，增量：只看 27edfd7..8c8a672（作者的 3049914、7c35c72、11e4332；8c8a672 只是第 1 轮的 log.md）。对照 spec、安全、突变三个视角合在一轮，由一个新上下文的 Opus 子 agent（Opus 5.5，claude-opus-5-5）做，没看作者的对话；读了第 1 轮记录、增量 diff、spec、0001/0003 迁移、`tests/core/web-migration.pg.test.ts`、`tests/core/approval-sync-worker.test.ts`、新的 `tests/server/feishu-approval-wiring.test.ts`、`packages/server/src/cli/worker.ts`、D5 决策卡。在 8c8a672 的临时 worktree 里重打突变、跑全量 `pnpm test`（沙箱外，75 个文件 1144 个用例全绿）。spec 改动核下来是澄清不是放宽：`0003` 不另加策略，租户隔离仍由 `0001` 不带 TO 的 `tenant` 策略（FORCE RLS）管住 `biz_worker`，M104 证明验收 24「读不到别的租户的行」仍由测试守着；回退段只是把漏掉的步骤补全，不涉及新机制，不用 owner 另批。未开自动合并：还没有 PR，合并留给 owner
+突变：重打第 1 轮存活的 14 个（M18、M40、M90、M28、M29、M30、M41、M42、M43、M33、M46、M44、M100、M34），另复核作者引用的 M12，全部变红；对增量新出 3 个（M104–M106，都针对 `0003`），首跑全部变红，存活 0；3 个都登记在下面。wiring 测试的代理池只替换启动时的角色查询，其余查询原样走 PGlite，M28/M29/M30/M41/M42/M43 都在它上面变红，不是空心。
+发现：
+- [blocker] 后台进程判「已决定」时漏掉 `denied`，全量测试照样全绿（第 1 轮） · 证据：本轮在 8c8a672 重打 M18、M40、M90，`tests/server/feishu-approval.core.test.ts`「feishu-approval 验收 10: 决定后同步结果、过期不再同步」变红（加了经回调拒绝的单，过期后断言调用数仍是 sent + 3） · 已修 3049914
+- [major] `tests/core/web-migration.pg.test.ts` 在真 Postgres 上会红（第 1 轮） · 证据：本轮在 PGlite 上照第 1 轮方法复现：只跑 0001 建库，以 `biz_owner` 用同一组 `pg_class` / `pg_policies` / `pg_roles` 查询拍快照，再跑 0002、0003 后重拍；用 HEAD 的 0003 两次快照相等，换回 27edfd7 的 0003 则不等。列级 GRANT 记在 `pg_attribute.attacl`，不进被比较的 `relacl`。本机没有 Docker，没跑真 `pnpm test:pg` · 已修 3049914
+- [major] 生产入口的接线全无测试（第 1 轮） · 证据：本轮重打 M28、M29、M30、M41、M42、M43，`tests/server/feishu-approval-wiring.test.ts`「feishu-approval 验收 1、6: 真起的服务和后台进程接上了同步和回调」全部变红；待批单用不带 `approvalSync` 的 governance 建，同步行只可能来自 serve 自己的决定 · 已修 7c35c72
+- [major] 「迁移和回退」写得不全（第 1 轮） · 证据：本轮在 PGlite 上照 spec 新写的步骤实跑：HEAD 建库后用只含 0001、0002 的目录跑 `migrate` 报 `applied migration was deleted`；以 `biz_owner` 执行 spec 写的 REVOKE 和删 `biz.schema_migrations` 那一行后，旧目录 `migrate` 返回 `[]`，`biz_worker` 对 `status` 已无 SELECT 权，再用 HEAD 目录前滚只重跑 0003 且成功。runbook 回退段写法一致 · 已修 3049914
+- [major] 验收 15「长度按字符数」测不出来（第 1 轮） · 证据：本轮重打 M33、M46，`tests/server/feishu-approval-config.test.ts` 新用例 `FEISHU_APPROVAL_CALLBACK_KEY=🔑×16` 变红 · 已修 7c35c72
+- [建议] Markdown 转义集只测了一部分（第 1 轮 M44） · 证据：本轮重打 M44，`tests/connectors/feishu-approval.test.ts`「feishu-approval 验收 3: 摘要转义 Markdown 符号、拆开网址；表单不加反斜杠」变红 · 已修 7c35c72
+- [建议] 10 秒单次请求上限没测（第 1 轮 M45） · 证据：存活突变 M45 · 不修：只算建议，没有它时请求仍受后台进程截止时间（`leaseMs/2`）约束
+- [建议] 验收 25 的测试没测宽限期（第 1 轮） · 无证据 · 不修：宽限期由验收 11「过期加 60 秒前不发终止，之后才发」守着，本轮复核 M12 在它上面变红
+- [建议] `deferExpire` 读库出错时放行（第 1 轮，安全） · 无证据 · 不修：要多假设那一刻数据库出错且决定事务跨过期，在「防谁」之外
+- [建议] 0003 的 `worker_read` 策略多余（第 1 轮） · 证据：等价突变 M88；3049914 已删该策略，本轮 M104 证明隔离仍有测试守着 · 已修 3049914
+- [建议] HTTP 层 64 KiB 上限没单测（第 1 轮 M74） · 证据：等价突变 M74（已撤销） · 不修：`readCallback` 解密前照样按 64 KiB 拒，应答相同
+- [建议] 名单上限差一（第 1 轮 M34） · 证据：本轮重打 M34，新用例「名单正好 200 条可以」变红 · 已修 11e4332
+- [建议] 找决定人时去掉租户过滤（第 1 轮 M52） · 证据：存活突变 M52 · 不修：要多假设同一对 issuer + sub 在两个租户各有一条且 `feishuUserId` 不同
+- [建议] `notify` 成功时存整个 `data`（第 1 轮 M58） · 证据：存活突变 M58 · 不修：只算建议，要多假设飞书的 `data` 里带敏感内容
+- [建议] D5 决策卡「选错难退吗」还写着「回退时收回权限即可」，和改过的 spec「迁移和回退」不一致：只撤权限，旧版本的 `db:migrate` 仍会因 `schema_migrations` 里的 0003 行拒绝执行（本轮新发现） · 证据：上面第 4 条的 PGlite 实跑；`docs/features/feishu-approval/decisions.md` D5 · 不修：只算建议，决策卡记的是当时的取舍，回退步骤以 spec「迁移和回退」和 runbook 为准
+
+### 突变 M104 · feishu-approval 验收 24 · 门禁 test
+文件：packages/core/migrations/0003_worker_approval_status.sql
+原文：
+```
+GRANT SELECT (tenant_id, id, status, expires_at) ON biz.approvals TO biz_worker;
+```
+改成：
+```
+GRANT SELECT (tenant_id, id, status, expires_at) ON biz.approvals TO biz_worker;
+CREATE POLICY worker_read ON biz.approvals FOR SELECT TO biz_worker USING (true);
+```
+（被杀：验收 24 用别的租户读到一行）
+
+### 突变 M105 · feishu-approval 验收 24 · 门禁 test
+文件：packages/core/migrations/0003_worker_approval_status.sql
+原文：
+```
+GRANT SELECT (tenant_id, id, status, expires_at) ON biz.approvals TO biz_worker;
+```
+改成：
+```
+GRANT SELECT (tenant_id, id, status, expires_at, args) ON biz.approvals TO biz_worker;
+```
+（被杀）
+
+### 突变 M106 · feishu-approval 验收 11 · 门禁 test
+文件：packages/core/migrations/0003_worker_approval_status.sql
+原文：
+```
+GRANT SELECT (tenant_id, id, status, expires_at) ON biz.approvals TO biz_worker;
+```
+改成：
+```
+GRANT SELECT (tenant_id, id, status) ON biz.approvals TO biz_worker;
+```
+（被杀：验收 11 两条、验收 24）
