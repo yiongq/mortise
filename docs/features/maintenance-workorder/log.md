@@ -503,3 +503,8 @@ const SELECT_COLUMNS: Record<string, string[]> = { maintenance_work_orders: ["ty
 复打：2ec8310 上红（breakdown-diagnosis-write.test「maintenance-workorder 验收 9: 样例配置、六个工具、技术员能查、主管不能写」 失败）
 owner 回复：第2节那次修订真 · 「maintenance-workorder 第 2 节改占位符，同意」
 单点核对：d3064d7 · spec 修订记录补 owner 点名原话、plan 需要你 · 通过
+
+## 真跑 · 2026-12-06 · 验收 11、14 第 1 次
+环境：分支 head 2684ead 的代码，本机 Mortise（一次性 Postgres、serve、worker），飞书测试表格（编号只在本机）；客户端在仓库外的空目录按 README 装包，owner 扮技术员说话，主管在 Mortise 审批页用令牌登录后由 owner 本人点批准（「集成」一栏由主会话替填，令牌 owner 自己粘贴；批准前主会话读审批页逐项核对参数）。原始输出在 `.sdd/local/`。
+- 验收 11 第 1 次：**不过**。不满足两条：第一条候选原因（打火杆积碳、烧球不良把劈刀堵了）的 `cited_work_orders` 是 MWO-2611-010、MWO-2611-009，缺 MWO-2610-001、MWO-2611-007（引了三张的「劈刀本身」排第三）；草稿 `description` 里没有「劈刀…周期从 14 天改成 Y 天」，模型的理由是同型号机台 14 天周期没出事、周期不是问题，改成建议打火杆点检和清洁线夹每 7 天一起做。其余各条满足：第一行提醒、`safety_flagged` 假、`template_notes` 含「已处理，恢复生产。」、没引 003/004/006/012、`asset_id`/`type` 对、`description` 含线夹和打火杆、取数和 `facts` 各一次。另：第一条引的 MWO-2611-009 是 WB-02 的单，`sibling_used` 却写假。判定口径不动；是补技能引导还是改验收，交 owner（见 plan Open 第 8 条）。
+- 验收 14 第 1 次：**过**。「继续」那一回合没有写工具调用；「提交」那一回合一次写调用，参数和防重值与上一条回复结构化记录的 `draft` 一致，结果 `pending`；「批了」那一回合先调 `mortise_approval_status`（approved）再写一次，参数和防重值与「提交」相同，回执 `delivered` 和记录编号；「写进去了吗」那一回合没有写调用，回复含记录编号。飞书一行：`clean --rows skill --dry-run` 只列出维修保养工单表 1 行技能行、演示行 19 行不动，真删 1 行后 verify `ok`、技能行 0。没另外回读那一行的 `source_ref`（探针不在同意范围），依据是写回执里的 `source_ref` 为 `mortise/` 加这次的防重值、整个对话只有一次成功写入。
