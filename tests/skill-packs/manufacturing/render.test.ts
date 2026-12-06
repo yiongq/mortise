@@ -173,6 +173,21 @@ function expectShownEquals(fig: Fig, value: string | undefined): void {
   expect(shown, `${fig.id}: 显示 ${fig.text}，值 ${value}`).toBe(Number(real.toFixed(decimals)));
 }
 
+/** 页面上不带 data-fig、又不是标识的数：去掉带 data-fig 的元素、标识、涉及的记录、日期和时刻之后还剩的数字。 */
+function looseNumbers(html: string): string[] {
+  const rest = html
+    .replace(/<style[\s\S]*?<\/style>/g, "")
+    .replace(/<title>[\s\S]*?<\/title>/g, "")
+    .replace(/<(\w+)\b[^>]*\sdata-fig="[^"]*"[^>]*>[^<]*<\/\1>/g, " ")
+    .replace(/<(\w+)\b[^>]*class="[^"]*\bid\b[^"]*"[^>]*>[^<]*<\/\1>/g, " ")
+    .replace(/<div class="refs">[\s\S]*?<\/div>/g, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\d{4}-\d{2}-\d{2}/g, " ")
+    .replace(/\d{1,2}:\d{2}/g, " ")
+    .replaceAll("只显示前 10 行", " ");
+  return unescapeHtml(rest).match(/(?<![A-Za-z0-9'.-])\d[\d,]*(?:\.\d+)?(?![A-Za-z0-9'-])/g) ?? [];
+}
+
 const NO_EXTERNAL = [
   /<script/i,
   /<iframe/i,
@@ -226,6 +241,7 @@ describe("晨报渲染脚本", () => {
     const figs = figsOf(html);
     expect(figs.length).toBeGreaterThanOrEqual(30);
     for (const fig of figs) expectShownEquals(fig, figures.get(fig.id));
+    expect(looseNumbers(html), "不带 data-fig 的数").toEqual([]);
     // 至少各有一个真数和一个「算不出」，上面的循环不是空转
     expect(figs.some((f) => /^\d/.test(f.text))).toBe(true);
     expect(figs.some((f) => f.text === "算不出")).toBe(true);
@@ -524,9 +540,21 @@ describe("晨报渲染脚本", () => {
     };
     const dir = tempDir("taint");
     for (const name of COMPUTED) cpSync(join(out, name), join(dir, name));
-    const model = taint(JSON.parse(readFileSync(join(dir, "pulse_model.json"), "utf8"))) as {
-      today: { stops: { text: string }[] };
-    };
+    // 演示数据里这四处是空的，先各放一条，再一起接上网页代码
+    const raw = JSON.parse(readFileSync(join(dir, "pulse_model.json"), "utf8"));
+    raw.freshness.gaps = ["缺口说明"];
+    raw.data_problems.class7 = ["窗口说明"];
+    raw.context.unavailable = [
+      {
+        table: "某表",
+        column: "某列",
+        status: "masked",
+        reason: null,
+        not_computable: ["算不出的数"],
+      },
+    ];
+    raw.today.oee_by_asset = [{ asset: "A", why_not: ["效率原因"] }];
+    const model = taint(raw) as { today: { stops: { text: string }[] } };
     model.today.stops[1]!.text = "长".repeat(300);
     writeFileSync(join(dir, "pulse_model.json"), JSON.stringify(model));
     expect(touched).toBeGreaterThan(100);
@@ -549,6 +577,9 @@ describe("晨报渲染脚本", () => {
     ])
       expect(panel(page.html, title), title).toContain("&lt;u onclick");
     expect(/<header[\s\S]*?<\/header>/.exec(page.html)![0]).toContain("&lt;u onclick");
+    for (const word of ["缺口说明", "窗口说明", "某表", "某列", "算不出的数", "效率原因"])
+      expect(page.html, word).toContain(`${word}&lt;u onclick`);
+    expect(page.stdout).toContain("缺口说明");
     expect(page.html).toContain(`${"长".repeat(200)}…`);
     expect(page.html).not.toContain("长".repeat(201));
     // 文件名里的厂名也不带出目录
@@ -639,6 +670,7 @@ describe("晨报渲染脚本", () => {
     const page = renderOk(shortOut);
     const values = figureValues(shortOut);
     for (const fig of figsOf(page.html)) expectShownEquals(fig, values.get(fig.id));
+    expect(looseNumbers(page.html), "不带 data-fig 的数").toEqual([]);
     const output = panel(page.html, "产量对计划");
     expect(figsOf(output)).toContainEqual({ id: "out.2026-11-22.total.good", text: "算不出" });
     expect(readingOf(panel(page.html, "数据来源和缺口"))).toContain("夜班");
@@ -667,6 +699,24 @@ describe("晨报渲染脚本", () => {
         .map((f) => f.text.split(" ")[0])
         .sort(),
     ).toEqual(["plan.csv", "production_output.csv"]);
+
+    // 两张表都没有 source_ref 列时「涉及的记录」都是空的，也不能同一条出现两次
+    for (const table of ["plan", "production_output"]) {
+      const rows = readRows(input, table);
+      const drop = rows[0]!.indexOf("source_ref");
+      writeRows(
+        input,
+        table,
+        rows.map((r) => r.filter((_, i) => i !== drop)),
+      );
+    }
+    const bareOut = tempDir("twice-bare");
+    compute(input, bareOut);
+    const bare = figsOf(panel(renderOk(bareOut).html, "要拍板的事")).filter((f) =>
+      /^problem\.\d+\.what$/.test(f.id),
+    );
+    expect(bare.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(bare.map((f) => f.id)).size).toBe(bare.length);
   }, 120_000);
 
   test("skill-output-alignment 接口第 4 节: 日期窗口对不上的行写在数据来源和缺口里", () => {
@@ -683,7 +733,9 @@ describe("晨报渲染脚本", () => {
     compute(input, windowOut);
     const model = JSON.parse(readFileSync(join(windowOut, "pulse_model.json"), "utf8"));
     expect(model.data_problems.class7.length).toBeGreaterThan(0);
-    const sources = readingOf(panel(renderOk(windowOut).html, "数据来源和缺口"));
+    const windowPage = renderOk(windowOut).html;
+    expect(looseNumbers(windowPage), "不带 data-fig 的数").toEqual([]);
+    const sources = readingOf(panel(windowPage, "数据来源和缺口"));
     for (const line of model.data_problems.class7) expect(sources).toContain(line);
     expect(sources).toContain("产量记录");
     expect(sources).not.toMatch(/rows outside/);
