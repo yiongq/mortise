@@ -108,6 +108,3 @@ brief-output/
 - `shared/scripts/mortise_fetch.py`
 - `skills/morning-plant-pulse/scripts/mortise_fetch.py`
 - `skills/morning-plant-pulse/reference/brief-page.md`
-- `skills/breakdown-diagnosis/scripts/facts.py`（保养工单那份 spec 的）
-- `skills/breakdown-diagnosis/scripts/draft.py`
-- `skills/breakdown-diagnosis/scripts/mortise_fetch.py`
