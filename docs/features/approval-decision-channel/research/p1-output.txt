@@ -1,0 +1,10 @@
+P1a 200 approved
+P1b 403 self_approval
+P1c 303 true 303 approved
+P1d 200 approved
+ ✓ |unit| tests/server/zz-probe-decision.test.ts > P1a 路 1：平台凭证 + 审批人的调用者令牌，REST 一次调用批掉别人的单 14ms
+ ✓ |unit| tests/server/zz-probe-decision.test.ts > P1b 路 1 的边界：自己发起的单 REST 批不了 2ms
+ ✓ |unit| tests/server/zz-probe-decision.test.ts > P1c 路 3：同一个调用者令牌，不用浏览器走令牌登录 → 详情页 → 批准 15ms
+ ✓ |unit| tests/server/zz-probe-decision.test.ts > P1d 路 2：集成的服务账号角色是审批人时，只凭平台凭证（不带调用者令牌）就能批 2ms
+      Tests  4 passed (4)
+5ec3c31a
