@@ -1,4 +1,5 @@
 /** A stand-in for Feishu, passed to createFeishuConnector as `fetch`. It records every request. */
+import { createCipheriv, createHash, randomBytes } from "node:crypto";
 
 export const TOKEN_URL = "https://accounts.feishu.cn/oauth/v3/token";
 export const SECRET = "SENTINEL-secret-9f3a";
@@ -114,4 +115,22 @@ export function createFakeFeishu() {
       api = handler;
     },
   };
+}
+
+/** A success from the approval center; `data` as Feishu would put it. */
+export function approvalOk(data: Record<string, unknown> = {}, logId?: string): Response {
+  return json({ code: 0, msg: "success", data }, logId === undefined ? {} : { logId });
+}
+
+/**
+ * A quick-approval callback body as Feishu sends it: the JSON text of the fields, encrypted with
+ * AES-256-CBC under SHA-256 of `key`, the IV in front, as `{"encrypt": ...}`. `rawJson` is the
+ * plain text as is, so a test can put in a number JSON.parse cannot hold exactly.
+ */
+export function sealedCallback(key: string, fields: Record<string, unknown> | string): Uint8Array {
+  const plain = typeof fields === "string" ? fields : JSON.stringify(fields);
+  const iv = randomBytes(16);
+  const cipher = createCipheriv("aes-256-cbc", createHash("sha256").update(key).digest(), iv);
+  const sealed = Buffer.concat([iv, cipher.update(plain, "utf8"), cipher.final()]);
+  return new TextEncoder().encode(JSON.stringify({ encrypt: sealed.toString("base64") }));
 }
