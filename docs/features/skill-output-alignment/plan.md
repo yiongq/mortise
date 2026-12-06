@@ -2,7 +2,7 @@
 
 ## 当前 / 需要你
 当前：spec 已 ready（2026-12-06），等依赖：morning-brief、maintenance-workorder 两份都改成 implemented 之后才开工。
-需要你：把这份只含文档的 spec 分支合进 `main`（推送和开 PR 由主会话来问你）。实现不用你做什么，等依赖。
+需要你：合 PR yiongq/mortise#24（这份只含文档的 spec）。实现不用你做什么，等依赖。
 
 ## 步骤
 - [x] 1. 读上游原文和两份旧 spec，起草 spec、决策卡、evidence，新上下文评审一遍
@@ -10,7 +10,7 @@
   - [x] 2.1 owner 回 D1 到 D3 和档位，原话记进 decisions.md，按选择改 spec
   - [x] 2.2 owner 定页头的写法（沿用现有写法，不开逐条替换模块）
   - [x] 2.3 owner 看过两项自定，点名改 ready（2026-12-06「skill-output-alignment 改 ready」）
-- [ ] 3. 等依赖：morning-brief、maintenance-workorder 两份都改成 implemented（后一份的实现现在在草稿 PR yiongq/mortise#16）
+- [ ] 3. 等依赖：morning-brief、maintenance-workorder 两份都改成 implemented（后一份的实现 2026-12-06 已合进 main，Status 还是 ready）
 - [ ] 4. 样式文件 `shared/scripts/page_style.css` 和拷贝，出处行、`NOTICE`；先写验收 9 的测试
 - [ ] 5. 渲染脚本 `render_page.py`：先写验收 1 到 8 的测试，看它红再写；`pulse_compute.py` 里几处英文整句改成中文、补拖期天数和逐条停机分钟两类 figures 行，晨报已有的测试要是断言了这些英文，写一行「测试改动」
 - [ ] 6. 改 `brief-page.md`、晨报 `SKILL.md`、`compute-engine.md`、包 README（晨报不再写 Markdown，流程四步）
@@ -25,5 +25,5 @@
 
 ## Open
 1. 页头的写法：已定。owner 2026-12-06 同意沿用仓库里已有的不写类别的写法，不开逐条替换模块，不动门禁文件（decisions.md D4）。
-2. maintenance-workorder 的 `Changed by` 这一行加在 main 上的版本里；它的实现分支合进来时页头可能要手工合一下。什么时候定：那个 PR 合并时，由合并的会话处理。
-3. 这份对照的是 `maintenance-workorder-impl` 分支上的 spec。什么时候定：那个分支合进 main 时再核一遍「接口」第 5 节和验收 11。
+2. maintenance-workorder 页头的 `Changed by` 行：已定。它的实现 2026-12-06 合进 main（yiongq/mortise#16），合最新 main 进本分支时没有冲突，这一行还在。
+3. 对照的 maintenance-workorder 版本：已定。合进 main 后重核过，对得上（spec「开放问题」第 3 条和修订记录）。
