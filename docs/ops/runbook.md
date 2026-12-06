@@ -38,7 +38,7 @@
 
 换密钥：换环境变量、重跑第 5 步、重启。换之前发出的待办和卡片在飞书里按同意会被拒，要去审批页批。
 
-回退：先从系统配置文件删掉 `feishuApproval` 再回退代码；发件箱里没发完的 `approval_sync.` 行想干净就先标成 `failed`；飞书里留下的单子在飞书审批后台手动处理。
+回退：先从系统配置文件删掉 `feishuApproval` 再回退代码；旧代码的 `db:migrate` 会因为已执行的 `0003` 不在目录里报 `applied migration was deleted`，要跑它之前以 `biz_owner` 撤掉 `0003` 给 `biz_worker` 的四列 `SELECT` 权限、删掉 `biz.schema_migrations` 里 `0003_worker_approval_status.sql` 那一行；发件箱里没发完的 `approval_sync.` 行想干净就先标成 `failed`；飞书里留下的单子在飞书审批后台手动处理。
 
 ### 改飞书的设置之前
 
