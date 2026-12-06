@@ -1079,3 +1079,7 @@ GRANT SELECT (tenant_id, id, status, expires_at) ON biz.approvals TO biz_worker;
 GRANT SELECT (tenant_id, id, status) ON biz.approvals TO biz_worker;
 ```
 （被杀：验收 11 两条、验收 24）
+
+## 实施 · 2026-12-06 · CI 的 pg job 补一处
+- CI 第一次跑 `test:pg`（PR yiongq/mortise#18）挂在 `tests/core/storage.pg.test.ts`「01 验收 11: 运行权限逐列严格匹配存储表，跨租户外键被拒」：它逐列钉死各角色的权限，没算 `0003` 给 `biz_worker` 的四列 `SELECT`。本机没有 Docker，实现时没跑到这条。
+- 测试改动：tests/core/storage.pg.test.ts · 01 验收 11 · `biz_worker` 在 `biz.approvals` 上多允许 `tenant_id`、`id`、`status`、`expires_at` 四列的 `SELECT`（spec 接口第 3 节和验收 24 要求的），其余列和其余权限照旧逐列判否，没放宽别的
