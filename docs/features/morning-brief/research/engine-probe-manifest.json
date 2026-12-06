@@ -1,0 +1,2 @@
+{"roles":{"production_output.csv":"output","production_work_orders.csv":"work_orders"},
+ "columns":{"output":{"work_order":"production_wo"},"work_orders":{"work_order":"production_wo"}}}
