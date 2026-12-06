@@ -17,7 +17,7 @@
 什么时候重核：读出的值翻不成配置的类型时。
 
 ### E3 · 批量新增一次最多 1,000 条
-结论：`POST .../records/batch_create`，请求体 `{ records: [{ fields }] }`，一次最多 1,000 条。文本写字符串，数字写数字，单选写选项名，日期写毫秒时间戳。概述页写批量接口「全部成功或者失败，不存在部分成功」，接口页没写，没实测；返回顺序是否等于请求顺序，文档没写。单选写一个表里没有的选项名不报错，会自动给表加这个选项。另有查询参数 `ignore_consistency_check`（默认 false），这份不用。有 `client_token` 参数，批量时的行为没实测过。权限 `base:record:create`，50 次/秒。
+结论：`POST .../records/batch_create`，请求体 `{ records: [{ fields }] }`，一次最多 1,000 条。文本写字符串，数字写数字，单选写选项名，日期写毫秒时间戳。概述页写批量接口「全部成功或者失败，不存在部分成功」，接口页没写；探针 P2 实测过一次：一批里有一个坏值时整批没写进去（别的失败情形没测）。返回顺序是否等于请求顺序，文档没写（P2 那一次是相同的，不当保证）。单选写一个表里没有的选项名不报错，会自动给表加这个选项。另有查询参数 `ignore_consistency_check`（默认 false），这份不用。有 `client_token` 参数，批量时的行为没实测过。权限 `base:record:create`，50 次/秒。
 一手来源：[新增多条记录](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table-record/batch_create)；`research/batch-records-and-permissions.md` 第 1 节。
 核查：同 E1。
 什么时候重核：批量新增返回的条数和请求对不上时。
@@ -53,7 +53,7 @@
 什么时候重核：演示数据的表或行数变多一个量级时。
 
 ### E9 · 知识库里的多维表格，文档要求先换编号
-结论：表格地址以 `/wiki/` 开头时，文档要求先调「获取知识空间节点信息」`obj_type` 为 `bitable` 时拿 `obj_token` 当 `app_token`，要 `wiki:node:read` 一类应用权限，应用还要有那个知识空间节点的阅读权限。连接器那一轮实测过把节点编号直接当 `app_token` 做查询能成（feishu-connector evidence.md 的探针 P4），建表和写没测过。另：用应用身份调「创建多维表格」建出来的表格在应用自己的云空间，人要另加协作者才看得到（这一句是从「创建在云空间根目录」「应用身份只能指定应用创建的文件夹」推出来的，官方页面没有原话；D1 的 C 项因此不选）。
+结论：表格地址以 `/wiki/` 开头时，文档要求先调「获取知识空间节点信息」`obj_type` 为 `bitable` 时拿 `obj_token` 当 `app_token`，要 `wiki:node:read` 一类应用权限，应用还要有那个知识空间节点的阅读权限。连接器那一轮实测过把节点编号直接当 `app_token` 做查询能成（feishu-connector evidence.md 的探针 P4）；这份的探针 P1、P2 实测过列出数据表、建表、批量新增也能成，删行还没测（P3）。另：用应用身份调「创建多维表格」建出来的表格在应用自己的云空间，人要另加协作者才看得到（这一句是从「创建在云空间根目录」「应用身份只能指定应用创建的文件夹」推出来的，官方页面没有原话；D1 的 C 项因此不选）。
 一手来源：[新增一个数据表](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table/create) 的 `app_token` 说明、[获取知识空间节点信息](https://open.feishu.cn/document/server-docs/docs/wiki-v2/space-node/get_node)；`research/tables-and-fields.md` 第 6、7 节。
 核查：同 E1。
 什么时候重核：用节点编号调接口报表格不存在时。
@@ -99,7 +99,7 @@
 - 时刻：写 `1795997737000`（秒是 37），读回同一个数，秒没被抹掉。
 - 文本：带逗号和换行的原样读回，形状是 `[{"text": …, "type": "text"}]`，连接器的 `cell` 认这个形状；单选读回是字符串，数字和日期读回是数字，都合连接器的读法。
 - 只填文本列的那一行：没填的 3 列在读回的 `fields` 里没有这几个键。
-- 一批 3 行里第 2 行的数字列给字符串：`code` 1254061（`NumberFieldConvFail`），HTTP 200；之后查询还是 3 行，同批另外两行没写进去。批量新增是全成或全败，E3 那句「没实测」可以去掉。1254061 不在可重试清单里，按「其它 `code`」退出码 13，不用改。
+- 一批 3 行里第 2 行的数字列给字符串：`code` 1254061（`NumberFieldConvFail`），HTTP 200；之后查询还是 3 行，同批另外两行没写进去。这一种失败是整批不写，E3 已照此改；别的失败情形没测，不推到「一律全成或全败」。1254061 不在可重试清单里，按「其它 `code`」退出码 13，不用改。
 - 对照上面的分支：都落在不用改的一支。
 - 原始输出：本机 `.sdd/local/walkthrough/factory-demo-feishu-load/probe-p2-*.json`（不进仓库）。
 
