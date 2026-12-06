@@ -16,6 +16,7 @@
 - [maintenance-workorder](features/maintenance-workorder/spec.md) · ready · 做阶段 1 的第二个技能「故障诊断并起草保养工单」。设备停了，用户跟 AI 说哪台、什么症状，AI 经 Mortise 读这台设备和同型号设备的维修历史、停机… · 需要你：无。spec 2026-12-06 批了 ready；实现要等晨报那份的实现合进 main，和「演示数据装进飞书」那份…
 - [morning-brief](features/morning-brief/spec.md) · ready · 做第一个技能「晨报」，同时定下仓库里放技能包的格式（保养工单那份照着用）。工厂主管说「出一下昨天的晨报」，AI 经 Mortise 按他本人的权限读产线数据，… · 需要你：—
 - [restore-hooks-ci](features/restore-hooks-ci/spec.md) · implemented · 把搬迁时拿掉的两道自动检查补回来。一道在提交时跑（钩子）：格式、lint、类型检查、spec-check、提交信息格式，几秒钟。一道在 GitHub 上跑（C… · 需要你：合 PR yiongq/mortise#2（改了门禁文件，不开自动合并）；临时分支 `tmp-ci-red-check…
+- [skill-output-alignment](features/skill-output-alignment/spec.md) · draft · 把晨报和保养工单两个技能的产出改成上游 Claude for Manufacturing 的样子。晨报不再让模型手写一份 Markdown，改成由技能自带的脚… · 需要你：回 3 张决策卡（D1 页面由脚本出还是模型写；D2 保养工单要不要也出页面；D3 这份和两份旧 spec 谁先收口）…
 - [systems-config](features/systems-config/spec.md) · implemented · 现在服务接哪些系统、每个系统的权限怎么配，是写死在 `packages/server/src/systems.ts` 里的，只有一个演示系统，想接新系统或改一… · 需要你：无。两件没验证的事你知道一下：走查的第一个场景（起真的服务和数据库，文件里写的系统被接上）agent 没走通，本机 D…
 - [write-entry](features/write-entry/spec.md) · implemented · 补上技能经 MCP 做写操作时缺的三处。不加通用的「提交写入」工具，每张表各自的写工具照旧。 · 需要你：决定合并 PR yiongq/mortise#10。
 
@@ -56,6 +57,13 @@
   实现位置：packages/connectors/src/index.ts → 整个文件（只导出 `createRfc3161Authority`）
   实现位置：packages/connectors/src/tsa.ts → createRfc3161Authority
   实现位置：packages/connectors/src/demo.ts → createDemoConnector
+- maintenance-workorder §4. 回复的格式 ← skill-output-alignment
+- maintenance-workorder §5. 提交和审批的做法 ← skill-output-alignment
+- maintenance-workorder §一直要成立的规矩 ← skill-output-alignment
+- maintenance-workorder §验收标准 ← skill-output-alignment
+- morning-brief §1. 技能包格式 ← skill-output-alignment
+- morning-brief §4. 晨报技能 ← skill-output-alignment
+- morning-brief §验收标准 ← skill-output-alignment
 - systems-config §2. 文件格式 ← connector-settings
 - systems-config §3. 加载函数 ← connector-settings
   实现位置：packages/server/src/systems.ts → loadSystemsConfig`、`createRuntimeSystems`、`builtinConnectorTypes
