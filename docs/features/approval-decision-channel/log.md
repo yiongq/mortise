@@ -13,7 +13,7 @@
 - [建议] 验收 6 带错表单令牌今天本来就回 403，会测空 · 证据：评审实跑 `RESULT2 403` · 已修 8dacd546（验收 6 要求带对这个会话有效的表单令牌和合法 Origin，并断言 `decide` 没被调用）
 - [建议] 验收 11 的守卫按文本找 `decide` 太脆，运维脚本是第三处调用而路径没定 · 无证据 · 已修 8dacd546（按类型找引用；运维脚本定为 `packages/server/demo/approve-as-operator.mjs`，列为唯一例外）
 - [建议] 威胁模型没提 AI 客户端里能用审批人飞书用户身份的工具 · 无证据 · 已修 8dacd546（写进「不防什么」）
-- [建议] plan 说处置在 log.md 但没有 log.md；D1 说「五条路」和正文三条对不上；00-baseline 的回链在 draft 就加了 · 无证据 · 已修 f7c4a8bc：本文件；8dacd546 改成「三条路」；回链按规则和新 spec 同一个 PR，「接口」第 6 节写明 D1 改选 C、D 时跟着改
+- [建议] plan 说处置在 log.md 但没有 log.md；D1 说「五条路」和正文三条对不上；00-baseline 的回链在 draft 就加了 · 无证据 · 已修：本文件；8dacd546 改成「三条路」；回链按规则和新 spec 同一个 PR，「接口」第 6 节写明 D1 改选 C、D 时跟着改
 
 ## 可测性试译 · 2026-12-06 · 审过 8dacd546
 试译：新上下文的 Sonnet 子 agent，只读 spec.md。下面每条 `<哪条> · <卡在哪> · <处置>`；「改了 spec」的改动在本条之后的提交里。
@@ -113,3 +113,5 @@
 - [建议] `pageOnly` 条目的系统和工具对不上时，行为没定 · 证据：`checkFeishuApproval` 不查工具是否属于这个系统 · 已修 f7c4a8bc：第 7 节写明这种条目跳过，验收 16 补一条
 - [建议] 一页没写「没配飞书审批的调用者令牌租户哪儿都批不了」，且和一条 agent 自定的理由冲突 · 证据：decisions 里「不报警」那条自定的理由 · 已修 f7c4a8bc：一页补上；自定改了理由，要不要扩大启动检查记进 plan Open 交 owner
 - [建议] 运维手册那句没说清哪个命令查不出来 · 证据：`cli/systems-check.ts` 只读系统配置 · 已修 f7c4a8bc：写明 `systems-check` 查不出，以 serve 启动为准
+单点核对：f7c4a8bc · 原评审看了 659246bf..f7c4a8bc 的 spec（卡号、第 7 节、验收 16、一页、§6、运维手册那句）、decisions、plan，对照 06c0fc10 的 `packages/server/src/http.ts` → `compileToolRegistry` · 通过
+- 单点核对指出 75b8c233 误改了挑刺评审的一行旧处置（写成了 f7c4a8bc）· 已修：恢复原文，log 相对 8efc0b9f 只有追加
