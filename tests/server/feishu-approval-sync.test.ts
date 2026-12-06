@@ -149,6 +149,36 @@ test("feishu-approval 验收 10: 决定后的结果带决定人和完整实例�
   expect(sync().onDecided("nobody", decided)).toEqual([]);
 });
 
+test("feishu-approval 验收 10: 同一身份在两个租户的名单里，决定人按这张单的租户找", () => {
+  const person = (tenant: string, feishuUserId: string, sub: string) => ({
+    tenant,
+    feishuUserId,
+    issuer: "https://idp.example",
+    sub,
+    roles: { S: "supervisor" },
+  });
+  const checked = checkFeishuApproval(
+    {
+      appId: "cli_ab9825286fb89c1b",
+      approvalCode: "CODE",
+      approvers: [person("acme", "fu_boss_acme", "boss"), person("beta", "fu_boss_beta", "boss")],
+    },
+    new Map([["S", rbac]]),
+    (path, reason) => `${path.join(".")}: ${reason}`,
+  );
+  const s = createApprovalSync({
+    config: checked.config!,
+    systems: [binding],
+    approvalBaseUrl: "https://mortise.example/approvals/",
+  });
+  const decided = view({
+    status: "approved",
+    approverId: actorUserId("https://idp.example", "boss"),
+    decidedAt: "2026-12-06T03:00:00.000Z",
+  });
+  expect(s.onDecided("beta", decided)[0]!.payload).toMatchObject({ decidedBy: "fu_boss_beta" });
+});
+
 test("feishu-approval 验收 20: pageOnly 里的工具不能一键批", () => {
   const [open] = sync([{ system: "S", tool: "s_write" }]).onPending("acme", view());
   expect(open!.payload).toMatchObject({ quick: false });
