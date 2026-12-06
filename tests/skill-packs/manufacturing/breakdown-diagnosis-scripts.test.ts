@@ -371,7 +371,8 @@ describe("给人看的说法", () => {
     const skill = readFileSync(join(skillDir, "SKILL.md"), "utf8");
     expect(skill).toContain("数字｜值｜来自哪张表｜怎么筛的");
     expect(skill).toContain("不写 `figure` 那个键名");
-    expect(skill).toContain("不显示 `source_ref` 和防重值");
+    expect(skill).toContain("不显示 `source_ref` 和完整的防重值");
+    expect(skill).toContain("核对码：<`check_code`>");
     expect(skill).toContain("opened_date_local");
     const shared = readFileSync(
       resolve("skill-packs/manufacturing/shared/write-protocol.md"),
@@ -379,6 +380,7 @@ describe("给人看的说法", () => {
     );
     expect(readFileSync(join(skillDir, "reference/write-protocol.md"), "utf8")).toBe(shared);
     expect(shared).toContain("新增一行");
+    expect(shared).toContain("核对码");
     expect(shared.split("已投递")).toHaveLength(2);
     expect(shared).toContain("不说「已投递」");
     // 批准覆盖的范围和参数从哪抄，跟「回复里不显示防重值」对得上
@@ -410,8 +412,18 @@ describe("draft.py", () => {
     expect(a.opened_date_local).toBe("2026-12-06");
     expect(draft("2026-12-05T15:59:59.000Z").opened_date_local).toBe("2026-12-05");
     expect(Object.keys(a).sort()).toEqual(
-      ["idempotency_key", "opened_date", "opened_date_local", "site", "source_ref"].sort(),
+      [
+        "check_code",
+        "idempotency_key",
+        "opened_date",
+        "opened_date_local",
+        "site",
+        "source_ref",
+      ].sort(),
     );
+    // 核对码是防重值的前 8 位，换了防重值就跟着变
+    for (const d of [a, b]) expect(d.check_code).toBe(d.idempotency_key!.slice(0, 8));
+    expect(a.check_code).not.toBe(b.check_code);
 
     const empty = mkdtempSync(join(tmpdir(), "breakdown-"));
     temps.push(empty);
