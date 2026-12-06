@@ -1,6 +1,7 @@
 # factory-demo-feishu-load（演示数据装进飞书）
 
-Status: draft
+Status: ready
+Approved: ready · 2026-12-06 · 「factory-demo-feishu-load 改 ready」 · owner 和主会话的对话，由主会话转达
 Tier: heavy — 装载脚本要拿飞书应用的密钥，要给应用加建表和删行的权限，建表、批量写、删行几个飞书接口要先实测
 Phase: 1
 
