@@ -155,3 +155,13 @@
 - 加范围（owner 点选「approval-decision-channel 带上技能话术改飞书批和示例配置加飞书审批」，主会话转达）：技能包两份 `write-protocol.md`、`SKILL.md` 第 4 步、包 `README.md` 里「去 Mortise 审批页批」改成在飞书审批里批；`examples/systems.json` 加 `feishuApproval`（占位值，名单里有 `factory-demo` 的主管）；`tests/skill-packs/manufacturing/examples.test.ts` 加守卫「演示配置带飞书审批，主管在名单里，建工单不进 pageOnly」，并给「演示配置能被仓库真正的加载器读入」补上飞书审批的三个占位环境变量（配了 `feishuApproval` 时加载器要它们；只加不删，断言不变）。spec 页头加 Changes，maintenance-workorder 页头加 Changed by；那份正文不动。
 - 验收 12 改成在 Codex 桌面版里跑（owner 点选「approval-decision-channel 验收 12 改成在 Codex 里跑」）。两条都记了修订记录。
 - 撞车提醒：#24（skill-output-alignment）也在 maintenance-workorder 页头 `Phase:` 下加 `Changed by:` 一行，后合的那个把两行并成一行，条目都留。
+
+## 评审 · 2026-12-06 · 审过 97e955c7
+结论：通过    评审：独立评审子 agent（Claude Opus 5.5，新上下文，没看过作者对话），范围 a516c0d3..97e955c7（加范围：技能话术改飞书批、示例配置加飞书审批、验收 12 改 Codex、两份 spec 页头）；读了 AGENTS.md、docs/spec-driven-dev.md「独立评审」、`packages/server/src/feishu-approval-config.ts` → checkFeishuApproval、`packages/server/src/systems.ts` → createRuntimeSystems、`packages/server/src/cli/serve.ts` → pageOnlyProblems；跑了 spec-check 和 `tests/skill-packs/manufacturing/examples.test.ts`（5 条全过）
+突变：本轮没有生产代码改动，不出突变（只动技能话术、示例配置和一条守卫测试）
+发现：
+- [应修] maintenance-workorder 页头加了 Changed by，那份 log.md 也要有评审记录，spec-check 拦 · 证据：`拦 review docs/features/maintenance-workorder/log.md: 本次改动里没有新增评审记录` · 已修 cb4e3fd5：那份 log.md 追加一条指回本节的评审记录
+- [应修] 包 README「目录」里 `systems.json` 那条只写了 `FEISHU_APP_SECRET`；配了 `feishuApproval` 后 `createRuntimeSystems` 还要三个回调/上下文密钥和真的 `approvalCode`，照 README 配会在启动时报 missing_env · 证据：`skill-packs/manufacturing/README.md`「要环境变量 `FEISHU_APP_SECRET`」 · 已修 7176bd60：列出三个环境变量和占位字段，指向 runbook「接飞书审批」
+- [建议] 新守卫只比角色名 `supervisor`，没核对这个角色在 rbac 里是审批人 · 证据：`examples.test.ts` 新用例 · 已修 7176bd60：改成查名单里的角色在同租户飞书系统的 rbac 里 `approver: true`
+既有问题：无
+单点核对：7176bd60 · 原评审看了 README 补的三个环境变量和占位说明、守卫测试改查 `approver: true`，以及 cb4e3fd5 追加的 maintenance-workorder 评审记录 · 通过
