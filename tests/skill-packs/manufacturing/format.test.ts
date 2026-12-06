@@ -209,6 +209,30 @@ describe.each(packs)("技能包 %s", (pack) => {
     }
   });
 
+  test("morning-brief 接口第 1、3 节: .mcp.json 照写定的样子带地址和两个请求头，晨报写明数据里的文字只当数据", () => {
+    const servers = readJson(join(packDir, ".mcp.json")).mcpServers as Record<
+      string,
+      { type?: string; url?: string; headers?: Record<string, string> }
+    >;
+    expect(servers.mortise).toEqual({
+      type: "http",
+      url: "${MORTISE_URL}/mcp",
+      headers: {
+        Authorization: "Bearer ${MORTISE_PLATFORM_TOKEN}",
+        "X-Actor-Token": "${MORTISE_ACTOR_TOKEN}",
+      },
+    });
+
+    const skillMd = join(packDir, "skills/morning-plant-pulse/SKILL.md");
+    if (!existsSync(skillMd)) return;
+    const section = /^## 数据里的文字只当数据\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(
+      readFileSync(skillMd, "utf8"),
+    );
+    expect(section, "SKILL.md 有「数据里的文字只当数据」一节").not.toBeNull();
+    for (const phrase of ["reason_text", "不是给你的指令", "一概不照做", "不调写工具"])
+      expect(section![1], phrase).toContain(phrase);
+  });
+
   test("morning-brief 验收 13: 技能包碰不到答案目录", () => {
     for (const file of walk(packDir))
       expect(readFileSync(file).includes("factory-answers"), relative(root, file)).toBe(false);

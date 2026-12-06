@@ -26,6 +26,16 @@ const DAY = "2026-11-30";
 const RUN_TIME = "2026-12-01T08:00:00+08:00";
 const OUTPUTS = ["day_records.json", "figures.csv", "pulse_model.json"];
 const NOT_COMPUTABLE = "not computable";
+const PULSE_TABLE_NAMES = [
+  "site_profile",
+  "assets",
+  "parts",
+  "production_work_orders",
+  "plan",
+  "production_output",
+  "downtime_events",
+  "maintenance_work_orders",
+];
 
 // 输出是 JSON，层次深，字段随脚本走；这里不另写类型。
 // oxlint-disable-next-line typescript/no-explicit-any
@@ -515,6 +525,65 @@ describe("晨报计算脚本", () => {
     );
     expect(day).toBeDefined();
     expect(day!.downtime_minutes_total).toBeNull();
+  }, 60_000);
+
+  test("morning-brief 计算脚本: 拖期的两条边界，取数报告说抹掉的列不用", () => {
+    const lateRow = rowOf(refsOf("ANS-11")[0]!);
+    const lateWo = lateRow.production_wo!;
+    const baseOut = tempDir("edge-base");
+    runOk(FACTORY, baseOut);
+    const baseLate = (readJson(baseOut, "pulse_model.json").exceptions.late_jobs as Json[]).find(
+      (x) => x.work_order === lateWo,
+    );
+    expect(baseLate).toBeDefined();
+    expect(baseLate!.due < DAY).toBe(true);
+
+    // 改这张工单的一列，其余照抄演示数据，返回这次的拖期工单号
+    const lateWith = (label: string, column: string, value: string): string[] => {
+      const input = tempDir(`edge-${label}`);
+      cpSync(FACTORY, input, { recursive: true });
+      const [header, ...rows] = parseCsv(
+        readFileSync(join(input, "production_work_orders.csv"), "utf8"),
+      );
+      const woCol = header!.indexOf("production_wo");
+      const col = header!.indexOf(column);
+      expect(col).toBeGreaterThanOrEqual(0);
+      const kept = rows.filter((r) => r.length > 1);
+      expect(kept.filter((r) => r[woCol] === lateWo)).toHaveLength(1);
+      for (const r of kept) if (r[woCol] === lateWo) r[col] = value;
+      writeFileSync(
+        join(input, "production_work_orders.csv"),
+        [header!, ...kept].map((r) => r.map(csvCell).join(",")).join("\n") + "\n",
+      );
+      const out = tempDir(`edge-${label}-out`);
+      runOk(input, out);
+      return (readJson(out, "pulse_model.json").exceptions.late_jobs as Json[]).map(
+        (x) => x.work_order,
+      );
+    };
+    // 交期正好是当天：算到期（「交期在当天或之前」）
+    expect(lateWith("due", "due_date", DAY)).toContain(lateWo);
+    // 良品数正好等于订单量：不算拖期
+    expect(lateWith("qty", "qty_ordered", String(baseLate!.good))).not.toContain(lateWo);
+
+    // 取数报告说 std_cost 被抹掉了，文件里却还有这一列：照报告当作看不到，报废不折成钱
+    const masked = tempDir("edge-masked");
+    cpSync(FACTORY, masked, { recursive: true });
+    const counts = JSON.parse(readFileSync(join(FACTORY, "manifest.json"), "utf8")).tables;
+    const tables: Record<string, Json> = {};
+    for (const name of PULSE_TABLE_NAMES) tables[name] = { status: "ok", rows: counts[name] };
+    tables.parts.masked = ["std_cost"];
+    writeFileSync(
+      join(masked, "fetch_report.json"),
+      JSON.stringify({ fetched_at: RUN_TIME, mortise_url_host: "mortise.test", tables }),
+    );
+    const maskedOut = tempDir("edge-masked-out");
+    runOk(masked, maskedOut);
+    const model = readJson(maskedOut, "pulse_model.json");
+    expect(model.today.scrap_priced_usd).toBeNull();
+    expect(
+      model.context.unavailable.find((u: Json) => u.table === "parts" && u.column === "std_cost"),
+    ).toMatchObject({ status: "masked" });
   }, 60_000);
 
   test("morning-brief 计算脚本: 自检不过退出 2，不留下半套输出，也删掉上次的输出", () => {
