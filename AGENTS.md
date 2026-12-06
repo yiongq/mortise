@@ -35,6 +35,9 @@ spec 怎么写、怎么改、怎么评审，见 docs/spec-driven-dev.md。各阶
 - `demo-data/factory/` 是按半导体封测厂的样子生成的演示数据，`demo-data/factory-answers/` 是埋在里面的问题清单（不给技能看）。都由 `scripts/factory-demo-data/generate.ts` 生成，不手改；改了生成器就跑 `pnpm demo-data:factory` 重新生成并一起提交。这两个目录不进 oxfmt 的路径清单，格式化会把生成的 JSON 改掉。
 - 说做完之前跑：`pnpm check`（格式检查、lint、类型检查、单元测试），再跑 `python3 .sdd/spec-check.py`。碰数据库的改动另跑 `pnpm test:pg`。提交钩子（lefthook）跑 spec-check 的暂存检查、格式检查、lint、类型检查和提交信息格式，不跑测试；新克隆要先跑一次 `pnpm exec lefthook install`，在 Claude 的沙箱里这条命令写不了 `.git/hooks`，要到沙箱外跑。CI（`.github/workflows/ci.yml`）在每个 PR 和推到 `main` 时跑全量：`checks`、`pg`、`spec-check`，最后汇总成 `ci-ok`。仓库在 2026-12-04 转成公开，`ci-ok` 已设成 `main` 的必需检查，不绿合不进去；管理员仍能绕过（没开 enforce admins），所以不许用 `gh pr merge --admin`。不许绕过钩子（`--no-verify`、`LEFTHOOK=0`）。
 - 推送攒成一批再推，中间状态用草稿 PR：同一个 PR 上新的一次运行会顶掉上一次，推得越勤越拿不到完整结果。仓库公开后 CI 分钟数不计费，攒批只是为了拿到完整结果。
+- spec 批了 ready，就请 owner 把只含文档的 spec PR 先合进 `main`，实现另开分支从 `main` 起；不要把实现叠在没合的 spec 分支上一直挂着，几份并行时一份合进去，其余的会一起冲突。
+- 并行的 PR 最常撞的是两处：生成的 `docs/README.md` 和总参考的「以后再说」。实现过程中不动这两处，只在收尾的 PR 里重新生成、追加；别的 PR 合进 `main` 后撞了，`docs/README.md` 用 `python3 .sdd/spec-check.py --index` 重新生成，「以后再说」两边的行都留下。
+- heavy 的 PR，CI 的 `spec-check` 每次推送都会重放 log.md 里登记的全部突变。`.sdd/config.json` 的 `related_gates` 让每个突变先只跑相关测试，杀不死才跑全量；分支要先合进带这项配置的 `main` 才生效。重放期间再推一次，这一轮就取消重来。
 - 测试是回归保护，不是脚手架。只提交长期有用的测试：用户看得见的行为、写进文档的契约、持久化与迁移、并发、恢复、安全边界。
 - 做最小的正确改动；没有真实需要，不加抽象，不加依赖。
 - 保留工作区里不相关的改动；不跑破坏性的 git 命令（`reset --hard`、`push --force`、删分支），除非被明确要求。
