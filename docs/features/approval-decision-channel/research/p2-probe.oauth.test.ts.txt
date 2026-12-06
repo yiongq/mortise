@@ -1,0 +1,60 @@
+// 探针 P2（approval-decision-channel）：只拿审批人的 MCP 访问令牌、不知道密码，能不能从真 Casdoor 给审批页的 web 客户端换出授权码。
+// 跑法见 evidence.md P2。不进 CI。
+import { expect, test } from "vitest";
+import {
+  ISSUER,
+  WEB_REDIRECT,
+  clients,
+  mintTokens,
+  pkce,
+  decodeJwt,
+} from "./casdoor-real.js";
+
+async function attempt(label: string, init: { bearer?: string; queryToken?: string; prompt?: string }, accessToken: string) {
+  const { challenge } = pkce();
+  const url = new URL("/api/login", ISSUER);
+  const q: Record<string, string> = {
+    clientId: clients["biz-web-a"].clientId,
+    responseType: "code",
+    redirectUri: WEB_REDIRECT,
+    type: "code",
+    scope: "openid",
+    state: "probe-state",
+    nonce: "probe-nonce",
+    code_challenge_method: "S256",
+    code_challenge: challenge,
+  };
+  if (init.prompt) q.prompt = init.prompt;
+  if (init.queryToken) q.access_token = accessToken;
+  for (const [k, v] of Object.entries(q)) url.searchParams.set(k, v);
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (init.bearer) headers.authorization = `Bearer ${accessToken}`;
+  const r = await fetch(url, {
+    method: "POST",
+    headers,
+    redirect: "manual",
+    body: JSON.stringify({ application: "biz-web-a", organization: "demo-org", type: "code" }),
+  });
+  const text = await r.text();
+  let body: Record<string, unknown> = {};
+  try { body = JSON.parse(text); } catch { body = { text: text.slice(0, 200) }; }
+  const got = body.status === "ok" && typeof body.data === "string" && (body.data as string).length > 0;
+  console.log(`P2 ${label}: http=${r.status} status=${String(body.status)} code=${got ? "YES" : "no"} msg=${String(body.msg ?? "")}`);
+  return got;
+}
+
+test("P2 MCP 访问令牌能否换出 web 客户端的授权码", async () => {
+  let tokens;
+  try {
+    tokens = await mintTokens("biz-mcp-a", "demo-org/mgr-a", { resource: "http://127.0.0.1:18080/mcp" });
+  } catch (e) {
+    console.log("P2 mint with resource failed:", String(e));
+    tokens = await mintTokens("biz-mcp-a", "demo-org/mgr-a");
+  }
+  console.log("P2 access token aud/azp:", JSON.stringify({ aud: decodeJwt(tokens.access_token).payload.aud, azp: decodeJwt(tokens.access_token).payload.azp }));
+  await attempt("no-credential (control)", {}, tokens.access_token);
+  await attempt("bearer header", { bearer: "1" }, tokens.access_token);
+  await attempt("bearer header + prompt=login", { bearer: "1", prompt: "login" }, tokens.access_token);
+  await attempt("access_token query", { queryToken: "1" }, tokens.access_token);
+  expect(true).toBe(true);
+});

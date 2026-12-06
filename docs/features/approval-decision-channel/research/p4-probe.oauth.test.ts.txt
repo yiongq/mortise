@@ -1,0 +1,60 @@
+// 探针 P4（approval-decision-channel）：Casdoor 应用开了设备码授权时，只拿 MCP 访问令牌能不能换出带新鲜 auth_time 的身份令牌。
+// 跑法见 evidence.md P4。不进 CI。只连本机演示用的 Casdoor。
+import { test } from "vitest";
+import {
+  ISSUER, WEB_REDIRECT, adminSession, clients, decodeJwt, mintTokens, pkce, tokenRequest,
+} from "./casdoor-real.js";
+
+let cookie = "";
+async function call(method: string, path: string, opts: { query?: Record<string, string>; json?: unknown; form?: Record<string, string>; bearer?: string; useCookie?: boolean } = {}) {
+  const url = new URL(path, ISSUER);
+  for (const [k, v] of Object.entries(opts.query ?? {})) url.searchParams.set(k, v);
+  const headers: Record<string, string> = {};
+  if (opts.bearer) headers.authorization = `Bearer ${opts.bearer}`;
+  if (opts.useCookie && cookie) headers.cookie = cookie;
+  let body: string | undefined;
+  if (opts.json !== undefined) { body = JSON.stringify(opts.json); headers["content-type"] = "application/json"; }
+  if (opts.form) { body = new URLSearchParams(opts.form).toString(); headers["content-type"] = "application/x-www-form-urlencoded"; }
+  const r = await fetch(url, { method, headers, body, redirect: "manual" });
+  const set = r.headers.getSetCookie().map((c) => c.split(";")[0]).find((c) => c.startsWith("casdoor_session_id="));
+  const text = await r.text();
+  let parsed: any; try { parsed = JSON.parse(text); } catch { parsed = { text: text.slice(0, 200) }; }
+  return { status: r.status, body: parsed, setCookie: set };
+}
+const short = (b: any) => JSON.stringify({ status: b.status, msg: b.msg, error: b.error, error_description: b.error_description, data: typeof b.data === "string" ? b.data.slice(0, 12) + "…" : undefined });
+
+test("P4 设备码链", async () => {
+  const admin = await adminSession();
+  const app = (await admin.request("GET", "/api/get-application", { query: { id: "admin/biz-mcp-a" } })).body.data;
+  const grant = "urn:ietf:params:oauth:grant-type:device_code";
+  const put = await admin.request("POST", "/api/update-application", { query: { id: "admin/biz-mcp-a" }, json: { ...app, grantTypes: [...app.grantTypes, grant] } });
+  console.log("P4 0 enable device_code on biz-mcp-a:", put.body.status, put.body.data);
+  try {
+    const mcp = await mintTokens("biz-mcp-a", "demo-org/mgr-a", { resource: "http://127.0.0.1:18080/mcp" });
+    const clientId = clients["biz-mcp-a"].clientId;
+    const da = await call("POST", "/api/device-auth", { query: { client_id: clientId, scope: "openid" } });
+    console.log("P4 1 device-auth:", da.status, JSON.stringify({ has_device_code: !!da.body.device_code, has_user_code: !!da.body.user_code, error: da.body.error, d: da.body.error_description }));
+    const approve = await call("POST", "/api/login", { bearer: mcp.access_token, json: { application: "biz-mcp-a", organization: "demo-org", type: "device", userCode: da.body.user_code } });
+    console.log("P4 2 approve user code with Bearer only:", approve.status, short(approve.body));
+    const tok = await call("POST", "/api/login/oauth/access_token", { form: { grant_type: grant, client_id: clientId, device_code: da.body.device_code } });
+    console.log("P4 3 device token:", tok.status, JSON.stringify({ access_token: !!tok.body.access_token, error: tok.body.error, d: tok.body.error_description }));
+    const done = await call("POST", "/api/device-auth-complete", { query: { deviceCode: da.body.device_code } });
+    cookie = done.setCookie ?? "";
+    console.log("P4 4 device-auth-complete:", done.status, short(done.body), "session cookie:", cookie ? "YES" : "no");
+    const { challenge, verifier } = pkce();
+    const code = await call("POST", "/api/login", {
+      useCookie: true,
+      query: { clientId: clients["biz-web-a"].clientId, responseType: "code", redirectUri: WEB_REDIRECT, type: "code", scope: "openid", state: "s", nonce: "n", code_challenge_method: "S256", code_challenge: challenge },
+      json: { application: "biz-web-a", organization: "demo-org", type: "code" },
+    });
+    console.log("P4 5 web code with that cookie, no prompt:", code.status, short(code.body));
+    if (code.body.status === "ok") {
+      const t = await tokenRequest({ grant_type: "authorization_code", client_id: clients["biz-web-a"].clientId, code: code.body.data, code_verifier: verifier, redirect_uri: WEB_REDIRECT });
+      const p = decodeJwt(String(t.body.id_token)).payload;
+      console.log(`P4 6 id token: now=${Math.floor(Date.now() / 1000)} iat=${p.iat} auth_time=${p.auth_time ?? "(none)"} sub=${p.sub}`);
+    }
+  } finally {
+    const back = await admin.request("POST", "/api/update-application", { query: { id: "admin/biz-mcp-a" }, json: app });
+    console.log("P4 restore biz-mcp-a:", back.body.status);
+  }
+});

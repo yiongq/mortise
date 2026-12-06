@@ -1,0 +1,10 @@
+2026-12-06，main 5ec3c31a，演示目录的真 Casdoor v4.30.0；临时给 biz-mcp-a 开 device_code 授权，跑完还原；审批人 demo-org/mgr-a
+P4 0 enable device_code on biz-mcp-a: ok Affected
+P4 1 device-auth: 200 {"has_device_code":true,"has_user_code":true}
+P4 2 approve user code with Bearer only: 200 {"status":"ok","msg":"","data":"demo-org/mgr…"}
+P4 3 device token: 200 {"access_token":true}
+P4 4 device-auth-complete: 200 {"status":"ok","msg":"","data":"demo-org/mgr…"} session cookie: YES
+P4 5 web code with that cookie, no prompt: 200 {"status":"ok","msg":"","data":"71bdd0f886fd…"}
+P4 6 id token: now=1796533586 iat=1796533586 auth_time=1796533586 sub=c397e14a-956a-4412-a626-c22bdf37e958
+P4 restore biz-mcp-a: ok
+      Tests  1 passed (1)
