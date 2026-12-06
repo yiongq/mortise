@@ -593,3 +593,4 @@ owner 回复：验收16第9轮按 · 「同意，不重跑」
 既有问题：无
 单点核对：7176bd60 · 原评审看了技能包 README 补的飞书审批环境变量和守卫测试改查 `approver: true`，没动本 spec · 通过
 单点核对：489e24bb · 原评审看了 fetch.pg.test.ts 的 beforeAll 只补三把飞书审批占位环境变量、断言不变、serve 校验没动，以及 log 的测试改动行 · 通过
+单点核对：bd3c91d8 · 原评审看了两份 write-protocol.md「pending」一行写明审批链接是只读的 Mortise 审批页、不是飞书审批（逐字节相同，和服务端行为一致，是澄清不是放宽）和 spec 修订记录那一行 · 通过
