@@ -24,7 +24,7 @@ Changes: 00-baseline（§接口）
 - 不让同一个租户既用调用者令牌、又配公司账号登录（也就是不放开配置里「调用者令牌租户不许再映射成 Casdoor 组织」那条限制）：这是身份怎么区分的架构改动，以后有需要另写一份 spec。
 代价和已知限制：
 - 仓库外要是有脚本在调 REST 决定接口，会断。仓库里只有演示脚本和测试在调，都跟着改；仓库外，你认可了「没有」（2026-12-06）。
-- 没有公司账号登录的租户，审批页只能看，只能在飞书里批。集成用调用者令牌的租户（跑技能包的都是，演示的 factory-demo 也是）配不了公司账号登录：`packages/server/src/config.ts` → `parseRequestConfig` 不许这种租户再映射成 Casdoor 组织。所以这类租户只能在飞书批。
+- 没有公司账号登录的租户，审批页只能看，只能在飞书里批。集成用调用者令牌的租户（跑技能包的都是，演示的 factory-demo 也是）配不了公司账号登录：`packages/server/src/config.ts` → `parseRequestConfig` 不许这种租户再映射成 Casdoor 组织。所以这类租户只能在飞书批；没配飞书审批的，哪儿都批不了，写操作会一直待批到过期（启动不报警，要不要报在 Open 里等你定）。
 - 配置里标成「只能在审批页批」（`pageOnly`）的工具，在没有公司账号登录的租户里哪儿都批不了。为了不让单子默默卡死，服务启动时检查，碰上就起不来（第 7 节）。所以在调用者令牌租户里会起单的工具，进不了 `pageOnly`；feishu-approval 的「高风险工具换审批页确认」只在有公司账号登录的租户里用得上。
 - 本地走查要起演示目录里的 Casdoor（公司账号租户），或者接飞书审批。保养工单那份的真模型走查，主管在飞书里批，建工单的工具不能进 `pageOnly`。
 - 认出「输了密码」靠 Casdoor 现在的一个行为：输密码登录时它给的身份令牌里带登录时间，拿访问令牌换的不带（实测过）。升级 Casdoor 要重核，有一条真 Casdoor 的测试守着，行为变了它会红。
@@ -33,7 +33,7 @@ Changes: 00-baseline（§接口）
 - 审批人自己被那句话说服、亲手批了，这份也管不了，那是人的判断。
 - 现有一批测试是用令牌登录去批单的，要改成用公司账号登录的会话，每条记一行理由。
 - feishu-approval 的实现已合进 `main`（合并提交 c5f23aa9，2026-12-06），实现以它为基线，从 `main` 另开分支；两边改的是同一个文件里相邻的几行。
-要你定的：5 张卡都定了。D1 到 D3 按推荐定了（2026-12-06）；D3 在实测发现设备码那条绕法之后，你又确认了一次选 A；D1 你也又确认了一次保持 A。后来发现 D2 的代价写少了（调用者令牌租户配不了公司账号登录），你又定了 E1、E2 都选 A（2026-12-06）。另有 8 项 agent 自定，列在 decisions.md。仓库外有没有谁在调 REST 决定接口：你认可了「没有」（2026-12-06）。
+要你定的：5 张卡都定了。D1 到 D3 按推荐定了（2026-12-06）；D3 在实测发现设备码那条绕法之后，你又确认了一次选 A；D1 你也又确认了一次保持 A。后来发现 D2 的代价写少了（调用者令牌租户配不了公司账号登录），你又定了 D4、D5 都选 A（对话里叫 E1、E2，2026-12-06）。另有 8 项 agent 自定，列在 decisions.md。仓库外有没有谁在调 REST 决定接口：你认可了「没有」（2026-12-06）。
 怎么算做完：
 1. 工具凭证批不了：REST 决定接口不在了，带什么凭证都和不存在的地址一样，单子不变（验收 1、2、3）
 2. 令牌登录的会话只看不批，升级前就登录着的也一样（验收 5、6、7）
@@ -96,15 +96,16 @@ Changes: 00-baseline（§接口）
 
 ### 6. 对别的 spec、测试和文档的影响
 - 00-baseline：页头加 `Changed by: approval-decision-channel（§接口）`，正文不动。D1 要是改选 C 或 D，这一行跟着改。
-- maintenance-workorder（ready）：正文写的是「审批通知发到飞书是另一份 spec，那份做完前主管去 Mortise 审批页批」，不用改。它的验收 11 到 16 要是在本 spec 实现之后真跑：factory-demo 是调用者令牌租户，配不了公司账号登录，主管只能在飞书里批。所以要配 `feishuApproval`，名单里要有主管；建工单的工具不能进 `pageOnly`，进了服务起不来。在实现之前跑完的不受影响。
+- maintenance-workorder（ready）：它「验收标准」说明里的跑法（主管在 Mortise 审批页批准或拒绝）和一页里「请主管去审批页批」，要是在本 spec 实现之后真跑就走不通：factory-demo 是调用者令牌租户，配不了公司账号登录，主管只能在飞书里批。那份 spec 要改跑法、记修订记录，由做它的会话改，这份不动它的文件。所以要配 `feishuApproval`，名单里要有主管；建工单的工具不能进 `pageOnly`，进了服务起不来。在实现之前跑完的不受影响。
 - feishu-approval（implemented，PR 18 已合进 `main`）：代码不改。它的「照审批页同样的规矩判定」照旧，「审批页」指公司账号登录的那种。它 D6 的 `pageOnly`「只能在审批页批」，在有公司账号登录的租户里照旧；在没有的租户里会变成无处可批，所以第 7 节的启动检查拦下这种配置。
 - 演示：`packages/server/demo/smoke.mjs` 的批准改成在 serve 容器的 `packages/server` 目录下跑 `node --import tsx demo/approve-as-operator.mjs <审批单号>`（新文件 `packages/server/demo/approve-as-operator.mjs`，只调核心的 `decide`），库连接和配置照现有命令行从 `DATABASE_URL` 和 `SERVER_CONFIG_FILE` 读；决定人的编号以 `operator:` 开头、角色取演示配置里的审批人角色，审计上看得出是运维脚本批的。
 - 现有测试：调 REST 决定接口的（`tests/server/http.test.ts`、`demo.pg.test.ts`、`request-isolation.pg.test.ts`、`oauth-mcp.pg.test.ts`），和用令牌登录的会话去批单的（`tests/server/web-routes.test.ts`、`web-routes.pg.test.ts`、`web-auth.test.ts`、`tests/browser/security.spec.ts`、`workflow.spec.ts`，以及 `casdoor.oauth.test.ts` 里涉及的用例），改成断言新行为或改用公司账号会话（`tests/server/oidc-fixture.ts`），每条在 log.md 记一行「测试改动」。身份令牌夹具（`tests/server/oidc-fixture.ts` → `idToken`）已经带 `auth_time`，测试要能单独控制它的值；`tests/server/oauth-web.test.ts` 的「12 验收 15: 成功时先撤旧会话…」用 `iat` 早 300 秒的令牌登录，加了第 3 节会失败，改成显式给新鲜的 `auth_time`。
-- 同一个 PR 里更新：overview 的「信任边界」加一条「审批决定只从输过密码的公司账号会话和飞书回调进来，工具凭证当作 AI 拿得到」，「数据流」里对外入口那句改掉「审批接口」；README 的接口表；运维手册加三句：「审批要公司账号登录或飞书审批，只配令牌登录时审批页只读；集成用调用者令牌的租户配不了公司账号登录，只能在飞书里批」；「`pageOnly` 的工具在没有公司账号登录的租户里也会起单时，服务起不来」；「审批人能登录的任何 Casdoor 应用（含共享应用）一律不开设备码授权和设备登录方式，开了访问令牌就能冒充输过密码的登录」。
+- 同一个 PR 里更新：overview 的「信任边界」加一条「审批决定只从输过密码的公司账号会话和飞书回调进来，工具凭证当作 AI 拿得到」，「数据流」里对外入口那句改掉「审批接口」；README 的接口表；运维手册加三句：「审批要公司账号登录或飞书审批，只配令牌登录时审批页只读；集成用调用者令牌的租户配不了公司账号登录，只能在飞书里批」；「`pageOnly` 的工具在没有公司账号登录的租户里也会起单时，服务起不来；`systems-check` 只读系统配置、查不出这项，以 serve 启动为准；feishu-approval 里 `pageOnly` 的配置样例只适用于有公司账号登录的租户」；「审批人能登录的任何 Casdoor 应用（含共享应用）一律不开设备码授权和设备登录方式，开了访问令牌就能冒充输过密码的登录」。
 
 ### 7. 启动检查：只能在审批页批的工具
 - 在哪儿：`packages/server/src/cli/serve.ts` 里，请求配置（`loadRequestConfig`）和系统配置（`createRuntimeSystems`）都读完之后、连库之前。只在系统配置有 `feishuApproval`、且 `pageOnly` 不为空时做。worker 和 `feishu-approval-setup` 不做。
-- 能为一条 `pageOnly`（系统 + 工具）起单的租户：`tools` 含这个工具名的每个集成，它们的 `tenantIds`；OAuth 资源的 `tools` 含这个工具名时，再加上它每个组织的 `tenantId`。
+- 能为一条 `pageOnly`（系统 + 工具）起单的租户：`tools` 含这个工具名的每个集成，它们的 `tenantIds`；OAuth 资源的 `tools` 含这个工具名时，再加上它每个组织的 `tenantId`。按工具访问往宽里算，权限配置里这个工具要不要审批不看。
+- 条目的工具名在已注册的工具里不属于条目写的系统（`packages/server/src/http.ts` → `compileToolRegistry` 里工具名全局唯一），这个条目本来就不会生效，这项检查跳过它。
 - 有公司账号登录的租户：`packages/server/src/web-oidc.ts` → `oidcOrganizations` 返回的组织，它们的 `tenantId`。没配 `web` 或 `oauth.web` 时，这个集合是空的。
 - 前一个集合里有任何一个租户不在后一个集合里，这条就不满足，服务起不来。报法和系统配置的其他错误一样：错误信息以 `configuration rejected: ` 开头；每条不满足的写成 `feishuApproval.pageOnly.<序号>: page_unreachable`，序号从 0 起，和 `pageOnly` 的写法顺序一致；所有不满足的一次报出，用 `; ` 隔开。只给位置和原因词，不带租户、工具、集成的编号。
 - 一个租户都起不了这个工具的单（没有集成、OAuth 资源也不给这个工具）时，这条不算不满足。
@@ -148,16 +149,17 @@ Changes: 00-baseline（§接口）
 15. 仓库守卫：演示用的 Casdoor 初始化数据（`packages/server/demo/casdoor/init-data.template.json`）的 `applications` 不为空，每个应用都有 `grantTypes` 数组和 `signinMethods` 数组；没有任何应用的 `grantTypes` 含 `urn:ietf:params:oauth:grant-type:device_code`，也没有任何应用的 `signinMethods` 含名字为 `Device login` 的项。
 16. 启动检查（第 7 节），测试要走 serve 实际调用的那个检查。系统配置的 `feishuApproval.pageOnly` 列了工具 X：
    - 有个集成的 `tools` 含 X、`tenantIds` 含一个没有公司账号登录的租户 → 启动失败。错误以 `configuration rejected: ` 开头，含 `feishuApproval.pageOnly.0: page_unreachable`，不含这个租户、X 和这个集成的编号；没连库。
-   - OAuth 资源的 `tools` 含 X，它的某个组织没有 `webClientId` → 同样失败。
+   - `web` 和 `oauth.web` 都配了，OAuth 资源的 `tools` 含 X，有组织有 `webClientId`、另一个组织没有 → 同样失败。
    - 组织都有 `webClientId`，但没配 `web`（或没配 `oauth.web`）→ 同样失败。
-   - 能起 X 单的租户都在有 `webClientId` 的组织里，`web` 和 `oauth.web` 都配了 → 启动成功。
+   - 能起 X 单的租户都在有 `webClientId` 的组织里，`web` 和 `oauth.web` 都配了 → 检查通过，走到连库那一步（注入的 `createPool` 被调用）。
    - `pageOnly` 的第 0 条和第 2 条都不满足、第 1 条满足 → 一次报出 `.0` 和 `.2`，不报 `.1`。
-   - 没有任何集成或 OAuth 资源给 X → 启动成功。
-   - `pageOnly` 为空、或没配 `feishuApproval` → 不做这项检查，启动成功。
+   - 没有任何集成或 OAuth 资源给 X → 检查通过，走到连库那一步。
+   - 条目写的系统和 X 实际所属的系统对不上，而 X 在没有公司账号登录的租户里会起单 → 检查通过，走到连库那一步。
+   - `pageOnly` 为空、或没配 `feishuApproval` → 不做这项检查，走到连库那一步。
 
 ## 开放问题
 - 已答：仓库外有没有在调 REST 决定接口的脚本 · owner 认可的答法是「没有」（2026-12-06，原话和经过见 decisions.md「owner 原话」）· 不用定迁移办法。
 
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
-- 2026-12-06 · 给你看的一页、接口第 5、6 节、新增第 7 节、规矩、新增验收 16 · 新增机制，owner 点名「E1、E2 都选 A」：D2 的代价写少了，调用者令牌租户（`parseRequestConfig` 不许它映射成 Casdoor 组织）配不了公司账号登录。E1 写明这类租户只能在飞书批，放开这条限制记进「不做」；E2 新增启动检查，`pageOnly` 的工具在没有公司账号登录的租户里也会起单时，服务起不来 · PR yiongq/mortise#22
+- 2026-12-06 · 给你看的一页、接口第 5、6 节、新增第 7 节、规矩、新增验收 16 · 新增机制，owner 点名「E1、E2 都选 A」（即 D4、D5）：D2 的代价写少了，调用者令牌租户（`parseRequestConfig` 不许它映射成 Casdoor 组织）配不了公司账号登录。D4 写明这类租户只能在飞书批，放开这条限制记进「不做」；D5 新增启动检查，`pageOnly` 的工具在没有公司账号登录的租户里也会起单时，服务起不来 · PR yiongq/mortise#22
