@@ -23,7 +23,7 @@
 什么时候重核：批量新增返回的条数和请求对不上时。
 
 ### E4 · 批量删除一次最多 500 条，没有防重参数
-结论：`POST .../records/batch_delete`，请求体 `{ records: ["rec…"] }`，一次最多 500 条，返回每条的 `deleted`。权限 `base:record:delete`，50 次/秒。删一个不存在的编号是整批失败还是只标那一条，文档没有定论：概述页说批量接口没有部分成功，这个接口的应答却有逐条的 `deleted`；错误码表里有 1254043「record_id 不存在」，常见问题把它归在「刚创建完可能因主从延迟找不到」那一类。
+结论：`POST .../records/batch_delete`，请求体 `{ records: ["rec…"] }`，一次最多 500 条，返回每条的 `deleted`。权限 `base:record:delete`，50 次/秒。删一个不存在的编号是整批失败还是只标那一条，文档没有定论：概述页说批量接口没有部分成功，这个接口的应答却有逐条的 `deleted`；错误码表里有 1254043「record_id 不存在」，常见问题把它归在「刚创建完可能因主从延迟找不到」那一类。 探针 P3 实测：不存在的编号不报错，整批 `code` 0，应答的 `records` 里只有真删掉的那几条。
 一手来源：[删除多条记录](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table-record/batch_delete)；`research/batch-records-and-permissions.md` 第 2 节。
 核查：同 E1。
 什么时候重核：删除报错或删完行还在时。
