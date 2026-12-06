@@ -92,3 +92,5 @@
 - 基线换到 PR 18 合进 `main` 的合并提交 c5f23aa9（主会话转达）。对过 spec 和 decisions 点名的文件、函数、路由和测试：在 c5f23aa9 上都在；从起草时的 5ec3c31a 到 c5f23aa9，`packages/server/src/web-routes.ts`、`web-oidc.ts`、`web-auth.ts`、`web-views.ts`、`token.ts`、`packages/server/demo/smoke.mjs` 没改，`http.ts` 只加了飞书回调路由、请求体上限和日志的 `reason` 字段（`safe-log.ts` → `RequestLog`），REST 决定路由 `approval(c, "decide")` 和审批页提交入口不变；调 `decide` 的现在是三处（REST、审批页、飞书回调），去掉 REST 后剩两处，和验收 11 一致。只改了 spec 的基线说明、feishu-approval 的状态、plan 的当前和 Open、总参考那一行，属于澄清。
 - 采纳上次单点核对的小建议：spec 里「你说没有」改成「你认可了『没有』」。
 单点核对：2bde98e8 · 原评审看了 c0032323..2bde98e8 的 decisions「owner 原话」、spec 限制、一页「要你定的」和「开放问题」、plan、log，以及 spec 页头（仍是 draft、没有 Approved）· 通过
+单点核对：503e35ee · 原评审看了 2bde98e8..503e35ee 的 spec 基线说明和先后那条、plan、log、总参考那一行，对照 c5f23aa9 上的代码和 5ec3c31a..c5f23aa9 的代码差异 · 通过
+- 单点核对的小建议（spec「接口」开头那句没写飞书回调的请求体上限）· 不修：不影响结论，log 已写全
