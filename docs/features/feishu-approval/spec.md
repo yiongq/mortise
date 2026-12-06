@@ -1,7 +1,8 @@
 # feishu-approval
 
-Status: ready
+Status: implemented
 Approved: ready · 2026-12-06 · 「feishu-approval 改 ready」 · 对话
+Approved: implemented · 2026-12-06 · 「feishu-approval 改 implemented」 · owner 和主会话的对话，由主会话转达
 Tier: heavy — 碰凭据（飞书应用密钥、回调口令和加密密钥）和审批权，审批内容要进飞书，还要先实测飞书审批的真实行为
 
 ## 给你看的一页

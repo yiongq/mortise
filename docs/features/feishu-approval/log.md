@@ -1102,3 +1102,9 @@ owner 经协调会话转来放行（钥匙串三项放好后回「好了」）�
 - 合进带 `related_gates` 的 main（ab955df）后，本地跑 `python3 .sdd/spec-check.py --mutants`：63 个里 60 个变红，存活 3 个，是第 2 轮记成「不修：只算建议」的 M45（单次请求 10 秒上限）、M58（`notify` 应答只留 `message_id`）、M52（找决定人要按租户）。CI 的 `--mutants` 对存活的一律拦，所以补测试，不再按建议放着。
 - 新增用例：「feishu-approval 验收 12: 单次请求最多等 10 秒，后台截止时间更远也一样」、「feishu-approval 验收 17: 机器人消息的应答只留 message_id」、「feishu-approval 验收 10: 同一身份在两个租户的名单里，决定人按这张单的租户找」。三个突变分别打上后，对应用例都变红。只加用例，没改已有断言。
 - 那次重放还警过一次「`packages/connectors/src/feishu-approval.ts` 的相关测试在没打突变时不绿」；单独重跑 `vitest related` 是 20 个文件 331 条全绿，按偶发处理。
+
+## 验收 · 2026-12-06
+- 主会话问之前先向 owner 说明：验收 19（侧边栏里登录的那一步）上次真实走查跳过了，其余的真实飞书走查通过；然后问「feishu-approval 改 implemented 吗？」。
+- owner 验收：「feishu-approval 改 implemented」（owner 和主会话的对话，2026-12-06，由主会话转达）。spec 页头的 Status 和 Approved、总参考阶段表的状态列随之改了；「以后再说」补了一行验收 19 的真实走查，docs/README.md 重新生成。
+- 验收 19 没有走过，不算通过，仍是（人工），见上面「走查 · 2026-12-06」第 g 条。
+- 最后一轮 CI（fc0b27d，run 47603558685）全绿；突变重放 63 个全部杀死，用了 41 分 6 秒，其中 59 个相关测试就杀死、4 个退回全量才杀死。
