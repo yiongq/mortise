@@ -15,6 +15,20 @@
         "feishu_maintenance_work_orders_search"
       ],
       "issuers": ["mortise-demo-issuer"]
+    },
+    {
+      "id": "breakdown-diagnosis",
+      "credentialSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "tenantIds": ["factory-demo"],
+      "tools": [
+        "feishu_site_profile_search",
+        "feishu_assets_search",
+        "feishu_downtime_events_search",
+        "feishu_maintenance_work_orders_search",
+        "feishu_pm_plans_search",
+        "feishu_maintenance_work_orders_create"
+      ],
+      "issuers": ["mortise-demo-issuer"]
     }
   ],
   "issuers": [
