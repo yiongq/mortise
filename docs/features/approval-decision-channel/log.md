@@ -56,3 +56,6 @@
 - [建议] 令牌会话在提交入口的拒绝点没定，非法 `decision` 回 400 还是 403 不明 · 证据：`packages/server/src/web-routes.ts` → `createWebRoutes` 提交入口的检查顺序 · 已修 47c7ab4d（核过 `Origin` 之后、检查单号和 `decision` 之前回 403）
 - [建议] 「不防什么」没写同机读 Casdoor 会话 Cookie · 无证据 · 已修 47c7ab4d
 - [建议] 几处代码引用只写路径没写函数名；P2 程序有一行没有对应代码的注释 · 无证据 · 已修 47c7ab4d
+- 单点核对 47c7ab4d 不通过：演示命令在 serve 容器里跑不起来（`Dockerfile` 的 `WORKDIR` 是 `/app/packages/server`，`tsx` 只在 `packages/server` 的依赖里）· 已修 27a37138（改到 `packages/server` 目录下跑，点名 `SERVER_CONFIG_FILE`；设备码那条加上「设备登录」方式）
+单点核对：27a37138 · 原评审看了 47c7ab4d..27a37138 的 spec 演示命令、设备码那条、evidence P4 和本条评审记录，对照 `Dockerfile`、`packages/server/package.json`、`packages/server/src/runtime-config.ts` · 通过
+- 留给跑 P4 时顺手改：P4「结果是 X 就改什么」里要写进运维手册的那句补上「或设备登录方式」（原评审的建议，不挡通过）
