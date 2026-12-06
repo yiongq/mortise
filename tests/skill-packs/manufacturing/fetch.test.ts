@@ -206,6 +206,26 @@ test("照应答记每张表的状态：ok、refused、not_visible、failed", asy
     "site,part_number,description,uom,currency,source_ref",
   );
   expect(leaked(result, out, { ...SECRETS, 规则文字: "SENTINEL-rule" })).toEqual([]);
+
+  // 不是 not_found 的 404（路径写错、代理回的页面）不是「看不到」：记 failed
+  for (const body of [{ code: "route_missing" }, undefined]) {
+    plain.responder = (seen) =>
+      seen.url.endsWith("feishu_assets_search")
+        ? body
+          ? { status: 404, body }
+          : { status: 404, raw: "<html>Not Found</html>" }
+        : demoResponder()(seen);
+    const other = outDir();
+    const res = await runScript(
+      ["--out", other, ...tablesOf(["site_profile", "assets"])],
+      credentials(plainUrl()),
+    );
+    expect(res.code, res.stderr).toBe(0);
+    expect(readReport(other).tables.assets, JSON.stringify(body)).toMatchObject({
+      status: "failed",
+      reason: "HTTP 404",
+    });
+  }
 });
 
 test("工厂时区：site_profile 优先，取不到用 --site-tz，都没有退出 12 且一个文件不留", async () => {
@@ -529,28 +549,44 @@ test("morning-brief 验收 11: 凭据不出现在输出里，重定向不跟", a
     }
   }
 
-  // 9. 证书不被信任、或主机名对不上：各表 failed、退出 14，不重试、不降级到不校验（服务端一个请求都没收到）
+  // 9. 证书不被信任、或主机名对不上：各表 failed、退出 14，不重试、不降级到不校验（服务端一个请求都没收到）。
+  //    直连和经本机回环代理各跑一遍：代理那条路一样校验证书和主机名，冒充 Mortise 的一方拿不到凭据
   const wrongTrust = [
     ["证书由另一个 CA 签", tlsUrl(), ca.otherCaPem],
     ["主机名不在证书里", `https://127.0.0.1:${tls.port}`, ca.caPem],
   ] as const;
-  for (const [label, url, trust] of wrongTrust) {
-    const failuresBefore = tls.tlsFailures();
-    tls.seen.length = 0;
-    const out = outDir();
-    const result = await runScript(
-      ["--out", out, "--site-tz", "Asia/Shanghai", ...tables],
-      credentials(url, { SSL_CERT_FILE: trust }),
-    );
-    expect(result.code, label).toBe(14);
-    expect(
-      Object.values(readReport(out).tables).map((t) => t.status),
-      label,
-    ).toEqual(["failed", "failed", "failed"]);
-    await settle(() => tls.tlsFailures() - failuresBefore >= 3);
-    expect(tls.seen, label).toHaveLength(0);
-    expect(tls.tlsFailures() - failuresBefore, `${label}：每张表只试一次`).toBe(3);
-    expect(leaked(result, out, SECRETS), label).toEqual([]);
+  const relay = await startProxy();
+  try {
+    for (const [trustLabel, url, trust] of wrongTrust) {
+      for (const viaProxy of [false, true]) {
+        const label = `${trustLabel}${viaProxy ? "（经本机回环代理）" : ""}`;
+        const failuresBefore = tls.tlsFailures();
+        const headsBefore = relay.heads.length;
+        tls.seen.length = 0;
+        const out = outDir();
+        const result = await runScript(
+          ["--out", out, "--site-tz", "Asia/Shanghai", ...tables],
+          credentials(url, {
+            SSL_CERT_FILE: trust,
+            HTTPS_PROXY: viaProxy ? `http://127.0.0.1:${relay.port}` : undefined,
+          }),
+        );
+        expect(result.code, label).toBe(14);
+        expect(
+          Object.values(readReport(out).tables).map((t) => t.status),
+          label,
+        ).toEqual(["failed", "failed", "failed"]);
+        await settle(() => tls.tlsFailures() - failuresBefore >= 3);
+        expect(tls.seen, label).toHaveLength(0);
+        expect(tls.tlsFailures() - failuresBefore, `${label}：每张表只试一次`).toBe(3);
+        expect(relay.heads.length - headsBefore, `${label}：走没走代理`).toBe(viaProxy ? 3 : 0);
+        expect(leaked(result, out, SECRETS), label).toEqual([]);
+      }
+    }
+    const relayed = relay.tunneled().toString("latin1");
+    expect(relayed.includes(PLATFORM) || relayed.includes(ACTOR)).toBe(false);
+  } finally {
+    await relay.close();
   }
 }, 120_000);
 
