@@ -410,8 +410,12 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
     writes.length = 0;
     created.length = 0;
     // The code was issued five minutes ago, so the ID token has ten minutes left (P1: iat is
-    // when Casdoor issued the code).
-    const response = await login(undefined, old, { iat: seconds() - 300 });
+    // when Casdoor issued the code). The password was typed for this login, so auth_time is now
+    // (approval-decision-channel §接口 3).
+    const response = await login(undefined, old, {
+      iat: seconds() - 300,
+      claims: { auth_time: seconds() },
+    });
     expect(response.status).toBe(303);
     expectWebHeaders(response, "回调成功");
     expect(response.headers.get("location")).toBe("/approvals");
