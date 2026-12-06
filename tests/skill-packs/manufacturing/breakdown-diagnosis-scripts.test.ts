@@ -379,7 +379,11 @@ describe("给人看的说法", () => {
     );
     expect(readFileSync(join(skillDir, "reference/write-protocol.md"), "utf8")).toBe(shared);
     expect(shared).toContain("新增一行");
+    expect(shared.split("已投递")).toHaveLength(2);
     expect(shared).toContain("不说「已投递」");
+    // 批准覆盖的范围和参数从哪抄，跟「回复里不显示防重值」对得上
+    expect(shared).not.toContain("写全每一列的值和防重值");
+    expect(shared).toContain("参数照这张草稿的记录文件里的 `draft` 原样抄");
   });
 });
 
