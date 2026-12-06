@@ -56,6 +56,5 @@ test("P2 MCP 访问令牌能否换出 web 客户端的授权码", async () => {
   await attempt("bearer header", { bearer: "1" }, tokens.access_token);
   await attempt("bearer header + prompt=login", { bearer: "1", prompt: "login" }, tokens.access_token);
   await attempt("access_token query", { queryToken: "1" }, tokens.access_token);
-  // 刷新令牌换出的新访问令牌同样试一次 Bearer
   expect(true).toBe(true);
 });
