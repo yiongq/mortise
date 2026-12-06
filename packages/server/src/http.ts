@@ -26,6 +26,7 @@ import {
   PRM_ROOT_PATH,
   protectedResource,
 } from "./mcp-auth.js";
+import { CALLBACK_UNUSABLE, type CallbackAnswer } from "./feishu-approval.js";
 import { compileToolInput } from "./tool-schema.js";
 import { MCP_TOOL_RESULT_SCHEMA, safeToolResult, toMcpToolResult } from "./tool-results.js";
 import { buildOpenApi, type OpenApiDialect } from "./openapi.js";
@@ -45,6 +46,9 @@ import {
 const MAX_HEADERS = 16 * 1024;
 const MAX_ACTOR_TOKEN = 8 * 1024;
 const MAX_BODY = 1024 * 1024;
+export const FEISHU_CALLBACK_PATH = "/feishu/approval/callback";
+/** Read no more than this of a Feishu callback, before anything is decrypted. */
+const FEISHU_CALLBACK_BYTES = 64 * 1024;
 const ERROR_TEXT = "Request failed";
 
 const IDEMPOTENCY_KEY = /^[\x21-\x2b\x2d-\x7e]+$/;
@@ -109,6 +113,8 @@ export interface HttpServiceOptions {
   web?: WebRouteDependencies;
   /** The clock mortise_approval_status reads to tell an approval that ran out. */
   now?: () => Date;
+  /** Given only when `feishuApproval` is configured; otherwise the callback route does not exist. */
+  feishuCallback?: (body: Uint8Array) => Promise<CallbackAnswer>;
 }
 
 type HttpVariables = {
@@ -116,6 +122,7 @@ type HttpVariables = {
   resultKind?: RequestLog["resultKind"];
   traceId?: string;
   body?: { bytes: Uint8Array; parsed?: unknown };
+  callbackReason?: string;
 };
 export type HttpEnv = { Variables: HttpVariables; Bindings: { incoming?: IncomingMessage } };
 type AppContext = Context<HttpEnv>;
@@ -138,6 +145,7 @@ function route(value: string | undefined, oauth: boolean, oidc: boolean): string
   if (/^\/api\/v1\/approvals\/[^/]+\/decision$/.test(path))
     return "/api/v1/approvals/{id}/decision";
   if (/^\/api\/v1\/approvals\/[^/]+$/.test(path)) return "/api/v1/approvals/{id}";
+  if (path === FEISHU_CALLBACK_PATH) return path;
   return webRoute(path, oidc) ?? "unmatched";
 }
 
@@ -388,6 +396,7 @@ export function createHttpApp(options: HttpServiceOptions) {
         traceId: c.get("traceId") ?? freshTraceId(),
         ...(c.get("integrationId") ? { integrationId: c.get("integrationId") } : {}),
         ...(c.get("resultKind") ? { resultKind: c.get("resultKind") } : {}),
+        ...(c.get("callbackReason") ? { reason: c.get("callbackReason") } : {}),
       });
     }
   });
@@ -426,10 +435,21 @@ export function createHttpApp(options: HttpServiceOptions) {
   });
 
   app.use("*", async (c, next) => {
+    const callback = options.feishuCallback !== undefined && c.req.path === FEISHU_CALLBACK_PATH;
     const body = await limitedBody(
       c.req.raw,
-      config.web && webRoute(c.req.path, oidc) && c.req.method === "POST" ? 32 * 1024 : MAX_BODY,
+      callback
+        ? FEISHU_CALLBACK_BYTES
+        : config.web && webRoute(c.req.path, oidc) && c.req.method === "POST"
+          ? 32 * 1024
+          : MAX_BODY,
     );
+    if (!body && callback) {
+      c.set("traceId", freshTraceId());
+      c.set("callbackReason", "invalid");
+      c.res = Response.json({ message: CALLBACK_UNUSABLE, without_prefix: true }, { status: 400 });
+      return;
+    }
     if (!body) {
       const span = telemetry.startRequest(routeOf(c.req.path), c.req.header("traceparent"));
       const traceId = span.spanContext().traceId;
@@ -878,6 +898,19 @@ export function createHttpApp(options: HttpServiceOptions) {
   }
   app.get("/api/v1/approvals/:id", (c) => approval(c, "get"));
   app.post("/api/v1/approvals/:id/decision", (c) => approval(c, "decide"));
+  const feishuCallback = options.feishuCallback;
+  if (feishuCallback)
+    // No login session and no form token: the bridge, the list and the task signature decide.
+    app.post(FEISHU_CALLBACK_PATH, async (c) => {
+      const span = telemetry.startRequest(FEISHU_CALLBACK_PATH, c.req.header("traceparent"));
+      const traceId = span.spanContext().traceId;
+      c.set("traceId", traceId);
+      const answer = await feishuCallback(c.get("body")?.bytes ?? new Uint8Array());
+      c.set("callbackReason", answer.reason);
+      span.setAttribute("http.status_code", answer.status);
+      span.end();
+      return Response.json(answer.body, { status: answer.status });
+    });
   app.notFound((c) => {
     const span = telemetry.startRequest("unmatched", c.req.header("traceparent"));
     const traceId = span.spanContext().traceId;
