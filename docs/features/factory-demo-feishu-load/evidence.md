@@ -1,0 +1,97 @@
+# factory-demo-feishu-load · evidence
+
+这里放这份 spec 依赖的飞书事实，和动手前先跑的探针。调研 2026-12-06 做，两个子 agent 分头读飞书官方文档（文档页网址后加 `.md` 取原文）和官方 Go SDK 源码，原始材料在 `research/tables-and-fields.md`、`research/batch-records-and-permissions.md`，下面每条写的是那两份里的节号。连接器那一轮核过的事实不重抄，见 `docs/reference/feishu.md`。
+
+## 事实
+
+### E1 · 建数据表能一次带上全部列，没有防重参数
+结论：`POST /open-apis/bitable/v1/apps/:app_token/tables` 的请求体可以带 `table.name` 和 `table.fields`（1 到 300 个）；`fields` 的第一项就是索引列，文本、数字、日期都能当索引列。返回 `table_id`、`default_view_id`、`field_id_list`。表名 1 到 100 个字符，同名返回 1254013。没有 `client_token` 参数。频控 10 次/秒。
+一手来源：[新增一个数据表](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table/create)；`research/tables-and-fields.md` 第 1 节。
+核查：对抗核查 2026-12-06，见 log.md「调研核查」。
+什么时候重核：建表请求被拒或返回的结构对不上时。
+
+### E2 · 四种列的类型和格式
+结论：文本是 `type` 1，没有属性。数字是 `type` 2，`property.formatter` 的枚举里有 `"0"`（整数）和 `"0.0000"`（四位小数），它是显示格式。单选是 `type` 3，`property.options` 给 `[{name}]`。日期是 `type` 5，`property.date_formatter` 的枚举是 `yyyy/MM/dd`、`yyyy-MM-dd HH:mm`、`MM-dd`、`MM/dd/yyyy`、`dd/MM/yyyy`，没有到秒的；值是毫秒时间戳。列说明是列一级的 `description: { disable_sync, text }`，建表时可以带。列出字段返回 `field_name`、`type`、`property`、`is_primary`。文档没写的：单选选项保不保序、显示格式会不会改存的值、日期的秒保不保留。
+一手来源：[字段编辑指南](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table-field/guide)、[列出字段](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table-field/list)；`research/tables-and-fields.md` 第 3 节。
+核查：同上。
+什么时候重核：读出的值翻不成配置的类型时。
+
+### E3 · 批量新增一次最多 1,000 条
+结论：`POST .../records/batch_create`，请求体 `{ records: [{ fields }] }`，一次最多 1,000 条。文本写字符串，数字写数字，单选写选项名，日期写毫秒时间戳。概述页写批量接口「不存在部分成功」，接口页没写；一条不合法是否整批失败、返回顺序是否等于请求顺序，文档没写。有 `client_token` 参数，批量时的行为没实测过。权限 `base:record:create`，50 次/秒。
+一手来源：[新增多条记录](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table-record/batch_create)；`research/batch-records-and-permissions.md` 第 1 节。
+核查：同上。
+什么时候重核：批量新增返回的条数和请求对不上时。
+
+### E4 · 批量删除一次最多 500 条，没有防重参数
+结论：`POST .../records/batch_delete`，请求体 `{ records: ["rec…"] }`，一次最多 500 条，返回每条的 `deleted`。权限 `base:record:delete`，50 次/秒。删一个不存在的编号是整批失败还是只标那一条，文档没写（错误码表里有 1254043「record_id 不存在」）。
+一手来源：[删除多条记录](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table-record/batch_delete)；`research/batch-records-and-permissions.md` 第 2 节。
+核查：同上。
+什么时候重核：删除报错或删完行还在时。
+
+### E5 · 查询记录能翻页
+结论：`page_size`（最大 500）和 `page_token` 都是地址里的查询参数；应答带 `has_more`、`page_token`、`total`。不带视图时的返回顺序文档没写。
+一手来源：[查询记录](https://open.feishu.cn/document/docs/bitable-v1/app-table-record/search)；`research/batch-records-and-permissions.md` 第 4 节。
+核查：同上。
+什么时候重核：翻页读到的总数和 `total` 对不上时。
+
+### E6 · 要加的应用权限和表格的文档权限
+结论：建数据表要 `base:table:create`，列出数据表要 `base:table:read`，删除记录要 `base:record:delete`；列出字段的 `base:field:read`、查询的 `base:record:retrieve`、新增的 `base:record:create` 应用已经有（feishu-connector evidence.md 的探针 P2）。新加的三项在 owner 的企业里是不是免审，文档查不到，要在后台看。文档级：建表、写记录、删记录的页面都写要「编辑等文档权限」，最低是不是正好「可编辑」没写明；表格开了高级权限时应用要「可管理」。
+一手来源：各接口页的「权限要求」；[如何为应用开通云文档相关资源的权限](https://open.feishu.cn/document/faq/trouble-shooting/how-to-add-permissions-to-app)；`research/batch-records-and-permissions.md` 第 5、6 节。
+核查：同上。
+什么时候重核：接口返回 99991672 或 1254302 时。
+
+### E7 · 同一个多维表格不能并发写，文档建议加延迟重试
+结论：1254291 出现在批量新增、批量删除、建表的错误码表里；概述页建议对一个多维表格同时只发一个写请求；1254291 的建议是接口之间加 0.5 到 1 秒延迟并重试。1254290、1254607、1255040 也写的是稍后重试。刚建好的资源马上访问可能因主从延迟报找不到，文档建议等几秒重试。
+一手来源：[多维表格概述](https://open.feishu.cn/document/server-docs/docs/bitable-v1/bitable-overview)、[多维表格常见问题](https://open.feishu.cn/document/docs/bitable-v1/faq)；`research/batch-records-and-permissions.md` 第 7 节。
+核查：同上。
+什么时候重核：装载时重试用完的次数变多时。
+
+### E8 · 容量够用
+结论：一个多维表格里数据表加仪表盘最多 100 个，一张表最多 300 列；基础免费版一张表 2,000 行。这次 9 张表、最多 11 列、最大一张 208 行。批量接口按请求计月调用量还是按条数计，文档没写（推断按请求）。
+一手来源：[多维表格概述](https://open.feishu.cn/document/server-docs/docs/bitable-v1/bitable-overview)、[多维表格行数扩容](https://www.feishu.cn/hc/zh-CN/articles/389918352455)；`research/tables-and-fields.md` 第 5 节。
+核查：同上。
+什么时候重核：演示数据的表或行数变多一个量级时。
+
+### E9 · 知识库里的多维表格，文档要求先换编号
+结论：表格地址以 `/wiki/` 开头时，文档要求先调「获取知识空间节点信息」拿 `obj_token` 当 `app_token`，要 `wiki:node:read` 一类权限。连接器那一轮实测过把节点编号直接当 `app_token` 做查询能成（feishu-connector evidence.md 的探针 P4），建表和写没测过。另：用应用身份调「创建多维表格」建出来的表格在应用自己的云空间，人要另加协作者才看得到（D1 的 C 项因此不选）。
+一手来源：[新增一个数据表](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table/create) 的 `app_token` 说明、[获取知识空间节点信息](https://open.feishu.cn/document/server-docs/docs/wiki-v2/space-node/get_node)；`research/tables-and-fields.md` 第 6、7 节。
+核查：同上。
+什么时候重核：用节点编号调接口报表格不存在时。
+
+### E10 · 本仓库：连接器按配置的类型严格翻单元格
+结论：`packages/connectors/src/feishu.ts` → `cell`：配置成 `text` 的列，飞书返回的不是分段数组就抛 `feishu_bad_value`；`select` 要字符串，`number` 要数字，`date` 要毫秒数。所以飞书里的列类型必须和系统配置里的 `type` 一致。晨报实现分支（`claude/morning-brief-impl`）的 `skill-packs/manufacturing/examples/systems.json` 里日期、时刻列是 `date`，数量列是 `number`，其余是 `text`，`maintenance_work_orders` 的 `type`、`status` 也是 `text`；maintenance-workorder「接口」第 2 节要求这两列是 `select`。查询工具一次最多 500 行、不翻页，超了抛 `feishu_too_many_rows`。
+一手来源：上面写的代码和文件，2026-12-06 读的。
+核查：起草的会话直接读的代码，没有另派核查。
+什么时候重核：这份 spec 开工时（那时晨报的实现应该已合进 main）。
+
+## 探针
+三个探针都要真调飞书、要写表格，跑之前逐个问 owner。前提是 owner 已建好表格「Mortise 演示封测厂」、把应用加成文档应用、加了三项权限。密钥只按 AGENTS.md 写的钥匙串条目取，只传给进程的环境变量。探针在表格里建一张临时表 `zz_probe`，跑完留在那里（脚本没有删表的权限），请 owner 手删。
+
+### P1 · 建表：权限够不够、建出来什么样
+做什么：用地址栏里的编号（如果表格在知识库里，就是节点编号）列出数据表；建一张 `zz_probe`，带四列（文本、数字 `0.0000`、单选三个选项、日期 `yyyy-MM-dd HH:mm`），每列带说明；马上列出字段、查询一次行数。
+结果是 X 就改什么：
+- 节点编号建不了表（报表格不存在）→ spec「接口」第 1 节写明 `--app-token` 要填多维表格自己的编号，运维手册写怎么找到它。
+- 应用是「可编辑」时建表被拒 → 运维手册写加文档应用时选「可管理」，「代价和已知限制」加一句。
+- 新表自带空行或默认列 → 空行已由 `load` 第 4 步删；有默认列的话，第 4 节第 2 步「多出来的列不管」不用改，在假飞书里照着复现。
+- 列序或单选选项顺序和请求不同 → 验收 2 的「列序」「选项顺序」改成按集合比，第 2 节去掉「按这个顺序」。
+- 建完马上列字段报找不到 → 这个错误码加进第 6 节的可重试清单。
+- 新加的三项权限要管理员审核 → 运维手册写明等待步骤。
+实际结果：（还没跑）
+
+### P2 · 批量写再读回：值和顺序
+做什么：往 `zz_probe` 批量新增 3 行：小数 0.0862、一个秒不为 0 的时刻、带逗号和换行的文本、一行只填文本列；一行里放一个不合法的值（数字列给字符串）另发一次。然后查询读回，用连接器的读法翻一遍。
+结果是 X 就改什么：
+- 读回的小数不等于 0.0862，或数字被显示格式取整 → 第 2 节小数列的格式去掉、改成不指定格式，验收 2 跟着改。
+- 时刻的秒被抹掉 → 不用改（演示数据的秒都是 0），在 E2 记一笔；第 2 节「秒不是 00 报错」保留。
+- 一条不合法时其余两条写进去了（部分成功）→ 第 4 节加一句：批量新增报错后本次运行直接失败，靠重跑收敛（现在的写法已经如此），在假飞书里复现部分成功，验收 8 加这一种。
+- 读回的顺序和写入顺序不同 → 不用改（已写明行序不保证）。
+- 批量新增后马上查询读不全 → 第 4 节第 5 步的核对前等一等再读，等多久按实测。
+实际结果：（还没跑）
+
+### P3 · 批量删除：不存在的编号怎么回
+做什么：删掉 P2 写的 3 行里的 2 行；再发一次同样的删除（两个编号都已不存在）；再发一次一个存在、一个不存在的。
+结果是 X 就改什么：
+- 含不存在的编号时整批失败 → 第 6 节加一句：批量删除遇到 1254043 时，重新读这张表再算一次要删的行，最多一次；假飞书照此复现。
+- 含不存在的编号时成功、只标 `deleted: false` → 不用改。
+- 删除要的文档权限高于「可编辑」→ 同 P1 第二条。
+实际结果：（还没跑）
