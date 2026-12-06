@@ -41,7 +41,7 @@
 | 阶段 | 目录 | 一句话 | 状态 | 关键决策 |
 |---|---|---|---|---|
 | 0 | `00-baseline` | 记下现状和已被别处依赖的格式，不提新设计 | implemented | 无 |
-| 1 | `docs/features/systems-config`、`docs/features/factory-demo-data`、`docs/features/connector-settings`、`docs/features/feishu-connector`、`docs/features/write-entry`；还没写 spec 的三份见下面「当前阶段的 spec」 | 提议（owner 2026-12-04，整体还没定）：面向技能的统一写入入口，加工厂的两个技能：晨报（只读）、故障诊断并起草保养工单（经审批）。已开两份（owner 2026-12-04「开 A 和 E」）：按配置文件接系统；演示数据，行业定为半导体封测（owner 2026-12-04「半导体封测」）。这两份放在 features 下、不用两位编号，是为了避开旧用例名占着的编号 | systems-config：implemented；factory-demo-data：implemented；connector-settings：implemented；feishu-connector：implemented；write-entry：implemented；fix-replay-delivery-status：implemented | 各自的 decisions.md |
+| 1 | `docs/features/systems-config`、`docs/features/factory-demo-data`、`docs/features/connector-settings`、`docs/features/feishu-connector`、`docs/features/write-entry`；还没写 spec 的三份见下面「当前阶段的 spec」 | 提议（owner 2026-12-04，整体还没定）：面向技能的统一写入入口，加工厂的两个技能：晨报（只读）、故障诊断并起草保养工单（经审批）。已开两份（owner 2026-12-04「开 A 和 E」）：按配置文件接系统；演示数据，行业定为半导体封测（owner 2026-12-04「半导体封测」）。这两份放在 features 下、不用两位编号，是为了避开旧用例名占着的编号 | systems-config：implemented；factory-demo-data：implemented；connector-settings：implemented；feishu-connector：implemented；write-entry：implemented；fix-replay-delivery-status：implemented；feishu-approval：implemented | 各自的 decisions.md |
 
 ### 当前阶段的 spec
 阶段 1 现在包含的 spec。这张表只是计划：开工规则不看它，仍然只认 `Status: ready`。状态不在这里写，`--status` 从各份 spec 的页头读。后三行是 owner 2026-12-06 加进阶段 1 的（对话：「这三个包含在阶段一中」），都还没写 spec：morning-brief 是技能「晨报」（只读），maintenance-workorder 是技能「故障诊断并起草保养工单」（经审批），feishu-approval 是把审批通知发到飞书（已有调研稿）。前两个目录名是暂定的，写 spec 时定。阶段 1 还有没有别的，没定，定了再加行。
@@ -84,5 +84,8 @@
 - `packages/server/src/cli/systems-check.ts` 入口的子进程测试只走了带 `--` 的写法（`pnpm systems-check -- <文件>`），直接传文件名的写法没有测试 · agent · 下一次改这个命令或它的参数解析时 · systems-config log.md 评审第 2、3 轮的建议
 - HTTP 的 `Idempotency-Key` 请求头在 `+` 这个字符边界上没有自己的测试（MCP 那条路由 write-entry 验收 4 守着，两条路共用 `packages/server/src/http.ts` 的 `IDEMPOTENCY_KEY`）；`mortise_approval_status` 的 `approval_id` 长度按 UTF-16 码元数，和对外声明的 `maxLength` 按码点数不一致，编号都是 ASCII 所以没有后果 · agent · 下一次改 `packages/server/src/http.ts` 的防重值校验时 · write-entry log.md「评审 · 2026-12-05 · 审过 9f1f2f2」的既有问题和建议
 - `mortise_approval_status` 不看连接上配的工具清单（`resource.oauth.tools`、集成的 `tools`），所有验明身份的调用者都能调，看到的只是本人发起或能审批的单；要不要让运维能按连接关掉它 · owner 定，agent 做 · 第一个只想开放读工具的 OAuth 接入之前 · write-entry log.md「评审 · 2026-12-05 · 审过 9f1f2f2」安全视角的建议；decisions.md「agent 自定」
+- 飞书审批的多级、会签、转交和飞书账号自动绑定（现在一张单一个人批、名单手写在配置里） · owner 定，agent 做 · 有真实用户要多级审批或名单人多到手写不过来时 · feishu-approval spec.md「给你看的一页」的「不做」
+- 飞书审批回调要不要只收飞书出口 IP：先拿 P3 里那 4 个来源 IP 和飞书公布的出口清单比对，都在清单里再写 spec · agent · 回调地址上线到固定域名之前 · feishu-approval spec.md「开放问题」第 3 条
+- 飞书审批验收 19（电脑端点「查看详情」在侧边栏打开审批页并批）的真实走查：上次走查因本机没配登录（演示用的 Casdoor）跳过，配好本机登录再走一遍，顺带跑 spec「开放问题」第 1 条的 P5（卡片「查看详情」在电脑端走系统浏览器） · agent 做，owner 看 · 下一次在本机配好审批页登录时 · feishu-approval log.md「走查 · 2026-12-06」第 g 条、spec.md「开放问题」第 1 条
 - 演示数据装进飞书：已写成 spec，见 [factory-demo-feishu-load](../features/factory-demo-feishu-load/spec.md)
 - `scripts/factory-demo-data/feishu-load.ts` 里几处没有用例守着：命令行入口那十行（M99）、`exchange` 的 `clearTimeout(timer)`（M107）、翻页的两处守卫（M72、M74）、`withRetries` 里没单独测的几个重试码（M67），另有约 19 个同类存活没列；验收 5 第三段可补一句「这段时间的写请求只有那一个删除」 · agent · 下一次改这个脚本时 · factory-demo-feishu-load log.md「评审 · 2026-12-06 · 审过 ffeef9cf」的建议

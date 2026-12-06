@@ -213,12 +213,12 @@ const TOKEN_MARGIN_MS = 5 * 60_000;
 const WRITE_LIMIT_MS = 15_000;
 /** Feishu's own guard against a second row was only measured to hold this long. */
 const OUTCOME_LIMIT_MS = 3_600_000;
-const MAX_TIMER_MS = 2_147_483_647;
+export const MAX_TIMER_MS = 2_147_483_647;
 const TOKEN_INVALID = 99991663;
 /** "Same API requests are submitted repeatedly": the row of an earlier attempt is there. */
 const DUPLICATE = 1254608;
 
-type Reason =
+export type Reason =
   | "feishu_wrong_tenant"
   | "feishu_invalid_input"
   | "feishu_too_many_rows"
@@ -236,7 +236,7 @@ type Reason =
 const RETRYABLE: readonly Reason[] = ["feishu_busy", "feishu_unreachable", "feishu_auth_failed"];
 
 /** The result of a delivery that did not get through. Nothing Feishu wrote goes in. */
-function undelivered(reason: Reason, code?: number, logId?: string): DeliveryOutcome {
+export function undelivered(reason: Reason, code?: number, logId?: string): DeliveryOutcome {
   return {
     kind: RETRYABLE.includes(reason) ? "retryable" : "rejected",
     message: reason,
@@ -253,7 +253,7 @@ function undelivered(reason: Reason, code?: number, logId?: string): DeliveryOut
  * Feishu error code: nothing Feishu wrote, no secret, no token. It has no own enumerable
  * property and no cause, so nothing else rides along when it is logged.
  */
-class FeishuError extends Error {
+export class FeishuError extends Error {
   readonly #reason: Reason;
   readonly #code: number | undefined;
   constructor(reason: Reason, code?: number) {
@@ -270,7 +270,7 @@ class FeishuError extends Error {
 }
 
 /** What is taken from an answer: the status, the `code` and `data` of a JSON body, a trace id. */
-interface Reply {
+export interface Reply {
   status: number;
   code: number | undefined;
   data: unknown;
@@ -281,7 +281,7 @@ const BUSY_CODES: readonly number[] = [99991400, 1254290, 1254291, 1254607, 1255
 const FORBIDDEN_CODES: readonly number[] = [TOKEN_INVALID, 99991672, 1254302, 1254304];
 
 /** Undefined when the answer is a success. The `code` decides whenever there is one. */
-function failureOf(reply: Reply): Reason | undefined {
+export function failureOf(reply: Reply): Reason | undefined {
   const { code, status } = reply;
   if (code === 0) return undefined;
   if (code === undefined)
@@ -293,7 +293,7 @@ function failureOf(reply: Reply): Reason | undefined {
 }
 
 /** Ends with `feishu_unreachable` as soon as `signal` aborts, whatever `promise` does. */
-function until<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+export function until<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const abort = (): void => reject(new FeishuError("feishu_unreachable"));
     if (signal.aborted) abort();
@@ -450,42 +450,22 @@ function cell(field: Field, value: unknown): unknown {
 }
 
 /**
- * A connector for Feishu Bitable tables. Sends nothing while it is built, and does not need the
- * secret in `env` until a call needs a token.
+ * The app token and one business request, shared by everything that talks to Feishu as the app.
+ * The token is fetched when first needed, cached, and replaced once Feishu says it is not valid.
  */
-export function createFeishuConnector(options: {
-  /** Must have passed checkFeishuSettings. */
-  settings: unknown;
-  /** Only FEISHU_APP_SECRET is read. */
-  env: NodeJS.ProcessEnv;
-  /** Defaults to the global one; tests pass a fake Feishu. */
+export function createFeishuTransport(options: {
+  appId: string;
+  secret: string | undefined;
   fetch?: typeof fetch;
-  /** Milliseconds; defaults to Date.now. */
   now?: () => number;
-}): Connector {
-  if (checkFeishuSettings(options.settings).length > 0) throw new Error("feishu_invalid_settings");
-  const settings = options.settings as Settings;
-  const secret = options.env.FEISHU_APP_SECRET;
+}): { call(url: string, body: string, signal: AbortSignal): Promise<Reply> } {
+  const secret = options.secret;
   const now = options.now ?? Date.now;
+  const settings = { appId: options.appId };
   // Every request carries `redirect: "error"`: fetch would follow a redirect and send the body,
   // the secret included, to wherever it points.
   const post = (url: string, init: RequestInit): Promise<Response> =>
     (options.fetch ?? fetch)(url, { ...init, method: "POST", redirect: "error" });
-
-  const tools: ToolSpec[] = [];
-  const searches = new Map<string, Table>();
-  /** Tables a record may be added to, under the name of their tool. */
-  const creates = new Map<string, Table>();
-  for (const table of settings.tables) {
-    const search = searchTool(table);
-    tools.push(search);
-    searches.set(search.name, table);
-    if (table.writable) {
-      const create = createTool(table);
-      tools.push(create);
-      creates.set(create.name, table);
-    }
-  }
 
   let cached: { token: string; expiresAt: number } | undefined;
   let pending: Promise<string> | undefined;
@@ -587,6 +567,48 @@ export function createFeishuConnector(options: {
       reply = await send(url, body, bearer, signal);
     }
     return reply;
+  }
+
+  return { call };
+}
+
+/**
+ * A connector for Feishu Bitable tables. Sends nothing while it is built, and does not need the
+ * secret in `env` until a call needs a token.
+ */
+export function createFeishuConnector(options: {
+  /** Must have passed checkFeishuSettings. */
+  settings: unknown;
+  /** Only FEISHU_APP_SECRET is read. */
+  env: NodeJS.ProcessEnv;
+  /** Defaults to the global one; tests pass a fake Feishu. */
+  fetch?: typeof fetch;
+  /** Milliseconds; defaults to Date.now. */
+  now?: () => number;
+}): Connector {
+  if (checkFeishuSettings(options.settings).length > 0) throw new Error("feishu_invalid_settings");
+  const settings = options.settings as Settings;
+  const now = options.now ?? Date.now;
+  const { call } = createFeishuTransport({
+    appId: settings.appId,
+    secret: options.env.FEISHU_APP_SECRET,
+    ...(options.fetch ? { fetch: options.fetch } : {}),
+    now,
+  });
+
+  const tools: ToolSpec[] = [];
+  const searches = new Map<string, Table>();
+  /** Tables a record may be added to, under the name of their tool. */
+  const creates = new Map<string, Table>();
+  for (const table of settings.tables) {
+    const search = searchTool(table);
+    tools.push(search);
+    searches.set(search.name, table);
+    if (table.writable) {
+      const create = createTool(table);
+      tools.push(create);
+      creates.set(create.name, table);
+    }
   }
 
   async function search(table: Table, args: unknown): Promise<{ data: unknown }> {
