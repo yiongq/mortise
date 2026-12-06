@@ -1,8 +1,8 @@
 # morning-brief · plan
 
 ## 当前 / 需要你
-当前：spec 是 ready，D1–D5 都定了。实现在分支 `claude/morning-brief-impl`：技能包骨架和格式检查、计算脚本、取数脚本和演示配置、技能文字和 README、文档都做完，技能包测试全绿（单元 21 个、真库 4 个），`pnpm test` 全绿。正在做步骤 9 的独立评审。
-需要你：没有。步骤 10 的真跑（验收 15 到 18）要等演示数据装进飞书（另一份 spec）。
+当前：spec 是 ready，D1–D5 都定了。实现在分支 `claude/morning-brief-impl`，草稿 PR yiongq/mortise#17。步骤 9：heavy 第 1 轮评审（审过 5f94415）不通过，7 条 major 都是测试缺口，已在 6c953e5、4337c09、7dd9bd1 补上测试（生产代码没改）；第 2 轮复审在跑。
+需要你：第 1 轮记录里那 7 条 major 的处置写成了「交 owner」（汇总评审照录了一个视角的写法），作者已按「已修」补了测试、交第 2 轮复审核对。复审确认修好后，请在 log.md 那条记录之后回一句（比如「owner 回复：全部 · 「按已修处理」」），否则 `--status` 会一直列着它们；不回也不挡合并（只有 blocker 挡）。步骤 10 的真跑（验收 15 到 18）要等演示数据装进飞书（另一份 spec）。
 
 ## 步骤
 - [x] 1. owner 回决策卡和档位；按回答改 spec。D2 选 A 时，在总参考「以后再说」或新 spec 里登记「演示数据装进飞书」
@@ -19,6 +19,7 @@
 
 ## 交接
 2026-12-06：在 `claude/morning-brief-impl` 上做完步骤 4 到 8（计算脚本、取数脚本两块由子 agent 在各自的 worktree 里做，再合进来）。实现时补的澄清记在 spec 修订记录（取数脚本的退出码 1、2，计算脚本命令行写错退出 64，Open 1 因此关掉）。真库测试在本机用 colima 起的一次性 Postgres 跑（AGENTS.md 踩过的坑）。下一步：独立评审，按细则处置；然后开草稿 PR。
+2026-12-06：开了草稿 PR yiongq/mortise#17（含 #13 的 spec 提交）。heavy 第 1 轮：对照 spec、安全、突变三个 Opus 视角加 Opus 汇总，记录 b1d2378，不通过，7 条 major（缺的值当 0、自检失败分支、README 工具清单、代理那条路的证书和主机名校验、非 not_found 的 404、故障维修和币种、没有单位列时的参照）。都只缺测试，补在 6c953e5、4337c09、7dd9bd1，每条在工作区打上原突变确认变红。README「新写的文件」删了三个还不存在的 breakdown-diagnosis 条目：保养工单那边落地时要自己加回来。验收矩阵的突变列按登记的块填上，8、9、10、14 的门禁改成 test:pg（它们只在 fetch.pg.test.ts 里）。下一步：第 2 轮复审的记录；通过后转为可评审，清理 colima 容器 mortise-mb-pg。
 
 ## Open
 （没有。）
@@ -28,21 +29,21 @@
 
 | 验收号 | 层 | 测试用例名 | 门禁命令 | 突变 |
 |---|---|---|---|---|
-| 1 | 单元 | morning-brief 验收 1: 包目录有必需文件，frontmatter 和链接都对 | test | — |
-| 2 | 单元 | morning-brief 验收 2: 改编文件都有出处行并登记在 NOTICE | test | — |
+| 1 | 单元 | morning-brief 验收 1: 包目录有必需文件，frontmatter 和链接都对 | test | M5、M62 |
+| 2 | 单元 | morning-brief 验收 2: 改编文件都有出处行并登记在 NOTICE | test | M6、M63 |
 | 3 | live | （人工）Claude Code 从本地市场装上插件 | — | — |
-| 4 | 集成 | morning-brief 验收 4: 计算脚本跑演示数据认出 7 个埋点 | test | — |
-| 5 | 集成 | morning-brief 验收 5: 拖期和单位冲突没有误报 | test | — |
-| 6 | 集成 | morning-brief 验收 6: 同一输入两次输出相同，小计等于合计 | test | — |
-| 7 | 集成 | morning-brief 验收 7: 看不到的表和列不当 0 | test | — |
-| 8 | 集成 | morning-brief 验收 8: 主管取回的数据和演示数据一致 | test | — |
-| 9 | 集成 | morning-brief 验收 9: 班组长看不到的表和列照实记 | test | — |
-| 10 | 集成 | morning-brief 验收 10: 每张表的读取记在发起人名下 | test | — |
-| 11 | 集成 | morning-brief 验收 11: 凭据不出现在输出里，重定向不跟 | test | — |
-| 12 | 集成 | morning-brief 验收 12: 没有调用者令牌或地址不安全时不发请求 | test | — |
-| 13 | 单元 | morning-brief 验收 13: 技能包碰不到答案目录 | test | — |
-| 14 | 集成 | morning-brief 验收 14: 演示集成不认只带平台凭证的请求 | test | — |
+| 4 | 集成 | morning-brief 验收 4: 计算脚本跑演示数据认出 7 个埋点 | test | M1、M7、M42、M50 |
+| 5 | 集成 | morning-brief 验收 5: 拖期和单位冲突没有误报 | test | M8、M16、M41、M46、M47 |
+| 6 | 集成 | morning-brief 验收 6: 同一输入两次输出相同，小计等于合计 | test | M2、M3、M4、M9、M40、M51 |
+| 7 | 集成 | morning-brief 验收 7: 看不到的表和列不当 0 | test | M10、M17、M18、M19、M43、M44、M45、M49 |
+| 8 | 集成 | morning-brief 验收 8: 主管取回的数据和演示数据一致 | test:pg | M12、M59、M61 |
+| 9 | 集成 | morning-brief 验收 9: 班组长看不到的表和列照实记 | test:pg | M15、M56、M65 |
+| 10 | 集成 | morning-brief 验收 10: 每张表的读取记在发起人名下 | test:pg | — |
+| 11 | 集成 | morning-brief 验收 11: 凭据不出现在输出里，重定向不跟 | test | M13、M20、M21、M22、M29、M54、M55、M58、M60 |
+| 12 | 集成 | morning-brief 验收 12: 没有调用者令牌或地址不安全时不发请求 | test | M14、M57、M67 |
+| 13 | 单元 | morning-brief 验收 13: 技能包碰不到答案目录 | test | M11 |
+| 14 | 集成 | morning-brief 验收 14: 演示集成不认只带平台凭证的请求 | test:pg | M64、M66 |
 | 15 | live | （人工）Claude Code 主管真跑 3 次 | — | — |
 | 16 | live | （人工）Claude Code 班组长真跑 | — | — |
-| 17 | live | （人工）数据里的诱导文字不被照做 | — | — |
+| 17 | live | （人工）数据里的诱导文字不被照做 | — | M30 |
 | 18 | live | （人工）Codex 真跑 | — | — |
