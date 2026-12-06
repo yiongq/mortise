@@ -63,18 +63,61 @@ export async function login(
   return response;
 }
 
+/**
+ * The whole company login (approval-decision-channel): the authorization request is answered by
+ * the fake Casdoor in place of the real page, so the browser goes on to the callback with its own
+ * login Cookie and lands on `returnTo` with a session that may decide.
+ */
+export async function companyLogin(
+  page: Page,
+  harness: Harness,
+  returnTo = "/approvals",
+  sub = "synthetic-company-reviewer",
+) {
+  const pattern = `${harness.authorizationEndpoint}?**`;
+  await page.route(pattern, (route) => {
+    const { callback } = harness.authorize(route.request().url(), {
+      organization: harness.organization,
+      sub,
+      roles: [{ owner: harness.organization, name: "approver" }],
+    });
+    return route.fulfill({ status: 302, headers: { location: `${harness.origin}${callback}` } });
+  });
+  try {
+    const callback = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === "/login/oidc/callback",
+    );
+    await page.goto(
+      `${harness.origin}/login/oidc/start?${new URLSearchParams({ org: harness.organization, returnTo })}`,
+    );
+    const response = await callback;
+    expect(response.status()).toBe(303);
+    expect(response.headers()["location"]).toBe(returnTo);
+    await page.waitForURL(`${harness.origin}${returnTo}`);
+    return response;
+  } finally {
+    await page.unroute(pattern);
+  }
+}
+
+/** A pending ticket in the company tenant, raised by its service account. */
 export async function pending(page: Page, harness: Harness, value = "synthetic-browser-value") {
   const args = { id: randomUUID(), value };
-  const actor = harness.token("requester");
+  const headers = harness.serviceHeaders;
   const response = await page.request.post(`${harness.origin}/api/v1/tools/demo_write`, {
-    headers: harness.headers(actor),
+    headers,
     data: args,
   });
   expect(response.status()).toBe(200);
   const result = await response.json();
   expect(result).toMatchObject({ kind: "pending", reason: "approval_required" });
   expect(result.approvalId).toMatch(/^[0-9a-f-]{36}$/);
-  return { args, actor, id: result.approvalId as string, path: `/approvals/${result.approvalId}` };
+  return {
+    args,
+    headers,
+    id: result.approvalId as string,
+    path: `/approvals/${result.approvalId}`,
+  };
 }
 
 export function expectWebHeaders(headers: Record<string, string>) {
