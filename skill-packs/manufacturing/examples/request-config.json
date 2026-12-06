@@ -1,0 +1,30 @@
+{
+  "integrations": [
+    {
+      "id": "morning-plant-pulse",
+      "credentialSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "tenantIds": ["factory-demo"],
+      "tools": [
+        "feishu_site_profile_search",
+        "feishu_assets_search",
+        "feishu_parts_search",
+        "feishu_production_work_orders_search",
+        "feishu_plan_search",
+        "feishu_production_output_search",
+        "feishu_downtime_events_search",
+        "feishu_maintenance_work_orders_search"
+      ],
+      "issuers": ["mortise-demo-issuer"]
+    }
+  ],
+  "issuers": [
+    {
+      "issuer": "mortise-demo-issuer",
+      "audience": "mortise",
+      "jwksFile": "jwks.json"
+    }
+  ],
+  "allowedHosts": ["127.0.0.1:8000", "localhost:8000"],
+  "allowedOrigins": [],
+  "approvalBaseUrl": "http://127.0.0.1:8000/approvals"
+}

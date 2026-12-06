@@ -1,0 +1,167 @@
+{
+  "systems": [
+    {
+      "connector": "feishu",
+      "settings": {
+        "appId": "cli_replacewithyourappid",
+        "tenantId": "factory-demo",
+        "tables": [
+          {
+            "name": "site_profile",
+            "appToken": "REPLACEWITHAPPTOKEN",
+            "tableId": "tblREPLACE01",
+            "fields": [
+              { "name": "site", "column": "site", "type": "text" },
+              { "name": "timezone", "column": "timezone", "type": "text" },
+              { "name": "day_start", "column": "day_start", "type": "text" },
+              { "name": "shift_pattern", "column": "shift_pattern", "type": "text" },
+              { "name": "cross_midnight_rule", "column": "cross_midnight_rule", "type": "text" },
+              { "name": "currency", "column": "currency", "type": "text" },
+              { "name": "source_ref", "column": "source_ref", "type": "text" }
+            ]
+          },
+          {
+            "name": "assets",
+            "appToken": "REPLACEWITHAPPTOKEN",
+            "tableId": "tblREPLACE02",
+            "fields": [
+              { "name": "site", "column": "site", "type": "text" },
+              { "name": "asset_id", "column": "asset_id", "type": "text" },
+              { "name": "asset_name", "column": "asset_name", "type": "text" },
+              { "name": "make", "column": "make", "type": "text" },
+              { "name": "model", "column": "model", "type": "text" },
+              { "name": "line", "column": "line", "type": "text" },
+              { "name": "location", "column": "location", "type": "text" },
+              { "name": "commissioned_date", "column": "commissioned_date", "type": "date" },
+              { "name": "source_ref", "column": "source_ref", "type": "text" }
+            ]
+          },
+          {
+            "name": "parts",
+            "appToken": "REPLACEWITHAPPTOKEN",
+            "tableId": "tblREPLACE03",
+            "fields": [
+              { "name": "site", "column": "site", "type": "text" },
+              { "name": "part_number", "column": "part_number", "type": "text" },
+              { "name": "description", "column": "description", "type": "text" },
+              { "name": "uom", "column": "uom", "type": "text" },
+              { "name": "std_cost", "column": "std_cost", "type": "number" },
+              { "name": "currency", "column": "currency", "type": "text" },
+              { "name": "source_ref", "column": "source_ref", "type": "text" }
+            ]
+          },
+          {
+            "name": "production_work_orders",
+            "appToken": "REPLACEWITHAPPTOKEN",
+            "tableId": "tblREPLACE04",
+            "fields": [
+              { "name": "site", "column": "site", "type": "text" },
+              { "name": "production_wo", "column": "production_wo", "type": "text" },
+              { "name": "part_number", "column": "part_number", "type": "text" },
+              { "name": "qty_ordered", "column": "qty_ordered", "type": "number" },
+              { "name": "uom", "column": "uom", "type": "text" },
+              { "name": "due_date", "column": "due_date", "type": "date" },
+              { "name": "status", "column": "status", "type": "text" },
+              { "name": "source_ref", "column": "source_ref", "type": "text" }
+            ]
+          },
+          {
+            "name": "plan",
+            "appToken": "REPLACEWITHAPPTOKEN",
+            "tableId": "tblREPLACE05",
+            "fields": [
+              { "name": "site", "column": "site", "type": "text" },
+              { "name": "part_number", "column": "part_number", "type": "text" },
+              { "name": "plan_date", "column": "plan_date", "type": "date" },
+              { "name": "planned_qty", "column": "planned_qty", "type": "number" },
+              { "name": "uom", "column": "uom", "type": "text" },
+              { "name": "source_ref", "column": "source_ref", "type": "text" }
+            ]
+          },
+          {
+            "name": "production_output",
+            "appToken": "REPLACEWITHAPPTOKEN",
+            "tableId": "tblREPLACE06",
+            "fields": [
+              { "name": "site", "column": "site", "type": "text" },
+              { "name": "production_wo", "column": "production_wo", "type": "text" },
+              { "name": "part_number", "column": "part_number", "type": "text" },
+              { "name": "asset_id", "column": "asset_id", "type": "text" },
+              { "name": "production_day", "column": "production_day", "type": "date" },
+              { "name": "shift", "column": "shift", "type": "text" },
+              { "name": "qty_good", "column": "qty_good", "type": "number" },
+              { "name": "qty_scrap", "column": "qty_scrap", "type": "number" },
+              { "name": "uom", "column": "uom", "type": "text" },
+              { "name": "source_ref", "column": "source_ref", "type": "text" }
+            ]
+          },
+          {
+            "name": "downtime_events",
+            "appToken": "REPLACEWITHAPPTOKEN",
+            "tableId": "tblREPLACE07",
+            "fields": [
+              { "name": "site", "column": "site", "type": "text" },
+              { "name": "asset_id", "column": "asset_id", "type": "text" },
+              { "name": "started_at", "column": "started_at", "type": "date" },
+              { "name": "ended_at", "column": "ended_at", "type": "date" },
+              { "name": "duration_minutes", "column": "duration_minutes", "type": "number" },
+              { "name": "reason_code", "column": "reason_code", "type": "text" },
+              { "name": "reason_text", "column": "reason_text", "type": "text" },
+              { "name": "production_wo", "column": "production_wo", "type": "text" },
+              { "name": "shift", "column": "shift", "type": "text" },
+              { "name": "production_day", "column": "production_day", "type": "date" },
+              { "name": "source_ref", "column": "source_ref", "type": "text" }
+            ]
+          },
+          {
+            "name": "maintenance_work_orders",
+            "appToken": "REPLACEWITHAPPTOKEN",
+            "tableId": "tblREPLACE08",
+            "fields": [
+              { "name": "site", "column": "site", "type": "text" },
+              { "name": "maintenance_wo", "column": "maintenance_wo", "type": "text" },
+              { "name": "asset_id", "column": "asset_id", "type": "text" },
+              { "name": "type", "column": "type", "type": "text" },
+              { "name": "description", "column": "description", "type": "text" },
+              { "name": "opened_date", "column": "opened_date", "type": "date" },
+              { "name": "closed_date", "column": "closed_date", "type": "date" },
+              { "name": "status", "column": "status", "type": "text" },
+              { "name": "technician", "column": "technician", "type": "text" },
+              { "name": "close_out_note", "column": "close_out_note", "type": "text" },
+              { "name": "source_ref", "column": "source_ref", "type": "text" }
+            ]
+          }
+        ]
+      },
+      "rbac": {
+        "roles": {
+          "supervisor": {
+            "tools": [
+              "feishu_site_profile_search",
+              "feishu_assets_search",
+              "feishu_parts_search",
+              "feishu_production_work_orders_search",
+              "feishu_plan_search",
+              "feishu_production_output_search",
+              "feishu_downtime_events_search",
+              "feishu_maintenance_work_orders_search"
+            ],
+            "approver": true
+          },
+          "shift_lead": {
+            "tools": [
+              "feishu_site_profile_search",
+              "feishu_assets_search",
+              "feishu_parts_search",
+              "feishu_production_work_orders_search",
+              "feishu_plan_search",
+              "feishu_production_output_search",
+              "feishu_downtime_events_search"
+            ],
+            "mask": ["std_cost"]
+          }
+        }
+      }
+    }
+  ]
+}
