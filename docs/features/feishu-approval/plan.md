@@ -16,7 +16,7 @@
 - [x] 9. 服务端要同步什么：`createApprovalSync`、`taskContext`，审批人的算法、任务编号、任务签名、能不能一键批、参数摘要的抹、截、转义。先写验收 2、3 的测试，再实现
 - [x] 10. 飞书侧：`createFeishuApprovalBridge` 的四种同步、`setup`、`readCallback`，扩 `tests/support/fake-feishu.ts` 加审批接口和加密回调。先写验收 1、2、12、16、17 的测试，再实现
 - [x] 11. 回调入口和命令：`POST /feishu/approval/callback`、`feishu-approval-setup`、`serve` 和 `worker` 的接线。先写验收 6 到 9、20、26、27 的测试，再实现；最后和真的核心一起从工具调用走到回调批准再执行
-- [ ] 12. 同一个 PR 里更新文档：`docs/architecture/overview.md`（模块和边界加飞书审批同步和回调入口，对外入口加回调地址，信任边界加「飞书 → 回调入口」，系统配置加 `feishuApproval`）；`docs/reference/feishu.md` 加三方审批几行；`docs/ops/runbook.md` 加开权限、发版、跑 setup、配环境变量、开隧道的步骤；`.env.example`（有的话）加三个回调变量；总参考「以后再说」加没做的（多级审批、自动绑定账号这类）；重新生成 `docs/README.md`
+- [x] 12. 同一个 PR 里更新文档：`docs/architecture/overview.md`（模块和边界加飞书审批同步和回调入口，对外入口加回调地址，信任边界加「飞书 → 回调入口」，系统配置加 `feishuApproval`）；`docs/reference/feishu.md` 加三方审批几行；`docs/ops/runbook.md` 加开权限、发版、跑 setup、配环境变量、开隧道的步骤；`.env.example`（有的话）加三个回调变量；总参考「以后再说」加没做的（多级审批、自动绑定账号这类）；重新生成 `docs/README.md`
 - [ ] 13. 跑 `pnpm check`、`pnpm test:pg` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审，带证据的问题按细则分类处置，突变编号补进验收矩阵
 - [ ] 14. 准备走查：带 owner 看两个场景，确认每个都有自动测试守着。一是本机服务经隧道接 owner 的飞书，AI 发起一笔要审批的写，手机上一键同意，AI 再调执行（验收 18）；二是电脑端点「查看详情」在侧边栏打开审批页批另一张（验收 19、10）。agent 先自己开着录制走通一遍
 - [ ] 15. owner 验收 → 改 Status

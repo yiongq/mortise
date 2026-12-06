@@ -2,7 +2,7 @@
 
 按操作分节。这里写了步骤不等于授权：部署、读写线上库这类操作，每次要 owner 在当次会话里点名。主机名、域名、IP 不写在这里。
 
-现在只有「配置和密钥」里飞书的一段。首次装机、发版和部署、回滚、备份和恢复、告警怎么处理还没写，等第一次真部署时补。
+现在只有「配置和密钥」里飞书的两段。首次装机、发版和部署、回滚、备份和恢复、告警怎么处理还没写，等第一次真部署时补。
 
 ## 配置和密钥
 
@@ -20,6 +20,25 @@
    - 系统配置文件（`SYSTEMS_CONFIG_FILE` 指的那个）里加一条 `connector` 为 `feishu` 的系统，`settings` 写应用编号、租户和表的清单，格式见 `docs/features/feishu-connector/spec.md`「接口」第 1 节。`appToken` 填多维表格地址里的编号；表格放在知识库里时，填地址栏 `/wiki/` 后面那一串。
    - 改完先离线检查：`node --import tsx packages/server/src/cli/systems-check.ts <文件>`。它说出第几条、哪个位置、什么问题，不查环境变量，也不连飞书。
    - 重启服务和后台进程。配置只在启动时读一次。
+
+### 接飞书审批
+
+在上面「接飞书多维表格」的应用上再做这几件事。
+
+1. **开权限。** 开发者后台的权限管理里开通 `approval:external_approval`、`approval:external_instance`、`approval:approval:readonly`（都是免审权限），然后发版（同上第 2 步）。
+2. **备三把随机值。** 回调口令、回调加密密钥、任务签名密钥，各至少 32 个字符，互不相同。在 owner 本机放进钥匙串，账户名都用 App ID：
+   ```bash
+   for name in callback-token callback-key context-key; do security add-generic-password -U -s "mortise-feishu-approval-$name" -a cli_ab9825286fb89c1b -w "$(openssl rand -base64 33)"; done
+   ```
+   起进程前取出来放进环境变量 `FEISHU_APPROVAL_CALLBACK_TOKEN`、`FEISHU_APPROVAL_CALLBACK_KEY`、`FEISHU_APPROVAL_CONTEXT_KEY`（`security find-generic-password -s <服务名> -a <App ID> -w`），不打印、不写文件。签名密钥只给 Mortise，不填到飞书任何地方。
+3. **配名单。** 系统配置文件里加 `feishuApproval`（格式见 `docs/features/feishu-approval/spec.md`「接口」第 1 节）：`appId`、审批人名单（飞书 `user_id` 在管理后台成员详情里看）、要只在审批页批的工具写进 `pageOnly`。先不写 `approvalCode`，跑 `systems-check`。
+4. **开隧道（还没有线上部署时）。** 回调地址是服务配置里 `approvalBaseUrl` 的源加 `/feishu/approval/callback`，要飞书能访问。本机用 cloudflared 临时隧道，加 `--protocol http2`；把隧道的主机名写进服务配置的 `allowedHosts` 和 `approvalBaseUrl`。隧道地址变了要从这一步重做。
+5. **建审批定义。** 设好 `SERVER_CONFIG_FILE`、`SYSTEMS_CONFIG_FILE`、`FEISHU_APP_SECRET` 和前两把值，跑 `pnpm --filter @mortise/server feishu-approval-setup`。它只打印一个编号，填进 `feishuApproval.approvalCode`。回调地址、口令或加密密钥变了都要重跑。
+6. **重启服务和后台进程**，四个飞书环境变量都要设。缺了不启动，报 `missing_env` 或 `too_short` 加变量名。
+
+换密钥：换环境变量、重跑第 5 步、重启。换之前发出的待办和卡片在飞书里按同意会被拒，要去审批页批。
+
+回退：先从系统配置文件删掉 `feishuApproval` 再回退代码；发件箱里没发完的 `approval_sync.` 行想干净就先标成 `failed`；飞书里留下的单子在飞书审批后台手动处理。
 
 ### 改飞书的设置之前
 
@@ -41,5 +60,8 @@
 | `feishu_wrong_tenant` | 消息入发件箱时的租户和现在设置里的 `tenantId` 对不上；发件箱里还有旧消息时改了 `tenantId` 就会出现 | 核对设置里的 `tenantId` 最近有没有改过；没改过再当成程序问题报出来 |
 | `feishu_unknown_operation` | 消息不是连接器认识的操作；正常用不会出现 | 当成程序问题报出来 |
 
+飞书审批同步（操作名 `approval_sync.open`、`notify`、`result`、`expire`）用同一套原因词。`{ "skipped": true }` 的应答是单子投之前已经决定了，正常。`feishu_invalid_input` 在这里是载荷或 `approvalCode` 不对，当成程序或配置问题报出来。同步失败不影响在审批页批。
+
 ## 修订
 - 2026-12-05 · 建立，只写了接飞书的配置 · 第一个要配外部系统的连接器 · feishu-connector
+- 2026-12-06 · 加「接飞书审批」 · feishu-approval

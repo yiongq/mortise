@@ -29,8 +29,10 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 | 身份与令牌 | 调用者令牌、OAuth 访问令牌的验证，映射出租户和角色 | 发放 OAuth 令牌（由 Casdoor 做） | `packages/server/src/token.ts` → `verifyActorIdentity`、`verifyOAuthAccessToken`；`packages/server/src/config.ts` → `loadRequestConfig` |
 | 审批网页 | 登录、待批列表、审批详情、失败投递 | 审批决定本身（调核心） | `packages/server/src/web-routes.ts`、`web-views.ts`、`web-auth.ts`、`web-oidc.ts` |
 | 后台进程 | 循环跑发件箱重试和锚定 | 重试策略的判定（在核心） | `packages/server/src/worker.ts`；入口 `packages/server/src/cli/worker.ts` |
-| 系统配置 | 接哪些系统、每个系统的权限：演示开关打开时接写死的演示系统；设了 `SYSTEMS_CONFIG_FILE` 时再照文件接，文件有错就不启动。每个系统可以带一份 `settings`，原样交给那种连接器自己检查；连接器种类可以声明必需的环境变量，启动时缺了就不启动（检查命令不查）。服务和后台进程读同一个文件，启动时读一次 | 从文件加载代码（连接器种类只有编进程序的那几种）；把密钥写进文件（密钥走环境变量）；不重启就生效 | `packages/server/src/systems.ts` → `loadSystemsConfig`、`createRuntimeSystems`、`builtinConnectorTypes`、`ConnectorType`；`packages/server/src/runtime-config.ts` → `readSystemsConfigFile` |
-| 命令行 | 起服务、起后台进程、生成密钥、签发令牌、导出审计、离线检查系统配置文件（`systems-check`） | — | `packages/server/src/cli/` |
+| 系统配置 | 接哪些系统、每个系统的权限，以及可选的 `feishuApproval`（飞书审批的应用、定义编号、审批人名单、只能在审批页批的工具；配了就要四个飞书环境变量）：演示开关打开时接写死的演示系统；设了 `SYSTEMS_CONFIG_FILE` 时再照文件接，文件有错就不启动。每个系统可以带一份 `settings`，原样交给那种连接器自己检查；连接器种类可以声明必需的环境变量，启动时缺了就不启动（检查命令不查）。服务和后台进程读同一个文件，启动时读一次 | 从文件加载代码（连接器种类只有编进程序的那几种）；把密钥写进文件（密钥走环境变量）；不重启就生效 | `packages/server/src/systems.ts` → `loadSystemsConfig`、`createRuntimeSystems`、`builtinConnectorTypes`、`ConnectorType`；`packages/server/src/runtime-config.ts` → `readSystemsConfigFile` |
+| 飞书审批同步 | 配了 `feishuApproval` 时：待批单在建单事务里写同步消息进发件箱，决定时再写一条结果；后台进程按操作名（`approval_sync.` 开头）交给飞书侧投递，投之前看单子是否已决定，过期加 60 秒后才收成「已终止」。审批人、任务编号、任务签名、参数摘要（抹字段、取前 5 项、截断）都在服务端算 | 多级审批、飞书账号自动绑定、在飞书里发起审批 | `packages/server/src/feishu-approval.ts` → `createApprovalSync`；`packages/server/src/feishu-approval-config.ts`；`packages/core/src/approvals.ts` → `insertApprovalSync`；`packages/core/src/outbox.ts` → `OperationDeliver`；`packages/connectors/src/feishu-approval.ts` → `createFeishuApprovalBridge` |
+| 飞书回调入口 | `POST /feishu/approval/callback`：解密、核口令和格式（`readCallback`），再按名单、任务编号、任务签名、`pageOnly` 查，最后只经 `ApprovalDesk.decide` 改状态。不配时不注册 | 审批规矩本身（同审批页） | `packages/server/src/feishu-approval.ts` → `createFeishuCallback`；`packages/server/src/http.ts` → `createHttpApp` |
+| 命令行 | 起服务、起后台进程、生成密钥、签发令牌、导出审计、离线检查系统配置文件（`systems-check`）、建飞书审批定义（`feishu-approval-setup`） | — | `packages/server/src/cli/` |
 | 连接器 | RFC 3161 时间戳客户端；合成的演示连接器；飞书多维表格连接器：按设置里的表生成查询工具和新增工具，新增只入发件箱，投递时带防重值，同一个多维表格的写排队，自己守租户、输入格式、请求只发到写死的两个地址 | 飞书的更新和删除、翻页、按用户的飞书身份调用；飞书以外的业务系统（还没有） | `packages/connectors/src/tsa.ts` → `createRfc3161Authority`；`packages/connectors/src/demo.ts` → `createDemoConnector`；`packages/connectors/src/feishu.ts` → `createFeishuConnector`、`checkFeishuSettings` |
 
 依赖方向：connectors 只能依赖 core，server 可以依赖 core 和 connectors，core 谁都不依赖（`config/workspace-layers.json`）。`pnpm lint:deps` 按它检查；提交钩子和 CI 的 `checks` job 都跑 `pnpm lint`，会带上它。演示连接器没从 connectors 的入口导出，`packages/server/src/systems.ts` 按相对路径引它。
@@ -44,7 +46,9 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 
 **后台。** 一个后台进程里有两个循环，都在 `packages/server/src/worker.ts`，默认各隔 1 秒跑一轮；核心只提供跑一轮的函数。投递循环领取到期的消息去发，失败按退避重试（首次等 1 分钟，逐次翻倍到 1 小时封顶），试满 10 次或被对方明确拒绝就标成失败。锚定循环看各租户的链头：有新记录，并且从没盖过、或距上次满 1 小时、或新增满 1000 条，就把链头摘要交给时间戳服务，保存回执。
 
-对外的入口：`POST /api/v1/tools/{tool}`、`/mcp`、两份 OpenAPI 文档（`/api/openapi-3.1.json`、`/api/openapi-3.0.json`）、审批接口和网页（`/approvals`、`/login`）、健康检查（`/health/live`、`/health/ready`）。
+**飞书审批（配了才有）。** 待批单建出来的同一个事务里写 `approval_sync.open`、每个审批人一条 `notify`、一条推迟到过期加 60 秒的 `expire`；决定的事务里写 `result`。后台进程把它们同步成飞书「审批」里的待办和审批机器人卡片。审批人在飞书里按同意或拒绝，飞书回调 Mortise，照审批页的规矩决定。
+
+对外的入口：`POST /api/v1/tools/{tool}`、`/mcp`、两份 OpenAPI 文档（`/api/openapi-3.1.json`、`/api/openapi-3.0.json`）、审批接口和网页（`/approvals`、`/login`）、健康检查（`/health/live`、`/health/ready`）、飞书审批回调（`/feishu/approval/callback`，配了 `feishuApproval` 才有）。
 
 ## 信任边界
 - 调用方到服务入口：请求里的一切都不可信，包括经 AI 转述的内容。入口验明身份，参数按工具的模式严格校验。
@@ -52,6 +56,7 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 - 连接器到外部系统：连接器自己守四件事：调用者的租户对不对、输入格式、请求发到哪、结果里放什么。外部系统的应答当不可信的数据处理，它写的文字不带给调用方。
 - 连接器的密钥只走环境变量，不进系统配置文件、结果、报错和日志；访问令牌只在内存里。能读进程环境变量或内存的人不防。
 - 有权改系统配置文件的人可信：他能决定接哪些表、谁能用哪些工具。
+- 飞书 → 回调入口：请求不可信，能访问这个地址的人都算。过四道：`readCallback`（64 KiB、解密、口令、格式）、任务签名（密钥 `FEISHU_APPROVAL_CONTEXT_KEY` 只在 Mortise）、名单、`decide`。签名验过之前的报错都是同一句。拿到某条任务 `action_context` 的人能对那一张单任选同意或拒绝，这是接受的剩余风险（feishu-approval spec「防谁和怎么定级」）。
 - 查询条件是原样发给外部系统的，行规则和抹字段在结果回来后才做；所以哪些列能当条件由设置标明，要抹掉的列不能标。
 
 ## 结构图
@@ -93,10 +98,11 @@ PostgreSQL：每租户一条审计链 ──► 锚定 ──► connectors ─�
 | GitHub Actions | `.github/workflows/ci.yml` | CI：`checks`、`pg`、`spec-check`，汇总成 `ci-ok` | restore-hooks-ci |
 | oxlint / oxfmt | 1.93.0 / 0.78.0 | 代码检查和格式 | 沿用原仓库 |
 | dependency-cruiser | 18.7.2 | 依赖方向检查 | 沿用原仓库 |
-| 飞书开放平台接口 | 多维表格 v1、令牌 `oauth/v3/token` | 不用官方 SDK，不加依赖：SDK 默认还在调旧的令牌接口，而要用的只有三个接口，直接用 Node 自带的 `fetch`。现行事实见 `docs/reference/feishu.md` | feishu-connector |
+| 飞书开放平台接口 | 多维表格 v1、三方审批（定义 v4、实例 v4、审批机器人消息 v1）、令牌 `oauth/v3/token` | 不用官方 SDK，不加依赖：SDK 默认还在调旧的令牌接口，而要用的只有三个接口，直接用 Node 自带的 `fetch`。现行事实见 `docs/reference/feishu.md` | feishu-connector |
 
 ## 修订
 - 2026-12-04 · 建立 · 接入 sdd 时按代码和原仓库的总览写的现状
 - 2026-12-04 · 模块和边界、数据流、结构图 · 对代码后改掉四处不准的说法（依赖方向、检查不是自动的、校验不只靠 OpenSSL、定时循环在 server） · 00-baseline
 - 2026-12-04 · 模块和边界、技术栈 · 提交钩子和 CI 补回：依赖方向检查改成自动跑，技术栈表加 lefthook 和 GitHub Actions 两行 · restore-hooks-ci
 - 2026-12-05 · 给你看的一页、模块和边界、信任边界（新增）、技术栈 · 加了飞书多维表格连接器；第一次有连接器自己守的边界，所以写出信任边界一节 · feishu-connector
+- 2026-12-06 · 模块和边界、数据流、信任边界、技术栈 · 加了飞书审批同步和回调入口 · feishu-approval
