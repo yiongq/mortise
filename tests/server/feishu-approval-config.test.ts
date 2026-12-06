@@ -130,6 +130,15 @@ describe("feishu-approval 验收 14: 配置写错时拒绝且不带值", () => {
     expect(err).not.toContain(MARK);
   });
 
+  test("名单正好 200 条可以", () => {
+    const approvers = Array.from({ length: 200 }, (_, i) =>
+      approver({ feishuUserId: `f${i}`, sub: `s${i}` }),
+    );
+    expect(loadSystemsConfig(file(block({ approvers }))).feishuApproval?.approvers).toHaveLength(
+      200,
+    );
+  });
+
   test("写对时解析出名单和 pageOnly，身份同网页登录", () => {
     const systems = loadSystemsConfig(
       file(block({ pageOnly: [{ system: "demo", tool: "demo_write" }] })),
