@@ -59,3 +59,9 @@
 - 单点核对 47c7ab4d 不通过：演示命令在 serve 容器里跑不起来（`Dockerfile` 的 `WORKDIR` 是 `/app/packages/server`，`tsx` 只在 `packages/server` 的依赖里）· 已修 27a37138（改到 `packages/server` 目录下跑，点名 `SERVER_CONFIG_FILE`；设备码那条加上「设备登录」方式）
 单点核对：27a37138 · 原评审看了 47c7ab4d..27a37138 的 spec 演示命令、设备码那条、evidence P4 和本条评审记录，对照 `Dockerfile`、`packages/server/package.json`、`packages/server/src/runtime-config.ts` · 通过
 - 留给跑 P4 时顺手改：P4「结果是 X 就改什么」里要写进运维手册的那句补上「或设备登录方式」（原评审的建议，不挡通过）
+
+## 实施 · 2026-12-06
+- owner 定了 D1、D2、D3，都取 A。原话「按推荐」，2026-12-06 owner 和主会话的对话，由主会话转达；主会话问的是「D1、D2、D3 都按推荐吗？」。这不是批 ready。已记进 decisions.md 的「结果」和「owner 原话」，spec「给你看的一页」同步。
+- 仓库外有没有在调 REST 决定接口：owner 还没回，spec 按「未确认」写。
+- spec「接口」写明以 PR 18 合入后的 `main` 为基线。
+- 探针 P4 跑过（只连本机演示 Casdoor，临时给 `biz-mcp-a` 开设备码授权、跑完还原、容器已删）：设备码那条绕法成立，只拿访问令牌就能换到带当前 `auth_time` 的身份令牌。按 P4 事先写好的处置改了 spec（「代价和已知限制」改成实测、运维手册规矩、验收 14 加设备码链、新验收 15）、evidence P4、decisions D3（补新事实，推荐仍 A），D3 交 owner 重新确认。

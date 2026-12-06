@@ -1,12 +1,12 @@
 # approval-decision-channel · plan
 ## 当前 / 需要你
-当前：spec 是 draft，挑刺评审、可测性试译、独立评审已做，处置记在 log.md；探针 P4（设备码那条路）还没跑，批 ready 前要跑完；等 owner 定 D1 到 D3 并批 ready。实现要等 feishu-approval 的实现（草稿 PR 18）合进 `main` 后，从 `main` 另开分支。
-需要你：读 spec 开头的「给你看的一页」和 decisions.md 的 D1 到 D3；回一句点名这份 spec 的话，比如「approval-decision-channel 按推荐，改 ready」；顺带说一句仓库外有没有在调 REST 决定接口。
+当前：spec 是 draft，挑刺评审、可测性试译、独立评审已做，处置记在 log.md；D1 到 D3 owner 已按推荐定（2026-12-06）；探针 P4 跑过，设备码那条绕法成立，D3 待 owner 重新确认；之后等 owner 点名批 ready。实现要等 feishu-approval 的实现（草稿 PR 18）合进 `main` 后，从 `main` 另开分支。
+需要你：重新确认 D3（decisions.md 里 D3 下面「owner 定了 A 之后的新事实」一段：选 A 要加一条 Casdoor 部署规矩）；说一句仓库外有没有在调 REST 决定接口；然后回一句点名这份 spec 的话，比如「approval-decision-channel 改 ready」。
 ## 步骤
 - [ ] 1. 写复现的失败测试：P1 的三条路和 P2 的「访问令牌走完公司登录」都还能批，用例名带「复现」和验收号（验收 1、2、6、14）
 - [ ] 2. 去掉 `POST /api/v1/approvals/{id}/decision` 路由和它的日志标签（验收 1、2、3、4）
 - [ ] 3. 审批页：认出两种会话；令牌会话详情页去掉表单、换提示，提交入口先拒（验收 5、6、7、8）
-- [ ] 4. 公司账号登录的回调核 `auth_time`；夹具能单独控制 `auth_time`（验收 13、14）
+- [ ] 4. 公司账号登录的回调核 `auth_time`；夹具能单独控制 `auth_time`；演示 Casdoor 配置的守卫（验收 13、14、15）
 - [ ] 5. 演示闭环改用 `approve-as-operator.mjs` 批；改受影响的旧测试，每条在 log.md 记「测试改动」（验收 10）
   - [ ] 5.1 `packages/server/demo/smoke.mjs`、`tests/server/demo.pg.test.ts`
   - [ ] 5.2 调 REST 决定接口的：`tests/server/http.test.ts`、`request-isolation.pg.test.ts`、`oauth-mcp.pg.test.ts`
@@ -21,7 +21,7 @@
 2026-12-06 起草会话：spec、plan、decisions、evidence 写好，探针 P1 到 P3 跑过（程序和输出在 `research/`），挑刺评审和可测性试译的处置在 log.md。下一个会话先看 owner 对 D1 到 D3 的回答；没按推荐选的，要重写「接口」和验收。动手前确认 PR 18 已合进 `main`。
 ## Open
 - 仓库外有没有在调 REST 决定接口：批 ready 时问 owner。
-- 探针 P4（开了设备码授权的 Casdoor 应用能不能换出新鲜 `auth_time`）：批 ready 前在 `test:oauth` 的 Casdoor 上临时开一个应用的设备码授权跑；结果和处置写在 evidence.md P4。
+- D3 在 P4 之后要 owner 重新确认：P4 证实设备码那条绕法，选 A 要靠部署规矩；批 ready 之前定。
 - 和 feishu-approval 的先后：PR 18 合进 `main` 后才开实现分支；PR 18 要是改了 `approval(c, "decide")` 或审批页提交入口，开工前重读并按需改「接口」第 1、2 节。
 ## 验收矩阵
 每行一条验收，说明这条验收最低要在哪一层测、由哪个门禁拦、被哪个突变盯着。门禁是必须通过的检查，用 `.sdd/config.json` 的 gates 里的通用名写，比如 test、test:e2e。突变是故意改坏一处生产代码、看测试会不会变红；这一列写 log.md 里评审登记的突变编号，评审还没出时先空着，写 `—`。层从下到上是：单元、集成、e2e、live。
@@ -42,3 +42,4 @@
 | 12 | live | （live）（人工） | — | — |
 | 13 | 单元 | approval-decision-channel 验收 13: 身份令牌没有新鲜 auth_time 时登录失败 | test | — |
 | 14 | 集成 | approval-decision-channel 验收 14: 复现 真 Casdoor 上访问令牌走不完公司登录 | test:oauth | — |
+| 15 | 单元 | approval-decision-channel 验收 15: 演示 Casdoor 不开设备码授权和设备登录 | test | — |
