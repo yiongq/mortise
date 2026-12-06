@@ -91,3 +91,6 @@
 - 演示数据装进飞书：已写成 spec，见 [factory-demo-feishu-load](../features/factory-demo-feishu-load/spec.md)
 - maintenance-workorder「接口」第 2 节写样例里 `appToken`、`tableId` 填演示表格的真实编号，和 factory-demo-feishu-load 定的「真实编号不进仓库、只在本机配置」（那份 decisions.md D3）不一致；那份已 ready，改要 owner 点名那份 spec · owner 定，agent 做 · maintenance-workorder 实施开工时由那边记一行修订 · factory-demo-feishu-load spec.md「开放问题」第 3 条
 - `scripts/factory-demo-data/feishu-load.ts` 里几处没有用例守着：命令行入口那十行（M99）、`exchange` 的 `clearTimeout(timer)`（M107）、翻页的两处守卫（M72、M74）、`withRetries` 里没单独测的几个重试码（M67），另有约 19 个同类存活没列；验收 5 第三段可补一句「这段时间的写请求只有那一个删除」 · agent · 下一次改这个脚本时 · factory-demo-feishu-load log.md「评审 · 2026-12-06 · 审过 ffeef9cf」的建议
+- 审批页上公司账号会话提交过期单、没审批权的单，只断言了页面没断言核心照旧拒；REST 去掉后「过期单 409」那段也没改成公司会话再测一遍 · agent · 下一次改 `packages/server/src/web-routes.ts` → `createWebRoutes` 的提交入口时 · approval-decision-channel log.md「评审 · 2026-12-06 · 审过 acc604d7」
+- approval-decision-channel 验收 11 后半写的是「不配任何连接器工具时」，测试实际是集成配了工具、服务账号角色没有工具权限（结论相同），要不要按原文再加一种配置 · agent · 下一次改 MCP 内置工具时 · 同上
+- `packages/server/demo/smoke.mjs` 的批准步骤（`docker compose exec … approve-as-operator.mjs`）没有自动测试，只能靠真跑 `demo/verify.mjs` · agent · 下一次跑演示 compose 时 · 同上
