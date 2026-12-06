@@ -581,6 +581,11 @@ spec 验收 16 改判法（修订记录 2026-12-06 那两行，owner 在主会�
 结论：验收 16 判过（有上面两处缺口，owner 接受）。
 owner 回复：验收16第9轮按 · 「同意，不重跑」
 
+## 验收 · 2026-12-06 · 走查和改 Status
+- 走查（plan 第 10 步）：主会话把两场的真跑记录带给 owner 看。场景一 `WB-03`：三轮每一步该怎么表现和实际结果（验收 11、14），表格形式；场景二 `MD-02`：那次回复的第一行提醒和「## 安全」一节原文，并说明三次都把安全排在候选原因之前（验收 13）。主会话问「这两个场景，对吗？」，owner 回「对」（2026-12-06 主会话，经主会话转达）。没有重新开着录制跑一遍：用的是已记录的真跑。
+- 实现由 yiongq/mortise#16 合进 main（1f7e5a8e，CI 全过，普通合并）。
+- 改 Status：owner 在主会话的选择题里点选「maintenance-workorder 改 implemented」（2026-12-06，经主会话转达）。
+
 ## 评审 · 2026-12-06 · 审过 97e955c7
 结论：通过    评审：独立评审子 agent（Claude Opus 5.5，新上下文），见 docs/features/approval-decision-channel/log.md「评审 · 2026-12-06 · 审过 97e955c7」。本 spec 只在页头加了一行 `Changed by: approval-decision-channel（§2. 配置样例）；approval-decision-channel（§5. 提交和审批的做法）`，正文没动；评审核对过两节都在、和那份的 Changes 对得上。plan 的 Open 第 7 条（技能话术和示例配置跟着审批渠道改）由 approval-decision-channel 这次做掉
 突变：没有生产代码改动，不出突变
