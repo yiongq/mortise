@@ -41,10 +41,10 @@
 | 阶段 | 目录 | 一句话 | 状态 | 关键决策 |
 |---|---|---|---|---|
 | 0 | `00-baseline` | 记下现状和已被别处依赖的格式，不提新设计 | implemented | 无 |
-| 1 | `docs/features/systems-config`、`docs/features/factory-demo-data`、`docs/features/connector-settings`、`docs/features/feishu-connector`、`docs/features/write-entry`；还没写 spec 的三份见下面「当前阶段的 spec」 | 提议（owner 2026-12-04，整体还没定）：面向技能的统一写入入口，加工厂的两个技能：晨报（只读）、故障诊断并起草保养工单（经审批）。已开两份（owner 2026-12-04「开 A 和 E」）：按配置文件接系统；演示数据，行业定为半导体封测（owner 2026-12-04「半导体封测」）。这两份放在 features 下、不用两位编号，是为了避开旧用例名占着的编号 | systems-config：implemented；factory-demo-data：implemented；connector-settings：implemented；feishu-connector：implemented；write-entry：implemented；fix-replay-delivery-status：implemented；feishu-approval：implemented；factory-demo-feishu-load：implemented | 各自的 decisions.md |
+| 1 | `docs/features/systems-config`、`docs/features/factory-demo-data`、`docs/features/connector-settings`、`docs/features/feishu-connector`、`docs/features/write-entry`；后加的三份见下面「当前阶段的 spec」 | 提议（owner 2026-12-04，整体还没定）：面向技能的统一写入入口，加工厂的两个技能：晨报（只读）、故障诊断并起草保养工单（经审批）。已开两份（owner 2026-12-04「开 A 和 E」）：按配置文件接系统；演示数据，行业定为半导体封测（owner 2026-12-04「半导体封测」）。这两份放在 features 下、不用两位编号，是为了避开旧用例名占着的编号 | systems-config：implemented；factory-demo-data：implemented；connector-settings：implemented；feishu-connector：implemented；write-entry：implemented；fix-replay-delivery-status：implemented；feishu-approval：implemented；factory-demo-feishu-load：implemented | 各自的 decisions.md |
 
 ### 当前阶段的 spec
-阶段 1 现在包含的 spec。这张表只是计划：开工规则不看它，仍然只认 `Status: ready`。状态不在这里写，`--status` 从各份 spec 的页头读。后三行是 owner 2026-12-06 加进阶段 1 的（对话：「这三个包含在阶段一中」），都还没写 spec：morning-brief 是技能「晨报」（只读），maintenance-workorder 是技能「故障诊断并起草保养工单」（经审批），feishu-approval 是把审批通知发到飞书（已有调研稿）。前两个目录名是暂定的，写 spec 时定。阶段 1 还有没有别的，没定，定了再加行。
+阶段 1 现在包含的 spec。这张表只是计划：开工规则不看它，仍然只认 `Status: ready`。状态不在这里写，`--status` 从各份 spec 的页头读。后三行是 owner 2026-12-06 加进阶段 1 的（对话：「这三个包含在阶段一中」），三份 spec 都已写：morning-brief 是技能「晨报」（只读），maintenance-workorder 是技能「故障诊断并起草保养工单」（经审批），feishu-approval 是把审批通知发到飞书。阶段 1 还有没有别的，没定，定了再加行。
 
 | spec | 依赖 |
 |---|---|
@@ -65,7 +65,6 @@
 
 这一节不是工作队列：开工规则不从这里挑活。要做哪一条，先为它写 spec；写了 spec，就把这一行换成指向那份 spec 的链接。
 
-- 仓库改成公开之前还要定的一件事：对外名字里的 `biz` 前缀要不要改（见下一条往后的那条） · owner 定，agent 做 · 改成公开之前 · 2026-12-04 对话，盘点公开前的阻塞项
 - `Dockerfile` 里 COPY 的 `adapters/` 仓库里没有（`LICENSE`、`NOTICE` 2026-12-04 已补），镜像应该构建不出来（没实际构建过） · agent · 要跑演示 compose 之前 · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「先记进以后再说」
 - 对外的名字还带原仓库的 `biz` 前缀（令牌头 `biz-actor+jwt`、三个 Cookie 名、导出格式 `biz-audit/1`、数据库模式和四个角色名），要不要改名 · owner 定，agent 做 · 第一次对外发布之前，之后改就是破坏性变更 · 00-baseline log.md 同一节；owner 2026-12-04「先记进以后再说」
 - 连接器没给前像时（`packages/core/src/guard.ts` → `checkPreimage` 收到 undefined），写操作不做行归属预检、直接执行，`rows` 只过滤返回结果；00 没写明这一点，要不要收紧或至少写进文档 · agent · 第一个真实系统的写连接器接入之前 · fix-rbac-rows log.md「挑刺评审 · 2026-12-04 · 审过 05e651e」的既有问题
@@ -89,7 +88,9 @@
 - 飞书审批回调要不要只收飞书出口 IP：先拿 P3 里那 4 个来源 IP 和飞书公布的出口清单比对，都在清单里再写 spec · agent · 回调地址上线到固定域名之前 · feishu-approval spec.md「开放问题」第 3 条
 - 飞书审批验收 19（电脑端点「查看详情」在侧边栏打开审批页并批）的真实走查：上次走查因本机没配登录（演示用的 Casdoor）跳过，配好本机登录再走一遍，顺带跑 spec「开放问题」第 1 条的 P5（卡片「查看详情」在电脑端走系统浏览器） · agent 做，owner 看 · 下一次在本机配好审批页登录时 · feishu-approval log.md「走查 · 2026-12-06」第 g 条、spec.md「开放问题」第 1 条
 - 演示数据装进飞书：已写成 spec，见 [factory-demo-feishu-load](../features/factory-demo-feishu-load/spec.md)
-- maintenance-workorder「接口」第 2 节写样例里 `appToken`、`tableId` 填演示表格的真实编号，和 factory-demo-feishu-load 定的「真实编号不进仓库、只在本机配置」（那份 decisions.md D3）不一致；那份已 ready，改要 owner 点名那份 spec · owner 定，agent 做 · maintenance-workorder 实施开工时由那边记一行修订 · factory-demo-feishu-load spec.md「开放问题」第 3 条
+- maintenance-workorder「接口」第 2 节写样例里 `appToken`、`tableId` 填演示表格的真实编号，和 factory-demo-feishu-load 定的「真实编号不进仓库、只在本机配置」（那份 decisions.md D3）不一致；那份已 ready，改要 owner 点名那份 spec · owner 定，agent 做 · maintenance-workorder 实施开工时由那边记一行修订 · factory-demo-feishu-load spec.md「开放问题」第 3 条。已定：maintenance-workorder 第 2 节改成保持占位符（owner 2026-12-06「maintenance-workorder 第 2 节改占位符，同意」），见那份修订记录
+- maintenance-workorder `write-protocol.md` 第 7 步（防重冲突后换新防重值）没提醒旧那张可能已经写进去，要不要和第 6、8 步一样加一句「先请用户去表里看旧那张」（收紧，spec「接口」第 5 节第 7 步跟着改） · agent · 下一次改写操作约定时 · maintenance-workorder log.md「评审 · 2026-12-06 · 审过 2ec8310」的建议
+- factory-demo-data「开放问题」第 2 条（保养周期的单位）和写回哪张表、要不要加状态：已定，见 maintenance-workorder decisions.md 的两条自定（继续用天；写回维修保养工单表、不加列和状态，新单写「待处理」） · 不用再做 · — · maintenance-workorder decisions.md
 - `scripts/factory-demo-data/feishu-load.ts` 里几处没有用例守着：命令行入口那十行（M99）、`exchange` 的 `clearTimeout(timer)`（M107）、翻页的两处守卫（M72、M74）、`withRetries` 里没单独测的几个重试码（M67），另有约 19 个同类存活没列；验收 5 第三段可补一句「这段时间的写请求只有那一个删除」 · agent · 下一次改这个脚本时 · factory-demo-feishu-load log.md「评审 · 2026-12-06 · 审过 ffeef9cf」的建议
 - 审批页上公司账号会话提交过期单、没审批权的单，只断言了页面没断言核心照旧拒；REST 去掉后「过期单 409」那段也没改成公司会话再测一遍 · agent · 下一次改 `packages/server/src/web-routes.ts` → `createWebRoutes` 的提交入口时 · approval-decision-channel log.md「评审 · 2026-12-06 · 审过 acc604d7」
 - approval-decision-channel 验收 11 后半写的是「不配任何连接器工具时」，测试实际是集成配了工具、服务账号角色没有工具权限（结论相同），要不要按原文再加一种配置 · agent · 下一次改 MCP 内置工具时 · 同上
