@@ -130,3 +130,4 @@ owner 真跑保养工单后看不懂回复，点名同意加三处（原话见 d
 - [建议] 和 maintenance-workorder「§3. 流程和两个脚本」相撞：那一节规定 `draft` 输出四个键、`figures` 每行四个键，现在是六个和五个；两边页头和「跟着变的」都没列 §3 · 交 owner：补法要动 maintenance-workorder 的 `Changed by` 页头，它已是 implemented，已写进 plan「需要你」
 - [建议] spec 有三句没跟上（`draft` 多的是两个字段不是一个；第 6 节开头没把第 5 条算进去） · 不修：只是措辞，和上一条一起在合并前补
 - [建议] 协议里多一个半角空格；「可读子集」那条规矩可以补一句核对码等于防重值前 8 位 · 不修：第 7 段已经写了，收尾时顺手改
+单点核对：ad4917cc · 原评审看了 maintenance-workorder 页头只多一行 `Changed by: skill-output-alignment（§3. 流程和两个脚本）`、正文没动，这份的 Changes 页头加 §3、「跟着变的」加一行、三句对齐，写的键和脚本实际输出一致，没有放宽要求；owner 原话「同意，加标注」（回答「同意在 maintenance-workorder 的页头加这一行标注吗？」，2026-12-07，经主会话转达） · 通过
