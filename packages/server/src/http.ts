@@ -142,8 +142,6 @@ function route(value: string | undefined, oauth: boolean, oidc: boolean): string
   if (oauth && (path === PRM_PATH || path === PRM_ROOT_PATH)) return path;
   if (path === "/api/openapi-3.1.json" || path === "/api/openapi-3.0.json") return path;
   if (/^\/api\/v1\/tools\/[^/]+$/.test(path)) return "/api/v1/tools/{tool}";
-  if (/^\/api\/v1\/approvals\/[^/]+\/decision$/.test(path))
-    return "/api/v1/approvals/{id}/decision";
   if (/^\/api\/v1\/approvals\/[^/]+$/.test(path)) return "/api/v1/approvals/{id}";
   if (path === FEISHU_CALLBACK_PATH) return path;
   return webRoute(path, oidc) ?? "unmatched";
@@ -835,11 +833,10 @@ export function createHttpApp(options: HttpServiceOptions) {
     }
   });
 
-  async function approval(c: AppContext, action: "get" | "decide") {
-    const span = telemetry.startRequest(
-      action === "get" ? "/api/v1/approvals/{id}" : "/api/v1/approvals/{id}/decision",
-      c.req.header("traceparent"),
-    );
+  // Read only: a decision comes in through a company-login session or the Feishu callback,
+  // never through a tool credential (approval-decision-channel).
+  async function approval(c: AppContext) {
+    const span = telemetry.startRequest("/api/v1/approvals/{id}", c.req.header("traceparent"));
     const traceId = span.spanContext().traceId;
     c.set("traceId", traceId);
     try {
@@ -859,45 +856,15 @@ export function createHttpApp(options: HttpServiceOptions) {
         );
       }
       const id = c.req.param("id") ?? "";
-      if (action === "get") {
-        const view = await approvals.getApproval(auth.principal, id);
-        return view ? apiJson(view, 200, traceId) : jsonError("not_found", 404, traceId);
-      }
-      if (!/^application\/json(?:\s*;|$)/i.test(c.req.header("content-type") ?? ""))
-        return jsonError("unsupported_media_type", 415, traceId);
-      const body = c.get("body")!;
-      const value = body.parsed;
-      if (
-        value === null ||
-        typeof value !== "object" ||
-        Array.isArray(value) ||
-        Object.keys(value).length !== 1 ||
-        !Object.hasOwn(value, "decision") ||
-        ((value as { decision?: unknown }).decision !== "approved" &&
-          (value as { decision?: unknown }).decision !== "denied")
-      )
-        return jsonError("invalid_request", 400, traceId);
-      const decision = (value as { decision: "approved" | "denied" }).decision;
-      const result = await approvals.decide(auth.principal, id, decision);
-      if (result.kind === "decided") {
-        c.set("resultKind", "decided");
-        return apiJson(result, 200, traceId);
-      }
-      const status =
-        result.reason === "not_found"
-          ? 404
-          : result.reason === "not_approver" || result.reason === "self_approval"
-            ? 403
-            : 409;
-      return jsonError(result.reason, status, traceId);
+      const view = await approvals.getApproval(auth.principal, id);
+      return view ? apiJson(view, 200, traceId) : jsonError("not_found", 404, traceId);
     } catch {
       return jsonError("internal_error", 500, traceId);
     } finally {
       span.end();
     }
   }
-  app.get("/api/v1/approvals/:id", (c) => approval(c, "get"));
-  app.post("/api/v1/approvals/:id/decision", (c) => approval(c, "decide"));
+  app.get("/api/v1/approvals/:id", (c) => approval(c));
   const feishuCallback = options.feishuCallback;
   if (feishuCallback)
     // No login session and no form token: the bridge, the list and the task signature decide.

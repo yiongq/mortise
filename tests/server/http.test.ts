@@ -396,20 +396,18 @@ test("02 验收 9: 审批路由只委托核心且拒绝伪造审批人", async (
   try {
     const get = await fetch(`${f.base}/api/v1/approvals/synthetic-id`, { headers });
     expect(get.status).toBe(404);
-    const forged = await fetch(`${f.base}/api/v1/approvals/synthetic-id/decision`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ decision: "approved", approverId: "forged" }),
-    });
-    expect(forged.status).toBe(400);
-    const decide = await fetch(`${f.base}/api/v1/approvals/synthetic-id/decision`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ decision: "approved" }),
-    });
-    expect(decide.status).toBe(403);
+    // approval-decision-channel: the REST decision route is gone, so nothing reaches the core.
+    for (const body of [{ decision: "approved", approverId: "forged" }, { decision: "approved" }]) {
+      const decide = await fetch(`${f.base}/api/v1/approvals/synthetic-id/decision`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      });
+      expect(decide.status).toBe(404);
+      expect(((await decide.json()) as { code: string }).code).toBe("not_found");
+    }
     expect(f.gets).toBe(1);
-    expect(f.decisions).toBe(1);
+    expect(f.decisions).toBe(0);
     expect(f.calls).toHaveLength(0);
   } finally {
     await f.close();

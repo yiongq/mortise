@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
-import { readFileSync, rmSync, mkdtempSync } from "node:fs";
+import { readFileSync, rmSync, mkdtempSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -139,7 +139,7 @@ afterAll(async () => {
   rmSync(scratch, { recursive: true, force: true });
 });
 
-test("02 验收 4、6、7、8、9、12、15: 真客户端跨 HTTP、审批、RLS、幂等和审计闭环", async () => {
+test("02 验收 4、6、7、8、9、12、15 真客户端闭环; approval-decision-channel 验收 10: 演示闭环改用运维脚本批", async () => {
   const requesterToken = actor("owner", "requester");
   const reviewerToken = actor("reviewer", "reviewer");
   const otherUserToken = actor("other", "requester");
@@ -195,12 +195,38 @@ test("02 验收 4、6、7、8、9、12、15: 真客户端跨 HTTP、审批、RLS
     if (!approvalId) throw new Error("Expected approval identifier");
     expect((await counts()).business).toBe(before.business);
 
-    const decision = await fetch(`${base}/api/v1/approvals/${approvalId}/decision`, {
-      method: "POST",
-      headers: { ...headers(reviewerToken), "content-type": "application/json" },
-      body: JSON.stringify({ decision: "approved" }),
-    });
-    expect(decision.status).toBe(200);
+    // approval-decision-channel 验收 10: 批准走运维脚本，和 serve 一样从环境变量读库与配置。
+    const operatorConfig = join(scratch, "operator-config.json");
+    writeFileSync(
+      operatorConfig,
+      JSON.stringify({ ...fixture.raw, integrations: [fixture.raw.integrations[0]] }),
+    );
+    const auditKey = join(scratch, "operator-audit.pem");
+    writeFileSync(auditKey, keys.privateKey.export({ type: "pkcs8", format: "pem" }));
+    const approve = spawnSync(
+      process.execPath,
+      ["--import", "tsx", "demo/approve-as-operator.mjs", approvalId],
+      {
+        cwd: new URL("../../packages/server/", import.meta.url),
+        env: {
+          PATH: process.env.PATH,
+          DATABASE_URL: installed.configs.biz_app.connectionString,
+          SERVER_CONFIG_FILE: operatorConfig,
+          SERVER_DEMO_ENABLED: "true",
+          AUDIT_SIGNING_KEY_FILE: auditKey,
+          AUDIT_SIGNING_KEY_ID: signer.keyId,
+        },
+        encoding: "utf8",
+        timeout: 30_000,
+      },
+    );
+    expect(approve.status, approve.stderr).toBe(0);
+    const decided = await admin.query(
+      "SELECT event->>'approver_id' AS approver FROM biz.audit_records WHERE tenant_id=$1 AND event->>'kind'='approval_decision' AND event->>'approval_id'=$2",
+      ["tenant-a", approvalId],
+    );
+    expect(decided.rows).toHaveLength(1);
+    expect(decided.rows[0].approver.startsWith("operator:")).toBe(true);
     expect((await counts()).business).toBe(before.business);
 
     const executed = await requester.callTool({ name: "demo_write", arguments: args });

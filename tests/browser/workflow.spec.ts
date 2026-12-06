@@ -1,12 +1,12 @@
 import { test, expect } from "./fixture.js";
-import { formAt, login, pending, submit } from "./helpers.js";
+import { companyLogin, formAt, login, pending, submit } from "./helpers.js";
 
 test.describe("03 验收 12: 真浏览器真库三次 HTTP 调用与 replayed 快照", () => {
   test("发起人待批、审批人批准、原人重试只执行一次且审计离线验过", async ({ page, harness }) => {
     const before = await harness.counts();
     const item = await pending(page, harness);
     expect((await harness.counts()).business).toBe(before.business);
-    await login(page, harness, item.path);
+    await companyLogin(page, harness, item.path);
     await expect(page.locator("body")).toContainText("等待审批");
     const decision = await submit(
       page,
@@ -19,7 +19,7 @@ test.describe("03 验收 12: 真浏览器真库三次 HTTP 调用与 replayed �
     expect(await harness.approvalStatus(item.id)).toBe("approved");
     expect((await harness.counts()).business).toBe(before.business);
     const second = await page.request.post(`${harness.origin}/api/v1/tools/demo_write`, {
-      headers: harness.headers(item.actor),
+      headers: item.headers,
       data: item.args,
     });
     expect(second.status()).toBe(200);
@@ -35,7 +35,7 @@ test.describe("03 验收 12: 真浏览器真库三次 HTTP 调用与 replayed �
     expect(executed.writes[0]).toMatchObject({ system: "demo" });
     expect(["queued", "delivered"]).toContain(executed.writes[0].status);
     const third = await page.request.post(`${harness.origin}/api/v1/tools/demo_write`, {
-      headers: harness.headers(item.actor),
+      headers: item.headers,
       data: item.args,
     });
     expect(third.status()).toBe(200);
@@ -81,12 +81,12 @@ test.describe("03 验收 13: 关闭网页配置保持 API 可用", () => {
         expect(
           (
             await page.request.get(`${service.origin}${path}`, {
-              headers: harness.headers(item.actor),
+              headers: item.headers,
             })
           ).status(),
         ).toBe(200);
       const response = await page.request.post(`${service.origin}/api/v1/tools/demo_write`, {
-        headers: harness.headers(item.actor),
+        headers: item.headers,
         data: item.args,
       });
       expect(response.status()).toBe(200);

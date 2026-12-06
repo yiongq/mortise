@@ -4,10 +4,12 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createGovernance, createWebSessionStore, createFailedDeliveryReader } from "@mortise/core";
 import type { Pool } from "pg";
-import { loadRequestConfig, parseRequestConfig } from "../config.js";
+import { loadRequestConfig, parseRequestConfig, type LoadedRequestConfig } from "../config.js";
 import { assertDatabaseRole, assertWebSessionStorage } from "../database-role.js";
 import { createDatabasePool } from "../db-pool.js";
-import { compileToolRegistry, createHttpServer } from "../http.js";
+import { compileToolRegistry, createHttpServer, type RegisteredTool } from "../http.js";
+import type { FeishuApprovalConfig } from "../feishu-approval-config.js";
+import { oidcOrganizations } from "../web-oidc.js";
 import { createLifecycle } from "../lifecycle.js";
 import {
   loadAuditSigner,
@@ -46,6 +48,38 @@ export const SERVE_POOL = { max: 10, connectionTimeoutMillis: 3000, query_timeou
  */
 export const SERVE_IN_FLIGHT = { global: 6, perPrincipal: 3 } as const;
 
+/**
+ * approval-decision-channel §接口 7: a `pageOnly` tool is approved on the approval page only, and
+ * only company-login sessions decide there. Every tenant that can raise one (tool access, read
+ * wide: whether its role needs approval is not looked at) must have company login, or the
+ * approval could never be decided. An entry whose tool is not its system's never applies.
+ * Positions and a reason word only, never a tenant, tool or integration.
+ */
+export function pageOnlyProblems(
+  config: LoadedRequestConfig,
+  approval: FeishuApprovalConfig | undefined,
+  registry: ReadonlyMap<string, RegisteredTool>,
+): string[] {
+  if (!approval || approval.pageOnly.length === 0) return [];
+  const oauth = config.oauth;
+  const company = new Set(
+    oidcOrganizations(config).map((name) => oauth!.organizations[name].tenantId),
+  );
+  const problems: string[] = [];
+  approval.pageOnly.forEach(({ system, tool }, index) => {
+    if (registry.get(tool)?.connector.system !== system) return;
+    const tenants = [
+      ...config.integrations.filter((i) => i.tools.includes(tool)).flatMap((i) => i.tenantIds),
+      ...(oauth?.tools.includes(tool)
+        ? Object.values(oauth.organizations).map((o) => o.tenantId)
+        : []),
+    ];
+    if (tenants.some((tenant) => !company.has(tenant)))
+      problems.push(`feishuApproval.pageOnly.${index}: page_unreachable`);
+  });
+  return problems;
+}
+
 export async function startServe(
   env: NodeJS.ProcessEnv = process.env,
   createPool: (url: string) => Pool = (url) =>
@@ -70,6 +104,8 @@ export async function startServe(
     systems: connectors.map((connector) => connector.system),
     baseDirectory: dirname(runtime.configFile),
   });
+  const unreachable = pageOnlyProblems(config, systems.feishuApproval, registry);
+  if (unreachable.length > 0) throw new Error(`configuration rejected: ${unreachable.join("; ")}`);
   let pool: Pool | undefined;
   let telemetry: ReturnType<typeof createTelemetry> | undefined;
   let server: Server | undefined;

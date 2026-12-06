@@ -102,6 +102,11 @@ export function createWebRoutes(options: {
     `/login?returnTo=${encodeURIComponent(safeReturnTo(path))}`;
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   const oidc = oidcOrganizations(config).length > 0 ? createWebOidc({ config, now }) : undefined;
+  // A company-login session is the only kind that decides (approval-decision-channel): the
+  // principal came from this OAuth resource's ID token. Token-login sessions only look.
+  const companyResource = oidc ? config.oauth?.id : undefined;
+  const canDecide = (principal: { via?: string }) =>
+    companyResource !== undefined && principal.via === companyResource;
   const companies = (returnTo: string) =>
     (oidc?.organizations ?? []).map((organization) => ({
       organization,
@@ -184,13 +189,16 @@ export function createWebRoutes(options: {
       );
     const path = `/approvals/${id}/decision`;
     const selfApproval = session.principal.userId === approval.initiatorId;
+    const readOnly =
+      !selfApproval && approval.status === "pending" && !canDecide(session.principal);
     return c.html(
       renderApprovalDetail({
         approval,
         now: now(),
         logoutCsrf,
         ...(selfApproval ? { notice: WEB_TEXT.selfApproval } : {}),
-        ...(approval.status === "pending" && !selfApproval
+        ...(readOnly ? { notice: WEB_TEXT.tokenSessionReadOnly } : {}),
+        ...(approval.status === "pending" && !selfApproval && !readOnly
           ? {
               decisionCsrf: {
                 approved: auth.issueFormCsrf(session, path, "approved"),
@@ -214,6 +222,7 @@ export function createWebRoutes(options: {
     if (!session) return c.redirect(loginLocation(c.req.path.replace(/\/decision$/, "")), 303);
     const form = await parseWebForm(c.req.raw, ["decision", "csrf"]);
     requireWebOrigin(c.req.raw, config.web!.origin);
+    if (!canDecide(session.principal)) throw new WebAuthFailure(403);
     const id = c.req.param("id").toLowerCase();
     if (!uuid.test(id) || (form.decision !== "approved" && form.decision !== "denied"))
       throw new WebAuthFailure(400);

@@ -12,10 +12,16 @@ import { createAdminPool, installForTest } from "../../packages/core/test/postgr
 import { checkTestDatabase } from "../../packages/core/test/pg-global-setup.js";
 import { generateCredential } from "../../packages/server/src/principal.js";
 import { ROLE_CLAIM, TENANT_CLAIM } from "../../packages/server/src/token.js";
+import { casdoorJwks, ISSUER, ORG_A, WEB_A } from "../server/oauth-fixture.js";
+import { startAuthorizationServer, type GrantOptions } from "../server/oidc-fixture.js";
 
 const serverDirectory = fileURLToPath(new URL("../../packages/server/", import.meta.url));
 const tenant = "synthetic-browser-tenant";
 const integrationId = "synthetic-browser-integration";
+// Deciding takes a company login (approval-decision-channel). Tickets to decide live in the
+// company organization's tenant, raised by a service account there; caller tokens only read.
+const companyTenant = "synthetic-browser-company";
+const serviceIntegrationId = "synthetic-browser-service";
 
 async function listen(server: Server): Promise<number> {
   await new Promise<void>((resolve, reject) => {
@@ -127,6 +133,12 @@ async function createHarness() {
     const auditKeys = generateKeyPairSync("ed25519");
     const auditKeyId = "synthetic-browser-audit";
     const credential = generateCredential();
+    const serviceCredential = generateCredential();
+    const authorization = await startAuthorizationServer({
+      now: () => Math.floor(Date.now() / 1000),
+    });
+    services.push(() => authorization.close());
+    await writeFile(join(dir, "casdoor-jwks.json"), JSON.stringify(casdoorJwks), { mode: 0o600 });
     await writeFile(
       join(dir, "jwks.json"),
       JSON.stringify({
@@ -191,12 +203,49 @@ async function createHarness() {
               tools: ["demo_read", "demo_write"],
               issuers: ["synthetic-browser-issuer"],
             },
+            {
+              id: serviceIntegrationId,
+              credentialSha256: serviceCredential.credentialSha256,
+              tenantIds: [companyTenant],
+              tools: ["demo_read", "demo_write"],
+              issuers: [],
+              serviceAccount: {
+                tenantId: companyTenant,
+                userId: "synthetic-service-requester",
+                role: "requester",
+              },
+            },
           ],
           issuers: [{ issuer: "synthetic-browser-issuer", audience: "biz", jwksFile: "jwks.json" }],
           allowedHosts: [new URL(origin).host],
           allowedOrigins: [origin],
           approvalBaseUrl: `${origin}/approvals`,
-          ...(webEnabled ? { web: { origin, csrfKeyFile: join(dir, "csrf.key") } } : {}),
+          ...(webEnabled
+            ? {
+                web: { origin, csrfKeyFile: join(dir, "csrf.key") },
+                oauth: {
+                  id: "synthetic-browser-casdoor",
+                  resource: `${origin}/mcp`,
+                  issuer: ISSUER,
+                  jwksFile: "casdoor-jwks.json",
+                  requiredScope: "biz.mcp",
+                  organizations: {
+                    [ORG_A]: {
+                      tenantId: companyTenant,
+                      clients: ["synthetic-browser-mcp-client"],
+                      webClientId: WEB_A,
+                      kids: ["cert-demo-org"],
+                      roles: [{ casdoor: "approver", role: "reviewer" }],
+                    },
+                  },
+                  tools: [],
+                  web: {
+                    authorizationEndpoint: `${ISSUER}/login/oauth/authorize`,
+                    tokenEndpoint: authorization.tokenEndpoint,
+                  },
+                },
+              }
+            : {}),
         }),
         { mode: 0o600 },
       );
@@ -246,6 +295,12 @@ async function createHarness() {
       attackerOrigin,
       integrationId,
       token,
+      organization: ORG_A,
+      authorizationEndpoint: `${ISSUER}/login/oauth/authorize`,
+      /** The fake Casdoor's answer to an authorization request: where to send the browser back. */
+      authorize: (location: string, grant: GrantOptions) =>
+        authorization.authorize(location, grant),
+      serviceHeaders: { authorization: `Bearer ${serviceCredential.credential}` },
       startServer,
       cleanup,
       headers: (actorToken: string) => ({
@@ -264,7 +319,7 @@ async function createHarness() {
       async approvalStatus(id: string): Promise<string> {
         const result = await admin.query(
           "SELECT status FROM biz.approvals WHERE tenant_id=$1 AND id=$2",
-          [tenant, id],
+          [companyTenant, id],
         );
         return result.rows[0]?.status;
       },
@@ -272,14 +327,18 @@ async function createHarness() {
         const row = (
           await admin.query(
             "SELECT seq::int AS seq, hash FROM biz.audit_heads WHERE tenant_id=$1",
-            [tenant],
+            [companyTenant],
           )
         ).rows[0];
         expect(row).toBeTruthy();
         const file = join(dir, `audit-${randomUUID()}.jsonl`);
-        const { child, exited } = launch("audit-export", ["--tenant", tenant, "--output", file], {
-          DATABASE_URL: installed.configs.biz_app.connectionString,
-        });
+        const { child, exited } = launch(
+          "audit-export",
+          ["--tenant", companyTenant, "--output", file],
+          {
+            DATABASE_URL: installed.configs.biz_app.connectionString,
+          },
+        );
         const timer = setTimeout(() => child.kill("SIGKILL"), 15_000);
         try {
           expect(await exited).toBe(0);

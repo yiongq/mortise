@@ -74,6 +74,8 @@ export const WEB_TEXT = {
   loginUnavailable: "登录没有完成；如果你之前已登录，原来的登录可能已经退出，请重新登录。",
   oidcFailed: "用公司账号登录没有完成，请回到登录页重新登录。",
   selfApproval: "这是你发起的审批单，不能自己批准或拒绝。",
+  tokenSessionReadOnly:
+    "用令牌登录只能查看，不能批准或拒绝。请用公司账号登录审批页，或在飞书审批里处理。",
   serviceError: "服务暂时不可用，请稍后重试。",
 } as const;
 

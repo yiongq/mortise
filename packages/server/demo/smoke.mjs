@@ -1,10 +1,11 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { demoCompose } from "./compose-command.mjs";
 
 const directory = resolve(process.argv[2] ?? "");
 const platform = readFileSync(join(directory, "platform-credential"), "utf8").trim();
 const requester = readFileSync(join(directory, "requester-token"), "utf8").trim();
-const reviewer = readFileSync(join(directory, "reviewer-token"), "utf8").trim();
 const base = "http://127.0.0.1:18080";
 const headers = (token) => ({
   authorization: `Bearer ${platform}`,
@@ -44,12 +45,24 @@ const id = `demo-${Date.now()}`;
 const args = { id, value: "synthetic-order" };
 const pending = await call(requester, "demo_write", args, 1);
 if (pending.kind !== "pending") throw new Error("synthetic approval was not required");
-const decision = await fetch(`${base}/api/v1/approvals/${pending.approvalId}/decision`, {
-  method: "POST",
-  headers: headers(reviewer),
-  body: JSON.stringify({ decision: "approved" }),
+// The REST decision endpoint is gone: an operator approves inside the serve container.
+const approve = demoCompose(directory, [
+  "exec",
+  "-T",
+  "serve",
+  "node",
+  "--import",
+  "tsx",
+  "demo/approve-as-operator.mjs",
+  pending.approvalId,
+]);
+const decision = spawnSync("docker", approve.args, {
+  env: approve.env,
+  encoding: "utf8",
+  timeout: 60_000,
+  stdio: ["ignore", "pipe", "pipe"],
 });
-if (decision.status !== 200) throw new Error("synthetic approval failed");
+if (decision.status !== 0 || decision.error) throw new Error("synthetic approval failed");
 const executed = await call(requester, "demo_write", args, 2);
 const replayed = await call(requester, "demo_write", args, 3);
 const read = await call(requester, "demo_read", { id }, 4);

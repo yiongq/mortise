@@ -89,7 +89,8 @@ Reads take a shorter path: identity, role and allowlist, then the connector runs
 | Tool calls over REST | `POST /api/v1/tools/{tool}` |
 | Tool calls over MCP | `/mcp` |
 | OpenAPI documents | `/api/openapi-3.1.json`, `/api/openapi-3.0.json` |
-| Approval API and web page | `/approvals`, `/login` |
+| Approval status (read-only) | `GET /api/v1/approvals/{id}` |
+| Approval web page (approve or deny only after a company login) | `/approvals`, `/login` |
 | Health checks | `/health/live`, `/health/ready` |
 
 MCP and OpenAPI are both first-class, so AI clients and orchestration platforms can connect without Mortise being tied to any one of them.

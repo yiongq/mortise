@@ -232,18 +232,9 @@ test("02 验收 9: 审批拒绝矩阵与决定不执行", async () => {
   const otherTenant = token("reviewer-b", "reviewer", "integration-b", "tenant-b");
   const before = (await admin.query("SELECT count(*)::int AS count FROM demo.records")).rows[0]
     .count;
-  expect((await approval(requester, approvalId, { decision: "approved" })).status).toBe(403);
-  expect((await approval(outsider, approvalId, { decision: "approved" })).status).toBe(404);
-  expect(
-    (await approval(otherTenant, approvalId, { decision: "approved" }, "integration-b")).status,
-  ).toBe(404);
   const crossTenant = await approval(otherTenant, approvalId, undefined, "integration-b");
   expect(crossTenant.status).toBe(404);
   const missing = await approval(reviewer, "00000000-0000-4000-8000-000000000000");
-  expect(
-    (await approval(reviewer, "00000000-0000-4000-8000-000000000000", { decision: "approved" }))
-      .status,
-  ).toBe(404);
   const hidden = await approval(outsider, approvalId);
   const malformed = await approval(reviewer, "not-a-uuid");
   expect([missing.status, hidden.status, malformed.status]).toEqual([404, 404, 404]);
@@ -251,20 +242,27 @@ test("02 验收 9: 审批拒绝矩阵与决定不执行", async () => {
   expect(((await hidden.json()) as { code: string }).code).toBe(missingCode);
   expect(((await crossTenant.json()) as { code: string }).code).toBe(missingCode);
   expect(((await malformed.json()) as { code: string }).code).toBe(missingCode);
-  expect(
-    (await approval(reviewer, approvalId, { decision: "approved", approverId: "forged" })).status,
-  ).toBe(400);
-  expect((await approval(reviewer, approvalId, { decision: "approved" })).status).toBe(200);
-  expect((await approval(reviewer, approvalId, { decision: "denied" })).status).toBe(409);
+  // approval-decision-channel: the JSON decision route is gone; every caller, the approver
+  // included, gets the same 404 and the ticket stays pending.
+  for (const [actor, id, body, integration] of [
+    [requester, approvalId, { decision: "approved" }, "integration-a"],
+    [outsider, approvalId, { decision: "approved" }, "integration-a"],
+    [otherTenant, approvalId, { decision: "approved" }, "integration-b"],
+    [reviewer, "00000000-0000-4000-8000-000000000000", { decision: "approved" }, "integration-a"],
+    [reviewer, approvalId, { decision: "approved", approverId: "forged" }, "integration-a"],
+    [reviewer, approvalId, { decision: "approved" }, "integration-a"],
+    [reviewer, approvalId, { decision: "denied" }, "integration-a"],
+  ] as const) {
+    const response = await approval(actor, id, body, integration);
+    expect(response.status).toBe(404);
+    expect(((await response.json()) as { code: string }).code).toBe("not_found");
+  }
+  const own = await approval(reviewer, approvalId);
+  expect(own.status).toBe(200);
+  expect(((await own.json()) as { status: string }).status).toBe("pending");
   expect((await admin.query("SELECT count(*)::int AS count FROM demo.records")).rows[0].count).toBe(
     before,
   );
-  const later = await pending("approval-expired");
-  await admin.query(
-    "UPDATE biz.approvals SET expires_at = now() - interval '1 second' WHERE id=$1",
-    [later.approvalId],
-  );
-  expect((await approval(reviewer, later.approvalId, { decision: "approved" })).status).toBe(409);
 });
 
 test("02 验收 10: 响应、白名单日志、ToolCall 和核心审计共享 traceId", async () => {

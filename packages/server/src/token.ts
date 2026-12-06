@@ -369,22 +369,26 @@ function sameText(a: string, b: string): boolean {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
+/** How far auth_time may sit before the login started or after now. */
+const AUTH_TIME_SKEW_SECONDS = 30;
+
 /**
  * spec 12 §用公司账号登录（验 ID 令牌）: verifyOAuthAccessToken's rules with five swapped. `aud`
  * (a string or a one-item array) and `azp` are the login organization's webClientId, `tokenType`
  * is id-token, and `nonce` and `owner` are the ones the login cookie holds. The kid must still be
  * that organization's (D17); no scope is required. The Principal is the same as on /mcp. 401 for
- * every failure alike, 403 when no role maps; the token text is never kept.
+ * every failure alike, 403 when no role maps; the token text is never kept. `auth_time` must be a
+ * positive integer no earlier than the login's start and no later than now, 30 s either way.
  */
 export function verifyOAuthIdToken(
   config: LoadedOAuthResource,
   token: string,
-  login: { readonly organization: string; readonly nonce: string },
+  login: { readonly organization: string; readonly nonce: string; readonly startedAt: number },
   now = Math.floor(Date.now() / 1000),
 ): VerifiedOAuthIdToken {
   try {
     const { claims, key, exp } = verifyCasdoorJwt(config, token, now);
-    const { aud, azp, nonce } = claims;
+    const { aud, azp, nonce, auth_time: authTime } = claims;
     const { organization } = login;
     const client = Object.hasOwn(config.organizations, organization)
       ? config.organizations[organization].webClientId
@@ -397,7 +401,14 @@ export function verifyOAuthIdToken(
       azp !== client ||
       !(aud === client || (Array.isArray(aud) && aud.length === 1 && aud[0] === client)) ||
       typeof nonce !== "string" ||
-      !sameText(nonce, login.nonce)
+      !sameText(nonce, login.nonce) ||
+      // Casdoor sets auth_time only for a sign-in with credentials; a code an access token got
+      // carries none (approval-decision-channel §接口 3).
+      typeof authTime !== "number" ||
+      !Number.isSafeInteger(authTime) ||
+      authTime <= 0 ||
+      authTime < login.startedAt - AUTH_TIME_SKEW_SECONDS ||
+      authTime > now + AUTH_TIME_SKEW_SECONDS
     )
       throw new IdentityFailure();
     return { principal: casdoorPrincipal(config, organization, claims), expiresAt: exp };

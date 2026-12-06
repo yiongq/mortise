@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect, type Harness } from "./fixture.js";
 import {
+  companyLogin,
   expectPending,
   expectWebHeaders,
   formAt,
@@ -133,7 +134,7 @@ test.describe("03 验收 8: 浏览器 Cookie、CSRF、CSP 和跳转", () => {
         (await page.context().cookies()).some((cookie) => cookie.name === "__Host-biz-session"),
       ).toBe(false);
     }
-    await login(page, harness, item.path);
+    await companyLogin(page, harness, item.path);
     for (const path of ["/logout", `${item.path}/decision`]) {
       const form = formAt(page, path, path.endsWith("/decision") ? "approved" : undefined);
       const values = await formFields(form);
@@ -178,7 +179,7 @@ test.describe("03 验收 8: 浏览器 Cookie、CSRF、CSP 和跳转", () => {
       expect((await context.cookies()).some((cookie) => cookie.name === "__Host-biz-session")).toBe(
         false,
       );
-      await login(page, harness, item.path);
+      await companyLogin(page, harness, item.path);
       const logoutFields = await formFields(formAt(page, "/logout"));
       const decisionFields = await formFields(formAt(page, `${item.path}/decision`, "approved"));
       await attack(page, harness, "/logout", logoutFields, opaque);
@@ -209,7 +210,7 @@ test.describe("03 验收 8: 浏览器 Cookie、CSRF、CSP 和跳转", () => {
         ).status(),
       ).toBe(403);
     }
-    await login(page, harness, item.path);
+    await companyLogin(page, harness, item.path);
     const decision = await formFields(formAt(page, `${item.path}/decision`, "approved"));
     const logout = await formFields(formAt(page, "/logout"));
     for (const invalid of [
@@ -239,7 +240,7 @@ test.describe("03 验收 8: 浏览器 Cookie、CSRF、CSP 和跳转", () => {
       ).status(),
     ).toBe(403);
     // Re-login creates a new sid; an old session's correctly signed token must fail.
-    await login(page, harness, item.path);
+    await companyLogin(page, harness, item.path);
     expect(
       (
         await page.request.post(`${harness.origin}${item.path}/decision`, {
@@ -261,7 +262,7 @@ test.describe("03 验收 8: 浏览器 Cookie、CSRF、CSP 和跳转", () => {
   test("原文 XSS 被转义，三屏和登录页具备固定 CSP 且没有脚本", async ({ page, harness }) => {
     const payload = '<img src=x onerror="window.__xss=1"><script>window.__xss=1</script>&"';
     const item = await pending(page, harness, payload);
-    await login(page, harness, item.path);
+    await companyLogin(page, harness, item.path);
     for (const path of [item.path, "/approvals", "/deliveries/failed", "/login"]) {
       const response = await page.goto(`${harness.origin}${path}`);
       expect(response!.status()).toBe(200);
