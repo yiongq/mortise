@@ -98,3 +98,7 @@
 ## 实施 · 2026-12-06
 - owner 批了 ready：选了「approval-decision-channel 改 ready」。owner 在主会话的选择题里点选这一项，不是逐字打的，由主会话转达。题目和两个选项照实写进了 spec 页头的 Approved 行。之前那句「都按这个办」没点名这份 spec，不算批准。
 - 改 ready 前核过基线：spec 以 c5f23aa9 为基线，见上一条实施记录。这个分支和 c5f23aa9 合并不冲突，相对 5ec3c31a 只改了 `docs/`。
+
+## 实施 · 2026-12-06
+- 保养工单的会话发现 D2 代价写少了，本会话第一手核实（`packages/server/src/config.ts` → `parseRequestConfig` 的 D15、技能包取数脚本）：调用者令牌租户配不了公司账号登录，本 spec 实现后只能在飞书批，`pageOnly` 工具在这类租户里无处可批。判为实质变化，报主会话。
+- owner 定了「E1、E2 都选 A」（2026-12-06，主会话转达，问前讲了少写的代价和各选项）。已记进 decisions：D2 补上少写的代价，新增 E1、E2 两张卡，一条 agent 自定（检查放 serve、报法）。spec 改了一页、接口第 5、6 节，新增第 7 节、一条规矩和验收 16，记了修订记录；放开 D15 记进「不做」。plan 加步骤 5，验收矩阵加第 16 行。spec 仍是 ready：owner 点名了 E2，算新增机制的点名批准，不重新批 ready。
