@@ -85,3 +85,4 @@
 - `mortise_approval_status` 不看连接上配的工具清单（`resource.oauth.tools`、集成的 `tools`），所有验明身份的调用者都能调，看到的只是本人发起或能审批的单；要不要让运维能按连接关掉它 · owner 定，agent 做 · 第一个只想开放读工具的 OAuth 接入之前 · write-entry log.md「评审 · 2026-12-05 · 审过 9f1f2f2」安全视角的建议；decisions.md「agent 自定」
 - 飞书审批的多级、会签、转交和飞书账号自动绑定（现在一张单一个人批、名单手写在配置里） · owner 定，agent 做 · 有真实用户要多级审批或名单人多到手写不过来时 · feishu-approval spec.md「给你看的一页」的「不做」
 - 飞书审批回调要不要只收飞书出口 IP：先拿 P3 里那 4 个来源 IP 和飞书公布的出口清单比对，都在清单里再写 spec · agent · 回调地址上线到固定域名之前 · feishu-approval spec.md「开放问题」第 3 条
+- 演示数据装进飞书：一次性脚本建表、批量写入 `demo-data/factory/`，配套系统配置示例；晨报和保养工单共用这一次导入 · agent 写 spec，owner 批 · 挡着晨报验收 15 到 18 的真跑 · morning-brief decisions.md D2；owner 2026-12-06「都按推荐」
