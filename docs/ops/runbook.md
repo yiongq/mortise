@@ -36,9 +36,16 @@
 5. **建审批定义。** 设好 `SERVER_CONFIG_FILE`、`SYSTEMS_CONFIG_FILE`、`FEISHU_APP_SECRET` 和前两把值，跑 `pnpm --filter @mortise/server feishu-approval-setup`。它只打印一个编号，填进 `feishuApproval.approvalCode`。回调地址、口令或加密密钥变了都要重跑。
 6. **重启服务和后台进程**，四个飞书环境变量都要设。缺了不启动，报 `missing_env` 或 `too_short` 加变量名。
 
-换密钥：换环境变量、重跑第 5 步、重启。换之前发出的待办和卡片在飞书里按同意会被拒，要去审批页批。
+换密钥：换环境变量、重跑第 5 步、重启。换之前发出的待办和卡片在飞书里按同意会被拒，要去审批页批（只有公司账号登录的租户能，见下面「审批从哪儿批」）。
 
 回退：先从系统配置文件删掉 `feishuApproval` 再回退代码；旧代码的 `db:migrate` 会因为已执行的 `0003` 不在目录里报 `applied migration was deleted`，要跑它之前以 `biz_owner` 撤掉 `0003` 给 `biz_worker` 的四列 `SELECT` 权限、删掉 `biz.schema_migrations` 里 `0003_worker_approval_status.sql` 那一行；发件箱里没发完的 `approval_sync.` 行想干净就先标成 `failed`；飞书里留下的单子在飞书审批后台手动处理。
+
+### 审批从哪儿批
+
+- 审批要公司账号登录或飞书审批，只配令牌登录时审批页只读；集成用调用者令牌的租户配不了公司账号登录，只能在飞书里批。没有能批单的接口，工具凭证批不了。
+- `pageOnly` 的工具在没有公司账号登录的租户里也会起单时，服务起不来，报 `configuration rejected: feishuApproval.pageOnly.<序号>: page_unreachable`；`systems-check` 只读系统配置、查不出这项，以 serve 启动为准；feishu-approval 里 `pageOnly` 的配置样例只适用于有公司账号登录的租户。
+- 审批人能登录的任何 Casdoor 应用（含共享应用）一律不开设备码授权和设备登录方式，开了访问令牌就能冒充输过密码的登录。
+- 调用者令牌租户能起单、却既没有公司账号登录也没配飞书审批时，服务照常起来，但写操作没人能批，只能等过期；部署前自己核对。
 
 ### 改飞书的设置之前
 
@@ -97,3 +104,4 @@ pnpm demo-data:feishu config --app-token <编号> --template skill-packs/manufac
 - 2026-12-05 · 建立，只写了接飞书的配置 · 第一个要配外部系统的连接器 · feishu-connector
 - 2026-12-06 · 加「接飞书审批」 · feishu-approval
 - 2026-12-06 · 加「装演示数据」一节 · 演示数据装进飞书的脚本 · factory-demo-feishu-load
+- 2026-12-06 · 加「审批从哪儿批」 · 去掉决定审批的接口，令牌登录的审批页只读 · approval-decision-channel

@@ -6,17 +6,21 @@ import { createAdminPool, installForTest, Pool } from "../../packages/core/test/
 import { withTenantTx } from "../../packages/core/src/tenant-tx.js";
 import { assertWebSessionStorage } from "../../packages/server/src/database-role.js";
 import { startServe } from "../../packages/server/src/cli/serve.js";
-import { formFields, origin, webFixture } from "./web-route-fixture.js";
+import { companyWebFixture, formFields, origin, webFixture } from "./web-route-fixture.js";
 
 let installed: Awaited<ReturnType<typeof installForTest>>;
 let admin: Pool;
 let f: ReturnType<typeof webFixture>;
+// Deciding takes a company login (approval-decision-channel); token sessions only read.
+let c: Awaited<ReturnType<typeof companyWebFixture>>;
 beforeAll(async () => {
   installed = await installForTest();
   admin = createAdminPool();
   f = webFixture(installed.pools.biz_app);
+  c = await companyWebFixture(installed.pools.biz_app);
 });
 afterAll(async () => {
+  await c?.close();
   await f?.close();
   await admin?.end();
   await installed?.cleanup();
@@ -72,18 +76,18 @@ test("03 验收 11: 真库非空失败列表呈现五字段和上限提示，隔
 
 describe("03 验收 9: 真库网页登录与审批重读", () => {
   test("登录→列表→详情→批准→重读，批准没有执行业务", async () => {
-    const approval = await f.seed();
-    const user = await f.login();
-    const list = await f.request("/approvals", { headers: { cookie: user.cookie } });
+    const approval = await c.seed("requester", "tenant-casdoor-a");
+    const user = await c.companyLogin();
+    const list = await c.request("/approvals", { headers: { cookie: user.cookie } });
     expect(list.status).toBe(200);
     expect(await list.text()).toContain(approval.id);
     const path = `/approvals/${approval.id}`;
-    const detail = await f.request(path, { headers: { cookie: user.cookie } });
+    const detail = await c.request(path, { headers: { cookie: user.cookie } });
     const fields = formFields(await detail.text(), `${path}/decision`, "approved");
-    const decision = await f.post(`${path}/decision`, fields, user.cookie);
+    const decision = await c.post(`${path}/decision`, fields, user.cookie);
     expect(decision.status).toBe(303);
     expect(decision.headers.get("location")).toBe(path);
-    const final = await f.request(path, { headers: { cookie: user.cookie } });
+    const final = await c.request(path, { headers: { cookie: user.cookie } });
     const html = await final.text();
     expect(html).toContain("已批准，等待原发起人重试");
     expect(html).not.toContain(`action="${path}/decision"`);
@@ -97,21 +101,24 @@ describe("03 验收 9: 真库网页登录与审批重读", () => {
 
 describe("03 验收 10: 真库两人相反决定经过网页路由", () => {
   test("两次并发 POST 都回详情，最终状态与唯一决定审计一致", async () => {
-    const approval = await f.seed();
+    const approval = await c.seed("requester", "tenant-casdoor-a");
     const path = `/approvals/${approval.id}`;
-    const users = await Promise.all([f.login("first"), f.login("second")]);
+    const users = await Promise.all([c.companyLogin("first"), c.companyLogin("second")]);
     const forms = await Promise.all(
       users.map(async (user, i) => {
-        const page = await f.request(path, { headers: { cookie: user.cookie } });
+        const page = await c.request(path, { headers: { cookie: user.cookie } });
         return formFields(await page.text(), `${path}/decision`, i === 0 ? "approved" : "denied");
       }),
     );
     // Separate authenticated connections can contend at the core's conditional UPDATE.
     const concurrentPool = new Pool({ ...installed.configs.biz_app, max: 4 });
-    const concurrent = webFixture(concurrentPool);
+    const concurrent = await companyWebFixture(concurrentPool);
     // Trust keys/config are identical only within a fixture, so use its own two sessions.
     try {
-      const actors = await Promise.all([concurrent.login("first"), concurrent.login("second")]);
+      const actors = await Promise.all([
+        concurrent.companyLogin("first"),
+        concurrent.companyLogin("second"),
+      ]);
       const competingForms = await Promise.all(
         actors.map(async (user, i) => {
           const page = await concurrent.request(path, { headers: { cookie: user.cookie } });
@@ -141,7 +148,7 @@ describe("03 验收 10: 真库两人相反决定经过网页路由", () => {
       expect(audit.rows).toHaveLength(1);
       expect(audit.rows[0].event.decision).toBe(state);
       // Earlier independently rendered forms cannot change the winning state either.
-      expect((await f.post(`${path}/decision`, forms[0], users[0].cookie)).status).toBe(303);
+      expect((await c.post(`${path}/decision`, forms[0], users[0].cookie)).status).toBe(303);
       expect(
         (await admin.query("SELECT status FROM biz.approvals WHERE id=$1", [approval.id])).rows[0]
           .status,

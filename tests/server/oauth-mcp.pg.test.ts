@@ -330,7 +330,8 @@ test("12 验收 10: 组织 B 读不到租户 A、批不了 A 的单，未映射�
       },
     );
     expect(moved).toMatchObject({ kind: "ok", data: { value: "tenant-a-value" } });
-    // A's ticket: B's approver neither sees nor decides it, through the core or the JSON route.
+    // A's ticket: B's approver neither sees nor decides it, through the core; the JSON decision
+    // route is gone (approval-decision-channel), so it answers 404 whoever asks.
     const args = { id: "pay-a", value: "synthetic-a" };
     const pendingA = await structured(await call(s.base, bearer(employeeA), "demo_write", args));
     expect(pendingA.kind).toBe("pending");
@@ -347,7 +348,7 @@ test("12 验收 10: 组织 B 读不到租户 A、批不了 A 的单，未映射�
       headers: { ...bearer(approverB), "content-type": "application/json" },
       body: JSON.stringify({ decision: "approved" }),
     });
-    expect(json.status).toBe(401);
+    expect(json.status).toBe(404);
     // B sending A's exact arguments gets its own ticket in tenant B.
     const pendingB = await structured(await call(s.base, bearer(employeeB), "demo_write", args));
     expect(pendingB.kind).toBe("pending");

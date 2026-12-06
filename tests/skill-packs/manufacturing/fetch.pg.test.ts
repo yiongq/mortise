@@ -92,7 +92,13 @@ beforeAll(async () => {
   const systems = createRuntimeSystems({
     demoEnabled: false,
     systemsConfig: systemsText,
-    env: { FEISHU_APP_SECRET: FEISHU_SECRET },
+    // 示例配置带 feishuApproval，加载器要飞书审批的三把值；这里只给占位值，取数不碰审批。
+    env: {
+      FEISHU_APP_SECRET: FEISHU_SECRET,
+      FEISHU_APPROVAL_CALLBACK_TOKEN: "placeholder-callback-token-not-a-secret-0",
+      FEISHU_APPROVAL_CALLBACK_KEY: "placeholder-callback-key-not-a-secret-000",
+      FEISHU_APPROVAL_CONTEXT_KEY: "placeholder-context-key-not-a-secret-0000",
+    },
     types,
   });
   const connectors = systems.map((binding) => binding.connector);
