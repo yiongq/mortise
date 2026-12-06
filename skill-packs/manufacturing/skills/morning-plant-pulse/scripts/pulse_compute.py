@@ -1335,6 +1335,9 @@ class Pulse:
               round(100.0 * out["uncoded_minutes"] / out["minutes"]) if out["minutes"] and out["uncoded_minutes"] is not None else None,
               "downtime export", "uncoded minutes / minutes; not computable with no recorded minutes", period=label, unit="%")
         for kind, rows in (("asset", assets), ("code", codes)):
+            # Bar widths for the page: each entry as a share of the largest entry in its ranking.
+            top_min = max([a["minutes"] for a in rows if a["minutes"] is not None] or [0])
+            top_ev = max([a["events"] for a in rows] or [0])
             for a in rows:
                 mins = "%s min" % a["minutes"] if a["minutes"] is not None else "minutes not known"
                 rank = "rank %s by minutes" % a["rank_minutes"] if a["rank_minutes"] is not None else "not ranked by minutes"
@@ -1349,6 +1352,14 @@ class Pulse:
                       "downtime export", period + "; %s == %r; trusted rows" % (what, a["key"]), period=label)
                 f.add("%s.%s.%s.events" % (p, kind, a["key"]), "Events, %s %s [%s]" % (kind, a["key"], label), a["events"],
                       "downtime export", period + "; %s == %r" % (what, a["key"]), period=label)
+                f.add("%s.%s.%s.minutes_bar_pct" % (p, kind, a["key"]),
+                      "Bar width: minutes of %s %s as %% of the top %s [%s]" % (kind, a["key"], kind, label),
+                      "%.1f" % (100.0 * a["minutes"] / top_min) if a["minutes"] is not None and top_min else None,
+                      "downtime export", "minutes / largest minutes in this ranking", period=label, unit="%")
+                f.add("%s.%s.%s.events_bar_pct" % (p, kind, a["key"]),
+                      "Bar width: events of %s %s as %% of the top %s [%s]" % (kind, a["key"], kind, label),
+                      "%.1f" % (100.0 * a["events"] / top_ev) if top_ev else None,
+                      "downtime export", "events / largest events in this ranking", period=label, unit="%")
         # Reconcile: per-asset events and minutes sum to the totals; coded plus uncoded equal the total.
         total_min = out["minutes"] or 0
         self.check(sum(a["events"] for a in assets) == out["events"], "%s: asset events sum to the total" % label)

@@ -155,6 +155,23 @@ class Page:
     def num(self, fid, suffix="", unknown="算不出"):
         return self.fig(fid, suffix, unknown, tag="td")
 
+    def bar(self, fid):
+        """一根条：宽度就是 figures.csv 里那一行的值，超过 100 的画满；算不出时是虚线空条。不做算术。"""
+        v = self.value(fid)
+        if v is None or not re.fullmatch(r"\d+(\.\d+)?", v):
+            return '<div class="bar bar--unknown"></div>'
+        return '<div class="bar"><div class="bar-fill" data-bar="%s" style="width:%s%%"></div></div>' % (
+            esc(fid), "100" if float(v) > 100 else v)
+
+    def tile(self, label, body, alert=None, fid=None):
+        """要点数字的一块；alert 是有事时的语义色，fid 那一行不是 0 才算有事。"""
+        tone = alert if alert and self.value(fid) not in (None, "0") else "neutral"
+        return '<div class="tile tile--%s"><span class="tile-label">%s</span><span class="tile-figure">%s</span></div>' % (
+            tone, label, body)
+
+    def badge(self, fid):
+        return ' <span class="badge">%s 条</span>' % self.fig(fid)
+
     # -- 小零件 ----------------------------------------------------------------
     @staticmethod
     def ident(text):
@@ -180,9 +197,11 @@ class Page:
         return "\n".join(out)
 
     @staticmethod
-    def ul(items, cls=""):
+    def ul(items, cls="", item="", tag="ul"):
         """items 是已经转义好的 <li> 内容；超过 MAX_ROWS 时在下面注明。"""
-        out = "<ul%s>%s</ul>" % (' class="%s"' % cls if cls else "", "".join("<li>%s</li>" % x for x in items[:MAX_ROWS]))
+        li = '<li class="%s">' % item if item else "<li>"
+        out = "<%s%s>%s</%s>" % (tag, ' class="%s"' % cls if cls else "",
+                                 "".join(li + x + "</li>" for x in items[:MAX_ROWS]), tag)
         return out + ('\n<p class="note">只显示前 10 行</p>' if len(items) > MAX_ROWS else "")
 
     def good_total(self, unit):
@@ -191,8 +210,9 @@ class Page:
         return whole if by_unit not in self.figures and whole in self.figures else by_unit
 
     @staticmethod
-    def panel(title, body):
-        return '<section class="panel">\n<h2>%s</h2>\n%s\n</section>' % (title, "\n".join(b for b in body if b))
+    def panel(title, body, tone=None):
+        return '<section class="panel"%s>\n<h2>%s</h2>\n%s\n</section>' % (
+            ' data-tone="%s"' % tone if tone else "", title, "\n".join(b for b in body if b))
 
     @staticmethod
     def th(text, num=False):
@@ -201,13 +221,30 @@ class Page:
     # -- 面板 ------------------------------------------------------------------
     def header(self):
         source = "；".join(word(x) for x in str(self.fresh.get("day_source") or "").split("; ") if x)
+        day = self.day
+        if self.downtime:
+            down = self.fig("dt.window.ongoing") + " 台"
+            stops = "%s 分钟 · %s 次" % (self.fig("dt.%s.minutes" % day), self.fig("dt.%s.events" % day)) if self.today else "算不出"
+        else:
+            down = stops = "看不到"
+        tiles = [
+            self.tile("还停着", down, "critical", "dt.window.ongoing" if self.downtime else None),
+            self.tile("生产日停机", stops),
+            self.tile("拖期", self.fig("exc.late") + " 张", "warn", "exc.late"),
+            self.tile("要拍板", self.fig("decide.count") + " 条", "warn", "decide.count"),
+            self.tile("数据问题", self.fig("problems.count") + " 条"),
+        ]
         return "\n".join([
             '<header class="page-header">',
+            '<div class="page-head">',
             "<h1>晨报 · %s</h1>" % esc(self.ctx.get("site") or "未命名"),
-            '<p class="meta">生成 %s · 数据截至 %s</p>' % (
+            '<span class="page-day">生产日 %s</span>' % esc(day),
+            '<span class="meta page-times">生成 %s · 数据截至 %s</span>' % (
                 esc(local(self.ctx.get("run_time_local")) or "不明"), esc(local(self.fresh.get("data_as_of_local")) or "不明")),
-            '<p class="meta">生产日 %s%s · %s</p>' % (
-                esc(self.day), "（%s）" % esc(source) if source else "", esc(self.ctx.get("day_boundary") or "生产日起点不明")),
+            "</div>",
+            '<p class="meta">%s%s</p>' % (
+                "%s · " % esc(source) if source else "", esc(self.ctx.get("day_boundary") or "生产日起点不明")),
+            '<div class="tiles">', "\n".join(tiles), "</div>",
             "</header>"])
 
     def still_down(self):
@@ -216,12 +253,14 @@ class Page:
         rows = []
         for n, x in enumerate(self.down, 1):
             d = as_dict(x.get("detail"))
-            rows.append("<tr>%s%s%s<td>%s</td></tr>" % (
-                self.ident(x.get("ref")), self.ident(local(d.get("down_since")) or "不明"),
-                self.num("down.%d.minutes" % n, unknown="还在停"),
+            fid = "down.%d.minutes" % n
+            state = ('<span class="status status--critical" data-fig="%s">还在停</span>' % esc(fid)
+                     if self.value(fid) is None else self.fig(fid, " 分钟"))
+            rows.append("<tr>%s%s<td>%s</td><td>%s</td></tr>" % (
+                self.ident(x.get("ref")), self.ident(local(d.get("down_since")) or "不明"), state,
                 esc(" ".join(str(v) for v in (d.get("code"), d.get("text")) if v))))
-        head = [self.th("机台"), self.th("从什么时候停"), self.th("分钟", True), self.th("原因")]
-        return self.panel("还停着的机台", [self.table(head, rows)])
+        head = [self.th("机台"), self.th("从什么时候停"), self.th("状态"), self.th("原因")]
+        return self.panel("还停着的机台", [self.table(head, rows)], tone="critical")
 
     def sources(self):
         coverage = as_dict(self.fresh.get("coverage"))
@@ -243,7 +282,7 @@ class Page:
                 order, status = 1, self.pill("warn", "看不到 %s 列" % "、".join(cols[name]))
             else:
                 order, status = 2, self.pill("good", "取到了")
-            ranked.append((order, i, '<tr><td>%s <span class="id">%s</span></td><td class="num id">%s</td><td>%s</td></tr>' % (
+            ranked.append((order, i, '<tr><td>%s <span class="id sub">%s</span></td><td class="num id">%s</td><td>%s</td></tr>' % (
                 esc(zh), esc(name), esc(covers), status)))
         body = [self.table([self.th("表"), self.th("覆盖到哪天", True), self.th("状态")], [r[2] for r in sorted(ranked)])]
 
@@ -311,13 +350,13 @@ class Page:
         if not rows:
             return self.panel("要拍板的事", ["<p>今天没有要拍板的事</p>"])
         head = [self.th("类别"), self.th("是什么"), self.th("影响哪个数")]
-        return self.panel("要拍板的事（%s 条）" % self.fig("decide.count"), [self.table(head, rows)])
+        return self.panel("要拍板的事" + self.badge("decide.count"), [self.table(head, rows)])
 
     def output(self):
         parts = as_dict(self.today.get("parts"))
         if not parts:
             return self.panel("产量对计划", ["<p>生产日 %s 没有可以对的计划和产量。</p>" % esc(self.day)])
-        rows = []
+        rows, bars = [], []
         for part, a in parts.items():
             a = as_dict(a)
             base = "out.%s.%s" % (self.day, part)
@@ -333,9 +372,11 @@ class Page:
                 self.ident(part), self.num(base + ".planned"), esc(a.get("planned_unit") or ""),
                 self.num(base + ".good"), esc(a.get("good_unit") or ""),
                 self.num(base + ".variance"), self.num(base + ".completion_pct", "%"), pill))
+            bars.append('<span class="id">%s</span>%s%s%s' % (
+                esc(part), self.bar(base + ".completion_pct"), self.fig(base + ".completion_pct", "%"), pill))
         head = [self.th("料号"), self.th("计划", True), self.th("单位"), self.th("良品", True), self.th("单位"),
                 self.th("差额", True), self.th("完成率", True), self.th("状态")]
-        body = [self.table(head, rows)]
+        body = [self.ul(bars, "bars", "bar-row"), self.table(head, rows)]
         planned, good = as_dict(self.today.get("planned_qty")), as_dict(self.today.get("actual_qty"))
         totals = []
         for unit in list(planned) + [u for u in good if u not in planned]:
@@ -368,19 +409,19 @@ class Page:
             body.append(self.ul([esc(w) for w in reasons]))
         return self.panel("设备综合效率", body)
 
-    def ranking(self, title, entries, kind, label, rank_key, first):
+    def ranking(self, title, entries, kind, label, rank_key):
         ranked = sorted((e for e in entries if e.get(rank_key) is not None), key=lambda e: e[rank_key])
         if not ranked:
             return ""
+        main, sub = (("minutes", "分钟"), ("events", "次")) if rank_key == "rank_minutes" else (("events", "次"), ("minutes", "分钟"))
         rows = []
         for e in ranked:
             base = "dt.%s.%s.%s" % (label, kind, e.get("key"))
-            cells = [self.num(base + ".minutes"), self.num(base + ".events")]
-            rows.append('<tr><td class="num id">%s</td>%s%s</tr>' % (
-                esc(e.get(rank_key)), self.ident(e.get("key")), "".join(cells if rank_key == "rank_minutes" else reversed(cells))))
-        cols = [self.th("分钟", True), self.th("次数", True)]
-        head = [self.th("排名", True), self.th(first)] + (cols if rank_key == "rank_minutes" else cols[::-1])
-        return "<h3>%s</h3>\n%s" % (title, self.table(head, rows))
+            rows.append('<span class="rank-no id">%s</span><span class="id">%s</span>%s'
+                        '<span class="rank-main">%s %s</span><span class="rank-sub">%s %s</span>' % (
+                            esc(e.get(rank_key)), esc(e.get("key")), self.bar("%s.%s_bar_pct" % (base, main[0])),
+                            self.fig("%s.%s" % (base, main[0])), main[1], self.fig("%s.%s" % (base, sub[0])), sub[1]))
+        return '<div class="rank-block">\n<h4>%s</h4>\n%s\n</div>' % (title, self.ul(rows, "rank", "rank-row", tag="ol"))
 
     def stops(self):
         if not self.downtime:
@@ -414,13 +455,14 @@ class Page:
         month = as_dict(self.downtime.get("month"))
         label = str(month.get("label") or "")
         if label:
-            period = "当月到生产日（%s）" % label.replace("..", " 到 ")
             assets = [as_dict(e) for e in as_list(month.get("by_asset"))]
             codes = [as_dict(e) for e in as_list(month.get("by_code"))]
-            body.append(self.ranking("%s · 机台按停机分钟" % esc(period), assets, "asset", label, "rank_minutes", "机台"))
-            body.append(self.ranking("%s · 机台按停机次数" % esc(period), assets, "asset", label, "rank_events", "机台"))
-            body.append(self.ranking("%s · 原因按停机分钟" % esc(period), codes, "code", label, "rank_minutes", "原因代码"))
-            body.append(self.ranking("%s · 原因按停机次数" % esc(period), codes, "code", label, "rank_events", "原因代码"))
+            blocks = [self.ranking("机台 · 按停机分钟", assets, "asset", label, "rank_minutes"),
+                      self.ranking("机台 · 按停机次数", assets, "asset", label, "rank_events"),
+                      self.ranking("原因 · 按停机分钟", codes, "code", label, "rank_minutes"),
+                      self.ranking("原因 · 按停机次数", codes, "code", label, "rank_events")]
+            body.append('<h3>排名 · 当月到生产日 <span class="id sub">%s</span></h3>' % esc(label.replace("..", " 到 ")))
+            body.append('<div class="rank-grid">\n%s\n</div>' % "\n".join(b for b in blocks if b))
             body.append('<p class="note">还停着的那次算一次，不算分钟；没写原因的不进按原因的排名。</p>')
         return self.panel("停机", body)
 
@@ -493,7 +535,7 @@ class Page:
             body.append("<h3>查过，没问题</h3>\n" + self.ul([
                 '<span class="id">%s</span>（%s）：%s' % (esc(c.get("record")), esc(word(c.get("type"))), esc(c.get("line")))
                 for c in checked]))
-        return self.panel("数据问题（%s 条）" % self.fig("problems.count"), body)
+        return self.panel("数据问题" + self.badge("problems.count"), body)
 
     def render(self, style):
         title = "晨报 · %s · %s" % (self.ctx.get("site") or "未命名", self.day)
@@ -556,9 +598,9 @@ def self_check(page, text):
     if str(count) != page.figures.get("problems.count") or count != page.problem_rows:
         failed.append("数据问题的条数对不上：表头 %s，表里 %s 行，data_problems.count 是 %s" % (
             page.figures.get("problems.count"), page.problem_rows, count))
-    for fid in re.findall(r'data-fig="([^"]*)"', text):
+    for attr, fid in re.findall(r'(data-fig|data-bar)="([^"]*)"', text):
         if html.unescape(fid) not in page.figures:
-            failed.append("页面里的 data-fig 不在 figures.csv 里：%s" % html.unescape(fid))
+            failed.append("页面里的 %s 不在 figures.csv 里：%s" % (attr, html.unescape(fid)))
     low = text.lower()
     for bad in ("<script", "<iframe", "<form", "<link"):
         if bad in low:
