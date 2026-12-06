@@ -15,6 +15,8 @@ import {
   readSystemsConfigFile,
 } from "../runtime-config.js";
 import { logEvent } from "../safe-log.js";
+import { createFeishuApprovalBridge } from "../../../connectors/src/feishu-approval.js";
+import { createApprovalSync, createFeishuCallback } from "../feishu-approval.js";
 import { createRuntimeSystems } from "../systems.js";
 import { createTelemetry } from "../telemetry.js";
 
@@ -76,13 +78,36 @@ export async function startServe(
     pool = createPool(env.DATABASE_URL!);
     await assertDatabaseRole(pool, "biz_app");
     if (config.web) await assertWebSessionStorage(pool);
+    const approval = systems.feishuApproval;
     const governance = createGovernance({
       pool,
       systems,
       signer,
       approvalBaseUrl: config.approvalBaseUrl,
       inFlight: SERVE_IN_FLIGHT,
+      ...(approval
+        ? {
+            approvalSync: createApprovalSync({
+              config: approval,
+              systems,
+              approvalBaseUrl: config.approvalBaseUrl,
+            }),
+          }
+        : {}),
     });
+    // createRuntimeSystems has checked the four variables and the approval code by now.
+    const feishuCallback = approval
+      ? createFeishuCallback({
+          readCallback: createFeishuApprovalBridge({
+            appId: approval.appId,
+            approvalCode: approval.approvalCode!,
+            env,
+          }).readCallback,
+          config: approval,
+          contextKey: env.FEISHU_APPROVAL_CONTEXT_KEY!,
+          approvals: governance,
+        })
+      : undefined;
     telemetry = createTelemetry({ otlpEndpoint: runtime.otlpEndpoint });
     let lifecycle: ReturnType<typeof createLifecycle>;
     const ready = async () => started && !lifecycle.stopping() && roleAvailable(pool!);
@@ -102,6 +127,7 @@ export async function startServe(
       registry,
       ready,
       telemetry,
+      ...(feishuCallback ? { feishuCallback } : {}),
     });
     let drained: Promise<void> | undefined;
     lifecycle = createLifecycle({

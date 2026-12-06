@@ -4,6 +4,14 @@ import { checkFeishuSettings, createFeishuConnector } from "../../connectors/src
 import type { SystemBinding } from "../../core/src/guard.js";
 import { loadRbacConfig, type RbacConfig } from "../../core/src/rbac.js";
 import type { Connector } from "../../core/src/types.js";
+import {
+  checkFeishuApproval,
+  type FeishuApprovalConfig,
+  feishuApprovalEnvProblem,
+} from "./feishu-approval-config.js";
+
+/** Bindings in the file's order; `feishuApproval` is there only when the file has that block. */
+export type LoadedSystems = SystemBinding[] & { feishuApproval?: FeishuApprovalConfig };
 
 /** One thing a kind of connector found wrong in its settings. It has no room for free text. */
 export interface SettingsProblem {
@@ -96,13 +104,16 @@ interface Entry {
   settings: unknown;
 }
 
-function shape(file: Record<string, unknown>): Entry[] {
+function shape(file: Record<string, unknown>): {
+  entries: Entry[];
+  feishuApproval?: FeishuApprovalConfig;
+} {
   const problems: string[] = [];
   const unknownKeys = (value: Record<string, unknown>, known: string[], path: Path): void => {
     for (const key of Object.keys(value))
       if (!known.includes(key)) problems.push(problem(path, "unknown_key", key));
   };
-  unknownKeys(file, ["systems"], []);
+  unknownKeys(file, ["systems", "feishuApproval"], []);
   const entries: Entry[] = [];
   if (!Array.isArray(file.systems)) problems.push(problem(["systems"], "invalid_shape"));
   else
@@ -138,12 +149,19 @@ function shape(file: Record<string, unknown>): Entry[] {
         }
       }
     });
+  let feishuApproval: FeishuApprovalConfig | undefined;
+  if (Object.hasOwn(file, "feishuApproval")) {
+    const rbacs = new Map(entries.map((entry) => [entry.connector, entry.rbac]));
+    const checked = checkFeishuApproval(file.feishuApproval, rbacs, problem);
+    problems.push(...checked.problems);
+    feishuApproval = checked.config;
+  }
   if (problems.length > 0) fail(problems);
-  return entries;
+  return { entries, ...(feishuApproval ? { feishuApproval } : {}) };
 }
 
 interface Loaded {
-  systems: SystemBinding[];
+  systems: LoadedSystems;
   /** The kind of each entry, in the file's order. */
   used: ConnectorType[];
 }
@@ -211,14 +229,21 @@ function meaning(
   return { systems, used };
 }
 
-function load(raw: Uint8Array | string, types: readonly ConnectorType[], env: NodeJS.ProcessEnv) {
+function load(
+  raw: Uint8Array | string,
+  types: readonly ConnectorType[],
+  env: NodeJS.ProcessEnv,
+): Loaded {
   const file = parse(raw);
   // Counted before anything inside an entry is looked at.
   if (Array.isArray(file.systems) && file.systems.length > MAX_SYSTEMS) fail(["too_many_systems"]);
   const reserved: string[] = [];
   reservedKeys(file, [], reserved);
   if (reserved.length > 0) fail(reserved);
-  return meaning(shape(file), types, env);
+  const shaped = shape(file);
+  const loaded = meaning(shaped.entries, types, env);
+  if (shaped.feishuApproval) loaded.systems.feishuApproval = shaped.feishuApproval;
+  return loaded;
 }
 
 /**
@@ -230,7 +255,7 @@ export function loadSystemsConfig(
   raw: Uint8Array | string,
   types: readonly ConnectorType[] = builtinConnectorTypes,
   env: NodeJS.ProcessEnv = {},
-): SystemBinding[] {
+): LoadedSystems {
   return load(raw, types, env).systems;
 }
 
@@ -265,7 +290,7 @@ export function createRuntimeSystems(options: {
   systemsConfig?: Uint8Array | string;
   env?: NodeJS.ProcessEnv;
   types?: readonly ConnectorType[];
-}): SystemBinding[] {
+}): LoadedSystems {
   const env = options.env;
   const loaded: Loaded =
     options.systemsConfig === undefined
@@ -277,9 +302,18 @@ export function createRuntimeSystems(options: {
     for (const type of loaded.used)
       for (const name of type.requiredEnv ?? []) if (!env[name]) missing.add(name);
     if (missing.size > 0) fail([...missing].map((name) => problem([], "missing_env", name)));
+    const approval = loaded.systems.feishuApproval;
+    if (approval) {
+      const wrong = feishuApprovalEnvProblem(env, 4);
+      if (wrong) fail([problem([], wrong.reason, wrong.name)]);
+      if (approval.approvalCode === undefined)
+        fail([problem(["feishuApproval", "approvalCode"], "missing")]);
+    }
   }
   const fromFile = loaded.systems;
   if (options.demoEnabled && fromFile.some((binding) => binding.connector.system === "demo"))
     fail(["demo_conflict"]);
-  return [...(options.demoEnabled ? [demoBinding()] : []), ...fromFile];
+  const systems: LoadedSystems = [...(options.demoEnabled ? [demoBinding()] : []), ...fromFile];
+  if (fromFile.feishuApproval) systems.feishuApproval = fromFile.feishuApproval;
+  return systems;
 }

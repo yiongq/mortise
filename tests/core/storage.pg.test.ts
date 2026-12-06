@@ -374,6 +374,11 @@ test("01 验收 11: 运行权限逐列严格匹配存储表，跨租户外键被
               column_name,
             )) ||
             (table === "audit_heads" && ["seq", "hash"].includes(column_name)));
+        // feishu-approval 0003: the worker reads four columns of an approval, nothing else.
+        const columnSelect =
+          isWorker &&
+          table === "approvals" &&
+          ["tenant_id", "id", "status", "expires_at"].includes(column_name);
         for (const privilege of ["SELECT", "INSERT", "UPDATE", "REFERENCES"])
           expect(
             (
@@ -383,7 +388,11 @@ test("01 验收 11: 运行权限逐列严格匹配存储表，跨租户外键被
                 privilege,
               ])
             ).rows[0].allowed,
-          ).toBe(permissions.includes(privilege) || (privilege === "UPDATE" && columnUpdate));
+          ).toBe(
+            permissions.includes(privilege) ||
+              (privilege === "UPDATE" && columnUpdate) ||
+              (privilege === "SELECT" && columnSelect),
+          );
       }
     }
   }

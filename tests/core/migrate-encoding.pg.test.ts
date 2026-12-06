@@ -42,7 +42,12 @@ test("01 验收 18: 前一份迁移改掉 client_encoding，后一份藏的 COMM
       (await owner.query("SELECT name FROM biz.schema_migrations ORDER BY name")).rows.map(
         (row) => row.name,
       ),
-    ).toEqual(["0001_init.sql", "0002_web_sessions.sql", "9000_enc.sql"]);
+    ).toEqual([
+      "0001_init.sql",
+      "0002_web_sessions.sql",
+      "0003_worker_approval_status.sql",
+      "9000_enc.sql",
+    ]);
   } finally {
     await pool.end();
     await rm(directory, { recursive: true, force: true });

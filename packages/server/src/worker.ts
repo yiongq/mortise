@@ -2,6 +2,7 @@ import {
   createAnchorer,
   createOutboxWorker,
   type AuditSigner,
+  type OperationDeliver,
   type SystemBinding,
   type TimestampAuthority,
 } from "@mortise/core";
@@ -24,6 +25,8 @@ export interface WorkerOptions {
   anchorIntervalMs?: number;
   onRound?: (status: WorkerStatus) => void | Promise<void>;
   onFailure?: (loop: WorkerLoop) => void;
+  /** Who delivers each `approval_sync.` operation (feishu-approval); none when not configured. */
+  operations?: Record<string, OperationDeliver>;
 }
 
 function validInterval(value: number): number {
@@ -68,7 +71,12 @@ export async function startWorker(o: WorkerOptions): Promise<{
   const anchorIntervalMs = validInterval(o.anchorIntervalMs ?? 1000);
   assertAuthorities(o.authorities);
   await assertDatabaseRole(o.pool, "biz_worker");
-  const delivery = createOutboxWorker({ pool: o.pool, systems: o.systems, signer: o.signer });
+  const delivery = createOutboxWorker({
+    pool: o.pool,
+    systems: o.systems,
+    signer: o.signer,
+    ...(o.operations ? { operations: o.operations } : {}),
+  });
   const anchor = createAnchorer({ pool: o.pool, authorities: o.authorities });
   return startWorkerLoops({
     delivery: () => delivery.runOnce(),

@@ -64,7 +64,10 @@ describe("03 验收 13: 迁移回退兼容与浏览器门禁（核心迁移部�
       const before = await business();
       const access = await permissions();
       const legacy = await desk.getApproval(principal(g.tenantId), ticket.approval.id);
-      expect(await migrate(owner, directory)).toEqual(["0002_web_sessions.sql"]);
+      expect(await migrate(owner, directory)).toEqual([
+        "0002_web_sessions.sql",
+        "0003_worker_approval_status.sql",
+      ]);
       expect(await migrate(owner, directory)).toEqual([]);
       expect(await business()).toEqual(before);
       expect(await permissions()).toEqual(access);
