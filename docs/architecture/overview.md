@@ -7,11 +7,11 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 - 核心：判断这个人能不能做这件事，要不要先找人批，同样的请求是不是做过了，并把每一步记进带签名的记录里。
 - 服务入口：对外开网络接口，认出调用的人是谁，再把请求交给核心；另有一个审批用的网页和一个在后台补发消息的进程。
 - 连接器：真正去调外部系统的代码。现在有三个：接飞书多维表格的、演示用的，和一个给记录盖可信时间戳的客户端。
-- 技能包（`skill-packs/manufacturing/`）：装进 Claude Code、Codex 这类客户端的 AI 技能，改编自 Anthropic 的 Claude for Manufacturing。现在有一个技能「晨报」：经 Mortise 按调用者本人的权限读工厂数据，用自带的 Python 脚本算出早会要看的数，写成一页晨报，只读。
+- 技能包（`skill-packs/manufacturing/`）：装进 Claude Code、Codex 这类客户端的 AI 技能，改编自 Anthropic 的 Claude for Manufacturing。现在有两个技能：「晨报」经 Mortise 按调用者本人的权限读工厂数据，用自带的 Python 脚本算出早会要看的数，写成一页晨报，只读；「故障诊断并起草保养工单」读设备、停机、工单和保养计划，用脚本算出这台设备的证据，写候选原因和一张「计划保养」工单草稿，用户说「提交」后经 Mortise 审批写进飞书。
 
 一次典型的写操作：技能发来请求 → 服务入口验明身份 → 核心查权限、查是不是重复请求 → 需要审批就先返回一个审批链接，等人在网页上批 → 批了之后执行，把结果、待发的消息和签名记录一起存进数据库 → 把消息发给外部系统，发不出去就由后台进程接着重试。
 
-还没有的：除晨报以外的行业技能、飞书以外的国内系统的连接器、Mortise 本身的安装文档。
+还没有的：这两个以外的行业技能、飞书以外的国内系统的连接器、Mortise 本身的安装文档。
 
 运行在哪：还没有线上部署；要人动手配的步骤见 `docs/ops/runbook.md`。
 
@@ -34,7 +34,7 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 | 飞书审批同步 | 配了 `feishuApproval` 时：待批单在建单事务里写同步消息进发件箱，决定时再写一条结果；后台进程按操作名（`approval_sync.` 开头）交给飞书侧投递，投之前看单子是否已决定，过期加 60 秒后才收成「已终止」。审批人、任务编号、任务签名、参数摘要（抹字段、取前 5 项、截断）都在服务端算 | 多级审批、飞书账号自动绑定、在飞书里发起审批 | `packages/server/src/feishu-approval.ts` → `createApprovalSync`；`packages/server/src/feishu-approval-config.ts`；`packages/core/src/approvals.ts` → `insertApprovalSync`；`packages/core/src/outbox.ts` → `OperationDeliver`；`packages/connectors/src/feishu-approval.ts` → `createFeishuApprovalBridge` |
 | 飞书回调入口 | `POST /feishu/approval/callback`：解密、核口令和格式（`readCallback`），再按名单、任务编号、任务签名、`pageOnly` 查，最后只经 `ApprovalDesk.decide` 改状态。不配时不注册 | 审批规矩本身（同审批页） | `packages/server/src/feishu-approval.ts` → `createFeishuCallback`；`packages/server/src/http.ts` → `createHttpApp` |
 | 命令行 | 起服务、起后台进程、生成密钥、签发令牌、导出审计、离线检查系统配置文件（`systems-check`）、建飞书审批定义（`feishu-approval-setup`） | — | `packages/server/src/cli/` |
-| 技能包 | 技能的格式（插件清单、MCP 声明、每个技能目录自带要用的文件、出处行和 `NOTICE`）；晨报技能：取数脚本带调用者本人的凭据经 HTTP 工具接口取数、只往配置的地址发请求，计算脚本照上游规则算数、看不到的数写「算不出」 | 治理本身（全在 Mortise）；看板和历史存档；定时触发 | `.claude-plugin/marketplace.json`；`skill-packs/manufacturing/`（`shared/scripts/mortise_fetch.py`、`skills/morning-plant-pulse/scripts/pulse_compute.py`）；格式检查 `tests/skill-packs/manufacturing/format.test.ts` |
+| 技能包 | 技能的格式（插件清单、MCP 声明、每个技能目录自带要用的文件、出处行和 `NOTICE`）；晨报技能：取数脚本带调用者本人的凭据经 HTTP 工具接口取数、只往配置的地址发请求，计算脚本照上游规则算数、看不到的数写「算不出」；故障诊断技能：计算脚本按本机、同型号、模板备注、安全关键词整理证据，起草脚本给出防重值和开单日期，写操作照 `write-protocol.md` 先待批、批了用原值再调 | 治理本身（全在 Mortise）；看板和历史存档；定时触发 | `.claude-plugin/marketplace.json`；`skill-packs/manufacturing/`（`shared/scripts/mortise_fetch.py`、`skills/morning-plant-pulse/scripts/pulse_compute.py`、`skills/breakdown-diagnosis/scripts/facts.py`、`draft.py`）；格式检查 `tests/skill-packs/manufacturing/format.test.ts` |
 | 连接器 | RFC 3161 时间戳客户端；合成的演示连接器；飞书多维表格连接器：按设置里的表生成查询工具和新增工具，新增只入发件箱，投递时带防重值，同一个多维表格的写排队，自己守租户、输入格式、请求只发到写死的两个地址 | 飞书的更新和删除、翻页、按用户的飞书身份调用；飞书以外的业务系统（还没有） | `packages/connectors/src/tsa.ts` → `createRfc3161Authority`；`packages/connectors/src/demo.ts` → `createDemoConnector`；`packages/connectors/src/feishu.ts` → `createFeishuConnector`、`checkFeishuSettings` |
 
 依赖方向：connectors 只能依赖 core，server 可以依赖 core 和 connectors，core 谁都不依赖（`config/workspace-layers.json`）。`pnpm lint:deps` 按它检查；提交钩子和 CI 的 `checks` job 都跑 `pnpm lint`，会带上它。演示连接器没从 connectors 的入口导出，`packages/server/src/systems.ts` 按相对路径引它。
@@ -58,7 +58,7 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 - 连接器到外部系统：连接器自己守四件事：调用者的租户对不对、输入格式、请求发到哪、结果里放什么。外部系统的应答当不可信的数据处理，它写的文字不带给调用方。
 - 连接器的密钥只走环境变量，不进系统配置文件、结果、报错和日志；访问令牌只在内存里。能读进程环境变量或内存的人不防。
 - 有权改系统配置文件的人可信：他能决定接哪些表、谁能用哪些工具。
-- 飞书 → 回调入口：请求不可信，能访问这个地址的人都算。过四道：`readCallback`（64 KiB、解密、口令、格式）、任务签名（密钥 `FEISHU_APPROVAL_CONTEXT_KEY` 只在 Mortise）、名单、`decide`。签名验过之前的报错都是同一句。拿到某条任务 `action_context` 的人能对那一张单任选同意或拒绝，这是接受的剩余风险（feishu-approval spec「防谁和怎么定级」）。
+- 飞书 → 回调入口：请求不可信，能访问这个地址的人都算。依次过四道：`readCallback`（64 KiB、解密、口令、格式）、名单、任务编号和任务签名（密钥 `FEISHU_APPROVAL_CONTEXT_KEY` 只在 Mortise）、`decide`。签名验过之前的报错都是同一句。拿到某条任务 `action_context` 的人能对那一张单任选同意或拒绝，这是接受的剩余风险（feishu-approval spec「防谁和怎么定级」）。
 - 查询条件是原样发给外部系统的，行规则和抹字段在结果回来后才做；所以哪些列能当条件由设置标明，要抹掉的列不能标。
 
 ## 结构图
@@ -109,3 +109,5 @@ PostgreSQL：每租户一条审计链 ──► 锚定 ──► connectors ─�
 - 2026-12-04 · 模块和边界、技术栈 · 提交钩子和 CI 补回：依赖方向检查改成自动跑，技术栈表加 lefthook 和 GitHub Actions 两行 · restore-hooks-ci
 - 2026-12-05 · 给你看的一页、模块和边界、信任边界（新增）、技术栈 · 加了飞书多维表格连接器；第一次有连接器自己守的边界，所以写出信任边界一节 · feishu-connector
 - 2026-12-06 · 模块和边界、数据流、信任边界、技术栈 · 加了飞书审批同步和回调入口 · feishu-approval
+- 2026-12-06 · 信任边界 · 飞书回调四道校验的顺序改成和代码一致（先名单，再任务编号和签名） · 对照 `packages/server/src/feishu-approval.ts` → `createFeishuCallback`
+- 2026-12-06 · 给你看的一页、模块和边界 · 技能包加了「故障诊断并起草保养工单」 · maintenance-workorder

@@ -26,7 +26,7 @@ export default defineConfig({
           name: "pg",
           include: ["**/*.pg.test.ts"],
           globalSetup: ["packages/core/test/pg-global-setup.ts"],
-          // 三个数据库角色是整个集群共用的，真库测试文件只能一个个跑。
+          // 数据库角色是整个集群共用的，真库测试文件只能一个个跑。
           fileParallelism: false,
           testTimeout: 30000,
           hookTimeout: 30000,

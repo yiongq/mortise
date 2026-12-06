@@ -111,9 +111,8 @@ An exported audit file can be checked without access to the running system: Node
 
 ## Not there yet
 
-- Industry skill packs. Manufacturing comes first, adapted from Anthropic's open-source skill packs to local regulations and business systems.
-- A unified write entry point for skills.
-- Connectors for real business systems. Feishu (Lark) is the first one planned; today there is only a synthetic demo connector.
+- More industry skills. The manufacturing pack, adapted from Anthropic's open-source skill packs, has one read-only skill so far: the morning brief.
+- Connectors beyond Feishu (Lark). The Feishu Bitable connector can query and add records; there is no update or delete, and no other business system is connected yet.
 - Installation and deployment docs.
 
 ## Development

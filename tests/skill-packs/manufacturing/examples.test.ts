@@ -15,14 +15,28 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 const systemsFile = JSON.parse(readFileSync(systemsExampleFile, "utf8")) as {
   systems: {
     connector: string;
-    settings: { appId: string; tables: { name: string; fields: { name: string }[] }[] };
-    rbac: { roles: Record<string, { tools: string[]; mask?: string[]; approver?: boolean }> };
+    settings: {
+      appId: string;
+      tables: {
+        name: string;
+        writable?: boolean;
+        fields: { name: string; type: string; options?: string[]; required?: boolean }[];
+      }[];
+    };
+    rbac: {
+      roles: Record<
+        string,
+        { tools: string[]; mask?: string[]; approver?: boolean; approval?: string[] }
+      >;
+    };
   }[];
 };
 const requestFile = JSON.parse(readFileSync(requestExampleFile, "utf8")) as {
   integrations: {
     id: string;
     credentialSha256: string;
+    tenantIds: string[];
+    issuers: string[];
     tools: string[];
     serviceAccount?: unknown;
   }[];
@@ -88,12 +102,54 @@ test("演示配置里的八张表、两个角色和占位符", () => {
 
   // 密钥位都是占位符：真的凭据不进仓库
   expect(feishu.settings.appId).toMatch(/replace/i);
+  // 加载器要求各集成的凭证摘要互不相同，所以占位符是同一个数字重复 64 位
   for (const integration of requestFile.integrations)
-    expect(integration.credentialSha256, integration.id).toBe("0".repeat(64));
+    expect(integration.credentialSha256, integration.id).toMatch(/^([0-9a-f])\1{63}$/);
 });
 
 test("演示配置里的集成都没配服务账号", () => {
   // 只带平台凭证、不带调用者令牌的请求才会一律 401（packages/server/src/principal.ts → authenticateRequest）
   for (const integration of requestFile.integrations)
     expect(Object.keys(integration), integration.id).not.toContain("serviceAccount");
+});
+
+test("maintenance-workorder 验收 9: 样例里工单表的写入设置、technician 角色和集成", () => {
+  // maintenance-workorder spec「接口」第 2 节
+  const feishu = systemsFile.systems.find((entry) => entry.connector === "feishu")!;
+  const orders = feishu.settings.tables.find((table) => table.name === "maintenance_work_orders")!;
+  expect(orders.writable).toBe(true);
+  expect(
+    orders.fields
+      .filter((field) => field.required)
+      .map((field) => field.name)
+      .sort(),
+  ).toEqual(
+    ["site", "asset_id", "type", "description", "opened_date", "status", "source_ref"].sort(),
+  );
+  const field = (name: string) => orders.fields.find((item) => item.name === name)!;
+  expect(field("type")).toMatchObject({ type: "select", options: ["故障维修", "计划保养"] });
+  expect(field("status")).toMatchObject({
+    type: "select",
+    options: ["待处理", "处理中", "已完成"],
+  });
+  expect(field("opened_date").type).toBe("date");
+
+  const tools = [
+    "feishu_site_profile_search",
+    "feishu_assets_search",
+    "feishu_downtime_events_search",
+    "feishu_maintenance_work_orders_search",
+    "feishu_pm_plans_search",
+    "feishu_maintenance_work_orders_create",
+  ];
+  const technician = feishu.rbac.roles.technician!;
+  expect([...technician.tools].sort()).toEqual([...tools].sort());
+  expect(technician.approval).toEqual(["feishu_maintenance_work_orders_create"]);
+  expect(technician.approver).not.toBe(true);
+
+  // 和晨报的集成同一个租户、同一个签发方
+  const pulse = requestFile.integrations.find((item) => item.id === "morning-plant-pulse")!;
+  const diagnosis = requestFile.integrations.find((item) => item.id === "breakdown-diagnosis")!;
+  expect(diagnosis.tenantIds).toEqual(pulse.tenantIds);
+  expect(diagnosis.issuers).toEqual(pulse.issuers);
 });
