@@ -47,3 +47,5 @@ SOFTWARE.
 - skill-packs/manufacturing/skills/morning-plant-pulse/SKILL.md ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/skills/morning-plant-pulse/SKILL.md · 0222014 · Apache-2.0
 - skill-packs/manufacturing/skills/morning-plant-pulse/reference/absent-is-not-zero.md ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/shared/absent-is-not-zero.md · 0222014 · Apache-2.0
 - skill-packs/manufacturing/skills/morning-plant-pulse/reference/mismatch-classes.md ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/skills/data-consolidate/reference/mismatch-classes.md · 0222014 · Apache-2.0
+- skill-packs/manufacturing/skills/morning-plant-pulse/scripts/pulse_compute.py ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/skills/morning-plant-pulse/scripts/pulse_compute.py · 0222014 · Apache-2.0
+- skill-packs/manufacturing/skills/morning-plant-pulse/reference/compute-engine.md ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/skills/morning-plant-pulse/reference/compute-engine.md · 0222014 · Apache-2.0

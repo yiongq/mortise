@@ -19,7 +19,7 @@ without .csv is the table name), and writes three files to --out:
                        Every finding carries source_refs: the source_ref values
                        of the data rows behind it.
     day_records.json   one pulse day record per production day the exports
-                       cover, per shared/contracts/pulse-day-record.md.
+                       cover, per the upstream plugin's shared/contracts/pulse-day-record.md.
 
 The export folder may also hold fetch_report.json (written by mortise_fetch.py).
 It says which tables could not be read for this caller and which columns were
@@ -32,10 +32,11 @@ check fails it exits 2, lists the failures and leaves no output files. A wrong
 command line exits 64. Nothing is written to any system of record. Rules it
 applies, by file:
 
-    skills/data-consolidate/reference/join-keys.md         the ladder, integrity flags
-    skills/data-consolidate/reference/mismatch-classes.md  classes 1-8
-    skills/daily-production-report/reference/oee.md        OEE and its traps
-    shared/absent-is-not-zero.md                           absent is never 0
+    reference/mismatch-classes.md     classes 1-8 (this skill's folder)
+    reference/absent-is-not-zero.md   absent is never 0 (this skill's folder)
+    upstream data-consolidate/reference/join-keys.md and
+    daily-production-report/reference/oee.md (Claude for Manufacturing,
+    not copied here): the normalization ladder, integrity flags, OEE traps
 """
 import argparse
 import csv
