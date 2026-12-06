@@ -133,6 +133,7 @@ class Page:
         self.unavailable = [u for u in as_list(self.ctx.get("unavailable")) if isinstance(u, dict)]
         self.down = [x for x in as_list(self.exceptions.get("items")) if as_dict(x).get("kind") == "machine_down"]
         self.problem_rows = 0
+        self.claimed = set()    # 「要拍板的事」已经用掉的数据问题编号
 
     # -- 数 ------------------------------------------------------------------
     def value(self, fid):
@@ -276,7 +277,8 @@ class Page:
         """编号的数据问题里类别、键和涉及的记录都对得上的那一条（同一个键可能有几条，靠涉及的记录分开）。"""
         for p in as_list(self.problems.get("numbered")):
             if isinstance(p, dict) and str(p.get("class")) in cls and p.get("key") == key and (
-                    refs is None or p.get("source_refs") == refs):
+                    refs is None or p.get("source_refs") == refs) and p.get("n") not in self.claimed:
+                self.claimed.add(p.get("n"))   # 一条只认领一次：键和涉及的记录都一样时也不会同一条出现两次
                 return p
         return None
 
