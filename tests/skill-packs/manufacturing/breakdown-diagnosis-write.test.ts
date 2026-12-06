@@ -14,8 +14,8 @@ import { signer } from "../../core/approvals-fixture.js";
 import { createFakeFeishu, createOk, json, searchOk, SECRET } from "../../support/fake-feishu.js";
 import {
   factoryDir,
-  factoryTable,
   feishuItems,
+  mortiseOk,
   packDir,
   requestExampleFile,
   runScript,
@@ -164,7 +164,11 @@ describe("breakdown-diagnosis 经 Mortise 读写", () => {
     for (const table of READS) {
       const result = await call("technician", `feishu_${table}_search`, {});
       expect(result.kind, table).toBe("ok");
-      expect((result.data as unknown[]).length, table).toBe(factoryTable(table).rows.length);
+      // 逐行比内容（列设置名等于 CSV 列名、列映射对）：连接器把日期转成 UTC 时刻、数字转成数
+      const expected = (mortiseOk(table) as { data: Record<string, unknown>[] }).data.slice(0, -1);
+      const strip = (rows: Record<string, unknown>[]) =>
+        rows.map(({ record_id: _id, ...row }) => row as Record<string, unknown>);
+      expect(strip(result.data as Record<string, unknown>[]), table).toEqual(strip(expected));
     }
 
     const before = creates().length;

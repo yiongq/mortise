@@ -196,6 +196,21 @@ describe("facts.py", () => {
       ),
     );
     expect(facts("MD-02", ["联锁"], straddle).safety_hits).toEqual(f.safety_hits);
+
+    // 症状词也逐列匹配：「断」在 description 末尾、「线」在 close_out_note 开头，不能把 MWO-2611-003 算进来
+    const split = copyExports();
+    const splitOrders = join(split, "maintenance_work_orders.csv");
+    const before003 =
+      "轨道卡料，引线框架送不进,2026-11-06,2026-11-06,已完成,演示维修工-09,已处理，恢复生产。,";
+    expect(readFileSync(splitOrders, "utf8")).toContain(before003);
+    writeFileSync(
+      splitOrders,
+      readFileSync(splitOrders, "utf8").replace(
+        before003,
+        "轨道卡料，送料爪折断,2026-11-06,2026-11-06,已完成,演示维修工-09,线夹已紧固，恢复生产。,",
+      ),
+    );
+    expect(wo(facts("WB-03", ["断线"], split).symptom_hits)).toEqual(threeBreaks);
   });
 
   test("maintenance-workorder 验收 7: 脚本的边界", () => {
@@ -324,7 +339,12 @@ describe("facts.py", () => {
     const assets = join(encoded, "assets.csv");
     writeFileSync(
       assets,
-      Buffer.concat([readFileSync(assets), Buffer.from([0xc9, 0xe8, 0xb1, 0xb8, 0x0a])]),
+      // 列数对的一行，只有第一格是 GBK 的「设备」：只能是解码那一步拦下
+      Buffer.concat([
+        readFileSync(assets),
+        Buffer.from([0xc9, 0xe8, 0xb1, 0xb8]),
+        Buffer.from(",XX-77,x,x,x,x,x,2026-01-01,t/x\n"),
+      ]),
     );
     refused("facts.py", ["--exports", encoded, "--asset", "WB-03", "--term", "断线"], "bad_input");
 
