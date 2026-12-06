@@ -15,7 +15,7 @@
 - [ ] 3. 等「演示数据装进飞书」那份做完（它要满足「接口」第 2 节对 `maintenance_work_orders` 的要求），跑探针 P1，结果填进 evidence.md。每次真调飞书前先问 owner
 - [ ] 4. 技能文件
   - [x] 4.1 改编 `SKILL.md`、`reference/evidence-sources.md`、`reference/computed-figures.md`、`shared/write-protocol.md`（拷进 `reference/`），加出处行；验收 2（出处行部分）、3 的测试
-  - [ ] 4.2 晨报实现合进 main 后：拷 `mortise_fetch.py`，`NOTICE` 补五行（`- ` 开头，放在「改编自 Anthropic 的 Claude for Manufacturing」那段下面），README 加 breakdown-diagnosis 的三级标题一节，列六个工具；补齐验收 1、2 的测试；重拉上游核对提交号（E1 的重核）
+  - [ ] 4.2 晨报实现合进 main 后：拷 `mortise_fetch.py`，`NOTICE` 补五行（`- ` 开头，放在「改编自 Anthropic 的 Claude for Manufacturing」那段下面），README 加 breakdown-diagnosis 的三级标题一节，列六个工具；补齐验收 1、2 的测试；处置第 2 轮复审留下的三条建议（非 UTF-8 用例、逐列安全匹配用例、`write-protocol.md` 和 spec 修订里错误类别的措辞）；重拉上游核对提交号（E1 的重核）
 - [x] 5. 两个脚本 `facts.py`、`draft.py`。先写验收 4 到 8 的测试，看它红再写
 - [ ] 6. 配置样例：先写验收 9、10 的测试（真核心 + 假飞书），再把表、角色、集成加进 `examples/`。之后问 owner 的时间跑探针 P2
 - [ ] 7. 真模型的验收：照 D5（人工跑）跑验收 11 到 16，结果逐条记进 log.md
