@@ -1,6 +1,11 @@
 import { generateKeyPairSync, randomUUID } from "node:crypto";
-import { chmodSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type AddressInfo } from "node:net";
 import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { API } from "typescript/unstable/sync";
+import { SyntaxKind, type Node } from "typescript/unstable/ast";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import {
   createFailedDeliveryReader,
@@ -11,7 +16,7 @@ import { approvalGate } from "../../packages/core/src/approvals.js";
 import { withTenantTx } from "../../packages/core/src/tenant-tx.js";
 import { createTestDatabase } from "../../packages/core/test/pglite.js";
 import { loadRequestConfig, type LoadedRequestConfig } from "../../packages/server/src/config.js";
-import { createHttpApp } from "../../packages/server/src/http.js";
+import { createHttpApp, createHttpServer } from "../../packages/server/src/http.js";
 import { actorUserId } from "../../packages/server/src/identity.js";
 import { createRuntimeSystems } from "../../packages/server/src/systems.js";
 import { ROLE_CLAIM, TENANT_CLAIM } from "../../packages/server/src/token.js";
@@ -485,4 +490,108 @@ describe("approval-decision-channel 接口第 3 节: 公司账号登录要输过
     const late = await companyCallback({ claims: { auth_time: start } }, 300);
     expect(late.status).toBe(303);
   });
+});
+
+/** Every call whose resolved signature is ApprovalDesk's `decide`, by type, as "file → function". */
+function decideCallers(): string[] {
+  const root = process.cwd();
+  const api = new API({ cwd: root });
+  try {
+    const snapshot = api.updateSnapshot({
+      openProjects: [`${root}/packages/server/tsconfig.json`],
+    });
+    const project = snapshot.getProjects()[0];
+    const found: string[] = [];
+    const files = project.program
+      .getSourceFileNames()
+      .filter((name) => name.startsWith(`${root}/packages/server/src/`));
+    expect(files.length).toBeGreaterThan(20);
+    for (const file of files) {
+      const visit = (node: Node): void => {
+        if (node.kind === SyntaxKind.CallExpression) {
+          const handle = project.checker.getResolvedSignature(node)?.declaration;
+          const declaration = handle?.resolve(project);
+          const owner = declaration?.parent as (Node & { name?: { text?: string } }) | undefined;
+          if (
+            declaration?.kind === SyntaxKind.MethodSignature &&
+            (declaration as Node & { name?: { text?: string } }).name?.text === "decide" &&
+            owner?.kind === SyntaxKind.InterfaceDeclaration &&
+            owner.name?.text === "ApprovalDesk"
+          ) {
+            let outer: (Node & { name?: { text?: string } }) | undefined = node;
+            while (outer && outer.kind !== SyntaxKind.FunctionDeclaration) outer = outer.parent;
+            found.push(`${file.slice(root.length + 1)} → ${outer?.name?.text ?? "?"}`);
+          }
+        }
+        node.forEachChild(visit);
+      };
+      project.program.getSourceFile(file)!.forEachChild(visit);
+    }
+    return found.sort();
+  } finally {
+    api.close();
+  }
+}
+
+test("approval-decision-channel 验收 11: 只有两处调 decide 且 MCP 无决定工具", async () => {
+  expect(decideCallers()).toEqual([
+    "packages/server/src/feishu-approval.ts → createFeishuCallback",
+    "packages/server/src/web-routes.ts → createWebRoutes",
+  ]);
+  // An approver whose role has no connector tools (integration-a's service account is the demo
+  // reviewer): tools/list has the read-only status tool only, no way to decide.
+  const systems = createRuntimeSystems({ demoEnabled: true });
+  // A free port first: the loaded config is frozen, so its Host list must name the port up front.
+  const probe = createServer();
+  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
+  const port = (probe.address() as AddressInfo).port;
+  await new Promise<void>((resolve) => probe.close(() => resolve()));
+  const host = `127.0.0.1:${port}`;
+  const server = createHttpServer({
+    config: load({ ...raw(), allowedHosts: [HOST, host] }),
+    connectors: systems.map((binding) => binding.connector),
+    governance,
+    approvals: governance,
+    web: {
+      sessions,
+      failedDeliveries: createFailedDeliveryReader({ pool: db.pool, systems }),
+      now,
+    },
+  });
+  await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve));
+  const client = new Client({ name: "synthetic-adc", version: "1" }, { capabilities: {} });
+  try {
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`http://${host}/mcp`), {
+        requestInit: { headers: { authorization: `Bearer ${fixture.credential}` } },
+      }),
+    );
+    expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual([
+      "mortise_approval_status",
+    ]);
+  } finally {
+    await client.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}, 120_000);
+
+test("approval-decision-channel 验收 15: 演示 Casdoor 不开设备码授权和设备登录", () => {
+  const data = JSON.parse(
+    readFileSync("packages/server/demo/casdoor/init-data.template.json", "utf8"),
+  ) as { applications?: unknown };
+  const applications = data.applications as {
+    grantTypes?: unknown;
+    signinMethods?: unknown;
+  }[];
+  expect(Array.isArray(applications) && applications.length > 0).toBe(true);
+  for (const app of applications) {
+    expect(Array.isArray(app.grantTypes)).toBe(true);
+    expect(Array.isArray(app.signinMethods)).toBe(true);
+    expect(app.grantTypes as string[]).not.toContain(
+      "urn:ietf:params:oauth:grant-type:device_code",
+    );
+    expect((app.signinMethods as { name?: unknown }[]).map((m) => m.name)).not.toContain(
+      "Device login",
+    );
+  }
 });
