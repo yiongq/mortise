@@ -89,5 +89,6 @@
 - 飞书审批回调要不要只收飞书出口 IP：先拿 P3 里那 4 个来源 IP 和飞书公布的出口清单比对，都在清单里再写 spec · agent · 回调地址上线到固定域名之前 · feishu-approval spec.md「开放问题」第 3 条
 - 飞书审批验收 19（电脑端点「查看详情」在侧边栏打开审批页并批）的真实走查：上次走查因本机没配登录（演示用的 Casdoor）跳过，配好本机登录再走一遍，顺带跑 spec「开放问题」第 1 条的 P5（卡片「查看详情」在电脑端走系统浏览器） · agent 做，owner 看 · 下一次在本机配好审批页登录时 · feishu-approval log.md「走查 · 2026-12-06」第 g 条、spec.md「开放问题」第 1 条
 - 演示数据装进飞书：已写成 spec，见 [factory-demo-feishu-load](../features/factory-demo-feishu-load/spec.md)
-- maintenance-workorder「接口」第 2 节写样例里 `appToken`、`tableId` 填演示表格的真实编号，和 factory-demo-feishu-load 定的「真实编号不进仓库、只在本机配置」（那份 decisions.md D3）不一致；那份已 ready，改要 owner 点名那份 spec · owner 定，agent 做 · maintenance-workorder 实施开工时由那边记一行修订 · factory-demo-feishu-load spec.md「开放问题」第 3 条
+- maintenance-workorder「接口」第 2 节写样例里 `appToken`、`tableId` 填演示表格的真实编号，和 factory-demo-feishu-load 定的「真实编号不进仓库、只在本机配置」（那份 decisions.md D3）不一致；那份已 ready，改要 owner 点名那份 spec · owner 定，agent 做 · maintenance-workorder 实施开工时由那边记一行修订 · factory-demo-feishu-load spec.md「开放问题」第 3 条。已定：maintenance-workorder 第 2 节改成保持占位符（owner 2026-12-06「maintenance-workorder 第 2 节改占位符，同意」），见那份修订记录
+- factory-demo-data「开放问题」第 2 条（保养周期的单位）和写回哪张表、要不要加状态：已定，见 maintenance-workorder decisions.md 的两条自定（继续用天；写回维修保养工单表、不加列和状态，新单写「待处理」） · 不用再做 · — · maintenance-workorder decisions.md
 - `scripts/factory-demo-data/feishu-load.ts` 里几处没有用例守着：命令行入口那十行（M99）、`exchange` 的 `clearTimeout(timer)`（M107）、翻页的两处守卫（M72、M74）、`withRetries` 里没单独测的几个重试码（M67），另有约 19 个同类存活没列；验收 5 第三段可补一句「这段时间的写请求只有那一个删除」 · agent · 下一次改这个脚本时 · factory-demo-feishu-load log.md「评审 · 2026-12-06 · 审过 ffeef9cf」的建议
