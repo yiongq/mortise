@@ -41,7 +41,7 @@
 | 阶段 | 目录 | 一句话 | 状态 | 关键决策 |
 |---|---|---|---|---|
 | 0 | `00-baseline` | 记下现状和已被别处依赖的格式，不提新设计 | implemented | 无 |
-| 1 | `docs/features/systems-config`、`docs/features/factory-demo-data`、`docs/features/connector-settings`、`docs/features/feishu-connector`、`docs/features/write-entry`；后加的三份见下面「当前阶段的 spec」 | 提议（owner 2026-12-04，整体还没定）：面向技能的统一写入入口，加工厂的两个技能：晨报（只读）、故障诊断并起草保养工单（经审批）。已开两份（owner 2026-12-04「开 A 和 E」）：按配置文件接系统；演示数据，行业定为半导体封测（owner 2026-12-04「半导体封测」）。这两份放在 features 下、不用两位编号，是为了避开旧用例名占着的编号 | systems-config：implemented；factory-demo-data：implemented；connector-settings：implemented；feishu-connector：implemented；write-entry：implemented；fix-replay-delivery-status：implemented；feishu-approval：implemented；factory-demo-feishu-load：implemented | 各自的 decisions.md |
+| 1 | `docs/features/systems-config`、`docs/features/factory-demo-data`、`docs/features/connector-settings`、`docs/features/feishu-connector`、`docs/features/write-entry`；后加的三份见下面「当前阶段的 spec」 | 提议（owner 2026-12-04，整体还没定）：面向技能的统一写入入口，加工厂的两个技能：晨报（只读）、故障诊断并起草保养工单（经审批）。已开两份（owner 2026-12-04「开 A 和 E」）：按配置文件接系统；演示数据，行业定为半导体封测（owner 2026-12-04「半导体封测」）。这两份放在 features 下、不用两位编号，是为了避开旧用例名占着的编号 | systems-config：implemented；factory-demo-data：implemented；connector-settings：implemented；feishu-connector：implemented；write-entry：implemented；fix-replay-delivery-status：implemented；feishu-approval：implemented；factory-demo-feishu-load：implemented；maintenance-workorder：implemented | 各自的 decisions.md |
 
 ### 当前阶段的 spec
 阶段 1 现在包含的 spec。这张表只是计划：开工规则不看它，仍然只认 `Status: ready`。状态不在这里写，`--status` 从各份 spec 的页头读。后三行是 owner 2026-12-06 加进阶段 1 的（对话：「这三个包含在阶段一中」），三份 spec 都已写：morning-brief 是技能「晨报」（只读），maintenance-workorder 是技能「故障诊断并起草保养工单」（经审批），feishu-approval 是把审批通知发到飞书。阶段 1 还有没有别的，没定，定了再加行。
@@ -59,6 +59,7 @@
 | `features/fix-replay-delivery-status` | 无 |
 | `features/factory-demo-feishu-load` | feishu-connector、factory-demo-data；实现要用 morning-brief 的配置样例 |
 | `features/approval-decision-channel` | feishu-approval（已合进 main，c5f23aa9） |
+| `features/skill-output-alignment` | morning-brief、maintenance-workorder（两份的实现都合进 main 之后） |
 
 ## 以后再说
 这一节记说好以后回来做的事，每条一行，格式是：什么事 · 谁做 · 什么时候做或挡着什么 · 出处。挡着上线的事，第三栏写「挡上线」，`--status` 会单独列出来。

@@ -1,9 +1,11 @@
 # maintenance-workorder（故障诊断并起草保养工单）
 
-Status: ready
+Status: implemented
+Approved: implemented · 2026-12-06 · 「maintenance-workorder 改 implemented」 · owner 在主会话的选择题里点选，由主会话转达
 Approved: ready · 2026-12-06 · 「maintenance-workorder 改 ready」 · 对话
 Tier: heavy — 技能要经审批往飞书写数据，写错或写重了要人去表里删
 Phase: 1
+Changed by: skill-output-alignment（§4. 回复的格式）；skill-output-alignment（§5. 提交和审批的做法）；skill-output-alignment（§一直要成立的规矩）；skill-output-alignment（§验收标准）
 Changed by: approval-decision-channel（§2. 配置样例）；approval-decision-channel（§5. 提交和审批的做法）
 
 ## 给你看的一页

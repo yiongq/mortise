@@ -4,6 +4,7 @@ Status: ready
 Approved: ready · 2026-12-06 · 「morning-brief 改 ready」 · 对话
 Tier: heavy — 推荐方案里技能自带的取数脚本要拿调用者本人的 Mortise 凭据去取数（碰凭据），客户端怎么装、怎么带凭据要先实测
 Phase: 1
+Changed by: skill-output-alignment（§1. 技能包格式）；skill-output-alignment（§4. 晨报技能）；skill-output-alignment（§验收标准）
 
 ## 给你看的一页
 做什么：做第一个技能「晨报」，同时定下仓库里放技能包的格式（保养工单那份照着用）。工厂主管说「出一下昨天的晨报」，AI 经 Mortise 按他本人的权限读产线数据，用技能自带的计算脚本算出产量对计划、停机排名、拖期和数据问题，写成一页中文晨报。只读。以上游 Claude for Manufacturing 的 `morning-plant-pulse` 为底改编：上游脚本原样跑演示数据，7 个问题只干净认出 3 个，还误报 10 张拖期，要按国内工厂的写法改。
