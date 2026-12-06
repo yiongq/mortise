@@ -183,3 +183,4 @@
 - 修法：测试里补三把占位值（和 `examples.test.ts` 相同）。没把示例配置的 `feishuApproval` 从测试里去掉：这个测试就是要端到端读真的示例配置，配了飞书审批时 serve 要这三把值是对的；serve 的启动校验没动。
 - 测试改动：tests/skill-packs/manufacturing/fetch.pg.test.ts · beforeAll 的 `createRuntimeSystems` · 示例配置加了飞书审批后加载器要三个环境变量，补占位值；只加不删，断言不变。
 单点核对：489e24bb · 原评审看了 fetch.pg.test.ts 的 beforeAll 只补三把飞书审批占位环境变量、断言不变、serve 校验没动，以及 log 的测试改动行 · 通过
+- 真库复跑（owner 原话「同意跑这 3 条」，经主会话转达）：colima 起一次性 `mortise-adc-pg`（127.0.0.1:55472），`pnpm test:pg` 26 个文件 124 条全过（含 fetch.pg），容器已删。
