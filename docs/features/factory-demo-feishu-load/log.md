@@ -1014,3 +1014,6 @@ owner 逐条同意（经主会话转达）：a「同意跑 a」；b 到 e「同�
 | e | `config --app-token <app> --template skill-packs/manufacturing/examples/systems.json --out .sdd/local/systems.factory-demo.json`，再 `systems-check` | 0、0 | 2 | 写好本机配置，没有占位符留下；`systems-check` 输出 `ok`。`pm_plans` 不在样例模板里，`table_id` 为 null |
 
 表格里原有的「Table」（5 行空行）和 `zz_probe`（0 行）没被读、没被改。验收 15 还差 owner 打开表格抽查。
+
+## 人工抽查 · 2026-12-06 · 验收 15 人工那一半
+主会话在浏览器里替 owner 点开表格，owner 在旁边看（经主会话转达）。九张表的行数，以及每张表第一行抽的三个值（清单见上面「走查」之后发给主会话的抽查清单：日期、时刻、整数、4 位小数、单选各有覆盖）全部和 CSV 对上；`downtime_events` 第一行的时刻显示 08:12 / 08:49，没有时区偏差。
