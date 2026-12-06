@@ -25,7 +25,7 @@
 - [ ] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-06（实现）：从 main 开了分支 `maintenance-workorder-impl`（没推送）。`facts.py`、`draft.py` 和验收 4–8 的测试写完，测试先红后绿，手工突变都能拦住（评审又找出 6 个漏的，补了用例，见 log.md「实现评审」）。四个说明文件由 Opus 子 agent 起草，验收 2、3 的测试过。spec 第 5 节第 5 步补了一句澄清（记了修订）。晨报会话 2026-12-06 在 `claude/morning-brief-impl` 做实现，已在 README「新写的文件」加了这份的三行；工具清单、NOTICE 五行、examples 里 `maintenance_work_orders` 的写入设置、`technician`、`breakdown-diagnosis` 集成留给这份在它合进 main 后补，它不占这些键。下一个会话：晨报实现合进 main 后，把它合进这个分支，做 4.2 和第 6 步。
+2026-12-06（实现）：从 main 开了分支 `maintenance-workorder-impl`（没推送）。`facts.py`、`draft.py` 和验收 4–8 的测试写完，测试先红后绿，手工突变都能拦住（评审又找出 6 个漏的，补了用例，见 log.md「评审 · 2026-12-06 · 审过 c7a6ffd」）。四个说明文件由 Opus 子 agent 起草，验收 2、3 的测试过。spec 第 5 节第 5 步补了一句澄清（记了修订）。晨报会话 2026-12-06 在 `claude/morning-brief-impl` 做实现，已在 README「新写的文件」加了这份的三行；工具清单、NOTICE 五行、examples 里 `maintenance_work_orders` 的写入设置、`technician`、`breakdown-diagnosis` 集成留给这份在它合进 main 后补，它不占这些键。下一个会话：晨报实现合进 main 后，把它合进这个分支，做 4.2 和第 6 步。
 2026-12-06（spec）：对齐晨报做完。技能放 `skill-packs/manufacturing/skills/breakdown-diagnosis/`，读数据改用拷来的 `mortise_fetch.py` 存 CSV，`facts.py` 读 CSV（看不到的表写 null、不报错），`draft.py` 从 `site_profile` 读时区和厂名，新单写 `site` 和 `source_ref`；出处行照晨报规则 4；配置加 `technician`、独立集成；「接口」第 5 节就是晨报规则 5 留的写操作约定。真模型验收出了 D5，owner 选了 A（人工跑）。晨报分支 `claude/morning-brief-spec-v2-9559d1` 提交 `002cc73`（PR 13 未合）。没做的：没推送、没开 PR；总参考「当前阶段的 spec」表按约定没动。owner 2026-12-06 批了 ready。下一个会话：实现要等晨报实现合进 main 和「演示数据装进飞书」那份。
 
 ## Open
