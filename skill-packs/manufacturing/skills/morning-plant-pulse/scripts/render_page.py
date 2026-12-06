@@ -179,6 +179,17 @@ class Page:
         return "\n".join(out)
 
     @staticmethod
+    def ul(items, cls=""):
+        """items 是已经转义好的 <li> 内容；超过 MAX_ROWS 时在下面注明。"""
+        out = "<ul%s>%s</ul>" % (' class="%s"' % cls if cls else "", "".join("<li>%s</li>" % x for x in items[:MAX_ROWS]))
+        return out + ('\n<p class="note">只显示前 10 行</p>' if len(items) > MAX_ROWS else "")
+
+    def good_total(self, unit):
+        """良品合计那一行的 id：按单位的那行；生产日数据不全时计算脚本只给一行不分单位的「算不出」。"""
+        by_unit, whole = "out.%s.total.good.%s" % (self.day, unit), "out.%s.total.good" % self.day
+        return whole if by_unit not in self.figures and whole in self.figures else by_unit
+
+    @staticmethod
     def panel(title, body):
         return '<section class="panel">\n<h2>%s</h2>\n%s\n</section>' % (title, "\n".join(b for b in body if b))
 
@@ -226,7 +237,7 @@ class Page:
             if name in whole:
                 order, status, covers = 0, self.pill("critical", "看不到"), "看不到"
             elif used_key not in used:
-                order, status, covers = 0, self.pill("critical", "没取到"), "没取到"
+                order, status, covers = 0, self.pill("critical", "看不到"), "看不到"
             elif name in cols:
                 order, status = 1, self.pill("warn", "看不到 %s 列" % "、".join(cols[name]))
             else:
@@ -237,34 +248,35 @@ class Page:
 
         gaps = as_list(self.fresh.get("gaps"))
         if gaps:
-            body.append("<h3>生产日缺什么</h3>\n<ul>%s</ul>" % "".join("<li>%s</li>" % esc(g) for g in gaps[:MAX_ROWS]))
+            body.append("<h3>生产日缺什么</h3>\n" + self.ul([esc(g) for g in gaps]))
         else:
             body.append("<p>生产日 %s 要用的数据都到了。</p>" % esc(self.day))
         short = [d for d in as_list(self.fresh.get("incomplete_days")) if isinstance(d, dict)]
         if short:
-            body.append("<h3>数据不全的日子（%s 天）</h3>\n<ul>%s</ul>" % (
+            body.append("<h3>数据不全的日子（%s 天）</h3>\n%s" % (
                 self.fig("fresh.incomplete_days"),
-                "".join("<li>%s：%s%s</li>" % (esc(d.get("day")), esc(d.get("gap")), self.refs(d.get("source_refs")))
-                        for d in short[:MAX_ROWS])))
-            if len(short) > MAX_ROWS:
-                body.append('<p class="note">只显示前 10 行</p>')
+                self.ul(["%s：%s%s" % (esc(d.get("day")), esc(d.get("gap")), self.refs(d.get("source_refs"))) for d in short])))
+        outside = as_list(self.problems.get("class7"))
+        if outside:
+            body.append("<h3>日期落在各表共有区间之外的行</h3>\n" + self.ul([esc(x) for x in outside]))
         if self.unavailable:
             items = []
-            for u in self.unavailable[:MAX_ROWS]:
+            for u in self.unavailable:
                 what = TABLE_ZH.get(u.get("table"), str(u.get("table")))
                 if u.get("column") is not None:
                     what += "的 %s 列" % u.get("column")
-                items.append("<li>%s：%s</li>" % (esc(what), esc("、".join(str(x) for x in as_list(u.get("not_computable"))) or "没有受影响的数")))
-            body.append("<h3>因为看不到而算不出的</h3>\n<ul>%s</ul>" % "".join(items))
+                items.append("%s：%s" % (esc(what), esc("、".join(str(x) for x in as_list(u.get("not_computable"))) or "没有受影响的数")))
+            body.append("<h3>因为看不到而算不出的</h3>\n" + self.ul(items))
         body.append('<p class="note">日记录 <span class="id">%s</span>：%s</p>' % (
             esc("%s_%s" % (self.ctx.get("site") or "未命名", self.day)),
             "数据齐" if self.fresh.get("data_complete") else "数据不全"))
         return self.panel("数据来源和缺口", body)
 
-    def numbered(self, cls, key):
-        """编号的数据问题里类别和键对得上的那一条。"""
+    def numbered(self, cls, key, refs=None):
+        """编号的数据问题里类别、键和涉及的记录都对得上的那一条（同一个键可能有几条，靠涉及的记录分开）。"""
         for p in as_list(self.problems.get("numbered")):
-            if isinstance(p, dict) and str(p.get("class")) in cls and p.get("key") == key:
+            if isinstance(p, dict) and str(p.get("class")) in cls and p.get("key") == key and (
+                    refs is None or p.get("source_refs") == refs):
                 return p
         return None
 
@@ -283,7 +295,7 @@ class Page:
             fallback = "%s 里写成 %s，料号主数据里是 %s" % (e.get("source"), e.get("verbatim"), e.get("canonical"))
             rows.append("<tr><td>%s</td>%s<td>确认之前，用到这种写法的那几行的数标「待确认」</td></tr>" % (
                 self.pill("warn", word(e.get("status") or "proposed, awaiting approval")),
-                self.what(self.numbered(("2", "3", "4", "5"), e.get("verbatim")), fallback)))
+                self.what(self.numbered(("2", "3", "4", "5"), e.get("verbatim"), e.get("source_refs")), fallback)))
         for part, c in as_dict(waiting.get("unit_conflicts")).items():
             c = as_dict(c)
             fallback = "%s 的单位对不上：%s 对 %s" % (part, "/".join(str(u) for u in as_list(c.get("export_units"))), c.get("item_unit"))
@@ -293,7 +305,7 @@ class Page:
             d = as_dict(d)
             fallback = "%s 在 %s %s 有重复的产量行" % (d.get("work_order"), d.get("day"), d.get("shift"))
             rows.append("<tr><td>%s</td>%s<td>这几行不进任何合计，等人说哪一行是真的</td></tr>" % (
-                self.pill("warn", "重复的产量行"), self.what(self.numbered(("8",), d.get("work_order")), fallback)))
+                self.pill("warn", "重复的产量行"), self.what(self.numbered(("8",), d.get("work_order"), d.get("source_refs")), fallback)))
         if not rows:
             return self.panel("要拍板的事", ["<p>今天没有要拍板的事</p>"])
         head = [self.th("类别"), self.th("是什么"), self.th("影响哪个数")]
@@ -328,7 +340,7 @@ class Page:
             totals.append("<tr><td>合计（%s）</td>%s%s</tr>" % (
                 esc(unit),
                 self.num("out.%s.total.planned.%s" % (self.day, unit)) if unit in planned else '<td class="num id">—</td>',
-                self.num("out.%s.total.good.%s" % (self.day, unit)) if unit in good else '<td class="num id">—</td>'))
+                self.num(self.good_total(unit)) if unit in good else '<td class="num id">—</td>'))
         if totals:
             body.append("<h3>合计</h3>")
             body.append(self.table([self.th("按单位"), self.th("计划", True), self.th("良品", True)], totals))
@@ -351,7 +363,7 @@ class Page:
                 if why not in reasons:
                     reasons.append(why)
         if reasons:
-            body.append("<ul>%s</ul>" % "".join("<li>%s</li>" % esc(w) for w in reasons[:MAX_ROWS]))
+            body.append(self.ul([esc(w) for w in reasons]))
         return self.panel("设备综合效率", body)
 
     def ranking(self, title, entries, kind, label, rank_key, first):
@@ -442,7 +454,7 @@ class Page:
             body.append("<p>停机没折成钱：停机分钟算不出。</p>")
         why = [w for w in as_list(self.today.get("unpriced"))]
         if why:
-            body.append('<ul class="note">%s</ul>' % "".join("<li>%s</li>" % esc(w) for w in why[:MAX_ROWS]))
+            body.append(self.ul([esc(w) for w in why], "note"))
         return self.panel("损失", body)
 
     def late(self):
@@ -476,11 +488,9 @@ class Page:
             body.append("<p>没有编号的数据问题。</p>")
         checked = [as_dict(c) for c in as_list(self.problems.get("checked_nothing_wrong"))]
         if checked:
-            body.append("<h3>查过，没问题</h3>\n<ul>%s</ul>" % "".join(
-                '<li><span class="id">%s</span>（%s）：%s</li>' % (esc(c.get("record")), esc(word(c.get("type"))), esc(c.get("line")))
-                for c in checked[:MAX_ROWS]))
-            if len(checked) > MAX_ROWS:
-                body.append('<p class="note">只显示前 10 行</p>')
+            body.append("<h3>查过，没问题</h3>\n" + self.ul([
+                '<span class="id">%s</span>（%s）：%s' % (esc(c.get("record")), esc(word(c.get("type"))), esc(c.get("line")))
+                for c in checked]))
         return self.panel("数据问题（%s 条）" % self.fig("problems.count"), body)
 
     def render(self, style):
@@ -512,7 +522,8 @@ class Page:
         if planned or good:
             lines.append("计划合计 %s；良品合计 %s" % (
                 "、".join("%s %s" % (self.shown("out.%s.total.planned.%s" % (day, u)), u) for u in planned) or "没有",
-                "、".join("%s %s" % (self.shown("out.%s.total.good.%s" % (day, u)), u) for u in good) or "没有"))
+                "、".join(self.shown(self.good_total(u)) + (" %s" % u if self.value(self.good_total(u)) is not None else "")
+                         for u in good) or "没有"))
         else:
             lines.append("计划合计和良品合计：算不出")
         lines.append("设备综合效率：%s" % (self.shown("oee.%s.oee" % day) if self.today else "算不出"))
@@ -533,7 +544,7 @@ class Page:
             for u in self.unavailable[:MAX_ROWS]:
                 zh = TABLE_ZH.get(u.get("table"), str(u.get("table")))
                 unseen.append("%s（整张表）" % zh if u.get("column") is None else "%s的 %s 列" % (zh, u.get("column")))
-            lines.append("看不到：" + "；".join(unseen))
+            lines.append("看不到：" + "；".join(unseen) + ("；其余见页面" if len(self.unavailable) > MAX_ROWS else ""))
         return [re.sub(r"\s+", " ", l) for l in lines]
 
 

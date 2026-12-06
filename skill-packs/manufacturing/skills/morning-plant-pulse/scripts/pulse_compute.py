@@ -1727,10 +1727,10 @@ class Pulse:
                 rows = self.out_rows if role == "output" else self.plan_rows
                 n = sum(1 for x in rows if x[col] and not (str(lo) <= x[col] <= str(hi)))
                 if n:
-                    c7.append("%s: %d rows outside %s to %s" % (role, n, lo, hi))
+                    c7.append("%s有 %d 行的日期在 %s 到 %s 之外" % (ROLE_ZH[role], n, lo, hi))
             n = sum(1 for e in self.events if e["day"] and not (str(lo) <= e["day"] <= str(hi)))
             if n:
-                c7.append("downtime: %d events outside %s to %s" % (n, lo, hi))
+                c7.append("停机记录有 %d 条的日期在 %s 到 %s 之外" % (n, lo, hi))
         # NCR integrity.
         ncrs = self.t("ncrs")
         first_out = {}
