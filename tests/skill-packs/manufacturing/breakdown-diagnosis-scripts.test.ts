@@ -182,6 +182,20 @@ describe("facts.py", () => {
       keywords: ["联锁"],
     });
     expect(facts("BG-01", ["磨轮"]).safety_hits).toEqual([]);
+
+    // 逐列匹配：「联」在 description 末尾、「锁」在 close_out_note 开头，拼起来才会命中，不能算
+    const straddle = copyExports();
+    const orders = join(straddle, "maintenance_work_orders.csv");
+    const original = "MWO-2611-018,MD-02,计划保养,清模并润模,2026-11-29,,待处理,,,";
+    expect(readFileSync(orders, "utf8")).toContain(original);
+    writeFileSync(
+      orders,
+      readFileSync(orders, "utf8").replace(
+        original,
+        "MWO-2611-018,MD-02,计划保养,清模后复查安全门联,2026-11-29,,待处理,,锁开关外观正常,",
+      ),
+    );
+    expect(facts("MD-02", ["联锁"], straddle).safety_hits).toEqual(f.safety_hits);
   });
 
   test("maintenance-workorder 验收 7: 脚本的边界", () => {
@@ -304,6 +318,15 @@ describe("facts.py", () => {
       writeFileSync(join(broken, "fetch_report.json"), JSON.stringify(report));
       refused("facts.py", ["--exports", broken, "--asset", "WB-03", "--term", "断线"], "bad_input");
     }
+
+    // CSV 不是 UTF-8 也是 bad_input
+    const encoded = copyExports();
+    const assets = join(encoded, "assets.csv");
+    writeFileSync(
+      assets,
+      Buffer.concat([readFileSync(assets), Buffer.from([0xc9, 0xe8, 0xb1, 0xb8, 0x0a])]),
+    );
+    refused("facts.py", ["--exports", encoded, "--asset", "WB-03", "--term", "断线"], "bad_input");
 
     const partial = facts("MD-02", ["联锁"], hidden);
     expect(partial.safety_hits).toEqual([
