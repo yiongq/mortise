@@ -1084,3 +1084,15 @@ GRANT SELECT (tenant_id, id, status) ON biz.approvals TO biz_worker;
 - CI 第一次跑 `test:pg`（PR yiongq/mortise#18）挂在 `tests/core/storage.pg.test.ts`「01 验收 11: 运行权限逐列严格匹配存储表，跨租户外键被拒」：它逐列钉死各角色的权限，没算 `0003` 给 `biz_worker` 的四列 `SELECT`。本机没有 Docker，实现时没跑到这条。
 - 测试改动：tests/core/storage.pg.test.ts · 01 验收 11 · `biz_worker` 在 `biz.approvals` 上多允许 `tenant_id`、`id`、`status`、`expires_at` 四列的 `SELECT`（spec 接口第 3 节和验收 24 要求的），其余列和其余权限照旧逐列判否，没放宽别的
 单点核对：8f4a264 · 看了 `tests/core/storage.pg.test.ts`「01 验收 11: 运行权限逐列严格匹配存储表，跨租户外键被拒」和 log.md 的「测试改动」行，另看 14aa8f5 的 stat（只带进 maintenance-workorder 文档和重新生成的 docs/README.md）：只新加 `columnSelect`，仅在 `biz_worker`、`approvals`、`tenant_id`/`id`/`status`/`expires_at`、`SELECT` 同时成立时期望为真；`workerGrants.approvals` 仍是 `[]`，表级权限照旧全判否，app 角色、其余列、INSERT/UPDATE/REFERENCES 照旧逐列精确判，0003 多给一列也会红；「测试改动」行与代码一致。本机没有 Docker，没跑 `test:pg` · 通过
+
+## 走查 · 2026-12-06 · 真飞书，跑在 73bd77f 合进 main 之后的 673f3c2
+owner 经协调会话转来放行（钥匙串三项放好后回「好了」），范围是清单 a–h；每步之前在本会话里先说，要 owner 动手的地方在本会话里叫他。
+- 环境：本机 Docker 起 Postgres 18（只绑回环），照 `packages/server/demo/bootstrap.mjs` 的步骤建角色、跑迁移、装演示表；serve 和 worker 用 pnpm 原生起；身份是合成的平台凭证和 actor 令牌（`mint-token`）；飞书四把钥匙从钥匙串取进进程环境变量，不打印、不写文件。走查目录在仓库外，跑完后在里面逐把比对过，没有任何一把。
+- a. cloudflared 临时隧道（`--protocol http2`）一次建起。
+- b. `feishu-approval-setup` 对飞书建审批定义成功，打印的编号写进系统配置文件。第 1 次真调飞书。
+- c. serve、worker 起来，经隧道 `/health/live` 200。
+- d.（验收 18 手机）AI 经 MCP 调 `demo_write` 得到「待审批」；worker 投出 `open` 和 `notify`，各 1 次成功。owner 手机上点「同意」：回调 200、原因词 `decided`，单子变已批准，`result` 1 次投出。AI 再调，写操作执行（`ok`）。
+- f.（验收 18 电脑端卡片）同上，第二张在电脑端卡片上点「同意」，结果相同。
+- g.（验收 19 侧边栏登录）没跑：审批页要本机登录（演示用的 Casdoor），这套环境没配。owner 选跳过，验收 19 仍是（人工），留到配好登录再做。
+- h. 两张单都已同意，飞书里没有待办的单；`expire` 行到期时会因为已决定而跳过。已停 worker、serve 和隧道，删了数据库容器。日志里没有 5xx。
+- 顺带看到的（不是 Mortise 的问题）：走查用的系统配置没给演示表的 `secret` 字段配抹字段，执行结果里带出了这个合成字段；仓库自带的演示绑定是配了的。worker 读审批单时，`ORDER BY created_at` 会报权限错误：0003 只给了四列，符合验收 24。
