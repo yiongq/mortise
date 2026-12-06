@@ -2,7 +2,7 @@
 
 > 下面两个标记之间的内容由 sdd skill 管理，升级时会被整块换掉，不要手改。本项目自己的规则写在后面的「本项目补充」。
 
-<!-- sdd:process v=2.6.0 tier=standard modules=roadmap,architecture,index,decisions hash=2b490ff659bb -->
+<!-- sdd:process v=2.7.0 tier=standard modules=roadmap,architecture,index,decisions hash=632f40695ddc -->
 ## 术语
 
 - **owner**：本项目的主人。**agent**：在本项目里干活的 Claude，包括主会话和它派出的子 agent。
@@ -32,7 +32,7 @@
 
 | | lite | standard | heavy |
 |---|---|---|---|
-| spec 全文 | 不超过 3 千字符 | 不超过 1.5 万 | 不超过 2.5 万；超了按子阶段拆，比如 4a、4b |
+| spec 全文 | 不超过 3 千字符 | 不超过 1.5 万 | 不超过 2.5 万；起草时估下来会超的，先拆成几份再写，比如 4a、4b |
 | 给你看的一页 | 不单设，整份 spec 都用平常话写 | spec 第一节，不超过 40 行 | 同左 |
 | plan.md | 不超过 3 千字符 | 不超过 1 万 | 不超过 3 万 |
 | AGENTS.md | 不超过 40 行（含核心块） | 不超过 200 行，且不超过 24 KiB | 同左 |
@@ -57,10 +57,11 @@ draft ──owner 批──► ready ──owner 验收──► implemented（�
 ### 2. 开工与交接
 - owner 说「继续」「开工」，或者没有指令时，跑 `python3 .sdd/spec-check.py --status`。它按开工规则挑 `Status: ready`、plan 里还有没勾步骤的 spec（开了路线图时先挑 architecture 下编号最小的，没有再看 features），打印选中了哪份、哪一步，还列出「要你做的」：所有「需要你」不为空的 spec、挡上线的「以后再说」、还没回的「交 owner」。选中多份就问 owner。
 - 动手前说清挑了哪份、哪一步。停下前重写 plan 的「当前 / 需要你」和「交接」：「需要你」写清现在要 owner 做什么，「交接」写清下一个会话从哪里接。
-- 在等 owner 验收时，也不去选下一份 spec。
+- 在等 owner 验收时，也不去选下一份 spec。起草时拆成几份、清单「依赖」一格没写先后的除外：一份在等验收，可以接着做另一份。
 - 验收时，agent 操作真的应用或产物，带 owner 把「怎么算做完」和所有（人工）条目走一遍，owner 在旁边看。每做一步，agent 说一句现在做什么、该看到什么；owner 觉得不对就当场说，agent 停下来记下。每个场景要 owner 明确说对或不对，笼统的一句「通过」不算。
 - 走查全程录制、可以回放，当作依据：有界面的用测试工具自带的录制；没有界面的项目，agent 当着 owner 的面跑命令，命令和原始输出原样留档。有问题就改，改完只重放受影响的那一段。录制不进仓库，放 `.sdd/local/walkthrough/<spec 目录名>/`，留到这份 spec 改成 implemented。
 - 走查要 owner 在场，应用要在 owner 看得到的地方跑起来；项目里有「不在 owner 的机器上起应用」这类规矩的，这一步要 owner 当次同意。走查用到的场景同时要有自动测试守着。自动生成的报告可以当 CI 的附带产物，不是验收的依据，也不要求做。细则见 skill 的 `references/walkthrough.md`。
+- 收尾只开一个 PR：走查记录、走查之后 owner 定下的事、跟进事项的去处、改 Status 和 Approved，放在同一个 PR 里，独立评审一次。走查当天就把记录提交到收尾的分支，PR 开成草稿，记录不只留在一个会话里；owner 点名改 implemented 之后补上其余几样，再派评审。owner 还没点名，就停在草稿上等。这个 PR 的评审要读 log.md 和 plan.md 的改动，做法见 skill 的 `references/review.md`「收尾 PR」；评审指出记录有错，就在这个 PR 里更正。走查中发现要改代码的，先另开 PR 改完、重放受影响的那一段，再接着收尾。
 - 验收时顺带核对 README 里的启动命令还能跑；`--status` 同时列出这份 spec 放宽过的测试和理由。要留底的截图放 `<spec 文件夹>/walkthrough/`，文件名带验收号，log.md 按文件名引用；公开仓库里只放用假数据拍的。
 
 ### 3. 状态与批准
@@ -96,7 +97,7 @@ draft ──owner 批──► ready ──owner 验收──► implemented（�
 - 删改或放宽「硬规矩」和「本项目补充」里的规则，要 owner 点名批准，提交说明写 `规则改动：哪条 · 为什么 · 「原话」`；spec-check 会把这两处被删改的行列给评审（只报警）。
 - 实施中发现、下个会话还要用的事实，不要只写在 log、交接或 agent 自己的记忆里。版本约束写进 overview 技术栈表的「为什么选」列（没有 overview 的项目写进 AGENTS.md）；操作须知（环境和工具的坑）写成 AGENTS.md「开发」一节里的一条短条。
 - 只管一份 spec、有期限的授权，写成那份 plan「当前」里的一行：`授权：范围 · 到什么时候 · 「原话」`。
-- 把 spec 改成 implemented 的那个 PR 里，这份 spec 没解决的开放问题、plan 的 Open 和跟进事项，要么挪进总参考的「## 以后再说」（lite 项目用 `docs/later.md`），要么写明已经定了（`later` 会警）。这件事要在派评审之前做：评审之后，spec 正文就不能再改了，只能改页头的 Status 和 Approved。「以后再说」每条一行，写成 `什么事 · 谁做 · 什么时候做或挡着什么 · 出处`。它不是工作队列，开工规则不从这里挑活；要做哪一条，先写 spec，写了就把那一行换成链接。
+- 把 spec 改成 implemented 的那个 PR 里，这份 spec 没解决的开放问题、plan 的 Open 和跟进事项，要么挪进总参考的「## 以后再说」（lite 项目用 `docs/later.md`），要么写明已经定了（`later` 会警）。这件事要在把 Status 改成 implemented 的那个提交之前做完：Status 一改，spec 正文就不能再改了（`frozen` 会拦），只能改页头的 Status 和 Approved；评审之后要更正的，写进 log.md 和「以后再说」。「以后再说」每条一行，写成 `什么事 · 谁做 · 什么时候做或挡着什么 · 出处`。它不是工作队列，开工规则不从这里挑活；要做哪一条，先写 spec，写了就把那一行换成链接。
 
 ### 7. 做完前过检查
 - 每条验收都要有测试点名它，或者标（人工）/（live）。这两种验收进 owner 的验收清单。（平台）的验收照样要有点名它的测试；那条测试在别的平台的 CI 上被跳过时，只报警不拦，这条验收也进 owner 的验收清单，由 owner 或在那个平台上的会话确认。
