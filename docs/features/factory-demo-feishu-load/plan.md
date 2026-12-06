@@ -1,10 +1,10 @@
 # factory-demo-feishu-load · plan
 
 ## 当前 / 需要你
-当前：spec 是 draft。调研、对抗核查、挑刺评审、可测性试译都做完了，记录在 log.md；探针 P1 到 P3 还没跑，等你在飞书里做完三步。
-需要你：
-1. 在飞书里做三步（spec「代价和已知限制」第 2 条）：新建多维表格「Mortise 演示封测厂」（时区用上海时间）；在表格的「… > 更多 > 添加文档应用」里加上「Mortise」，给「可编辑」；在开发者后台给「Mortise」加三项应用身份权限 `base:table:create`、`base:table:read`、`base:record:delete`（要发版就发一次）。做完把表格地址栏里的编号告诉 agent。
-2. 同意跑探针 P1、P2、P3（evidence.md「探针」，会真调飞书、在表格里留一张临时表 `zz_probe`，每个跑之前再问你一次；原始输出只存本机，仓库里的记录打码）。
+当前：spec 是 draft，没有实现代码，没有调过飞书。调研、对抗核查做完；挑刺评审三轮（前两轮不通过，第三轮通过），可测性试译 18 条都处置了，记录在 log.md。探针 P1 到 P3 还没跑。
+需要你（都经主会话转达，agent 不在这个会话里等）：
+1. 在飞书里做三步（spec「代价和已知限制」第 2 条）：新建多维表格「Mortise 演示封测厂」（时区用上海时间）；在表格的「… > 更多 > 添加文档应用」里加上「Mortise」，给「可编辑」；在开发者后台给「Mortise」加三项应用身份权限 `base:table:create`、`base:table:read`、`base:record:delete`（要发版就发一次）。做完把表格地址栏里的编号告诉 agent（编号不进仓库）。
+2. 同意跑探针 P1、P2、P3（evidence.md「探针」，会真调飞书、在表格里留一张临时表 `zz_probe`，每个跑之前再问一次；原始输出只存本机，仓库里的记录打码）。
 3. 探针跑完、结果修进 spec 之后，读 spec 开头的「给你看的一页」，回一句「factory-demo-feishu-load 改 ready」。
 
 ## 步骤
@@ -22,7 +22,7 @@
 - [ ] 12. owner 验收 → 改 Status
 
 ## 交接
-2026-12-06：已完成 spec、decisions、evidence、plan 的起草，调研两路加对抗核查，挑刺评审和可测性试译（记录在 log.md）。没写任何实现代码。下一步：等 owner 做完飞书里的三步并同意，跑探针 P1 到 P3，把结果按 evidence.md 里写好的「结果是 X 就改什么」修进 spec 和 `docs/reference/feishu.md`，再请 owner 批 ready。实现要等晨报的实现合进 main（验收 14 和步骤 8 要用它的配置样例）。
+2026-12-06：spec、decisions、evidence、plan 起草完；调研两路加对抗核查；挑刺评审三轮、可测性试译一轮，处置都在 log.md，最后一条评审记录是通过。分支已合进当天的 origin/main，没 push、没开 PR。没写任何实现代码。下一步：等 owner 做完飞书里的三步并同意，逐个跑探针 P1 到 P3，把结果按 evidence.md 里写好的「结果是 X 就改什么」修进 spec 和 `docs/reference/feishu.md`，再请 owner 批 ready。实现要等晨报的实现合进 main（验收 14 和步骤 8 要用它的配置样例）。spec 有 3.3 万字，超过 heavy 档 2.5 万字的提醒线（只警不拦）。
 
 ## Open
 - 探针 P1 到 P3 的结果（spec「开放问题」第 1 条）：owner 做完飞书里的三步后跑，批 ready 之前定。
