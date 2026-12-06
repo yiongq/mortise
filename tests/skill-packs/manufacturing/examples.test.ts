@@ -49,7 +49,12 @@ test("演示配置能被仓库真正的加载器读入", () => {
   const systems = createRuntimeSystems({
     demoEnabled: false,
     systemsConfig: readFileSync(systemsExampleFile),
-    env: { FEISHU_APP_SECRET: "placeholder-not-a-secret" },
+    env: {
+      FEISHU_APP_SECRET: "placeholder-not-a-secret",
+      FEISHU_APPROVAL_CALLBACK_TOKEN: "placeholder-callback-token-not-a-secret-0",
+      FEISHU_APPROVAL_CALLBACK_KEY: "placeholder-callback-key-not-a-secret-000",
+      FEISHU_APPROVAL_CONTEXT_KEY: "placeholder-context-key-not-a-secret-0000",
+    },
   });
   const connectors = systems.map((binding) => binding.connector);
   const registry = compileToolRegistry(connectors);
@@ -152,4 +157,24 @@ test("maintenance-workorder 验收 9: 样例里工单表的写入设置、techni
   const diagnosis = requestFile.integrations.find((item) => item.id === "breakdown-diagnosis")!;
   expect(diagnosis.tenantIds).toEqual(pulse.tenantIds);
   expect(diagnosis.issuers).toEqual(pulse.issuers);
+});
+
+// approval-decision-channel：调用者令牌租户只能在飞书里批，演示配置要带飞书审批，名单里有主管，
+// 建工单的工具不进 pageOnly（进了没处批，serve 起不来）。
+test("approval-decision-channel: 演示配置带飞书审批，主管在名单里，建工单不进 pageOnly", () => {
+  const approval = (
+    JSON.parse(readFileSync(systemsExampleFile, "utf8")) as {
+      feishuApproval?: {
+        approvers: { tenant: string; roles: Record<string, string> }[];
+        pageOnly?: { tool: string }[];
+      };
+    }
+  ).feishuApproval;
+  expect(approval).toBeDefined();
+  expect(
+    approval!.approvers.some((a) => a.tenant === "factory-demo" && a.roles.feishu === "supervisor"),
+  ).toBe(true);
+  expect((approval!.pageOnly ?? []).map((entry) => entry.tool)).not.toContain(
+    "feishu_maintenance_work_orders_create",
+  );
 });

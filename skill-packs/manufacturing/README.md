@@ -36,7 +36,7 @@
 - `feishu_pm_plans_search`
 - `feishu_maintenance_work_orders_create`
 
-写工具要在角色配置里配审批（演示配置的 `technician` 角色就是这样），审批人在 Mortise 审批页批。
+写工具要在角色配置里配审批（演示配置的 `technician` 角色就是这样），审批人在飞书审批里批（系统配置要有 `feishuApproval`，演示配置里有样例）；用调用者令牌登录的 Mortise 审批页只能看。
 
 ## 先准备
 

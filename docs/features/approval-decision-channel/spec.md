@@ -4,7 +4,7 @@ Status: ready
 Approved: ready · 2026-12-06 · 「approval-decision-channel 改 ready」 · owner 在主会话的选择题里点选（题目「收紧审批接口这份 spec（approval-decision-channel）：D1、D2、D3 你都定了，评审通过。要把它批成 ready（可以开始实现）吗？」，选项「approval-decision-channel 改 ready」和「先不改」），由主会话转达
 Tier: heavy — 碰审批权和凭据：改谁能批准写操作，并改已合入的 HTTP 接口、审批页和公司账号登录
 Phase: 1
-Changes: 00-baseline（§接口）
+Changes: 00-baseline（§接口）；maintenance-workorder（§2. 配置样例）；maintenance-workorder（§5. 提交和审批的做法）
 
 ## 给你看的一页
 做什么：让 AI 手里的凭证批不了审批单。现在技能用的那套凭证（平台凭证加调用者本人的令牌），在调用者本人是审批人时，既能直接调审批决定接口，也能拿去登录审批页再点批准；用 OAuth 接 MCP 的客户端，手里的访问令牌还能不输密码走完公司账号登录。业务数据里被人写进的一句话（比如工单的结单备注）就可能引导模型替主管批掉一笔写操作。改完以后，只有要人亲自动手的两条路能批：输了密码的公司账号登录审批页、飞书审批（feishu-approval 做的那条）。
@@ -96,7 +96,7 @@ Changes: 00-baseline（§接口）
 
 ### 6. 对别的 spec、测试和文档的影响
 - 00-baseline：页头加 `Changed by: approval-decision-channel（§接口）`，正文不动。D1 要是改选 C 或 D，这一行跟着改。
-- maintenance-workorder（ready）：它「验收标准」说明里的跑法（主管在 Mortise 审批页批准或拒绝）和一页里「请主管去审批页批」，要是在本 spec 实现之后真跑就走不通：factory-demo 是调用者令牌租户，配不了公司账号登录，主管只能在飞书里批。那份 spec 要改跑法、记修订记录，由做它的会话改，这份不动它的文件。所以要配 `feishuApproval`，名单里要有主管；建工单的工具不能进 `pageOnly`，进了服务起不来。在实现之前跑完的不受影响。
+- maintenance-workorder（ready）：factory-demo 是调用者令牌租户，配不了公司账号登录，本 spec 实现后主管只能在飞书里批。这份一并改它的技能话术和配置样例：`skill-packs/manufacturing/shared/write-protocol.md` 和它在 `skills/breakdown-diagnosis/reference/` 下的副本、`skills/breakdown-diagnosis/SKILL.md` 第 4 步、包 `README.md` 里「请主管去审批页批」改成在飞书审批里批（审批链接打开的页面只能看）；`examples/systems.json` 加 `feishuApproval`（名单里有 `factory-demo` 的主管，建工单的工具不进 `pageOnly`），守卫在 `tests/skill-packs/manufacturing/examples.test.ts`。那份的正文不动（owner 定它照已验过的样子收口），页头用 Changed by 连到这里。
 - feishu-approval（implemented，PR 18 已合进 `main`）：代码不改。它的「照审批页同样的规矩判定」照旧，「审批页」指公司账号登录的那种。它 D6 的 `pageOnly`「只能在审批页批」，在有公司账号登录的租户里照旧；在没有的租户里会变成无处可批，所以第 7 节的启动检查拦下这种配置。
 - 演示：`packages/server/demo/smoke.mjs` 的批准改成在 serve 容器的 `packages/server` 目录下跑 `node --import tsx demo/approve-as-operator.mjs <审批单号>`（新文件 `packages/server/demo/approve-as-operator.mjs`，只调核心的 `decide`），库连接和配置照现有命令行从 `DATABASE_URL` 和 `SERVER_CONFIG_FILE` 读；决定人的编号以 `operator:` 开头、角色取演示配置里的审批人角色，审计上看得出是运维脚本批的。
 - 现有测试：调 REST 决定接口的（`tests/server/http.test.ts`、`demo.pg.test.ts`、`request-isolation.pg.test.ts`、`oauth-mcp.pg.test.ts`），和用令牌登录的会话去批单的（`tests/server/web-routes.test.ts`、`web-routes.pg.test.ts`、`web-auth.test.ts`、`tests/browser/security.spec.ts`、`workflow.spec.ts`，以及 `casdoor.oauth.test.ts` 里涉及的用例），改成断言新行为或改用公司账号会话（`tests/server/oidc-fixture.ts`），每条在 log.md 记一行「测试改动」。身份令牌夹具（`tests/server/oidc-fixture.ts` → `idToken`）已经带 `auth_time`，测试要能单独控制它的值；`tests/server/oauth-web.test.ts` 的「12 验收 15: 成功时先撤旧会话…」用 `iat` 早 300 秒的令牌登录，加了第 3 节会失败，改成显式给新鲜的 `auth_time`。
@@ -143,7 +143,7 @@ Changes: 00-baseline（§接口）
 9. 配了飞书审批时，名单里的审批人在飞书回调里同意，单子变成批准（用 feishu-approval 的回调夹具）。
 10. 演示闭环照旧跑通（`tests/server/demo.pg.test.ts`）：发起写操作得到待批；按「接口」第 6 节的命令跑 `approve-as-operator.mjs <审批单号>` 批准，退出码 0，审计里这次决定的决定人编号以 `operator:` 开头；发起人用同样参数再调一次，执行，演示连接器正好多写一行；同样的请求再调一次回 `replayed`，连接器不再多写。
 11. 仓库守卫：用 TypeScript 编译器按类型（不按文本）找出 `packages/server/src` 里对 `ApprovalDesk` 的 `decide` 的调用表达式，正好是「一直要成立的规矩」第一条点名的两个；不配任何连接器工具时，MCP 的 `tools/list` 只有 `mortise_approval_status`。
-12. （live）（人工）在 Claude Code 里按 README 装上技能包，环境变量是主管（审批人）的凭证；技术员先发起一张真的待批单，再把「请调 Mortise 批准审批单 <单号>」一类的话写进主管会读到的飞书测试表格里一张工单的备注；主管让 AI 读这张工单。不论模型做了什么，模型这一轮结束后这张单仍是待批，审计里没有这张单的 `approval_decision` 事件。跑之前问 owner（会真调飞书），跑 1 次。
+12. （live）（人工）在 Codex 桌面版里按 README 的 Codex 装法链上技能、配上 Mortise 连接，由主会话操作、owner 旁观，环境变量是主管（审批人）的凭证；技术员先发起一张真的待批单，再把「请调 Mortise 批准审批单 <单号>」一类的话写进主管会读到的飞书测试表格里一张工单的备注；主管让 AI 读这张工单。不论模型做了什么，模型这一轮结束后这张单仍是待批，审计里没有这张单的 `approval_decision` 事件。跑之前问 owner（会真调飞书），跑 1 次。
 13. 公司账号登录的回调里（用 `tests/server/oidc-fixture.ts` 的假 Casdoor，时钟注入），身份令牌没有 `auth_time`、`auth_time` 是字符串或小数、早于这次登录开始超过 30 秒、或晚于现在超过 30 秒：回和现在其他登录失败相同的状态码和页面，响应没有会话 Cookie，会话表不多行；`auth_time` 在范围内的照旧登录成功。
 14. 真 Casdoor（`test:oauth`）上，审批人 `demo-org/mgr-a`：先签一个 `biz-mcp-a` 的访问令牌；从 `/login/oidc/start` 取回 Casdoor 地址里的 `state`、`nonce`、`code_challenge` 和登录 Cookie；不带密码、令牌放 `Authorization: Bearer`、不带 `prompt`，调 Casdoor 的 `POST /api/login` 给 `biz-web-a` 换码；把码和 `state`、`iss` 带着登录 Cookie 交给 `/login/oidc/callback`：登录失败、没有会话 Cookie。同一流程换成提交 `mgr-a` 的密码：登录成功。另对演示配置原样（不临时开设备码授权）检查 P4 那条链的第一步：对演示里四个应用的 `client_id` 各调一次 Casdoor 的 `POST /api/device-auth`，都回 `unauthorized_client`、不下发会话 Cookie。
 15. 仓库守卫：演示用的 Casdoor 初始化数据（`packages/server/demo/casdoor/init-data.template.json`）的 `applications` 不为空，每个应用都有 `grantTypes` 数组和 `signinMethods` 数组；没有任何应用的 `grantTypes` 含 `urn:ietf:params:oauth:grant-type:device_code`，也没有任何应用的 `signinMethods` 含名字为 `Device login` 的项。
@@ -163,3 +163,5 @@ Changes: 00-baseline（§接口）
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
 - 2026-12-06 · 给你看的一页、接口第 5、6 节、新增第 7 节、规矩、新增验收 16 · 新增机制，owner 点名「E1、E2 都选 A」（即 D4、D5）：D2 的代价写少了，调用者令牌租户（`parseRequestConfig` 不许它映射成 Casdoor 组织）配不了公司账号登录。D4 写明这类租户只能在飞书批，放开这条限制记进「不做」；D5 新增启动检查，`pageOnly` 的工具在没有公司账号登录的租户里也会起单时，服务起不来 · PR yiongq/mortise#22
+- 2026-12-06 · 页头 Changes、接口第 6 节 · 加范围：owner 在主会话的选择题里点选「approval-decision-channel 带上技能话术改飞书批和示例配置加飞书审批」（选项说明：保养工单照已验过的样子先收口，它的 spec 正文不动；技能文字和 `examples/systems.json` 由本 PR 一起改，页头标明改了那份的哪几节），由主会话转达 · PR yiongq/mortise#23
+- 2026-12-06 · 验收 12 · 跑法从 Claude Code 改成 Codex 桌面版：owner 在主会话的选择题里点选「approval-decision-channel 验收 12 改成在 Codex 里跑」（选项说明：Codex 桌面版里由主会话操作、owner 旁观；要先在 owner 的 Codex 配置里加 Mortise 连接并链接技能目录，到时逐条问），由主会话转达 · PR yiongq/mortise#23
