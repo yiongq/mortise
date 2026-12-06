@@ -153,7 +153,8 @@ python3 -I scripts/draft.py --exports breakdown-data
 ```
 
 它输出 `idempotency_key`（防重值）、`opened_date`（工厂时区当天零点的 UTC 时刻）、`site`、`source_ref`，
-四个值原样写进草稿，不自己编、不自己改。报 `no_site_profile` 就是取数里没有工厂档案，告诉用户，停下。
+四个值原样写进草稿，不自己编、不自己改。另有一个 `opened_date_local`（同一天的当地日期），只在回复里给人看，
+不进记录文件的 `draft`，也不进写工具的参数。报 `no_site_profile` 就是取数里没有工厂档案，告诉用户，停下。
 
 ### 第 4 步：提交和审批
 
@@ -194,12 +195,15 @@ python3 -I scripts/draft.py --exports breakdown-data
 4. **`## 候选原因`**：按可能性排，每条用 `### ` 写原因，下面三个小标题 `#### 依据`、`#### 先查什么`、
    `#### 建议的修法`。依据里引用工单号；没有引用的标「推测，没有记录支持」。模板备注只在本节单独一段里列出，
    标「多台设备同一句话，不是这台特有的」。
-5. **`## 数字来源表`**：`facts` 的 `figures` 原样列成一张表（figure / value / source / filter 四列），
-   正文里的数字都从这里来。`value` 为 null 的格子写「看不到」，不写 0。
+5. **`## 数字来源表`**：`facts` 的 `figures` 每行列成表里的一行，四列的列名是中文：数字｜值｜来自哪张表｜怎么筛的。
+   第一列写那一行的 `label`（这是什么数的中文说法），不写 `figure` 那个键名；后三列照 `value`、`source`、`filter` 抄。
+   正文里的数字都从这里来，提到某一行时也用中文说法。`value` 为 null 的格子写「看不到」，不写 0。
 6. **`## 结单备注草稿`**：只有这台设备有没完成的故障维修工单（`open_orders` 里 `type` 是「故障维修」）时才有这一段。
    写明贴进哪张单，内容写查到什么、建议怎么处理、之后盯什么；实际做了什么留给技术员按实际改。
-7. **`## 保养工单草稿`**：每一列的值（`site`、`asset_id`、`type`、`description`、`opened_date`、`status`、`source_ref`）
-   和防重值 `idempotency_key`，最后一句「说『提交』我才会提交」。`type` 固定「计划保养」，`status` 固定「待处理」。
+7. **`## 保养工单草稿`**：给人看的六项，用中文叫法：厂区（`site`）、设备（`asset_id`）、类型（`type`）、内容（`description`）、
+   开单日期、状态（`status`），最后一句「说『提交』我才会提交」。`type` 固定「计划保养」，`status` 固定「待处理」。
+   开单日期写 `draft.py` 给的 `opened_date_local`（当地日期），不写 UTC 时刻。回复里不显示 `source_ref` 和防重值
+   `idempotency_key`，这两个词也不出现；它们是给系统用的，原样留在记录文件的 `draft` 和写工具的参数里。
 8. **`## 记录`**：下面一行写记录文件的路径。完整记录存成 `breakdown-output/诊断记录-<设备编号>-<防重值前 8 位>.json`
    （文件名里的设备编号只留字母、数字和连字符），文件内容是一个 JSON 对象，键固定：
 
@@ -231,7 +235,8 @@ python3 -I scripts/draft.py --exports breakdown-data
 - `template_notes` 是 `note_groups` 里 `template` 为真的那些 `text`，原文照抄。
 - `sibling_used`：引用了 `sibling_hits` 里的工单就是 `true`。
 - `figures` 是 `facts` 输出的 `figures` 原样，null 保持 null。
-- `draft` 和第 7 段、写工具的参数三处一字不差。
+- `draft` 和写工具的参数一字不差（八个键都在，`opened_date` 是 UTC 时刻）。回复第 7 段显示的是它的可读子集：
+  显示的六项和 `draft` 里对应的字段一致，开单日期是同一时刻的当地日期。
 - 每次给用户看一张新草稿（含改稿后换了防重值的那张）就写一份，同一张草稿只有一份。
 - **回复里不贴这份记录**，也不贴 `facts` 的原始输出；用户明说要看原始记录时才贴。
 - 写不了文件时：记录按「字段｜值」的表格印在这一段，标「没存下来」，不用代码块。

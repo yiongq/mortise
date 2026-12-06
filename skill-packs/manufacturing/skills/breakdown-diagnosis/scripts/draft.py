@@ -5,7 +5,7 @@ Usage:
   python3 -I scripts/draft.py --exports <dir> [--now <ISO instant>]
 
 Reads site and timezone from site_profile.csv in --exports. Prints
-{ idempotency_key, opened_date, site, source_ref }: a fresh UUIDv4, midnight of
+{ idempotency_key, opened_date, opened_date_local, site, source_ref }: a fresh UUIDv4, midnight of
 today in the site's timezone as a UTC instant (the Feishu date column format),
 the site name, and mortise/<idempotency_key>. --now is for tests only. On error
 prints nothing to stdout, one reason word to stderr, and exits non-zero.
@@ -87,6 +87,7 @@ def main(argv):
     result = {
         "idempotency_key": key,
         "opened_date": midnight.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        "opened_date_local": local.strftime("%Y-%m-%d"),
         "site": site,
         "source_ref": "mortise/" + key,
     }
