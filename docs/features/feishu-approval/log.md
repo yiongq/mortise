@@ -1083,3 +1083,4 @@ GRANT SELECT (tenant_id, id, status) ON biz.approvals TO biz_worker;
 ## 实施 · 2026-12-06 · CI 的 pg job 补一处
 - CI 第一次跑 `test:pg`（PR yiongq/mortise#18）挂在 `tests/core/storage.pg.test.ts`「01 验收 11: 运行权限逐列严格匹配存储表，跨租户外键被拒」：它逐列钉死各角色的权限，没算 `0003` 给 `biz_worker` 的四列 `SELECT`。本机没有 Docker，实现时没跑到这条。
 - 测试改动：tests/core/storage.pg.test.ts · 01 验收 11 · `biz_worker` 在 `biz.approvals` 上多允许 `tenant_id`、`id`、`status`、`expires_at` 四列的 `SELECT`（spec 接口第 3 节和验收 24 要求的），其余列和其余权限照旧逐列判否，没放宽别的
+单点核对：8f4a264 · 看了 `tests/core/storage.pg.test.ts`「01 验收 11: 运行权限逐列严格匹配存储表，跨租户外键被拒」和 log.md 的「测试改动」行，另看 14aa8f5 的 stat（只带进 maintenance-workorder 文档和重新生成的 docs/README.md）：只新加 `columnSelect`，仅在 `biz_worker`、`approvals`、`tenant_id`/`id`/`status`/`expires_at`、`SELECT` 同时成立时期望为真；`workerGrants.approvals` 仍是 `[]`，表级权限照旧全判否，app 角色、其余列、INSERT/UPDATE/REFERENCES 照旧逐列精确判，0003 多给一列也会红；「测试改动」行与代码一致。本机没有 Docker，没跑 `test:pg` · 通过
