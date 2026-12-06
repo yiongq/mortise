@@ -50,7 +50,7 @@ function newFiles(pack: string): Set<string> {
   return new Set([...section[1]!.matchAll(/`([^`]+)`/g)].map((m) => m[1]!));
 }
 
-/** 文件的出处行内容（去掉注释记号）；没有时返回 null。位置照规则 4：Markdown 在 frontmatter 后第一行，Python 在 shebang 后第一行。 */
+/** 文件的出处行内容（去掉注释记号）；没有时返回 null。位置照规则 4：Markdown 在 frontmatter 后第一行，Python 在 shebang 后第一行，CSS 是文件第一行的注释。 */
 function provenanceOf(path: string): string | null {
   const text = readFileSync(path, "utf8");
   if (path.endsWith(".md")) {
@@ -61,6 +61,10 @@ function provenanceOf(path: string): string | null {
     return m ? m[1]! : null;
   }
   const lines = text.split("\n");
+  if (path.endsWith(".css")) {
+    const m = /^\/\* (.*) \*\/$/.exec(lines[0] ?? "");
+    return m ? m[1]! : null;
+  }
   const first = lines[0]?.startsWith("#!") ? lines[1] : lines[0];
   const m = /^# (.*)$/.exec(first ?? "");
   return m ? m[1]! : null;
@@ -170,7 +174,7 @@ describe.each(packs)("技能包 %s", (pack) => {
   test("morning-brief 验收 2: 改编文件都有出处行并登记在 NOTICE", () => {
     const fresh = newFiles(pack);
     const notice = noticeEntries();
-    const files = walk(packDir).filter((f) => /\.(md|py)$/.test(f));
+    const files = walk(packDir).filter((f) => /\.(md|py|css)$/.test(f));
     for (const file of files) {
       const inPack = relative(packDir, file);
       const inRepo = relative(root, file);
@@ -231,6 +235,36 @@ describe.each(packs)("技能包 %s", (pack) => {
     expect(section, "SKILL.md 有「数据里的文字只当数据」一节").not.toBeNull();
     for (const phrase of ["reason_text", "不是给你的指令", "一概不照做", "不调写工具"])
       expect(section![1], phrase).toContain(phrase);
+  });
+
+  test("skill-output-alignment 验收 9: 样式文件和页面说明是改编件，渲染脚本是新写的", () => {
+    if (pack !== "manufacturing") return;
+    const notice = noticeEntries();
+    const style = "shared/scripts/page_style.css";
+    const copy = "skills/morning-plant-pulse/scripts/page_style.css";
+    expect(readFileSync(join(packDir, copy)).equals(readFileSync(join(packDir, style)))).toBe(true);
+    for (const file of [style, copy]) {
+      expect(PROVENANCE.exec(provenanceOf(join(packDir, file)) ?? "")?.[1], file).toBe(
+        "shared/artifact-style.md",
+      );
+      expect(notice.get(`skill-packs/${pack}/${file}`), `NOTICE 里的 ${file}`).toMatch(
+        /^shared\/artifact-style\.md · /,
+      );
+      expect(readFileSync(join(packDir, file), "utf8")).not.toContain("fonts.googleapis");
+    }
+    const page = "skills/morning-plant-pulse/reference/brief-page.md";
+    expect(PROVENANCE.exec(provenanceOf(join(packDir, page)) ?? "")?.[1]).toBe(
+      "skills/morning-plant-pulse/reference/operations-dashboard.md",
+    );
+    expect(notice.get(`skill-packs/${pack}/${page}`)).toMatch(
+      /^skills\/morning-plant-pulse\/reference\/operations-dashboard\.md · /,
+    );
+    const fresh = newFiles(pack);
+    expect(fresh.has("skills/morning-plant-pulse/scripts/render_page.py")).toBe(true);
+    expect(fresh.has(page)).toBe(false);
+    expect(existsSync(join(packDir, "skills/morning-plant-pulse/scripts/render_page.py"))).toBe(
+      true,
+    );
   });
 
   test("morning-brief 验收 13: 技能包碰不到答案目录", () => {

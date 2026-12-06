@@ -1,0 +1,188 @@
+/* 改编自 anthropics/claude-plugins-official · plugins/claude-for-manufacturing/shared/artifact-style.md · 提交 0222014 · Apache-2.0 · 本仓库改过 */
+/* 页面样式：技能出的 HTML 页面共用这一份，渲染脚本把它整份内联进页面。
+   和上游不同的地方：不加载网络字体，用系统字体，中文在前；没有手动切换深浅色的那一段，
+   深色只跟系统走；没有车间平面图组件。颜色和字号都是变量，组件里不写死色值。 */
+:root {
+  --ink: #1a1d21;
+  --paper: #f2f3f5;
+  --paper-raised: #ffffff;
+  --line: #d6d9dd;
+  --accent: #1f5c8b;
+  --accent-soft: #e4edf4;
+
+  --good: #2e7248;
+  --good-soft: #e3efe7;
+  --warn: #a8641a;
+  --warn-soft: #f7ebda;
+  --critical: #a93226;
+  --critical-soft: #f9e9e7;
+
+  --font-display:
+    "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", "Arial Narrow",
+    sans-serif;
+  --font-body:
+    "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono:
+    "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", "PingFang SC", "Microsoft YaHei", monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e8eaec;
+    --paper: #15181b;
+    --paper-raised: #1d2126;
+    --line: #2e343a;
+    --accent: #6ba8d4;
+    --accent-soft: #1b2c39;
+    --good: #6fbf88;
+    --good-soft: #1b2e22;
+    --warn: #d9a15c;
+    --warn-soft: #33271a;
+    --critical: #de8378;
+    --critical-soft: #35201e;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+html {
+  color-scheme: light dark;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 var(--text-base) / 1.6 var(--font-body);
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem;
+}
+.panel {
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1.5rem;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.3;
+}
+h1 {
+  font-size: var(--text-2xl);
+}
+h2 {
+  font-size: var(--text-lg);
+  margin-bottom: 0.75rem;
+}
+h3 {
+  font-size: var(--text-base);
+  margin: 1.25rem 0 0.5rem;
+}
+p {
+  margin: 0.5rem 0 0;
+}
+ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+}
+.meta,
+.note {
+  color: var(--ink);
+  opacity: 0.75;
+  font-size: var(--text-sm);
+}
+.page-footer {
+  color: var(--ink);
+  opacity: 0.75;
+  font-size: var(--text-xs);
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+th,
+td {
+  padding: 0.45rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+.num,
+.id,
+.refs {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+td.num,
+th.num {
+  text-align: right;
+  white-space: nowrap;
+}
+.refs {
+  margin-top: 0.25rem;
+  font-size: var(--text-xs);
+  opacity: 0.75;
+  overflow-wrap: anywhere;
+}
+
+.status {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 2px;
+  font: 600 var(--text-xs) var(--font-body);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.status--good {
+  background: var(--good-soft);
+  color: var(--good);
+}
+.status--warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.status--critical {
+  background: var(--critical-soft);
+  color: var(--critical);
+}
+
+.stat-figure {
+  font: 500 var(--text-3xl) / 1.2 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.stat-label {
+  font-weight: 600;
+}

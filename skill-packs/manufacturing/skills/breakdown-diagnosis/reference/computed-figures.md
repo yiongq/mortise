@@ -32,7 +32,7 @@
 光说要核对没用，得把核对写进回复里，让人看得见。
 
 **回复里的「数字来源表」一段，就是 `facts` 的 `figures` 原样列成表**，四列：figure / value / source / filter。
-`value` 为 null 的格子写「看不到」。结构化记录里的 `figures` 也是它原样，null 保持 null。
+`value` 为 null 的格子写「看不到」。记录文件里的 `figures` 也是它原样，null 保持 null。
 
 列出来之后，读的人不用重跑就能核对两件事：
 
