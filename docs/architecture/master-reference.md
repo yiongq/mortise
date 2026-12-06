@@ -94,3 +94,4 @@
 - 审批页上公司账号会话提交过期单、没审批权的单，只断言了页面没断言核心照旧拒；REST 去掉后「过期单 409」那段也没改成公司会话再测一遍 · agent · 下一次改 `packages/server/src/web-routes.ts` → `createWebRoutes` 的提交入口时 · approval-decision-channel log.md「评审 · 2026-12-06 · 审过 acc604d7」
 - approval-decision-channel 验收 11 后半写的是「不配任何连接器工具时」，测试实际是集成配了工具、服务账号角色没有工具权限（结论相同），要不要按原文再加一种配置 · agent · 下一次改 MCP 内置工具时 · 同上
 - `packages/server/demo/smoke.mjs` 的批准步骤（`docker compose exec … approve-as-operator.mjs`）没有自动测试，只能靠真跑 `demo/verify.mjs` · agent · 下一次跑演示 compose 时 · 同上
+- `tests/server/casdoor.oauth.test.ts`「12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行一次」期望 `tools/list` 只有 `demo_read`、`demo_write`，write-entry（9f1f2f27）加了 `mortise_approval_status` 后一直是红的；`test:oauth` 不在 CI 里，没人发现 · agent · 下一次跑 `pnpm test:oauth` 之前 · approval-decision-channel log.md 2026-12-06 实施记录（test:oauth）

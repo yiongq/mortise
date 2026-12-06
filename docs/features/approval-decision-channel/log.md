@@ -145,3 +145,7 @@
 - 真库门禁（owner 同意「同意起数据库」「同意改用 55472」，主会话转达）：colima 起一次性 Postgres `mortise-adc-pg`。55433 被别的容器 `biz-03-pg-w1` 占着，第一次没绑上端口、一条没跑，删掉后改用 55472。`pnpm test:pg` 26 个文件 124 条全过；`pnpm test:browser` 9 条全过；容器已删。
 - 浏览器门禁第一次跑 6 条红：Playwright 不对重定向那一跳调路由处理，授权页没人接，导航失败。`tests/browser/helpers.ts` → `companyLogin` 改成拦起始请求：照常发给真服务，应答原样交给浏览器（登录 Cookie 在内），只把跳转地址换成仿 Casdoor 给的回调。测试改动：只改了夹具的登录方式，断言不变。
 - `pnpm test:oauth` 和 `demo/verify.mjs` 都要占 18080/18081，保养工单的走查占着，按主会话排期先不跑。
+
+## 实施 · 2026-12-06
+- `pnpm test:oauth`（owner「同意跑第 1 条」，主会话转达；再起一次 `mortise-adc-pg` 在 127.0.0.1:55472）：20 条过 19 条。验收 14 的「approval-decision-channel 验收 14: 复现 真 Casdoor 上访问令牌走不完公司登录」通过。没过的是已有用例「12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行一次」：它期望 `tools/list` 只有 `demo_read`、`demo_write`，实际多了 `mortise_approval_status`。这个工具是 write-entry（9f1f2f27）加的，`main`（170b448b）上已有，本分支对这个文件只有新增，判为既有问题，记进「以后再说」，这份不修。容器、卷和 18081 都清干净了。
+- `demo/verify.mjs` owner 没同意，这次不跑，留到下次跑演示时。
