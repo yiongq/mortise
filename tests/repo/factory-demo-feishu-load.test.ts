@@ -264,6 +264,16 @@ test("factory-demo-feishu-load 验收 1: dry-run 一行不写", async () => {
   }
   expect(total).toBe(429);
   expect(ran.out).toMatchObject({ command: "load", dry_run: true, result: "ok" });
+
+  // 表都已存在而且被改坏时，dry-run 照样一行不写，只报打算加删的条数
+  const loaded = await loadedFake();
+  corrupt(loaded);
+  const start = loaded.requests.length;
+  const again = await load(loaded, "--dry-run");
+  expect(again.code).toBe(0);
+  expect(writesSince(loaded, start)).toEqual([]);
+  expect(again.out.tables.assets).toMatchObject({ created: false, deleted: 2, added: 0 });
+  expect(again.out.tables.downtime_events).toMatchObject({ deleted: 1, added: 1 });
 });
 
 async function expectFreshLoad(blank: number): Promise<void> {
@@ -362,6 +372,13 @@ test("factory-demo-feishu-load 验收 4: 改坏的行恢复", async () => {
   const duplicated = fake.table("production_output").records[5]!;
   const removedPlan = fake.table("plan").records[3]!.fields.source_ref;
   corrupt(fake);
+  const copy = fake.table("production_output").records.at(-1)!;
+  expect(copy.fields.source_ref).toBe(duplicated.fields.source_ref);
+  // 让编号大的那条先被读到，看留下的是不是编号小的那条
+  const records = fake.table("production_output").records;
+  const [larger] = [duplicated, copy].sort((a, b) => (a.record_id < b.record_id ? 1 : -1));
+  records.splice(records.indexOf(larger!), 1);
+  records.unshift(larger!);
   const ran = await load(fake);
   expect(ran.code).toBe(0);
   expectAllEqualCsv(fake);
@@ -384,7 +401,11 @@ test("factory-demo-feishu-load 验收 4: 改坏的行恢复", async () => {
       const ref = record.fields.source_ref;
       const before = idsBefore.get(name)!.get(ref);
       if (ref === changedDowntime || ref === removedPlan) continue; // 改过的行、删掉又加回来的行
-      if (ref === duplicated.fields.source_ref) continue; // 复制的那一对留下一条，哪条都行
+      if (ref === duplicated.fields.source_ref) {
+        // 复制的那一对留下一条：值都相等时留 record_id 字典序最小的（第 4 节第 4 步）
+        expect(record.record_id).toBe([duplicated.record_id, copy.record_id].sort()[0]);
+        continue;
+      }
       expect(record.record_id, String(ref)).toBe(before);
     }
 });
@@ -396,42 +417,51 @@ async function withSkillAndOtherRow() {
     asset_id: "WB-03",
   });
   const other = fake.addRow("maintenance_work_orders", { asset_id: "WB-04" });
-  return { fake, skill, other };
+  // 出处只是长得像的行也是其它行；另放一个空行，看各子命令删不删它
+  const lookalikes = [
+    fake.addRow("maintenance_work_orders", { source_ref: "synthetic-notes/1" }),
+    fake.addRow("maintenance_work_orders", { source_ref: "mortise-x/1" }),
+  ];
+  const blank = fake.addRow("assets", {});
+  return { fake, skill, other, lookalikes, blank };
 }
+const ids = (fake: FakeBitable, table: string): string[] =>
+  fake.table(table).records.map((record) => record.record_id);
 
 test("factory-demo-feishu-load 验收 5: 不是脚本的行不碰", async () => {
   {
-    const { fake, skill, other } = await withSkillAndOtherRow();
+    const { fake, skill, other, lookalikes, blank } = await withSkillAndOtherRow();
     const start = fake.requests.length;
     const ran = await load(fake);
     expect(ran.code).toBe(14);
     expect(ran.out.tables.maintenance_work_orders.problem).toBe("other_rows");
-    const ids = fake.table("maintenance_work_orders").records.map((record) => record.record_id);
-    expect(ids).toContain(skill.record_id);
-    expect(ids).toContain(other.record_id);
+    for (const kept of [skill, other, ...lookalikes])
+      expect(ids(fake, "maintenance_work_orders")).toContain(kept.record_id);
     expectAllEqualCsv(fake);
-    expect(deletedIds(since(fake, start))).not.toContain(other.record_id);
+    expect(deletedIds(since(fake, start))).toEqual([blank.record_id]);
   }
   {
-    const { fake, skill, other } = await withSkillAndOtherRow();
+    const { fake, skill, other, lookalikes } = await withSkillAndOtherRow();
     const start = fake.requests.length;
     const ran = await clean(fake);
     expect(ran.code).toBe(0);
-    const ids = fake.table("maintenance_work_orders").records.map((record) => record.record_id);
-    expect(ids.sort()).toEqual([skill.record_id, other.record_id].sort());
+    expect(ids(fake, "maintenance_work_orders").sort()).toEqual(
+      [skill, other, ...lookalikes].map((record) => record.record_id).sort(),
+    );
     for (const name of NAMES.filter((item) => item !== "maintenance_work_orders"))
-      expect(fake.table(name).records).toEqual([]);
-    expect(deletedIds(since(fake, start))).not.toContain(other.record_id);
+      expect(fake.table(name).records).toEqual([]); // assets 的空行也删了
+    for (const kept of [other, ...lookalikes])
+      expect(deletedIds(since(fake, start))).not.toContain(kept.record_id);
   }
   {
-    const { fake, skill, other } = await withSkillAndOtherRow();
+    const { fake, skill, other, lookalikes, blank } = await withSkillAndOtherRow();
     const start = fake.requests.length;
     const ran = await clean(fake, "--rows", "skill");
     expect(ran.code).toBe(0);
-    const ids = fake.table("maintenance_work_orders").records.map((record) => record.record_id);
-    expect(ids).not.toContain(skill.record_id);
-    expect(ids).toContain(other.record_id);
-    expectAllEqualCsv(fake);
+    expect(ids(fake, "maintenance_work_orders")).not.toContain(skill.record_id);
+    for (const kept of [other, ...lookalikes])
+      expect(ids(fake, "maintenance_work_orders")).toContain(kept.record_id);
+    expect(ids(fake, "assets")).toContain(blank.record_id);
     expect(deletedIds(since(fake, start))).toEqual([skill.record_id]);
   }
 });
@@ -464,6 +494,15 @@ test("factory-demo-feishu-load 验收 6: clean 留表留编号", async () => {
   expectAllEqualCsv(fake);
   for (const name of NAMES) expect(fake.table(name).table_id).toBe(before.get(name)!.id);
   expect(kinds(since(fake, start), "create_table")).toEqual([]);
+
+  // 少一张表时 clean 照常清别的表
+  const partial = await loadedFake();
+  partial.removeTable("pm_plans");
+  const cleaned = await clean(partial);
+  expect(cleaned.code).toBe(0);
+  expect(cleaned.out.tables.pm_plans.table_id).toBeNull();
+  for (const name of NAMES.filter((item) => item !== "pm_plans"))
+    expect(partial.table(name).records).toEqual([]);
 });
 
 test("factory-demo-feishu-load 验收 7: 列对不上不写", async () => {
@@ -500,6 +539,9 @@ test("factory-demo-feishu-load 验收 7: 列对不上不写", async () => {
     expect(fake.writes(), problem).toEqual([]);
     expect(ran.out.tables[table].problem).toBe(problem);
     expect(ran.out.result).toBe("schema_mismatch");
+    const cleaned = await clean(fake);
+    expect(cleaned.code, problem).toBe(11);
+    expect(fake.writes(), problem).toEqual([]);
   }
 
   const fake = await loadedFake();
@@ -548,6 +590,7 @@ async function everyWriteFails(prepare: () => Promise<FakeBitable>): Promise<voi
     );
     const failed = await load(fake);
     expect(failed.code, `N=${n}`).not.toBe(0);
+    expectNoLeak(failed);
     fake.setFault(undefined);
     const again = await load(fake);
     expect(again.code, `N=${n}`).toBe(0);
@@ -616,12 +659,31 @@ test("factory-demo-feishu-load 验收 9: 重试、串行和请求上限", async 
     const { ran } = await withFault(() => failure(1254302));
     expect(ran.code).toBe(12);
   }
+  for (const busy of [() => failure(99991400), () => failure(1255040), () => failure(0, 429)]) {
+    const noCode = (): Response => new Response(JSON.stringify({ msg: MSG }), { status: 429 });
+    const answer = busy().status === 429 ? noCode : busy;
+    const { ran, count } = await withFault((n) => (n === 1 ? answer() : undefined));
+    expect(ran.code).toBe(0);
+    expect(count()).toBe(2);
+    expect(ran.sleeps).toEqual([1000]);
+  }
+  {
+    // 读不出 code、HTTP 又不是 429 或 5xx：不重发，退出码 13，msg 不进输出
+    const { ran, count } = await withFault(
+      () => new Response(JSON.stringify({ msg: MSG }), { status: 400 }),
+    );
+    expect(ran.code).toBe(13);
+    expect(count()).toBe(1);
+  }
   const fake = await loadedFake();
   const start = fake.requests.length;
   fake.setFault((request) =>
     request.kind === "search" && request.tableId === fake.table("plan").table_id
       ? new Response(
-          JSON.stringify({ code: 0, data: { items: [], has_more: true, page_token: "again" } }),
+          JSON.stringify({
+            code: 0,
+            data: { items: [], has_more: true, page_token: "again&page_size=1" },
+          }),
         )
       : undefined,
   );
@@ -629,7 +691,14 @@ test("factory-demo-feishu-load 验收 9: 重试、串行和请求上限", async 
   expect(ran.code).toBe(15);
   expect(ran.out.result).toBe("budget_exceeded");
   expect(ran.out.requests).toBeLessThanOrEqual(200);
-  expect(since(fake, start).length).toBeLessThanOrEqual(200);
+  expect(since(fake, start).length).toBe(200); // 正好发到上限才停
+  // page_token 编码后再拼进地址
+  const pages = kinds(since(fake, start), "search").filter((request) =>
+    request.url.includes("page_token"),
+  );
+  expect(pages.length).toBeGreaterThan(0);
+  for (const request of pages)
+    expect(new URL(request.url).searchParams.get("page_token")).toBe("again&page_size=1");
   expect(fake.maxInFlight()).toBe(1);
   expectNoLeak(ran);
 });
@@ -678,6 +747,7 @@ test("factory-demo-feishu-load 验收 10: 凭据只去两个地址", async () =>
       10,
     ],
     [["load", "--app-token", "abc/defghij"], ENV, 2],
+    [["load", "--app-token", `${APP_TOKEN}/../../im/v1/messages`], ENV, 2],
     [["load"], ENV, 2],
     [["upload", "--app-token", APP_TOKEN], ENV, 2],
   ];
@@ -703,6 +773,51 @@ test("factory-demo-feishu-load 验收 10: 凭据只去两个地址", async () =>
     const ran = await load(fake);
     expect(ran.code).toBe(13);
     expect(fake.requests.filter((request) => request.url.includes(".."))).toEqual([]);
+    expectNoLeak(ran);
+  }
+  // 开头像、后面带别的东西的编号，不管来自哪种应答，都不拼进地址
+  const badIds: [string, (fake: FakeBitable) => (request: FakeRequest) => Response | undefined][] =
+    [
+      [
+        "列出数据表的 table_id",
+        () => (request) =>
+          request.kind === "list_tables"
+            ? new Response(
+                JSON.stringify({
+                  code: 0,
+                  data: { items: [{ table_id: "tbl12345678/../../im", name: "plan" }] },
+                }),
+              )
+            : undefined,
+      ],
+      [
+        "建表应答的 table_id",
+        () => (request) =>
+          request.kind === "create_table"
+            ? new Response(JSON.stringify({ code: 0, data: { table_id: "tbl12345678/../../im" } }))
+            : undefined,
+      ],
+      [
+        "读行应答的 record_id",
+        (fake) => (request) =>
+          request.kind === "search" && request.tableId === fake.table("plan").table_id
+            ? new Response(
+                JSON.stringify({
+                  code: 0,
+                  data: { items: [{ record_id: "rec123456/../x", fields: {} }], has_more: false },
+                }),
+              )
+            : undefined,
+      ],
+    ];
+  for (const [why, fault] of badIds) {
+    const fake = why.startsWith("读行") ? await loadedFake() : newFake();
+    const start = fake.requests.length;
+    fake.setFault(fault(fake));
+    const ran = await load(fake);
+    expect(ran.code, why).toBe(13);
+    expect(since(fake, start).filter((request) => request.url.includes(".."))).toEqual([]);
+    expect(deletedIds(since(fake, start)), why).toEqual([]);
     expectNoLeak(ran);
   }
 });
@@ -750,15 +865,41 @@ test("factory-demo-feishu-load 验收 11: verify 走连接器", async () => {
     ["pm_plans", (fake) => void fake.addRow("pm_plans", { source_ref: "mortise/x" }), 0, undefined],
     ["pm_plans", (fake) => void fake.addRow("pm_plans", { source_ref: "x/1" }), 14, "other_rows"],
     ["pm_plans", (fake) => void fake.addRow("pm_plans", {}), 14, "blank_rows"],
+    [
+      "pm_plans",
+      (fake) => {
+        fake.addRow("pm_plans", {});
+        fake.addRow("pm_plans", { source_ref: "x/1" });
+      },
+      14,
+      "other_rows",
+    ],
     ["parts", (fake) => fake.removeTable("parts"), 14, "missing_table"],
+    [
+      "production_output",
+      (fake) =>
+        void fake.addRow("production_output", fake.table("production_output").records[0]!.fields),
+      14,
+      "rows_differ",
+    ],
+    [
+      "parts",
+      (fake) => void fake.addRow("parts", { site: "演示封测厂", source_ref: "synthetic/parts/99" }),
+      14,
+      "rows_differ",
+    ],
   ];
   for (const [table, change, code, problem] of cases) {
     const fake = await loadedFake();
+    const fakeFirstRef = fake.table("production_output").records[0]!.fields.source_ref;
     change(fake);
     const ran = await verify(fake);
     expect(ran.code, problem).toBe(code);
     expect(ran.out.tables[table].problem).toBe(problem);
-    if (problem === "rows_differ") expect(ran.out.tables[table].refs).toEqual(["synthetic/plan/7"]);
+    if (problem === "rows_differ" && table === "plan")
+      expect(ran.out.tables[table].refs).toEqual(["synthetic/plan/7"]);
+    if (problem === "rows_differ" && table === "production_output")
+      expect(ran.out.tables[table].refs).toEqual([fakeFirstRef]);
     if (code === 0) expect(ran.out.tables[table].rows.skill).toBe(1);
     expectNoLeak(ran);
   }
@@ -837,6 +978,21 @@ test("factory-demo-feishu-load 验收 12: config 生成本机配置", async () =
   ]);
   expect(refused.code).toBe(11);
   expect(existsSync(extraOut)).toBe(false);
+
+  fake.removeTable("plan");
+  const missingOut = join(directory, "missing.local.json");
+  const missing = await run(fake, [
+    "config",
+    "--app-token",
+    APP_TOKEN,
+    "--template",
+    template,
+    "--out",
+    missingOut,
+  ]);
+  expect(missing.code).toBe(11);
+  expect(missing.out.tables.plan.problem).toBe("missing_table");
+  expect(existsSync(missingOut)).toBe(false);
 });
 
 test("factory-demo-feishu-load 验收 13: 答案装不进去", async () => {
