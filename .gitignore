@@ -29,3 +29,4 @@ reports/
 
 # 本机的会话与工具配置
 .claude/
+*.tsbuildinfo

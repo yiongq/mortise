@@ -33,6 +33,7 @@ spec 怎么写、怎么改、怎么评审，见 docs/spec-driven-dev.md。各阶
 - 包管理器：pnpm 10.30.2（workspace）。运行时：Node 22.15 以上。
 - 目录布局：`packages/core`（治理核心）、`packages/server`（HTTP 与 MCP 入口）、`packages/connectors`（连接器）、`skill-packs/<包名>`（装进 AI 客户端的技能包，格式见 docs/features/morning-brief/spec.md「接口」第 1 节；脚本是 Python 标准库）；测试都在仓库根的 `tests/`，按包分目录（技能包的在 `tests/skill-packs/<包名>/`）。依赖方向：connectors 只能依赖 core，server 可以依赖 core 和 connectors，见 `config/workspace-layers.json`。
 - `demo-data/factory/` 是按半导体封测厂的样子生成的演示数据，`demo-data/factory-answers/` 是埋在里面的问题清单（不给技能看）。都由 `scripts/factory-demo-data/generate.ts` 生成，不手改；改了生成器就跑 `pnpm demo-data:factory` 重新生成并一起提交。这两个目录不进 oxfmt 的路径清单，格式化会把生成的 JSON 改掉。
+- 演示数据装进飞书用 `pnpm demo-data:feishu load|verify|clean|config --app-token <表格编号>`，要 `FEISHU_APP_ID`、`FEISHU_APP_SECRET` 两个环境变量；真表格的编号只在本机，不进仓库、日志和提交说明，步骤见 docs/ops/runbook.md「装演示数据」。每次真调飞书前先问 owner。
 - 说做完之前跑：`pnpm check`（格式检查、lint、类型检查、单元测试），再跑 `python3 .sdd/spec-check.py`。碰数据库的改动另跑 `pnpm test:pg`。提交钩子（lefthook）跑 spec-check 的暂存检查、格式检查、lint、类型检查和提交信息格式，不跑测试；新克隆要先跑一次 `pnpm exec lefthook install`，在 Claude 的沙箱里这条命令写不了 `.git/hooks`，要到沙箱外跑。CI（`.github/workflows/ci.yml`）在每个 PR 和推到 `main` 时跑全量：`checks`、`pg`、`spec-check`，最后汇总成 `ci-ok`。仓库在 2026-12-04 转成公开，`ci-ok` 已设成 `main` 的必需检查，不绿合不进去；管理员仍能绕过（没开 enforce admins），所以不许用 `gh pr merge --admin`。不许绕过钩子（`--no-verify`、`LEFTHOOK=0`）。
 - 推送攒成一批再推，中间状态用草稿 PR：同一个 PR 上新的一次运行会顶掉上一次，推得越勤越拿不到完整结果。仓库公开后 CI 分钟数不计费，攒批只是为了拿到完整结果。
 - spec 批了 ready，就请 owner 把只含文档的 spec PR 先合进 `main`，实现另开分支从 `main` 起；不要把实现叠在没合的 spec 分支上一直挂着，几份并行时一份合进去，其余的会一起冲突。

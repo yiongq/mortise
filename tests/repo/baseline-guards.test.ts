@@ -27,6 +27,7 @@ const TYPE_EXPORTS = [
   "FailedDeliveryReader",
   "FailedDeliveryView",
   "GovernanceOptions",
+  "OperationDeliver",
   "RbacConfig",
   "RetryPolicy",
   "RoleRule",
@@ -37,6 +38,8 @@ const TYPE_EXPORTS = [
   "WebSessionStore",
 ];
 const CONTRACT_TYPES = [
+  "ApprovalSync",
+  "ApprovalSyncMessage",
   "Connector",
   "DeliveryOutcome",
   "Governance",

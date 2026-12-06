@@ -20,5 +20,5 @@ export {
   type WebSessionStore,
 } from "./web-session.js";
 export { exportAudit, verifyAuditExport, type VerifyResult } from "./audit-export.js";
-export { createOutboxWorker, type RetryPolicy } from "./outbox.js";
+export { createOutboxWorker, type OperationDeliver, type RetryPolicy } from "./outbox.js";
 export { createAnchorer, type TimestampAuthority } from "./anchor.js";
