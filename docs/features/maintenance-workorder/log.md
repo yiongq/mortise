@@ -64,7 +64,7 @@
 - major `delivered` 不一定带 `record_id`（飞书判重复提交时回 `duplicate: true`，feishu-connector「接口」第 7 节）→ 第 5 节第 4 步和验收 14 补上。
 - 建议：拷贝件 `mortise_fetch.py` 列进 README「新写的文件」；`write-protocol.md` 源头放包的 `shared/`；排序、空工单号、被抹掉的列可缺写清；验收 9 日期写法照晨报；decisions「结构化记录」的理由更新。
 
-## 实现评审 · 2026-12-06 · 审过 c7a6ffd
+## 评审 · 2026-12-06 · 审过 c7a6ffd
 范围：分支 `maintenance-workorder-impl` 的 `facts.py`、`draft.py`、技能四个说明文件、`shared/write-protocol.md` 和两份测试。新上下文 Opus 只读评审，临时改脚本跑测试验突变。0 blocker、3 major、若干建议，全部处置：
 - major 看不到设备表或品牌被抹掉时，`note_groups` 的 `template` 全为假，模板备注会被当证据 → 缺品牌时整组为空、value 为 null；补用例（删设备表、抹掉 make）。
 - major 验收 4 测不出把本机算进同型号 → 补 `WB-03` 的同型号不含本机的断言。
