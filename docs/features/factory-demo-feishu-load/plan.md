@@ -1,9 +1,9 @@
 # factory-demo-feishu-load · plan
 
 ## 当前 / 需要你
-当前：步骤 1 到 11 做完。走查五条命令（`load --dry-run`、`load`、`verify`、再 `load`、`config` 加 `systems-check`）对真表格都跑过，退出码全 0，第二次 `load` 零写入，记录在 log.md「走查 · 2026-12-06」。只剩 owner 验收。
+当前：步骤 1 到 11 做完，走查和人工抽查都通过（log.md「走查」「人工抽查」）。main（含 feishu-approval）已合进分支，冲突在 runbook，两边都留。只剩 owner 验收。
 需要你（都经主会话转达）：
-1. 打开表格按抽查清单看一遍（验收 15 人工那一半），然后决定改不改 Status。
+1. 点名这份 spec 说一句改 implemented 的原话。
 2. 想清掉「Table」（5 行空行）和 `zz_probe`（0 行）的话在飞书里手删；留着不碍事，脚本不碰清单外的表。
 
 ## 步骤
