@@ -501,3 +501,5 @@ const SELECT_COLUMNS: Record<string, string[]> = { maintenance_work_orders: ["ty
 ```
 首跑：绿（skill-packs 绿，全量绿）——存活
 复打：2ec8310 上红（breakdown-diagnosis-write.test「maintenance-workorder 验收 9: 样例配置、六个工具、技术员能查、主管不能写」 失败）
+owner 回复：第2节那次修订真 · 「maintenance-workorder 第 2 节改占位符，同意」
+单点核对：d3064d7 · spec 修订记录补 owner 点名原话、plan 需要你 · 通过
