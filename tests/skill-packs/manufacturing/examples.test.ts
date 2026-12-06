@@ -162,17 +162,26 @@ test("maintenance-workorder 验收 9: 样例里工单表的写入设置、techni
 // approval-decision-channel：调用者令牌租户只能在飞书里批，演示配置要带飞书审批，名单里有主管，
 // 建工单的工具不进 pageOnly（进了没处批，serve 起不来）。
 test("approval-decision-channel: 演示配置带飞书审批，主管在名单里，建工单不进 pageOnly", () => {
-  const approval = (
-    JSON.parse(readFileSync(systemsExampleFile, "utf8")) as {
-      feishuApproval?: {
-        approvers: { tenant: string; roles: Record<string, string> }[];
-        pageOnly?: { tool: string }[];
-      };
-    }
-  ).feishuApproval;
+  const example = JSON.parse(readFileSync(systemsExampleFile, "utf8")) as {
+    systems: {
+      connector: string;
+      settings: { tenantId: string };
+      rbac: { roles: Record<string, { approver?: boolean }> };
+    }[];
+    feishuApproval?: {
+      approvers: { tenant: string; roles: Record<string, string> }[];
+      pageOnly?: { tool: string }[];
+    };
+  };
+  const approval = example.feishuApproval;
   expect(approval).toBeDefined();
+  const feishu = example.systems.find(
+    (s) => s.connector === "feishu" && s.settings.tenantId === "factory-demo",
+  )!;
   expect(
-    approval!.approvers.some((a) => a.tenant === "factory-demo" && a.roles.feishu === "supervisor"),
+    approval!.approvers.some(
+      (a) => a.tenant === "factory-demo" && feishu.rbac.roles[a.roles.feishu!]?.approver === true,
+    ),
   ).toBe(true);
   expect((approval!.pageOnly ?? []).map((entry) => entry.tool)).not.toContain(
     "feishu_maintenance_work_orders_create",
