@@ -50,7 +50,7 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 
 **飞书审批（配了才有）。** 待批单建出来的同一个事务里写 `approval_sync.open`、每个审批人一条 `notify`、一条推迟到过期加 60 秒的 `expire`；决定的事务里写 `result`。后台进程把它们同步成飞书「审批」里的待办和审批机器人卡片。审批人在飞书里按同意或拒绝，飞书回调 Mortise，照审批页的规矩决定。
 
-对外的入口：`POST /api/v1/tools/{tool}`、`/mcp`、两份 OpenAPI 文档（`/api/openapi-3.1.json`、`/api/openapi-3.0.json`）、审批接口和网页（`/approvals`、`/login`）、健康检查（`/health/live`、`/health/ready`）、飞书审批回调（`/feishu/approval/callback`，配了 `feishuApproval` 才有）。
+对外的入口：`POST /api/v1/tools/{tool}`、`/mcp`、两份 OpenAPI 文档（`/api/openapi-3.1.json`、`/api/openapi-3.0.json`）、审批单的只读接口（`GET /api/v1/approvals/{id}`）和审批网页（`/approvals`、`/login`；批准和拒绝只在公司账号登录的会话里）、健康检查（`/health/live`、`/health/ready`）、飞书审批回调（`/feishu/approval/callback`，配了 `feishuApproval` 才有）。
 
 ## 信任边界
 - 调用方到服务入口：请求里的一切都不可信，包括经 AI 转述的内容。入口验明身份，参数按工具的模式严格校验。
@@ -58,6 +58,7 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 - 连接器到外部系统：连接器自己守四件事：调用者的租户对不对、输入格式、请求发到哪、结果里放什么。外部系统的应答当不可信的数据处理，它写的文字不带给调用方。
 - 连接器的密钥只走环境变量，不进系统配置文件、结果、报错和日志；访问令牌只在内存里。能读进程环境变量或内存的人不防。
 - 有权改系统配置文件的人可信：他能决定接哪些表、谁能用哪些工具。
+- 审批决定只从输过密码的公司账号会话（Casdoor 交互登录，身份令牌带新鲜的 `auth_time`）和飞书回调进来，工具凭证（平台凭证、调用者令牌、服务账号、OAuth 访问令牌）一律当作 AI 拿得到：没有决定审批的 REST 接口和 MCP 工具，令牌登录的审批页会话只读。能操作审批人已登录浏览器或飞书客户端的 AI 不防（approval-decision-channel spec「防谁和怎么定级」）。
 - 飞书 → 回调入口：请求不可信，能访问这个地址的人都算。过四道：`readCallback`（64 KiB、解密、口令、格式）、任务签名（密钥 `FEISHU_APPROVAL_CONTEXT_KEY` 只在 Mortise）、名单、`decide`。签名验过之前的报错都是同一句。拿到某条任务 `action_context` 的人能对那一张单任选同意或拒绝，这是接受的剩余风险（feishu-approval spec「防谁和怎么定级」）。
 - 查询条件是原样发给外部系统的，行规则和抹字段在结果回来后才做；所以哪些列能当条件由设置标明，要抹掉的列不能标。
 
@@ -109,3 +110,4 @@ PostgreSQL：每租户一条审计链 ──► 锚定 ──► connectors ─�
 - 2026-12-04 · 模块和边界、技术栈 · 提交钩子和 CI 补回：依赖方向检查改成自动跑，技术栈表加 lefthook 和 GitHub Actions 两行 · restore-hooks-ci
 - 2026-12-05 · 给你看的一页、模块和边界、信任边界（新增）、技术栈 · 加了飞书多维表格连接器；第一次有连接器自己守的边界，所以写出信任边界一节 · feishu-connector
 - 2026-12-06 · 模块和边界、数据流、信任边界、技术栈 · 加了飞书审批同步和回调入口 · feishu-approval
+- 2026-12-06 · 数据流、信任边界 · 去掉决定审批的 REST 接口，令牌登录的审批页只读，审批决定只从公司账号会话和飞书回调进来 · approval-decision-channel
