@@ -148,6 +148,18 @@ function figsOf(html: string): Fig[] {
   return figs;
 }
 const UNKNOWN_WORDS = ["算不出", "还在停"];
+
+type Bar = { id: string; width: string };
+/** 页面里的条形：带 data-bar 的空 div，宽度写在 style 里。页面上别处没有 style 属性。 */
+function barsOf(html: string): Bar[] {
+  const bars = [
+    ...html.matchAll(/<div class="bar-fill" data-bar="([^"]*)" style="width:([\d.]+)%"><\/div>/g),
+  ].map((m) => ({ id: unescapeHtml(m[1]!), width: m[2]! }));
+  expect(bars.length, "每根条都是这个样子").toBe(html.split("data-bar=").length - 1);
+  return bars;
+}
+const itemsOf = (html: string, cls: string): string[] =>
+  [...html.matchAll(new RegExp(`<li class="${cls}">([\\s\\S]*?)</li>`, "g"))].map((m) => m[1]!);
 /** 页面上的一个数按它显示的精度换回去，等不等于 figures.csv 的值。 */
 function expectShownEquals(fig: Fig, value: string | undefined): void {
   if (value === undefined) throw new Error(`figures.csv 里没有 ${fig.id}`);
@@ -254,10 +266,79 @@ describe("晨报渲染脚本", () => {
         attrs.includes("data-fig=") || /class="[^"]*\bid\b[^"]*"/.test(attrs),
         `数值格 <td${attrs}> 要么带 data-fig，要么是标识`,
       ).toBe(true);
+    // 条形：宽度就是 figures.csv 里那一行的值，超过 100 的画满
+    const bars = barsOf(html);
+    expect(bars.length).toBeGreaterThanOrEqual(10);
+    expect(html.split("style=").length - 1, "只有条形带 style").toBe(bars.length);
+    for (const bar of bars) {
+      const value = Number(figures.get(bar.id));
+      expect(Number.isFinite(value), `${bar.id} 的值是个数`).toBe(true);
+      expect(Number(bar.width), bar.id).toBe(Math.min(value, 100));
+    }
+    const parts = Object.keys(
+      JSON.parse(readFileSync(join(out, "pulse_model.json"), "utf8")).today.parts,
+    );
+    const partBars = itemsOf(panel(html, "产量对计划"), "bar-row");
+    expect(partBars).toHaveLength(parts.length);
+    let empty = 0;
+    parts.forEach((part, i) => {
+      const id = `out.${DAY}.${part}.completion_pct`;
+      expect(readingOf(partBars[i]!)).toContain(part);
+      expect(figsOf(partBars[i]!).map((f) => f.id)).toEqual([id]);
+      if (figures.get(id) === NOT_COMPUTABLE) {
+        empty++;
+        expect(partBars[i]).toContain('<div class="bar bar--unknown"></div>');
+        expect(barsOf(partBars[i]!)).toEqual([]);
+      } else expect(barsOf(partBars[i]!).map((b) => b.id)).toEqual([id]);
+    });
+    expect(empty, "单位冲突的料号是虚线空条").toBeGreaterThan(0);
+    const ranks = [
+      ...panel(html, "停机").matchAll(/<div class="rank-block">([\s\S]*?)<\/ol>/g),
+    ].map((m) => itemsOf(m[1]!, "rank-row"));
+    expect(ranks).toHaveLength(4);
+    ranks.forEach((rows, i) => {
+      expect(rows.length).toBeGreaterThan(0);
+      const rowBars = rows.map((r) => barsOf(r));
+      for (const b of rowBars) expect(b).toHaveLength(1);
+      expect(rowBars[0]![0]!.width, "第一名的条是 100%").toBe("100.0");
+      const suffix = i % 2 === 0 ? "minutes" : "events";
+      for (const [n, r] of rows.entries()) {
+        expect(rowBars[n]![0]!.id).toMatch(new RegExp(`^dt\\..+\\.${suffix}_bar_pct$`));
+        // 这份排名按的那个数在前，另一个数在后
+        const figs = figsOf(r).map((f) => f.id.split(".").at(-1));
+        expect(figs).toEqual(i % 2 === 0 ? ["minutes", "events"] : ["events", "minutes"]);
+        expect(rowBars[n]![0]!.id).toBe(`${figsOf(r)[0]!.id}_bar_pct`);
+      }
+    });
+
     // 标了「标识」的数值格里只有日期、时刻、区间、名次或占位，不是量
     const idCell = /<td class="num id">([^<]*)<\/td>/g;
     const idText = /^(—|看不到|\d{1,3}|\d{4}-\d{2}-\d{2}(?: 到 \d{4}-\d{2}-\d{2})?)$/;
     for (const m of html.matchAll(idCell)) expect(unescapeHtml(m[1]!), "标识格").toMatch(idText);
+  });
+
+  test("skill-output-alignment 验收 2: 完成率超过 100 的条画满，数照写", () => {
+    const dir = tempDir("over");
+    for (const name of COMPUTED) cpSync(join(out, name), join(dir, name));
+    const id = [...figures.keys()].find(
+      (k) =>
+        k.startsWith(`out.${DAY}.`) &&
+        k.endsWith(".completion_pct") &&
+        Number.isFinite(Number(figures.get(k))),
+    )!;
+    const lines = readFileSync(join(dir, "figures.csv"), "utf8").split("\n");
+    const at = lines.findIndex((l) => l.startsWith(`${id},`));
+    const cells = parseCsv(`${lines[at]!}\n`)[0]!;
+    cells[2] = "130.5";
+    lines[at] = cells.map(csvCell).join(",");
+    writeFileSync(join(dir, "figures.csv"), lines.join("\n"));
+    const page = renderOk(dir).html;
+    expect(barsOf(page).filter((b) => b.id === id)).toEqual([{ id, width: "100" }]);
+    expect(
+      figsOf(page)
+        .filter((f) => f.id === id)
+        .map((f) => f.text),
+    ).toContain("130.5%");
   });
 
   test("skill-output-alignment 验收 3: 7 个埋点都在页面上", () => {
@@ -320,7 +401,7 @@ describe("晨报渲染脚本", () => {
   });
 
   test("skill-output-alignment 验收 4: 面板齐、顺序对，算不出的写明，页面是中文", () => {
-    expect(panelsOf(html).map((p) => p.title.replace(/（.*$/, ""))).toEqual(PANELS);
+    expect(panelsOf(html).map((p) => p.title.replace(/\s*\d+ 条$/, ""))).toEqual(PANELS);
     const head = html.indexOf("<header");
     const foot = html.indexOf("<footer");
     const firstPanel = html.indexOf('<section class="panel"');
@@ -338,6 +419,29 @@ describe("晨报渲染脚本", () => {
       "08:00 起",
     ])
       expect(header).toContain(word);
+
+    // 页头里的要点数字：五块，顺序固定，每个数都带 data-fig
+    const headerHtml = /<header[\s\S]*?<\/header>/.exec(html)![0];
+    const tiles = [...headerHtml.matchAll(/<div class="tile tile--(\w+)">([\s\S]*?)<\/div>/g)];
+    const decideCount = figures.get("decide.count")!;
+    expect(Number(decideCount)).toBeGreaterThan(0);
+    expect(tiles.map((t) => [t[1], readingOf(t[2]!).replaceAll(" ", "")])).toEqual([
+      ["critical", "还停着1台"],
+      ["neutral", `生产日停机${figures.get(`dt.${DAY}.minutes`)}分钟·3次`],
+      ["warn", "拖期1张"],
+      ["warn", `要拍板${decideCount}条`],
+      ["neutral", "数据问题3条"],
+    ]);
+    expect(tiles.map((t) => figsOf(t[2]!).map((f) => f.id))).toEqual([
+      ["dt.window.ongoing"],
+      [`dt.${DAY}.minutes`, `dt.${DAY}.events`],
+      ["exc.late"],
+      ["decide.count"],
+      ["problems.count"],
+    ]);
+    expect(looseNumbers(headerHtml)).toEqual([]);
+    // 「还停着的机台」是告警条
+    expect(html).toMatch(/<section class="panel" data-tone="critical">\s*<h2>还停着的机台/);
 
     const sourceRows = firstTableRows(panel(html, "数据来源和缺口"));
     expect(sourceRows).toHaveLength(8);
@@ -405,7 +509,7 @@ describe("晨报渲染脚本", () => {
 
     const problems = panel(html, "数据问题");
     const heading = /<h2[^>]*>([\s\S]*?)<\/h2>/.exec(problems)![1]!;
-    expect(readingOf(heading).replaceAll(" ", "")).toBe("数据问题（3条）");
+    expect(readingOf(heading).replaceAll(" ", "")).toBe("数据问题3条");
     expect(figsOf(heading)).toEqual([{ id: "problems.count", text: "3" }]);
     expect(firstTableRows(problems)).toHaveLength(3);
     expect(readingOf(problems)).toContain("查过，没问题");
