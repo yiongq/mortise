@@ -131,3 +131,9 @@ owner 真跑保养工单后看不懂回复，点名同意加三处（原话见 d
 - [建议] spec 有三句没跟上（`draft` 多的是两个字段不是一个；第 6 节开头没把第 5 条算进去） · 不修：只是措辞，和上一条一起在合并前补
 - [建议] 协议里多一个半角空格；「可读子集」那条规矩可以补一句核对码等于防重值前 8 位 · 不修：第 7 段已经写了，收尾时顺手改
 单点核对：ad4917cc · 原评审看了 maintenance-workorder 页头只多一行 `Changed by: skill-output-alignment（§3. 流程和两个脚本）`、正文没动，这份的 Changes 页头加 §3、「跟着变的」加一行、三句对齐，写的键和脚本实际输出一致，没有放宽要求；owner 原话「同意，加标注」（回答「同意在 maintenance-workorder 的页头加这一行标注吗？」，2026-12-07，经主会话转达） · 通过
+
+## 实施 · 2026-12-07 · 合进 main（yiongq/mortise#23 之后）
+`git merge origin/main`（0f11ed31），没有 rebase。两处冲突，两边的内容都留下：
+- `docs/features/maintenance-workorder/spec.md` 页头：#23 加的 `Changed by: approval-decision-channel（…）` 和这份加的 `Changed by: skill-output-alignment（§3. 流程和两个脚本）` 各占一行，都留。
+- 保养工单 `SKILL.md`「第 4 步：提交和审批」：第一句取 #23 的「请主管在飞书审批里批」；第二句取这份的「写一份新的记录文件、给出路径」，并把「草稿在三处一致」换成 spec「接口」第 6 节第 3 条的说法（评审在 179abfc1 那一轮建议的原话），plan 的 Open 第 4 条改成已定。
+两份 `write-protocol.md` 自动合并，仍逐字节相同，#23 的「审批链接打开的页面只能看、批要在飞书里点」和这份的可读草稿加核对码、「已在飞书…表新增一行」都在。合并后 `pnpm check`：86 个文件、1227 个测试全过；`spec-check` 拦 0 条。冲突的解法没有取舍，没另请评审单点核对。
