@@ -14,14 +14,14 @@
   - [x] 2.1 对照晨报 spec「接口」第 1 到 3 节和它的验收，改这份的「接口」、规矩、验收、决策，复审处置
   - [x] 2.2 owner 回 D5（选 A，2026-12-06），验收 11 到 16 照人工跑写
   - [x] 2.3 owner 批 ready（2026-12-06「maintenance-workorder 改 ready」）
-- [ ] 3. 等「演示数据装进飞书」那份做完（它要满足「接口」第 2 节对 `maintenance_work_orders` 的要求），跑探针 P1，结果填进 evidence.md。每次真调飞书前先问 owner
+- [x] 3. 等「演示数据装进飞书」那份做完（它要满足「接口」第 2 节对 `maintenance_work_orders` 的要求），跑探针 P1，结果填进 evidence.md。每次真调飞书前先问 owner
 - [x] 4. 技能文件
   - [x] 4.1 改编 `SKILL.md`、`reference/evidence-sources.md`、`reference/computed-figures.md`、`shared/write-protocol.md`（拷进 `reference/`），加出处行；验收 2（出处行部分）、3 的测试
   - [x] 4.2 晨报实现合进 main 后：拷 `mortise_fetch.py`，`NOTICE` 补五行（`- ` 开头，放在「改编自 Anthropic 的 Claude for Manufacturing」那段下面），README 加 breakdown-diagnosis 的三级标题一节，列六个工具；补齐验收 1、2 的测试；处置第 2 轮复审留下的三条建议（非 UTF-8 用例、逐列安全匹配用例、`write-protocol.md` 和 spec 修订里错误类别的措辞）；重拉上游核对提交号（E1 的重核）
 - [x] 5. 两个脚本 `facts.py`、`draft.py`。先写验收 4 到 8 的测试，看它红再写
-- [ ] 6. 配置样例：先写验收 9、10 的测试（真核心 + 假飞书），再把表、角色、集成加进 `examples/`。之后问 owner 的时间跑探针 P2
+- [x] 6. 配置样例：先写验收 9、10 的测试（真核心 + 假飞书），再把表、角色、集成加进 `examples/`。之后问 owner 的时间跑探针 P2
   - [x] 6.1 `examples/` 加 `pm_plans` 表、工单表的写入设置（`writable`、必填、`type`/`status` 单选）、`technician` 角色、`breakdown-diagnosis` 集成；验收 9、10 的测试
-  - [ ] 6.2 探针 P2（真调飞书，先问 owner），等第 3 步
+  - [x] 6.2 探针 P2（真调飞书，先问 owner），等第 3 步
 - [x] 7. 真模型的验收：照 D5（人工跑）跑验收 11 到 16，结果逐条记进 log.md
 - [ ] 8. 同一个 PR 里更新文档：overview「给你看的一页」里「还没有的：行业技能包」改成写现状；总参考「当前阶段的 spec」加这一行要等 PR yiongq/mortise#11 合了再看还要不要补；factory-demo-data 的两条开放问题（保养周期单位、写回哪张表）在这份 decisions.md 里已回答，挪进「以后再说」时写明已定；重新生成 `docs/README.md`
 - [ ] 9. 跑 `pnpm check` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审，按细则分类处置，突变编号补进验收矩阵
