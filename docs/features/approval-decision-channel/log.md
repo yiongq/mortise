@@ -130,3 +130,17 @@
 - 测试改动：tests/server/oauth-mcp.pg.test.ts · B 的审批人决定不了 A 的单 · JSON 决定路由去掉了，期望从 401 改 404；经核心的断言不变
 - 测试改动：tests/server/web-routes.pg.test.ts · 03 验收 9、03 验收 10 · 令牌会话批不了，改用公司账号会话（并发那段两个夹具都用 `companyWebFixture`）；断言不变
 - 测试改动：tests/browser/security.spec.ts、workflow.spec.ts · 要看决定表单或批单的用例 · 改用 `companyLogin`，单子由公司租户的服务账号发起，状态和审计导出按公司租户查；断言不变
+
+## 评审 · 2026-12-06 · 审过 acc604d7
+结论：通过    评审：独立评审子 agent（Claude Opus 5.5，新上下文，没看过作者对话），范围 170b448b..acc604d7
+突变：M1 `canDecide` 恒为 true · web-routes.ts → createWebRoutes · 杀死（验收 5、6）；M2 删提交入口的 403 · 同上 · 杀死（验收 6）；M3 `canDecide` 挪到单号、决定校验之后 · 同上 · 杀死（验收 6）；M4 签表单的条件去掉 `!readOnly` · 同上 · 杀死（验收 5）；M5 去掉只读提示 · 同上 · 杀死（验收 5）；M6 `via === companyResource` 改 `via !== undefined` · 同上 · 杀死（验收 5、6）；M7 `companyResource` 不看 `oidc` · 同上 · 存活，等价（没有网页登录组织时 `web-auth.ts` → `oauthSource` 返回 undefined，建不出这种会话）；M8 去掉 auth_time 检查 · token.ts → verifyOAuthIdToken · 杀死（验收 13）；M9 误差 30→300 · 同上 · 杀死（验收 13）；M10 去下界 · 同上 · 杀死；M11 去上界 · 同上 · 杀死；M12 `<= 0` 改 `< 0` · 同上 · 存活，等价（0 被下界拦住）；M13 去 `Number.isSafeInteger` · 同上 · 杀死；M14 下界用 now · 同上 · 杀死；M15 `startedAt` 改 `login.exp` · web-oidc.ts → createWebOidc · 杀死（验收 13、8，oauth-web 12 验收 15）；M16 上界 `>` 改 `>=` · token.ts · 杀死；M17 加回 REST 决定路由 · http.ts → createHttpApp · 杀死（验收 1、2、3、11，http.test 02 验收 9）；M18 只加回日志标签 · http.ts → route · 杀死（验收 1、2、3）；M19 去掉 pageOnly 的 throw · cli/serve.ts → startServe · 杀死（验收 16）；M20 去掉系统对不上就跳过 · cli/serve.ts → pageOnlyProblems · 杀死；M21 去掉 OAuth 组织一支 · 同上 · 杀死；M22 `some` 改 `every` · 同上 · 杀死；M23 公司租户改成全部 OAuth 组织 · 同上 · 杀死；M24 序号 `index + 1` · 同上 · 杀死；M25 提前返回条件改 `<= 1` · 同上 · 杀死；M26 push 后加 return · 同上 · 存活，等价（评审构造错，return 在回调末行）；M27 报出第一条就停 · 同上 · 杀死；M28 `readOnly` 不排除自己发起的单 · web-routes.ts → createWebRoutes · 杀死（验收 5）。`approve-as-operator.mjs`、验收 7、验收 14 只有 Docker 门禁能跑，没做突变。
+发现：
+- [建议] 验收 8 里过期、没审批权两种只断言页面，没用公司会话提交一次断言核心照旧拒；request-isolation 删掉的过期 409 没改成公司会话再测 · 证据：无（提交入口原样把调用者交给 `decide`） · 处置：不修，记进总参考「以后再说」；过期规则由 `tests/core/approvals*.test.ts` 守
+- [建议] 验收 11 后半写「不配任何连接器工具时」，测试是集成配了工具、服务账号角色没有工具权限，结论相同 · 证据：`tests/server/approval-decision-channel.test.ts` 验收 11 用的 `raw()` · 处置：不修，记进「以后再说」
+- [建议] `smoke.mjs` 新的批准步骤没有自动测试 · 证据：覆盖缺口，demo.pg 直接起脚本 · 处置：不修，记进「以后再说」；`demo/verify.mjs` 要占 18080，等保养工单走查结束、owner 同意后真跑一次
+既有问题：无
+
+## 实施 · 2026-12-06
+- 真库门禁（owner 同意「同意起数据库」「同意改用 55472」，主会话转达）：colima 起一次性 Postgres `mortise-adc-pg`。55433 被别的容器 `biz-03-pg-w1` 占着，第一次没绑上端口、一条没跑，删掉后改用 55472。`pnpm test:pg` 26 个文件 124 条全过；`pnpm test:browser` 9 条全过；容器已删。
+- 浏览器门禁第一次跑 6 条红：Playwright 不对重定向那一跳调路由处理，授权页没人接，导航失败。`tests/browser/helpers.ts` → `companyLogin` 改成拦起始请求：照常发给真服务，应答原样交给浏览器（登录 Cookie 在内），只把跳转地址换成仿 Casdoor 给的回调。测试改动：只改了夹具的登录方式，断言不变。
+- `pnpm test:oauth` 和 `demo/verify.mjs` 都要占 18080/18081，保养工单的走查占着，按主会话排期先不跑。

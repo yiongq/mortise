@@ -64,9 +64,11 @@ export async function login(
 }
 
 /**
- * The whole company login (approval-decision-channel): the authorization request is answered by
- * the fake Casdoor in place of the real page, so the browser goes on to the callback with its own
- * login Cookie and lands on `returnTo` with a session that may decide.
+ * The whole company login (approval-decision-channel) in the browser. The start request goes to
+ * the real server; its answer reaches the browser as sent (login Cookie included), except that the
+ * redirect points straight at the callback the fake Casdoor gives for that authorization request,
+ * since nothing serves the authorization page. The browser then follows the callback with its own
+ * Cookie and lands on `returnTo` with a session that may decide.
  */
 export async function companyLogin(
   page: Page,
@@ -74,14 +76,24 @@ export async function companyLogin(
   returnTo = "/approvals",
   sub = "synthetic-company-reviewer",
 ) {
-  const pattern = `${harness.authorizationEndpoint}?**`;
-  await page.route(pattern, (route) => {
-    const { callback } = harness.authorize(route.request().url(), {
+  const isStart = (url: URL) =>
+    url.origin === harness.origin && url.pathname === "/login/oidc/start";
+  let authorized = false;
+  await page.route(isStart, async (route) => {
+    const start = await route.fetch({ maxRedirects: 0 });
+    const location = start.headers()["location"] ?? "";
+    if (start.status() !== 303 || !location.startsWith(`${harness.authorizationEndpoint}?`))
+      return route.fulfill({ response: start });
+    const { callback } = harness.authorize(location, {
       organization: harness.organization,
       sub,
       roles: [{ owner: harness.organization, name: "approver" }],
     });
-    return route.fulfill({ status: 302, headers: { location: `${harness.origin}${callback}` } });
+    authorized = true;
+    return route.fulfill({
+      response: start,
+      headers: { ...start.headers(), location: `${harness.origin}${callback}` },
+    });
   });
   try {
     const callback = page.waitForResponse(
@@ -90,13 +102,14 @@ export async function companyLogin(
     // Public: the organization and where to land, nothing that authenticates.
     const path = `/login/oidc/start?${new URLSearchParams({ org: harness.organization, returnTo })}`;
     await page.goto(`${harness.origin}${path}`);
+    expect(authorized).toBe(true);
     const response = await callback;
     expect(response.status()).toBe(303);
     expect(response.headers()["location"]).toBe(returnTo);
     await page.waitForURL(`${harness.origin}${returnTo}`);
     return response;
   } finally {
-    await page.unroute(pattern);
+    await page.unroute(isStart);
   }
 }
 
