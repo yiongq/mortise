@@ -165,7 +165,7 @@ class Page:
 
     def tile(self, label, body, alert=None, fid=None):
         """要点数字的一块；alert 是有事时的语义色，fid 那一行不是 0 才算有事。"""
-        tone = alert if alert and self.value(fid) not in (None, "0") else "neutral"
+        tone = alert if alert and fid and self.value(fid) not in (None, "0") else "neutral"
         return '<div class="tile tile--%s"><span class="tile-label">%s</span><span class="tile-figure">%s</span></div>' % (
             tone, label, body)
 
