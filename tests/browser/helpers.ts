@@ -87,9 +87,9 @@ export async function companyLogin(
     const callback = page.waitForResponse(
       (r) => new URL(r.url()).pathname === "/login/oidc/callback",
     );
-    await page.goto(
-      `${harness.origin}/login/oidc/start?${new URLSearchParams({ org: harness.organization, returnTo })}`,
-    );
+    // Public: the organization and where to land, nothing that authenticates.
+    const path = `/login/oidc/start?${new URLSearchParams({ org: harness.organization, returnTo })}`;
+    await page.goto(`${harness.origin}${path}`);
     const response = await callback;
     expect(response.status()).toBe(303);
     expect(response.headers()["location"]).toBe(returnTo);
