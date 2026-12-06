@@ -182,3 +182,4 @@
 - d3e96a4f 的 CI `pg` 红在 `tests/skill-packs/manufacturing/fetch.pg.test.ts`：`createRuntimeSystems` 报 `configuration rejected: missing_env FEISHU_APPROVAL_CALLBACK_TOKEN`。根因是本分支 97e955c7 给 `examples/systems.json` 加了 `feishuApproval`，这个测试一直读示例配置，环境变量只给了 `FEISHU_APP_SECRET`；那次改完我只跑了 `pnpm check`，没重跑 `test:pg`，所以本机没发现。不经数据库复现：同一份示例配置，旧环境变量报同样的错，补上三把占位值后能加载。
 - 修法：测试里补三把占位值（和 `examples.test.ts` 相同）。没把示例配置的 `feishuApproval` 从测试里去掉：这个测试就是要端到端读真的示例配置，配了飞书审批时 serve 要这三把值是对的；serve 的启动校验没动。
 - 测试改动：tests/skill-packs/manufacturing/fetch.pg.test.ts · beforeAll 的 `createRuntimeSystems` · 示例配置加了飞书审批后加载器要三个环境变量，补占位值；只加不删，断言不变。
+单点核对：489e24bb · 原评审看了 fetch.pg.test.ts 的 beforeAll 只补三把飞书审批占位环境变量、断言不变、serve 校验没动，以及 log 的测试改动行 · 通过
