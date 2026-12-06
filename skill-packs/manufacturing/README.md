@@ -29,11 +29,12 @@
 - 一个 Mortise 服务，集成里开了上面的工具，**不配服务账号**：只带平台凭证、不带调用者令牌的请求一律拒绝，否则拿到平台凭证的人不带令牌就能用服务账号的权限。演示配置见 [examples/](examples/)。
 - 三个环境变量，在启动客户端之前设好：
 
-| 变量                     | 是什么                                                                                     |
-| ------------------------ | ------------------------------------------------------------------------------------------ |
-| `MORTISE_URL`            | Mortise 地址，`https://` 开头；只有本机（`localhost`、`127.0.0.1`、`[::1]`）允许 `http://` |
-| `MORTISE_PLATFORM_TOKEN` | 集成的平台凭证                                                                             |
-| `MORTISE_ACTOR_TOKEN`    | 你本人的调用者令牌，最长 1 小时有效，过期要重签、重启客户端                                |
+| 变量                     | 是什么                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `MORTISE_URL`            | Mortise 地址，只写到主机和端口（不带路径），`https://` 开头；只有本机（`localhost`、`127.0.0.1`、`[::1]`）允许 `http://` |
+| `MORTISE_PLATFORM_TOKEN` | 集成的平台凭证                                                                                                           |
+| `MORTISE_ACTOR_TOKEN`    | 你本人的调用者令牌，最长 1 小时有效，过期要重签、重启客户端                                                              |
+| `MORTISE_TOOL_PREFIX`    | 可选，工具名前缀，默认 `feishu_`                                                                                         |
 
 凭据只放环境变量，不写进任何文件。
 
@@ -96,6 +97,8 @@ brief-output/
 - `skills/<技能目录名>/`：每个技能自带要用的一切，单拷一个目录也能用。
 - `shared/`：几个技能共用的文件的源头，客户端不直接读；拷进各技能目录（`shared/scripts/x` → 技能里的 `scripts/x`，`shared/x.md` → 技能里的 `reference/x.md`），测试保证逐字节相同。
 - `examples/`：演示用的系统配置和集成配置。
+  - `systems.json`：用 `SYSTEMS_CONFIG_FILE` 指给 Mortise，接飞书多维表格的表（别名等于表名），要环境变量 `FEISHU_APP_SECRET`；`appId`、`appToken`、`tableId` 是占位符，换成你的。
+  - `request-config.json`：用 `SERVER_CONFIG_FILE` 指给 Mortise。同目录要有 `keygen` 生成的 `jwks.json`，`credentialSha256` 换成 `generate-credential` 的输出。集成 `morning-plant-pulse` 只开晨报的 8 个查询工具、不配服务账号；角色 `supervisor`（主管，8 张表都能看，能审批）和 `shift_lead`（班组长，看不到维修工单，`std_cost` 被抹掉）。调用者令牌用 `mint-token` 签发。
 
 ## 新写的文件
 
