@@ -1,10 +1,8 @@
 # factory-demo-feishu-load · plan
 
 ## 当前 / 需要你
-当前：步骤 1 到 11 做完，走查和人工抽查都通过（log.md「走查」「人工抽查」）。main（含 feishu-approval）已合进分支，冲突在 runbook，两边都留。只剩 owner 验收。
-需要你（都经主会话转达）：
-1. 点名这份 spec 说一句改 implemented 的原话。
-2. 想清掉「Table」（5 行空行）和 `zz_probe`（0 行）的话在飞书里手删；留着不碍事，脚本不碰清单外的表。
+当前：做完了。owner 2026-12-06 验收，Status 改成 implemented。PR yiongq/mortise#21 转成可评审。
+需要你：(1) 决定合并 PR yiongq/mortise#21；(2) 想清掉「Table」（5 行空行）和 `zz_probe`（0 行）的话在飞书里手删，留着不碍事。
 
 ## 步骤
 - [x] 1. 假的飞书多维表格（内存里的表、列、行，六种业务请求和换令牌），文件头写明复现了真飞书的哪几条行为，照探针结果校准
@@ -18,14 +16,14 @@
 - [x] 9. 文档：`docs/ops/runbook.md` 加「装演示数据」一节；`docs/reference/feishu.md` 加探针核到的行；`package.json` 加命令；AGENTS.md「开发」加一条怎么跑
 - [x] 10. 跑 `pnpm check` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审（对照 spec、安全、突变三个视角），带证据的问题按细则分类处置
 - [x] 11. 准备走查：场景是验收 15 的五条命令和 owner 打开表格看；agent 先对真表格走通一遍（每次真调飞书前问 owner），命令和输出留档
-- [ ] 12. owner 验收 → 改 Status
+- [x] 12. owner 验收 → 改 Status
 
 ## 交接
 2026-12-06：步骤 1 到 11 完成，草稿 PR 21 开着，没开自动合并。评审两轮，复审通过（审过 ffeef9cf）；走查五条命令经 owner 逐条同意后跑完，全部通过，记录在 log.md（编号已打码，原始输出在 `.sdd/local/walkthrough/factory-demo-feishu-load/`）。本机配置在 `.sdd/local/systems.factory-demo.json`。下一步：owner 抽查表格、验收、改 Status；agent 不改 Status。
+同日：走查、人工抽查通过；main 合进分支；owner 验收，「factory-demo-feishu-load 改 implemented」（选择题点选，经主会话转达）。spec 页头、总参考阶段表的状态列、docs/README.md 随之改。
 
 ## Open
-- 配置样例里两列改单选（spec「开放问题」第 2 条）：已定，这份的实施先开工，在本分支改了样例和晨报夹具；保养工单的草稿 PR 16 要是也改了同一处，合并时取一边即可。
-- maintenance-workorder「接口」第 2 节「样例写真实编号」和 D3 不一致（spec「开放问题」第 3 条）：那份实施开工时由那边记一行修订。
+（无）
 
 ## 验收矩阵
 每行一条验收，说明这条验收最低要在哪一层测、由哪个门禁拦、被哪个突变盯着。门禁用 `.sdd/config.json` 的 gates 里的通用名。突变一列等评审登记后补。
