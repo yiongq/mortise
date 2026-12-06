@@ -1,0 +1,7 @@
+2026-12-06，main 5ec3c31a，演示目录的真 Casdoor（casbin/casdoor 本地镜像，demo-org/mgr-a 是审批人）
+P2 access token aud/azp: {"aud":["http://127.0.0.1:18080/mcp"],"azp":"9785e1b95f06bdb9340e"}   （biz-mcp-a 的访问令牌）
+P2 no-credential (control): http=200 status=error code=no msg=Unknown authentication type (not password or provider) ...
+P2 bearer header: http=200 status=ok code=YES msg=
+P2 bearer header + prompt=login: http=200 status=error code=no msg=Please sign in again
+P2 access_token query: http=200 status=ok code=YES msg=
+      Tests  1 passed (1)

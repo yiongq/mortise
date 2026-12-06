@@ -1,0 +1,4 @@
+2026-12-06，main 5ec3c31a，演示目录的真 Casdoor；同一用户 demo-org/mgr-a，给 biz-web-a 换码后取 ID 令牌
+P3 password login: status=ok now=1796532083 iat=1796532083 auth_time=1796532083 amr=null acr=null sub=aff2a2d8-bd9e-4d49-9f48-55e1ab9b689f
+P3 bearer only (3s later): status=ok now=1796532086 iat=1796532086 auth_time=(none) amr=null acr=null sub=aff2a2d8-bd9e-4d49-9f48-55e1ab9b689f
+      Tests  1 passed (1)
