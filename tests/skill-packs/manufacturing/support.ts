@@ -43,6 +43,8 @@ const DATE_COLUMNS: Record<string, string[]> = {
   pm_plans: ["last_done_date"],
 };
 const MOMENT_COLUMNS: Record<string, string[]> = { downtime_events: ["started_at", "ended_at"] };
+// 飞书单选列：飞书返回的是字符串本身（maintenance-workorder spec「接口」第 2 节）。
+const SELECT_COLUMNS: Record<string, string[]> = { maintenance_work_orders: ["type", "status"] };
 const NUMBER_COLUMNS: Record<string, string[]> = {
   parts: ["std_cost"],
   production_work_orders: ["qty_ordered"],
@@ -105,6 +107,7 @@ function feishuCell(table: string, column: string, value: string | null): unknow
   if (DATE_COLUMNS[table]?.includes(column)) return Date.parse(`${value}T00:00:00${SHANGHAI}`);
   if (MOMENT_COLUMNS[table]?.includes(column)) return Date.parse(value);
   if (NUMBER_COLUMNS[table]?.includes(column)) return Number(value);
+  if (SELECT_COLUMNS[table]?.includes(column)) return value;
   return [{ text: value, type: "text" }];
 }
 

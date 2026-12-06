@@ -3,6 +3,7 @@ name: breakdown-diagnosis
 description: "设备停机、报警或者同一个毛病反复出时用：经 Mortise 读这台设备和同型号设备的维修保养工单、结单备注、停机记录和保养计划，先报安全隐患，再按可能性排出故障原因，每条带上引用的旧工单号、最省事的排查办法和建议的修法；然后起草一张「计划保养」工单（比如调整保养周期、加一项点检），用户看过整张草稿说「提交」后，经 Mortise 审批写进飞书的维修保养工单表。用户说「3 号机又停了」「这台老报警是什么原因」「为什么老坏」「帮我诊断一下」「起个保养单」时用。不做多台设备排名、不折算停机成本，不读传感器数据和厂家手册。"
 compatibility: "需要连上 Mortise（MCP 工具和 HTTP 工具接口，按调用者本人的身份）并能跑 python3（3.9 以上，只用标准库）；取数脚本要能联网访问 Mortise。诊断永远是草稿，技术员确认后才算数；写进飞书要经主管审批。"
 ---
+
 <!-- 改编自 anthropics/claude-plugins-official · plugins/claude-for-manufacturing/skills/breakdown-diagnosis/SKILL.md · 提交 0222014 · Apache-2.0 · 本仓库改过 -->
 
 # 故障诊断并起草保养工单
@@ -64,14 +65,14 @@ compatibility: "需要连上 Mortise（MCP 工具和 HTTP 工具接口，按调�
 
 读写企业数据只经 Mortise，按用户本人的权限。不直连飞书，不读别的目录。
 
-| 用什么 | 哪张表 | 怎么拿 |
-|---|---|---|
-| 工厂名、时区 | `site_profile` | 取数脚本 |
-| 设备、品牌、型号 | `assets` | 取数脚本 |
-| 停机记录 | `downtime_events` | 取数脚本 |
-| 维修保养工单和结单备注 | `maintenance_work_orders` | 取数脚本 |
-| 保养计划 | `pm_plans` | 取数脚本 |
-| 这次的情况、最近修过什么 | 用户在对话里说的、贴的 | 对话 |
+| 用什么                   | 哪张表                    | 怎么拿   |
+| ------------------------ | ------------------------- | -------- |
+| 工厂名、时区             | `site_profile`            | 取数脚本 |
+| 设备、品牌、型号         | `assets`                  | 取数脚本 |
+| 停机记录                 | `downtime_events`         | 取数脚本 |
+| 维修保养工单和结单备注   | `maintenance_work_orders` | 取数脚本 |
+| 保养计划                 | `pm_plans`                | 取数脚本 |
+| 这次的情况、最近修过什么 | 用户在对话里说的、贴的    | 对话     |
 
 ---
 
@@ -205,15 +206,19 @@ python3 -I scripts/draft.py --exports breakdown-data
   "asset_id": "设备编号",
   "safety_flagged": false,
   "safety_reason": "没看到安全触发条件",
-  "candidates": [
-    { "cause": "原因", "cited_work_orders": ["工单号"], "guess": false }
-  ],
+  "candidates": [{ "cause": "原因", "cited_work_orders": ["工单号"], "guess": false }],
   "template_notes": ["结单备注原文"],
   "sibling_used": false,
   "figures": [],
   "draft": {
-    "site": "", "asset_id": "", "type": "计划保养", "description": "",
-    "opened_date": "", "status": "待处理", "source_ref": "", "idempotency_key": ""
+    "site": "",
+    "asset_id": "",
+    "type": "计划保养",
+    "description": "",
+    "opened_date": "",
+    "status": "待处理",
+    "source_ref": "",
+    "idempotency_key": ""
   }
 }
 ```
@@ -244,8 +249,8 @@ python3 -I scripts/draft.py --exports breakdown-data
 
 ## 参考文件
 
-| 文件 | 什么时候读 |
-|---|---|
+| 文件                            | 什么时候读                                                           |
+| ------------------------------- | -------------------------------------------------------------------- |
 | `reference/evidence-sources.md` | 第 2、3 步：`facts` 每个键怎么用、怎么读结单备注、模板检查、引用规矩 |
-| `reference/computed-figures.md` | 第 3 步和写回复时：数字来源表、「没有」怎么写、看不到的表怎么写 |
-| `reference/write-protocol.md` | 第 4 步：起草、提交、待批、再调、重试、改稿、出错 |
+| `reference/computed-figures.md` | 第 3 步和写回复时：数字来源表、「没有」怎么写、看不到的表怎么写      |
+| `reference/write-protocol.md`   | 第 4 步：起草、提交、待批、再调、重试、改稿、出错                    |
