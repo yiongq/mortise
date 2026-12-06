@@ -98,6 +98,8 @@ export function factoryTable(table: string): {
 }
 
 const SHANGHAI = "+08:00";
+/** 配置样例里的单选列。 */
+const SELECT_COLUMNS: Record<string, string[]> = { maintenance_work_orders: ["type", "status"] };
 
 /** 飞书日期列：日期给工厂时区那天零点的毫秒数，时刻给那一刻的毫秒数。 */
 function feishuCell(table: string, column: string, value: string | null): unknown {
@@ -105,6 +107,8 @@ function feishuCell(table: string, column: string, value: string | null): unknow
   if (DATE_COLUMNS[table]?.includes(column)) return Date.parse(`${value}T00:00:00${SHANGHAI}`);
   if (MOMENT_COLUMNS[table]?.includes(column)) return Date.parse(value);
   if (NUMBER_COLUMNS[table]?.includes(column)) return Number(value);
+  // 单选列飞书回的是选项名字符串（factory-demo-feishu-load evidence P2）。
+  if (SELECT_COLUMNS[table]?.includes(column)) return value;
   return [{ text: value, type: "text" }];
 }
 

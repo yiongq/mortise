@@ -1,6 +1,7 @@
 # factory-demo-feishu-load（演示数据装进飞书）
 
-Status: ready
+Status: implemented
+Approved: implemented · 2026-12-06 · 「factory-demo-feishu-load 改 implemented」 · owner 在主会话的选择题里点选，由主会话转达
 Approved: ready · 2026-12-06 · 「factory-demo-feishu-load 改 ready」 · owner 和主会话的对话，由主会话转达
 Tier: heavy — 装载脚本要拿飞书应用的密钥，要给应用加建表和删行的权限，建表、批量写、删行几个飞书接口要先实测
 Phase: 1
@@ -214,9 +215,9 @@ POST   .../apps/<appToken>/tables/<tableId>/records/batch_delete                
 15. （live）（人工）对真的表格「Mortise 演示封测厂」：`load --dry-run`、`load`、`verify`、再一次 `load`，依次退出码 0、0、0、0，最后一次输出里各表 `added`、`deleted` 都是 0；`config` 生成的文件过 `systems-check`。owner 打开表格看：清单里的 9 张表（探针留下的 `zz_probe` 不算）、行数和 CSV 一样；每张表抽 3 格和 CSV 对：日期是上海那一天、显示成 `yyyy/MM/dd`，时刻显示成 `yyyy-MM-dd HH:mm`，整数不带小数、小数 4 位。每次真调飞书前先问 owner；命令和输出原样存在 `.sdd/local/walkthrough/factory-demo-feishu-load/`（不进仓库），log.md 里记打了码的（表格编号、数据表编号、记录编号换成 `<…>`）。
 
 ## 开放问题
-1. （已定）探针 P1 到 P3 在 2026-12-06 都跑完了，结果都落在「不用改设计」那一支：节点编号能直接建表、写和删，「可编辑」够，接口建的新表不带空行，列序和选项顺序保住，四位小数和秒都存得住，一批里有一个坏值时整批不写，删不存在的行不报错、应答里没有它（evidence.md「探针」）。
-2. 晨报实现的配置样例里 `maintenance_work_orders` 的 `type`、`status` 现在是文本。保养工单 spec 第 2 节定了单选；谁先改样例（这份的实施还是保养工单的实施）看哪份先开工，验收 14 会拦住没改的情况。
-3. maintenance-workorder「接口」第 2 节写「`appToken`、`tableId` 写演示表格的真实编号」，和你这次定的「真实编号不进仓库」不一致。那份已 ready，那份改不改、怎么改要 owner 点名那份 spec 定，由那份的实施会话提；什么时候定：那份实施开工时。
+（无）
 
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
+- 2026-12-06 · 修订记录 · 澄清：退出码 2、10 时一个请求都没发，标准输出为空（第 6 节的 `result` 没有对应的词），原因只写标准错误；不改行为要求 · 实施分支
+- 2026-12-06 · 开放问题 · 改 implemented 时收口：第 1 条已定（探针都落在不用改设计那一支）；第 2 条已定（样例两列在本份实施里改成单选）；第 3 条（maintenance-workorder 样例写真实编号，和 D3 不一致）挪进总参考「以后再说」；这一节改成（无）；不改任何要求 · 收尾提交
