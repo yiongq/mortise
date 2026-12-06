@@ -52,7 +52,7 @@
 发现：
 - [建议] 开了设备码授权的 Casdoor 应用，按源码可用访问令牌绕到新鲜的 `auth_time`（`controllers/auth.go` → `DeviceAuthComplete` 调 `HandleLoggedIn`）；演示配置没开 · 证据：只读源码，没实跑 · 已修 47c7ab4d（evidence 加 P4，批 ready 前跑；「代价和已知限制」写明审批人能用的应用不开设备码授权；E4 和「接口」第 3 节改成源码级依据）
 - [退化，建议级] `tests/server/oauth-web.test.ts`「12 验收 15: 成功时先撤旧会话…」用 `iat` 早 300 秒登录，加了 `auth_time` 检查会失败，没列进影响；「夹具要补上 `auth_time`」与事实不符（`oidc-fixture.ts` → `idToken` 早就带） · 证据：`tests/server/oidc-fixture.ts` 的 `auth_time: grant.issuedAt` 和该用例的 `{ iat: seconds() - 300 }`，起草会话复核属实 · 已修 47c7ab4d（「接口」第 6 节和 plan 4、5.3 改正；可测性试译里「夹具怎么补」那条的前提同步作废，处置「不改」仍成立）
-- [建议] 验收 10 的命令照写跑不起来，运维脚本在审计上看不出是运维批的 · 证据：现有命令行都用 `node --import tsx` 和 `DATABASE_URL`（`tests/server/demo.pg.test.ts`）· 已修 47c7ab4d（写明命令、库连接和配置来源；决定人编号以 `operator:` 开头，验收 10 断言它）
+- [建议] 验收 10 的命令照写跑不起来，运维脚本在审计上看不出是运维批的 · 证据：现有命令行都用 `node --import tsx` 和 `DATABASE_URL`（`tests/server/demo.pg.test.ts`） · 已修 47c7ab4d（写明命令、库连接和配置来源；决定人编号以 `operator:` 开头，验收 10 断言它）
 - [建议] 令牌会话在提交入口的拒绝点没定，非法 `decision` 回 400 还是 403 不明 · 证据：`packages/server/src/web-routes.ts` → `createWebRoutes` 提交入口的检查顺序 · 已修 47c7ab4d（核过 `Origin` 之后、检查单号和 `decision` 之前回 403）
 - [建议] 「不防什么」没写同机读 Casdoor 会话 Cookie · 无证据 · 已修 47c7ab4d
 - [建议] 几处代码引用只写路径没写函数名；P2 程序有一行没有对应代码的注释 · 无证据 · 已修 47c7ab4d

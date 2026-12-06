@@ -50,6 +50,6 @@
 实际结果：2026-12-06 实测：输密码的身份令牌 `auth_time` 等于签发时间；访问令牌换的没有 `auth_time`；两种都没有 `amr`、`acr`。原始输出在 `research/p3-output.txt`。因此「接口」第 3 节要求新鲜的 `auth_time`。
 
 ### P4 · 开了设备码授权的应用，能不能让访问令牌换出新鲜的 `auth_time`
-做什么：独立评审读 Casdoor v4.30.0 源码推出一条链：用访问令牌建 Casdoor 会话，`/api/login` 以 `type=device` 批准自己发起的设备码（走已有会话，不带 `prompt` 就过）；轮询令牌端点到已签发；调 `POST /api/device-auth-complete`，它经 `controllers/auth.go` → `DeviceAuthComplete` 调 `HandleLoggedIn`，把会话的登录时间写成当前时间并下发会话 Cookie；再带这个 Cookie、不带 `prompt` 给 `biz-web-a` 换码。前提是审批人能用的某个应用开了 `device_code` 授权或设备登录。在 `test:oauth` 的 Casdoor 上临时给一个 demo-org 应用开设备码授权，照这条链跑。
+做什么：独立评审读 Casdoor v4.30.0 源码推出一条链：用访问令牌建 Casdoor 会话，`/api/login` 以 `type=device` 批准自己发起的设备码（走已有会话，不带 `prompt` 就过）；轮询令牌端点到已签发；调 `POST /api/device-auth-complete`，它经 `controllers/auth.go` → `DeviceAuthComplete` 调 `HandleLoggedIn`，把会话的登录时间写成当前时间并下发会话 Cookie；再带这个 Cookie、不带 `prompt` 给 `biz-web-a` 换码。前提是审批人能用的某个应用开了 `device_code` 授权或「Device login」登录方式（`DeviceAuth` 里两者任一即可）。在 `test:oauth` 的 Casdoor 上临时给一个 demo-org 应用开设备码授权，照这条链跑。
 结果是 X 就改什么：换不出带新鲜 `auth_time` 的身份令牌 → 删掉「代价和已知限制」里设备码那条；换得出 → 保留那条并写进运维手册「审批人能用的 Casdoor 应用都不开设备码授权」，验收 14 加设备码链也要失败的情形（演示配置没开，应失败），并请 owner 在 D3 上重新确认 A 还是改 B。
 实际结果：还没跑（2026-12-06）。演示的 `packages/server/demo/casdoor/init-data.template.json` 里四个 biz 应用都没开设备码授权，本仓库的部署按源码不受影响。
