@@ -65,9 +65,14 @@
 - 建议：拷贝件 `mortise_fetch.py` 列进 README「新写的文件」；`write-protocol.md` 源头放包的 `shared/`；排序、空工单号、被抹掉的列可缺写清；验收 9 日期写法照晨报；decisions「结构化记录」的理由更新。
 
 ## 评审 · 2026-12-06 · 审过 c7a6ffd
-范围：分支 `maintenance-workorder-impl` 的 `facts.py`、`draft.py`、技能四个说明文件、`shared/write-protocol.md` 和两份测试。新上下文 Opus 只读评审，临时改脚本跑测试验突变。0 blocker、3 major、若干建议，全部处置：
-- major 看不到设备表或品牌被抹掉时，`note_groups` 的 `template` 全为假，模板备注会被当证据 → 缺品牌时整组为空、value 为 null；补用例（删设备表、抹掉 make）。
-- major 验收 4 测不出把本机算进同型号 → 补 `WB-03` 的同型号不含本机的断言。
-- major 同一天排序、词数/字数/行数上限三处改坏拦不住 → 补同一天两张单的夹具和上限能过的用例。
-- 建议：`fetch_report.json` 结构不对、CSV 不是 UTF-8 统一 `bad_input`（补用例）；安全关键词逐列匹配；`write-protocol.md` 写明先看 `code`、其余 `error` 当调用出错（spec 第 5 节记修订）；`computed-figures.md` 前后矛盾的一处删掉；`SKILL.md` 里和演示数据埋点重合的例子换成光栅；三处直译腔改写；确定性补换当前目录的断言。
-复跑突变（本机算进同型号、去掉同日排序、三个上限调小、去掉缺品牌判断）全部被测试拦下。
+结论：不通过    评审：新派子 agent，Opus（claude-opus-5-5），只读；范围是分支 `maintenance-workorder-impl` 相对 main 的差异（`facts.py`、`draft.py`、技能四个说明文件、`shared/write-protocol.md`、两份测试）；突变在工作区临时打、跑 `tests/skill-packs`，跑完 `git checkout` 恢复；没有 PR
+突变：M1–M5 共 5 个，都打在 `scripts/facts.py`：M1 删掉同型号里排除本机的条件，M2 删掉同一天按工单号的排序，M3 `MAX_TERMS` 改 2，M4 `MAX_TERM_CHARS` 改 4，M5 `MAX_ROWS` 改 200；5 个全部存活，写成下面两条 major
+发现：
+- [major] 看不到设备表或品牌被抹掉时，`note_groups` 的 `template` 全为假，模板备注会被当成这台的证据（定级表「引用了模板备注当证据」）· 证据：删掉 `assets.csv` 跑 `--asset WB-03 --term 断线`，「已处理，恢复生产。」那组 `makes: []`、`template: false` · 已修 9be1b6b：缺品牌时整组为空、value 为 null，补用例（删设备表、抹掉 make）
+- [major] 验收 4 测不出把本机算进同型号 · 证据：存活突变 M1 · 已修 9be1b6b：补 `WB-03` 的同型号不含本机的断言
+- [major] 同一天排序、词数/字数/行数上限改坏拦不住 · 证据：存活突变 M2–M5 · 已修 9be1b6b：补同一天两张单的夹具和三个上限能过的用例
+- [建议] `fetch_report.json` 结构不对、CSV 不是 UTF-8 时抛堆栈不报 `bad_input`，`masked` 是字符串时被拆成字母 · 已修 9be1b6b，补用例
+- [建议] 安全关键词跨列拼接可能假命中 · 已修 9be1b6b：逐列匹配
+- [建议] `write-protocol.md` 里冲突排在「调用出错」后面，冲突其实是带 `code` 的 `kind: "error"`（`packages/server/src/tool-results.ts` → `toMcpToolResult`），其余 `error` 没说重不重试 · 已修 9be1b6b：先看 `code`，其余 `error` 当调用出错；spec 第 5 节第 5 步记了修订（澄清）
+- [建议] `computed-figures.md` 前后矛盾一处；`SKILL.md` 一个例子和演示数据的埋点重合；三处直译腔 · 已修 9be1b6b
+- [建议] 确定性只换了时区，没换当前目录；没有带 `masked` 的用例 · 已修 9be1b6b
