@@ -1,7 +1,7 @@
 # approval-decision-channel · plan
 ## 当前 / 需要你
-当前：步骤 1 到 8 做完；步骤 9 除 `pnpm test:oauth` 外都过了（`pnpm check` 1198 条、`pnpm test:pg` 124 条、`pnpm test:browser` 9 条全绿，spec-check 无拦），独立评审通过、单点核对通过。草稿 PR 已开。
-需要你：保养工单走查放出 18080/18081 后，同意跑 `pnpm test:oauth`（验收 14）和 `node packages/server/demo/verify.mjs`（smoke.mjs 真跑一次）；步骤 10 的真模型走查（会真调飞书）跑之前点头。
+当前：步骤 1 到 9 做完：`pnpm check` 1198 条、`pnpm test:pg` 124 条、`pnpm test:browser` 9 条全绿；`pnpm test:oauth` 验收 14 通过，另有一条 `main` 上就红的旧用例（记进「以后再说」）；spec-check 无拦；独立评审、单点核对通过。草稿 PR yiongq/mortise#23，CI 全过。`demo/verify.mjs` owner 没同意，留到下次跑演示时。
+需要你：步骤 10 的真模型走查（会真调飞书，跑 1 次）跑之前点头。
 ## 步骤
 - [x] 1. 写复现的失败测试：P1 的三条路和 P2 的「访问令牌走完公司登录」都还能批，用例名带「复现」和验收号（验收 1、2、6、14）
 - [x] 2. 去掉 `POST /api/v1/approvals/{id}/decision` 路由和它的日志标签（验收 1、2、3、4）
@@ -14,7 +14,7 @@
   - [x] 6.3 用令牌会话批单的：`tests/server/web-routes.test.ts`、`web-routes.pg.test.ts`、`web-auth.test.ts`、`tests/browser/security.spec.ts`、`workflow.spec.ts`、`casdoor.oauth.test.ts` 里涉及的用例，改用 `tests/server/oidc-fixture.ts` 的公司会话；`tests/server/oauth-web.test.ts`「12 验收 15: 成功时先撤旧会话…」改给新鲜的 `auth_time`
 - [x] 7. 仓库守卫测试和飞书回调回归（验收 9、11）
 - [x] 8. 同一个 PR 里改文档：overview「信任边界」和「数据流」、README 接口表、运维手册（spec「接口」第 6 节）
-- [ ] 9. 跑 `pnpm check`、`pnpm test:pg`、`pnpm test:oauth`、`python3 .sdd/spec-check.py`；多视角评审
+- [x] 9. 跑 `pnpm check`、`pnpm test:pg`、`pnpm test:oauth`、`python3 .sdd/spec-check.py`；多视角评审
 - [ ] 10. 真模型走查（验收 12，跑之前问 owner）
 - [ ] 11. 准备走查：带 owner 走验收 5、6、8、12、14；确认 5、6、8、14 有自动测试守着，自己先录一遍
 - [ ] 12. owner 验收 → 改 Status
