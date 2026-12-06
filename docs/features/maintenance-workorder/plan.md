@@ -37,6 +37,7 @@
 4. 审批通知发到飞书（feishu-approval 那份）做完以后，验收 14 里「主管在审批页批准」要不要改成在飞书里批。什么时候能定：那份 spec 批 ready 时；这份的技能不依赖它。
 5. write-entry「不做」里说同值再调返回「最新的投递状态」，和代码不符（见 evidence.md 的 E5）。已定：owner 2026-12-06「记下，另开 spec」（经主会话转达），由 `fix-replay-delivery-status` 修掉，2026-12-06 合进 main（yiongq/mortise#12），这份已对齐。
 6. 第 3 轮评审的两条建议，留给 owner 或收尾时定：一是 `write-protocol.md` 第 7 步（防重冲突后换新防重值）没提醒旧那张可能已经写进去，spec「接口」第 5 节第 7 步原文如此，要加得改 spec；二是 main 上已有的：审批决定接口和取数脚本用同一套凭证，调用者本人是主管时，模型手里就有能批单的令牌（`packages/server/src/http.ts` → `createHttpApp` 的 `/api/v1/approvals/:id/decision`），这份 spec「防谁」里「它拿不到审批人的身份」只在调用者不是审批人时成立。
+7. approval-decision-channel（yiongq/mortise#22，ready，未实现）实现后，用令牌登录的审批页只能看，`factory-demo` 这类调用者令牌租户又接不了 Casdoor（能经调用者令牌访问的租户不许映射给 Casdoor 组织，`packages/server/src/config.ts` 里的判断），只剩飞书审批一条路；建工单的工具也不能进 `pageOnly`。到时 spec 里「主管在 Mortise 审批页批」的写法（「验收标准」开头一段、验收 14–16，技能里的 `write-protocol.md`、SKILL.md 第 4 步）要改成在飞书批，按澄清记修订记录。什么时候做：走查跑完之后、那份实现合进 main 之前（主会话 2026-12-06 转达）。现在的走查照方案 1 在审批页批，不受影响。
 
 ## 验收矩阵
 每行一条验收，说明这条验收最低要在哪一层测、由哪个门禁拦、被哪个突变盯着。门禁是必须通过的检查，用 `.sdd/config.json` 的 gates 里的通用名写，比如 test、test:e2e。突变是故意改坏一处生产代码、看测试会不会变红；这一列写 log.md 里评审登记的突变编号，评审还没出时先空着，写 `—`。层从下到上是：单元、集成、e2e、live。
