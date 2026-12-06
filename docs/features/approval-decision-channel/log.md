@@ -66,4 +66,5 @@
 - spec「接口」写明以 PR 18 合入后的 `main` 为基线。
 - 探针 P4 跑过（只连本机演示 Casdoor，临时给 `biz-mcp-a` 开设备码授权、跑完还原、容器已删）：设备码那条绕法成立，只拿访问令牌就能换到带当前 `auth_time` 的身份令牌。按 P4 事先写好的处置改了 spec（「代价和已知限制」改成实测、运维手册规矩、验收 14 加设备码链、新验收 15）、evidence P4、decisions D3（补新事实，推荐仍 A），D3 交 owner 重新确认。
 单点核对：e7eddb41 · 原评审看了 ef9b72a9..e7eddb41 的 decisions、spec、evidence P4、log、plan，对照 `research/p4-output.txt`、P4 程序、`init-data.template.json`、Casdoor v4.30.0 源码 · 通过
-- 单点核对的三条建议（验收 15 防测空、验收 14 设备码段写清且可测、「同一组织」写窄了）· 已修：下一个提交
+- 单点核对的三条建议（验收 15 防测空、验收 14 设备码段写清且可测、「同一组织」写窄了）· 已修 acd4a0da
+单点核对：acd4a0da · 原评审看了 e7eddb41..acd4a0da 的 decisions D3、spec 限制和验收 14、15、log，对照 Casdoor v4.30.0 源码和 `init-data.template.json` · 通过
