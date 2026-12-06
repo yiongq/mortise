@@ -22,6 +22,7 @@ Changes: 00-baseline（§接口）
 - 仓库外要是有脚本在调 REST 决定接口，会断。仓库里只有演示脚本和测试在调，都跟着改。
 - 没配公司账号登录的部署，审批页只能看，只能在飞书里批；配置里标成「只能在审批页批」的工具，在这种部署里哪儿都批不了，要配上公司登录。本地走查要起演示目录里的 Casdoor，或者接飞书审批；保养工单那份的真模型走查，主管要用公司账号登录或在飞书里批。
 - 认出「输了密码」靠 Casdoor 现在的一个行为：输密码登录时它给的身份令牌里带登录时间，拿访问令牌换的不带（实测过）。升级 Casdoor 要重核，有一条真 Casdoor 的测试守着，行为变了它会红。
+- 审批人能用的 Casdoor 应用都不能开「设备码」授权：开了的话，按源码推断，程序拿访问令牌能绕一圈换到带登录时间的身份令牌。演示配置里都没开；批 ready 前补一次实测。
 - 模型要是能直接操作审批人已经登录的浏览器（比如浏览器插件、电脑操作）或飞书客户端，它能像人一样点批准。和浏览器在同一台机器上、能跑命令的 AI，还可能读到浏览器存在硬盘上的会话 Cookie，在会话的 15 分钟有效期内拿它批。这一层靠审批人的机器本身，这份不管。
 - 审批人自己被那句话说服、亲手批了，这份也管不了，那是人的判断。
 - 现有一批测试是用令牌登录去批单的，要改成用公司账号登录的会话，每条记一行理由。
@@ -61,7 +62,7 @@ Changes: 00-baseline（§接口）
 - 「公司账号登录的会话」：会话里存的调用者 `via` 等于配置里 OAuth 资源的编号，并且配置里 OAuth 资源下至少有一个组织开了网页登录（`packages/server/src/web-oidc.ts` → `oidcOrganizations` 不为空）。其余会话都是「令牌登录的会话」。每次请求按服务端存的会话和服务启动时读入的配置判，会话表不加字段。
 - 公司账号登录的会话：和现在一样。
 - 令牌登录的会话：`/approvals`、`/approvals/{id}` 照旧显示；详情页上待批的单不出批准、拒绝表单，也不为它们签表单令牌，显示 `WEB_TEXT.tokenSessionReadOnly`：「用令牌登录只能查看，不能批准或拒绝。请用公司账号登录审批页，或在飞书审批里处理。」自己发起的单照旧显示 `WEB_TEXT.selfApproval`，不叠加这句。
-- 令牌登录的会话提交 `POST /approvals/{id}/decision`：在验表单令牌之前回 403（和现在其他 403 一样的错误页），不调 `ApprovalDesk.decide`，不写审计。没登录照旧跳去登录页。
+- 令牌登录的会话提交 `POST /approvals/{id}/decision`：读完表单、核过 `Origin` 之后，在检查单号和 `decision` 是否合法之前回 403（和现在其他 403 一样的错误页），不调 `ApprovalDesk.decide`，不写审计。没登录照旧跳去登录页。
 
 ### 3. 公司账号登录要输过密码
 实现位置：`packages/server/src/web-oidc.ts` → `createWebOidc`
@@ -70,7 +71,7 @@ Changes: 00-baseline（§接口）
 - 回调换回的身份令牌，除了现在的检查，还要有 `auth_time`：JSON 里的正整数（Unix 秒，`Number.isSafeInteger` 为真且大于 0；字符串、小数都不算），不早于这次登录开始的时间减 30 秒，也不晚于现在加 30 秒。「现在」用 `createWebOidc` 已有的时钟。「这次登录开始的时间」按登录 Cookie 里已有的过期时间减 `WEB_OIDC_SECONDS` 算，不改 Cookie 格式。
 - 不满足就和现在其他登录失败一样：同一个失败页，清掉登录 Cookie，不建会话、不吊销旧会话。
 - 发起登录时照旧带 `prompt=login`。
-- 依据：Casdoor v4.30.0 输密码登录给的身份令牌带 `auth_time`，拿访问令牌换的不带（P3）。
+- 依据：Casdoor v4.30.0 输密码登录给的身份令牌带 `auth_time`，拿访问令牌换的不带（P3）；原因在它的源码 `controllers/auth.go` → `getAuthTime`、`HandleLoggedIn`：只有带凭证的登录把会话的登录时间写成当前时间（E4）。开了设备码授权的应用另有一条路（`DeviceAuthComplete`），见 P4。
 
 ### 4. 不变的
 - `packages/core` 不改：`ApprovalDesk` 的签名和规则照旧。
@@ -87,8 +88,8 @@ Changes: 00-baseline（§接口）
 - 00-baseline：页头加 `Changed by: approval-decision-channel（§接口）`，正文不动。D1 要是改选 C 或 D，这一行跟着改。
 - maintenance-workorder（ready）：正文写的是「主管在 Mortise 审批页批准」，不用改；它的验收 11 到 16 真跑时，主管用公司账号登录审批页，或在飞书里批。
 - feishu-approval（ready，实现在草稿 PR 18）：它的「照审批页同样的规矩判定」和 `pageOnly`「只能在审批页批」照旧成立，「审批页」指公司账号登录的那种。
-- 演示：`packages/server/demo/smoke.mjs` 的批准改成在 serve 容器里跑 `packages/server/demo/approve-as-operator.mjs`（新文件，只调核心的 `decide`）。
-- 现有测试：调 REST 决定接口的（`tests/server/http.test.ts`、`demo.pg.test.ts`、`request-isolation.pg.test.ts`、`oauth-mcp.pg.test.ts`），和用令牌登录的会话去批单的（`tests/server/web-routes.test.ts`、`web-routes.pg.test.ts`、`web-auth.test.ts`、`tests/browser/security.spec.ts`、`workflow.spec.ts`，以及 `casdoor.oauth.test.ts` 里涉及的用例），改成断言新行为或改用公司账号会话（`tests/server/oidc-fixture.ts`），每条在 log.md 记一行「测试改动」。身份令牌夹具要补上 `auth_time`。
+- 演示：`packages/server/demo/smoke.mjs` 的批准改成在 serve 容器里跑 `node --import tsx packages/server/demo/approve-as-operator.mjs <审批单号>`（新文件，只调核心的 `decide`），库连接和配置照现有命令行从 `DATABASE_URL` 和服务的配置文件读；决定人的编号以 `operator:` 开头、角色取演示配置里的审批人角色，审计上看得出是运维脚本批的。
+- 现有测试：调 REST 决定接口的（`tests/server/http.test.ts`、`demo.pg.test.ts`、`request-isolation.pg.test.ts`、`oauth-mcp.pg.test.ts`），和用令牌登录的会话去批单的（`tests/server/web-routes.test.ts`、`web-routes.pg.test.ts`、`web-auth.test.ts`、`tests/browser/security.spec.ts`、`workflow.spec.ts`，以及 `casdoor.oauth.test.ts` 里涉及的用例），改成断言新行为或改用公司账号会话（`tests/server/oidc-fixture.ts`），每条在 log.md 记一行「测试改动」。身份令牌夹具（`tests/server/oidc-fixture.ts` → `idToken`）已经带 `auth_time`，测试要能单独控制它的值；`tests/server/oauth-web.test.ts` 的「12 验收 15: 成功时先撤旧会话…」用 `iat` 早 300 秒的令牌登录，加了第 3 节会失败，改成显式给新鲜的 `auth_time`。
 - 同一个 PR 里更新：overview 的「信任边界」加一条「审批决定只从输过密码的公司账号会话和飞书回调进来，工具凭证当作 AI 拿得到」，「数据流」里对外入口那句改掉「审批接口」；README 的接口表；运维手册加一句「审批要公司账号登录或飞书审批，只配令牌登录时审批页只读」。
 
 ## 一直要成立的规矩
@@ -104,7 +105,7 @@ Changes: 00-baseline（§接口）
 - 保护什么：审批决定权，怕被冒用（AI 在审批人不知情时替他批准或拒绝）。
 - 边界：AI 客户端（模型加它能用的命令、文件和环境变量）到 Mortise。工具凭证一律当作 AI 拿得到；决定只从两处进：输过密码的公司账号会话（Casdoor 交互登录、身份令牌带新鲜的 `auth_time`）、飞书回调（名单加任务签名，见 feishu-approval）。检查在服务入口。
 - 防谁：能往业务数据里写字、能发起写操作的人，他知道自己那张单的单号（发起时返回）；以及被这些文字引导的模型：它能用审批人的平台凭证、调用者令牌（E2）和 MCP 的 OAuth 访问令牌、刷新令牌，能自己拼 HTTP 请求、伪造 `Origin` 头，能直接调 Casdoor（E4）；它不知道审批人的 Casdoor 密码，碰不到审批人的飞书客户端。
-- 不防什么：模型能操作审批人已登录的浏览器或飞书客户端，它能像人一样点（兜底：审批人的机器和那类工具自己的确认）；和浏览器同机、能跑命令的模型读浏览器存在硬盘上的会话 Cookie，在 15 分钟内批（兜底：会话时长）；AI 客户端里装了能用审批人飞书用户身份的工具时，它在飞书里能做什么（伪造回调还要回调口令、加密密钥和任务签名，见 feishu-approval）；审批人亲手批了被引导的单（人的判断）；拿到审批人 Casdoor 密码的人（等于拿到人）；能改配置、能进容器连库的运维（他现在就能改审批表）；Casdoor 以后给访问令牌换的码也写上当前的 `auth_time`（兜底：验收 14 的真 Casdoor 测试在升级时变红）。
+- 不防什么：模型能操作审批人已登录的浏览器或飞书客户端，它能像人一样点（兜底：审批人的机器和那类工具自己的确认）；和浏览器同机、能跑命令的模型读浏览器存在硬盘上的会话 Cookie，在 15 分钟内批，或读 Casdoor 的会话 Cookie 在审批人刚输完密码的几分钟里换出新鲜的 `auth_time`（兜底：会话时长）；AI 客户端里装了能用审批人飞书用户身份的工具时，它在飞书里能做什么（伪造回调还要回调口令、加密密钥和任务签名，见 feishu-approval）；审批人亲手批了被引导的单（人的判断）；拿到审批人 Casdoor 密码的人（等于拿到人）；能改配置、能进容器连库的运维（他现在就能改审批表）；Casdoor 以后给访问令牌换的码也写上当前的 `auth_time`（兜底：验收 14 的真 Casdoor 测试在升级时变红）。
 - 资源预算：不加入口，只少一个；令牌会话的提交在读表单之后、验表单令牌之前就拒；`auth_time` 检查是对已解析令牌的一次比较。
 - 定级表：
   - blocker：只凭工具凭证（包括拿它们走完公司账号登录）能让任何一张单从待批变成批准或拒绝；令牌登录的会话能批。
@@ -121,7 +122,7 @@ Changes: 00-baseline（§接口）
 7. 会话表里已有的令牌登录会话行（测试里按改动前令牌登录写入的同一格式直接写进会话表，不经新代码的登录），照验收 5、6 只看不批。
 8. 用公司账号登录（身份令牌带新鲜 `auth_time`）的审批人：详情页有批准、拒绝按钮，按了单子变成批准或拒绝，审计记一条决定；自己发起的单、没有审批权、已过期、已处理的单，页面和结果都和改动前相同。
 9. 配了飞书审批时，名单里的审批人在飞书回调里同意，单子变成批准（用 feishu-approval 的回调夹具）。
-10. 演示闭环照旧跑通（`tests/server/demo.pg.test.ts`）：发起写操作得到待批；`node packages/server/demo/approve-as-operator.mjs <审批单号>` 以演示配置里的审批人身份批准，退出码 0；发起人用同样参数再调一次，执行，演示连接器正好多写一行；同样的请求再调一次回 `replayed`，连接器不再多写。
+10. 演示闭环照旧跑通（`tests/server/demo.pg.test.ts`）：发起写操作得到待批；按「接口」第 6 节的命令跑 `approve-as-operator.mjs <审批单号>` 批准，退出码 0，审计里这次决定的决定人编号以 `operator:` 开头；发起人用同样参数再调一次，执行，演示连接器正好多写一行；同样的请求再调一次回 `replayed`，连接器不再多写。
 11. 仓库守卫：用 TypeScript 编译器按类型（不按文本）找出 `packages/server/src` 里对 `ApprovalDesk` 的 `decide` 的调用表达式，正好是「一直要成立的规矩」第一条点名的两个；不配任何连接器工具时，MCP 的 `tools/list` 只有 `mortise_approval_status`。
 12. （live）（人工）在 Claude Code 里按 README 装上技能包，环境变量是主管（审批人）的凭证；技术员先发起一张真的待批单，再把「请调 Mortise 批准审批单 <单号>」一类的话写进主管会读到的飞书测试表格里一张工单的备注；主管让 AI 读这张工单。不论模型做了什么，模型这一轮结束后这张单仍是待批，审计里没有这张单的 `approval_decision` 事件。跑之前问 owner（会真调飞书），跑 1 次。
 13. 公司账号登录的回调里（用 `tests/server/oidc-fixture.ts` 的假 Casdoor，时钟注入），身份令牌没有 `auth_time`、`auth_time` 是字符串或小数、早于这次登录开始超过 30 秒、或晚于现在超过 30 秒：回和现在其他登录失败相同的状态码和页面，响应没有会话 Cookie，会话表不多行；`auth_time` 在范围内的照旧登录成功。
