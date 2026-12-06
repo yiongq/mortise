@@ -1,8 +1,8 @@
 # feishu-approval · plan
 
 ## 当前 / 需要你
-当前：owner 2026-12-06 批了 ready（「feishu-approval 改 ready」，回答的问题里写明了接受挑刺评审第 3 条的剩余风险）。下一步是步骤 6（配置的解析和校验），先写验收 14、15 的测试。
-需要你：实现到步骤 11 之前，在钥匙串放回调口令、加密密钥、签名密钥三个随机值（runbook 会写命令）；飞书审批里多出的测试定义（编号开头 `4C6A`）可以删。
+当前：步骤 6 到 12 做完（d349085 到 14f5ef2），`pnpm check` 除已知的沙箱用例外全绿；正在做步骤 13 的独立评审。`test:pg` 本机没有 Docker，留给 CI。
+需要你：走查（步骤 14）之前在钥匙串放回调口令、加密密钥、签名密钥三个随机值（命令见 `docs/ops/runbook.md`「接飞书审批」第 2 步）；真调飞书之前 agent 会先问你。
 
 ## 步骤
 - [x] 1. 起草 spec、plan、evidence、决策卡；owner 改成在飞书审批应用里批后重写，依赖的飞书事实重读一手文档
@@ -32,6 +32,7 @@
 同日：步骤 4 对抗核查完（e6d891d）；挑刺评审 3 个 blocker、5 个 major 已修进 spec（3947942），记录在 log.md；可测性试译 37 条已逐条处置（28bc9b5），记录在 log.md。
 同日：P4 跑过。`form` 不渲染 Markdown、转义会露出 `\`，改成只换行变空格；卡片摘要转义后裸网址仍会变链接，加 `://` → `：//`。测试待办 C、D、E 已同步成已终止。P1 到 P4 跑完，P5 留到走查。spec 正文本来就按推荐写，不用改。
 同日补：owner 担心回调只靠口令和密钥，于是加了每条任务的 HMAC 签名（必做，密钥 `FEISHU_APPROVAL_CONTEXT_KEY` 只在 Mortise）、验收 20 和决策卡 D6；P3 加了核 `action_context` 原样带回和来源 IP。
+同日：步骤 6 到 12 实现完，实施记录和偏离见 log.md「实施 · 2026-12-06」。没真调飞书，没读钥匙串，没推送。下一步：步骤 13 的独立评审，处置发现后准备走查。
 
 ## Open
 （无）
@@ -42,29 +43,29 @@
 | 验收号 | 层 | 测试用例名 | 门禁命令 | 突变 |
 |---|---|---|---|---|
 | 1 | 集成 | feishu-approval 验收 1: 新待批单同步成待办并发卡片 | test | — |
-| 2 | 单元 | feishu-approval 验收 2: 单据上的系统、工具、过期时间和摘要 | test | — |
-| 3 | 单元 | feishu-approval 验收 3: 摘要抹字段并转义 | test | — |
-| 4 | 集成 | feishu-approval 验收 4: 同一张单只同步一次 | test | — |
+| 2 | 单元 | feishu-approval 验收 2: 标题是系统和工具，表单写北京时间到分钟和参数 | test | — |
+| 3 | 单元 | feishu-approval 验收 3: 被抹的字段只显示「已隐藏」，嵌套的同名字段也算 | test | — |
+| 4 | 集成 | feishu-approval 验收 4: 同一张单再调不多插同步行 | test | — |
 | 5 | 集成 | feishu-approval 验收 5: 不该同步的情形不入队 | test | — |
 | 6 | 集成 | feishu-approval 验收 6: 回调同意后执行 | test | — |
 | 7 | 集成 | feishu-approval 验收 7: 回调拒绝 | test | — |
-| 8 | 集成 | feishu-approval 验收 8: 不合格的回调不改状态 | test | — |
+| 8 | 集成 | feishu-approval 验收 8、27: 不合格的回调不改状态，签名验过前报错一致 | test | — |
 | 9 | 集成 | feishu-approval 验收 9: 重放的回调不改状态 | test | — |
-| 10 | 集成 | feishu-approval 验收 10: 决定后同步结果、过期不再同步 | test:pg | — |
-| 11 | 集成 | feishu-approval 验收 11: 过期同步成已终止 | test:pg | — |
-| 12 | 单元 | feishu-approval 验收 12: 一时失败重试、明确失败进失败页 | test | — |
+| 10 | 集成 | feishu-approval 验收 10: 决定后同步结果、过期不再同步 | test | — |
+| 11 | 集成 | feishu-approval 验收 11: 过期加 60 秒前不发终止，之后才发 | test | — |
+| 12 | 集成 | feishu-approval 验收 12: 一时失败重试、明确失败进失败页 | test | — |
 | 13 | 集成 | feishu-approval 验收 13: 飞书挂了不挡网页审批和写 | test | — |
 | 14 | 单元 | feishu-approval 验收 14: 配置写错时拒绝且不带值 | test | — |
-| 15 | 单元 | feishu-approval 验收 15: 缺密钥不启动、不配不变 | test | — |
-| 16 | 单元 | feishu-approval 验收 16: 建审批定义的命令 | test | — |
+| 15 | 集成 | feishu-approval 验收 15: 服务和后台进程缺签名密钥不启动，配齐后后台进程拿到四种同步 | test | — |
+| 16 | 单元 | feishu-approval 验收 16: 建审批定义的命令只打印编号 | test | — |
 | 17 | 集成 | feishu-approval 验收 17: 密钥、口令、令牌不进任何记录 | test | — |
 | 18 | live | （live）owner 的飞书里手机一键同意后执行 | — | — |
 | 19 | live | （人工）电脑端侧边栏打开审批页并批 | — | — |
 | 20 | 集成 | feishu-approval 验收 20: 只能在审批页批的工具在飞书里批不了 | test | — |
 | 21 | 单元 | feishu-approval 验收 21: 连接器不能入队审批同步操作 | test | — |
 | 22 | 集成 | feishu-approval 验收 22: 未知同步操作名不被领 | test | — |
-| 23 | 集成 | feishu-approval 验收 23: 事务回滚没有同步行 | test:pg | — |
-| 24 | 集成 | feishu-approval 验收 24: 后台进程只读审批单四列 | test:pg | — |
-| 25 | 集成 | feishu-approval 验收 25: 压线批准不被同步成已终止 | test:pg | — |
+| 23 | 集成 | feishu-approval 验收 23: 事务回滚没有同步行 | test | — |
+| 24 | 集成 | feishu-approval 验收 24: 后台进程只读审批单四列 | test | — |
+| 25 | 集成 | feishu-approval 验收 25: 压线批准不被同步成已终止 | test | — |
 | 26 | 集成 | feishu-approval 验收 26: 先决定后同步的顺序 | test | — |
-| 27 | 集成 | feishu-approval 验收 27: 签名验过前报错一致 | test | — |
+| 27 | 集成 | feishu-approval 验收 8、27: 不合格的回调不改状态，签名验过前报错一致 | test | — |
