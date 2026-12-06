@@ -1,6 +1,6 @@
 # approval-decision-channel · plan
 ## 当前 / 需要你
-当前：spec 是 draft，挑刺评审、可测性试译、独立评审已做，处置记在 log.md；D1 到 D3 owner 已按推荐定（2026-12-06），P4 之后 D3 又确认选 A，D1 也再次确认保持 A；等 owner 点名批 ready。实现要等 feishu-approval 的实现（草稿 PR 18）合进 `main` 后，从 `main` 另开分支。
+当前：spec 是 draft，挑刺评审、可测性试译、独立评审已做，处置记在 log.md；D1 到 D3 owner 已按推荐定（2026-12-06），P4 之后 D3 又确认选 A，D1 也再次确认保持 A；等 owner 点名批 ready。feishu-approval 的实现（PR 18）已合进 `main`（c5f23aa9），批 ready 后实现从 `main` 另开分支。
 需要你：回一句点名这份 spec 的话，比如「approval-decision-channel 改 ready」（「都按这个办」没点名这份 spec，不算批准）。
 ## 步骤
 - [ ] 1. 写复现的失败测试：P1 的三条路和 P2 的「访问令牌走完公司登录」都还能批，用例名带「复现」和验收号（验收 1、2、6、14）
@@ -18,9 +18,9 @@
 - [ ] 10. 准备走查：带 owner 走验收 5、6、8、12、14；确认 5、6、8、14 有自动测试守着，自己先录一遍
 - [ ] 11. owner 验收 → 改 Status
 ## 交接
-2026-12-06 起草会话：spec、plan、decisions、evidence 写好，探针 P1 到 P3 跑过（程序和输出在 `research/`），挑刺评审和可测性试译的处置在 log.md。下一个会话先看 owner 对 D1 到 D3 的回答；没按推荐选的，要重写「接口」和验收。动手前确认 PR 18 已合进 `main`。
+2026-12-06 起草会话：spec、plan、decisions、evidence 写好，探针 P1 到 P3 跑过（程序和输出在 `research/`），挑刺评审和可测性试译的处置在 log.md。下一个会话先看 owner 对 D1 到 D3 的回答；没按推荐选的，要重写「接口」和验收。PR 18 已合进 `main`（c5f23aa9），spec 的代码位置已对过。
 ## Open
-- 和 feishu-approval 的先后：PR 18 合进 `main` 后才开实现分支；PR 18 要是改了 `approval(c, "decide")` 或审批页提交入口，开工前重读并按需改「接口」第 1、2 节。
+（暂无）
 ## 验收矩阵
 每行一条验收，说明这条验收最低要在哪一层测、由哪个门禁拦、被哪个突变盯着。门禁是必须通过的检查，用 `.sdd/config.json` 的 gates 里的通用名写，比如 test、test:e2e。突变是故意改坏一处生产代码、看测试会不会变红；这一列写 log.md 里评审登记的突变编号，评审还没出时先空着，写 `—`。层从下到上是：单元、集成、e2e、live。
 

@@ -20,15 +20,15 @@ Changes: 00-baseline（§接口）
 - 不防能操作审批人浏览器或飞书客户端的 AI（见下面的限制）。
 - 不做让受信任的程序自动批单（比如另签一种「批准用」的令牌）：以后有这个需求，另写一份 spec 在这份之上加。
 代价和已知限制：
-- 仓库外要是有脚本在调 REST 决定接口，会断。仓库里只有演示脚本和测试在调，都跟着改；仓库外，你说没有（2026-12-06）。
+- 仓库外要是有脚本在调 REST 决定接口，会断。仓库里只有演示脚本和测试在调，都跟着改；仓库外，你认可了「没有」（2026-12-06）。
 - 没配公司账号登录的部署，审批页只能看，只能在飞书里批；配置里标成「只能在审批页批」的工具，在这种部署里哪儿都批不了，要配上公司登录。本地走查要起演示目录里的 Casdoor，或者接飞书审批；保养工单那份的真模型走查，主管要用公司账号登录或在飞书里批。
 - 认出「输了密码」靠 Casdoor 现在的一个行为：输密码登录时它给的身份令牌里带登录时间，拿访问令牌换的不带（实测过）。升级 Casdoor 要重核，有一条真 Casdoor 的测试守着，行为变了它会红。
 - 审批人能登录的任何 Casdoor 应用（本组织的、共享的、内置组织里设成默认的）都不能开「设备码」授权或「设备登录」方式：开了的话，程序拿访问令牌能绕一圈换到带登录时间的身份令牌，照样能批（实测过）。Mortise 自己查不了 Casdoor 的应用配置，这条靠部署的人守，写进运维手册；演示配置没开，有测试守着。
 - 模型要是能直接操作审批人已经登录的浏览器（比如浏览器插件、电脑操作）或飞书客户端，它能像人一样点批准。和浏览器在同一台机器上、能跑命令的 AI，还可能读到浏览器存在硬盘上的会话 Cookie，在会话的 15 分钟有效期内拿它批。这一层靠审批人的机器本身，这份不管。
 - 审批人自己被那句话说服、亲手批了，这份也管不了，那是人的判断。
 - 现有一批测试是用令牌登录去批单的，要改成用公司账号登录的会话，每条记一行理由。
-- 要等 feishu-approval 的实现合进 `main` 再动手，以合入之后的 `main` 为基线，两边改的是同一个文件里相邻的几行。
-要你定的：3 张卡（D1 到 D3）都已按推荐定了（2026-12-06）；D3 在实测发现设备码那条绕法之后，你又确认了一次选 A；D1 你也又确认了一次保持 A；另有 8 项 agent 自定，列在 decisions.md。仓库外有没有谁在调 REST 决定接口：你说没有（2026-12-06）。
+- feishu-approval 的实现已合进 `main`（合并提交 c5f23aa9，2026-12-06），实现以它为基线，从 `main` 另开分支；两边改的是同一个文件里相邻的几行。
+要你定的：3 张卡（D1 到 D3）都已按推荐定了（2026-12-06）；D3 在实测发现设备码那条绕法之后，你又确认了一次选 A；D1 你也又确认了一次保持 A；另有 8 项 agent 自定，列在 decisions.md。仓库外有没有谁在调 REST 决定接口：你认可了「没有」（2026-12-06）。
 怎么算做完：
 1. 工具凭证批不了：REST 决定接口不在了，带什么凭证都和不存在的地址一样，单子不变（验收 1、2、3）
 2. 令牌登录的会话只看不批，升级前就登录着的也一样（验收 5、6、7）
@@ -48,7 +48,7 @@ Changes: 00-baseline（§接口）
 
 ## 接口
 
-这一节的代码位置和行为，以 feishu-approval 的实现（PR 18）合进 `main` 之后的 `main` 为基线。
+这一节的代码位置和行为，以 feishu-approval 的实现（PR 18）合进 `main` 的合并提交 c5f23aa9 为基线；起草时的探针跑在 5ec3c31a 上，2026-12-06 对过一遍：本节点名的文件、函数和路由在 c5f23aa9 上都在，REST 决定路由和审批页提交入口没改，PR 18 只在 `packages/server/src/http.ts` 加了飞书回调路由和它的日志字段。
 
 ### 1. 去掉的 HTTP 路由
 改的是 00-baseline「接口」第 6 节「HTTP 接口」：去掉 `POST /api/v1/approvals/{id}/decision` 这一行。其余路由不变。
@@ -90,7 +90,7 @@ Changes: 00-baseline（§接口）
 ### 6. 对别的 spec、测试和文档的影响
 - 00-baseline：页头加 `Changed by: approval-decision-channel（§接口）`，正文不动。D1 要是改选 C 或 D，这一行跟着改。
 - maintenance-workorder（ready）：正文写的是「主管在 Mortise 审批页批准」，不用改；它的验收 11 到 16 真跑时，主管用公司账号登录审批页，或在飞书里批。
-- feishu-approval（ready，实现在草稿 PR 18）：它的「照审批页同样的规矩判定」和 `pageOnly`「只能在审批页批」照旧成立，「审批页」指公司账号登录的那种。
+- feishu-approval（implemented，PR 18 已合进 `main`）：它的「照审批页同样的规矩判定」和 `pageOnly`「只能在审批页批」照旧成立，「审批页」指公司账号登录的那种。
 - 演示：`packages/server/demo/smoke.mjs` 的批准改成在 serve 容器的 `packages/server` 目录下跑 `node --import tsx demo/approve-as-operator.mjs <审批单号>`（新文件 `packages/server/demo/approve-as-operator.mjs`，只调核心的 `decide`），库连接和配置照现有命令行从 `DATABASE_URL` 和 `SERVER_CONFIG_FILE` 读；决定人的编号以 `operator:` 开头、角色取演示配置里的审批人角色，审计上看得出是运维脚本批的。
 - 现有测试：调 REST 决定接口的（`tests/server/http.test.ts`、`demo.pg.test.ts`、`request-isolation.pg.test.ts`、`oauth-mcp.pg.test.ts`），和用令牌登录的会话去批单的（`tests/server/web-routes.test.ts`、`web-routes.pg.test.ts`、`web-auth.test.ts`、`tests/browser/security.spec.ts`、`workflow.spec.ts`，以及 `casdoor.oauth.test.ts` 里涉及的用例），改成断言新行为或改用公司账号会话（`tests/server/oidc-fixture.ts`），每条在 log.md 记一行「测试改动」。身份令牌夹具（`tests/server/oidc-fixture.ts` → `idToken`）已经带 `auth_time`，测试要能单独控制它的值；`tests/server/oauth-web.test.ts` 的「12 验收 15: 成功时先撤旧会话…」用 `iat` 早 300 秒的令牌登录，加了第 3 节会失败，改成显式给新鲜的 `auth_time`。
 - 同一个 PR 里更新：overview 的「信任边界」加一条「审批决定只从输过密码的公司账号会话和飞书回调进来，工具凭证当作 AI 拿得到」，「数据流」里对外入口那句改掉「审批接口」；README 的接口表；运维手册加两句：「审批要公司账号登录或飞书审批，只配令牌登录时审批页只读」；「审批人能登录的任何 Casdoor 应用（含共享应用）一律不开设备码授权和设备登录方式，开了访问令牌就能冒充输过密码的登录」。
