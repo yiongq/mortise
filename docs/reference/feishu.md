@@ -1,8 +1,8 @@
 # 飞书开放平台：现行的能力表
 
-Mortise 的飞书连接器（`packages/connectors/src/feishu.ts`）依赖的飞书事实。这张表是现行的：实测出新结果、飞书文档变了，就改那一行和核实日期。每条的文档页地址和探针的原始记录在 `docs/features/feishu-connector/evidence.md`，「来源」一列写的是那里的编号（E 是文档，P 是实测）。
+Mortise 的飞书连接器（`packages/connectors/src/feishu.ts`）依赖的飞书事实。这张表是现行的：实测出新结果、飞书文档变了，就改那一行和核实日期。每条的文档页地址和探针的原始记录在 `docs/features/feishu-connector/evidence.md`，「来源」一列写的是那里的编号（E 是文档，P 是实测）；编号前写了 `load` 的，指 `docs/features/factory-demo-feishu-load/evidence.md`。
 
-依赖这些事实的 spec：feishu-connector。
+依赖这些事实的 spec：feishu-connector、factory-demo-feishu-load。
 
 | 能力 | 现状 | 核实日期 | 来源 | 什么时候重核 |
 |---|---|---|---|---|
@@ -15,6 +15,12 @@ Mortise 的飞书连接器（`packages/connectors/src/feishu.ts`）依赖的飞�
 | 查询的筛选 | `is`、`isLess`、`isGreater` 配 `["ExactDate", "<毫秒数>"]` 按表格时区的「天」比较；`isGreater` 是严格晚于那天零点：零点以后的行都算，只漏掉零点整的行，所以「从某天起」要写成 `is` 或 `isGreater`。直接条件和嵌套的「或」可以一起用 | 2026-12-05 | P3、P5 | 日期条件的结果和表里对不上时 |
 | 新增记录 | `POST .../records?client_token=<UUID>`。日期只收毫秒时间戳，不收日期字符串。单选列写一个没有的选项，飞书会自动给表格加这个选项 | 2026-12-05 | E4、P3 | — |
 | 新增的防重 | 同一个 `client_token` 重发：0 到 3 分钟返回原来那条记录；7 分钟到 1 小时返回 HTTP 403、`code` 1254608，不带记录编号。都没写出第二行。紧接着重发时请求体的键序不影响，7 分钟以后的键序没测过。它一共管多久文档没写，1 小时以后没测过 | 2026-12-05 | E4、P3、P5 | 发件箱的重试时限要放宽到 1 小时以上之前 |
+| 建数据表 | `POST .../apps/<app_token>/tables`，请求体 `table.name` 加 `table.fields`（一次可带全部列，第一列是索引列），返回 `table_id`；同名返回 1254013；没有防重参数。要 `base:table:create` 和表格「可编辑」。接口建的新表列序、单选选项顺序和请求一样，没有默认列，没有空行（界面新建表格自带的那张有 5 个空行）；建完马上列字段、查询都不报找不到 | 2026-12-06 | load E1、P1 | 建表被拒或建出的列对不上时 |
+| 列出数据表、列出字段 | `GET .../tables`、`GET .../tables/<table_id>/fields`，`page_size` 最大 100、翻页。列字段返回 `field_name`、`type`（文本 1、数字 2、单选 3、日期 5）、`property`、`is_primary`；列说明读回是字符串。列出数据表要 `base:table:read` | 2026-12-06 | load E2、E6、P1 | — |
+| 列的格式 | 数字列的 `formatter`（`0`、`0.0000`）只管显示，存的值不取整：写 0.0862 读回 0.0862。日期列的 `date_formatter` 只有 `yyyy/MM/dd`、`yyyy-MM-dd HH:mm` 等几种，没有到秒的，但存的毫秒数保留秒 | 2026-12-06 | load E2、P2 | 读出的值和写的不一样时 |
+| 批量新增 | `POST .../records/batch_create`，一次最多 1,000 条；一批里有一个值类型不对（数字列给字符串）时整批不写，返回 1254061。应答里记录的顺序和请求一样（只测过一次，不当保证） | 2026-12-06 | load E3、P2 | 新增的条数和请求对不上时 |
+| 批量删除 | `POST .../records/batch_delete`，一次最多 500 条，要 `base:record:delete`。不存在的编号不报错，应答里没有它，只列真删掉的（`deleted: true`）；没有防重参数 | 2026-12-06 | load E4、P3 | 删除报错或删完行还在时 |
+| 高级权限 | 表格开了高级权限而应用不是「可管理」时，查询可能成功但返回空（文档原话，没实测） | 2026-12-06 | load E5 | 查询返回空而表里有行时 |
 | 并发写 | 同一个多维表格不支持并发写，冲突返回 1254291 | 2026-12-04 | E8 | — |
 | 判成败 | 看响应体的 `code`，不看 HTTP 状态码：业务失败大多是 HTTP 200。每个响应带追踪号响应头 `x-tt-logid` | 2026-12-05 | E9、P4 | — |
 | 频控 | 超频返回 99991400（HTTP 429）；新增 50 次/秒，查询 20 次/秒 | 2026-12-04 | E11 | — |
@@ -25,3 +31,4 @@ Mortise 的飞书连接器（`packages/connectors/src/feishu.ts`）依赖的飞�
 ## 修订
 - 2026-12-05 · 建立 · 飞书连接器实现时从 evidence.md 抄出现行的事实 · feishu-connector
 - 2026-12-05 · 权限、查询记录、查询的筛选、新增的防重四行 · 独立评审指出一处写反（`isGreater`）、三处说过头，照 evidence.md 改回 · feishu-connector
+- 2026-12-06 · 加建数据表、列出数据表和字段、列的格式、批量新增、批量删除、高级权限六行 · 演示数据装进飞书时实测 · factory-demo-feishu-load
