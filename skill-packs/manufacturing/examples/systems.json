@@ -201,5 +201,18 @@
         }
       }
     }
-  ]
+  ],
+  "feishuApproval": {
+    "appId": "cli_replacewithyourappid",
+    "approvalCode": "REPLACE-WITH-feishu-approval-setup-OUTPUT",
+    "approvers": [
+      {
+        "tenant": "factory-demo",
+        "feishuUserId": "replace-with-supervisor-feishu-user-id",
+        "issuer": "mortise-demo-issuer",
+        "sub": "replace-with-supervisor-sub",
+        "roles": { "feishu": "supervisor" }
+      }
+    ]
+  }
 }

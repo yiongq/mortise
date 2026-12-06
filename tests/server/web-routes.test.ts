@@ -5,15 +5,19 @@ import { createHttpApp, createHttpServer } from "../../packages/server/src/http.
 import { createWebAuth } from "../../packages/server/src/web-auth.js";
 import { WEB_HEADERS } from "../../packages/server/src/web-routes.js";
 import { WEB_CSS, WEB_TEXT } from "../../packages/server/src/web-views.js";
-import { formFields, origin, webFixture } from "./web-route-fixture.js";
+import { companyWebFixture, formFields, origin, webFixture } from "./web-route-fixture.js";
 
 let db: Awaited<ReturnType<typeof createTestDatabase>>;
 let f: ReturnType<typeof webFixture>;
+/** Company login on: only its sessions decide (approval-decision-channel). */
+let c: Awaited<ReturnType<typeof companyWebFixture>>;
 beforeAll(async () => {
   db = await createTestDatabase();
   f = webFixture(db.pool);
+  c = await companyWebFixture(db.pool);
 }, 30_000);
 afterAll(async () => {
+  await c?.close();
   await f?.close();
   await db?.close();
 });
@@ -23,6 +27,10 @@ function secure(response: Response) {
 }
 async function detail(cookie: string, id: string) {
   const response = await f.request(`/approvals/${id}`, { headers: { cookie } });
+  return { response, html: await response.text() };
+}
+async function companyDetail(cookie: string, id: string) {
+  const response = await c.request(`/approvals/${id}`, { headers: { cookie } });
   return { response, html: await response.text() };
 }
 
@@ -65,23 +73,23 @@ describe("03 验收 9: 网页使用核心审批权限和最终状态", () => {
       expect(page.html).toContain(value);
   });
   test("03 验收 9: 自批隐藏表单并明确提示，伪造提交由核心拒绝后回详情", async () => {
-    const approval = await f.seed("reviewer");
-    const self = await f.login();
+    const approval = await c.seed("company-reviewer", "tenant-casdoor-a");
+    const self = await c.companyLogin();
     const path = `/approvals/${approval.id}/decision`;
-    const initial = await detail(self.cookie, approval.id);
+    const initial = await companyDetail(self.cookie, approval.id);
     expect(initial.response.status).toBe(200);
     const notice = "这是你发起的审批单，不能自己批准或拒绝。";
     expect(initial.html).toContain(notice);
     expect(initial.html).not.toContain(`action="${path}"`);
     expect(initial.html).not.toContain('name="decision"');
-    const auth = createWebAuth({ config: f.config, sessions: f.web.sessions, now: f.web.now });
+    const auth = createWebAuth({ config: c.config, sessions: c.web.sessions, now: c.web.now });
     const session = await auth.authenticate(
       new Request(origin, { headers: { cookie: self.cookie } }),
     );
-    const decide = vi.spyOn(f.approvals, "decide");
+    const decide = vi.spyOn(c.approvals, "decide");
     try {
       for (const decision of ["approved", "denied"] as const) {
-        const selfResult = await f.post(
+        const selfResult = await c.post(
           path,
           {
             csrf: auth.issueFormCsrf(session!, path, decision),
@@ -96,7 +104,7 @@ describe("03 验收 9: 网页使用核心审批权限和最终状态", () => {
           kind: "refusal",
           reason: "self_approval",
         });
-        const returned = await f.request(selfResult.headers.get("location")!, {
+        const returned = await c.request(selfResult.headers.get("location")!, {
           headers: { cookie: self.cookie },
         });
         const html = await returned.text();
@@ -107,21 +115,21 @@ describe("03 验收 9: 网页使用核心审批权限和最终状态", () => {
     } finally {
       decide.mockRestore();
     }
-    const other = await f.login("second");
-    const page = await detail(other.cookie, approval.id);
+    const other = await c.companyLogin("second");
+    const page = await companyDetail(other.cookie, approval.id);
     const approve = formFields(page.html, path, "approved");
     const deny = formFields(page.html, path, "denied");
     for (const fields of [deny, approve, deny]) {
-      const result = await f.post(path, fields, other.cookie);
+      const result = await c.post(path, fields, other.cookie);
       expect(result.status).toBe(303);
       expect(result.headers.get("location")).toBe(`/approvals/${approval.id}`);
       secure(result);
-      const final = await detail(other.cookie, approval.id);
+      const final = await companyDetail(other.cookie, approval.id);
       expect(final.html).toContain("已拒绝");
       expect(final.html).not.toContain(`action="${path}"`);
     }
-    const expired = await f.seed("requester", "tenant-a", -1);
-    const expiredPage = await detail(other.cookie, expired.id);
+    const expired = await c.seed("requester", "tenant-casdoor-a", -1);
+    const expiredPage = await companyDetail(other.cookie, expired.id);
     expect(expiredPage.html).toContain("已过期");
     expect(expiredPage.html).not.toContain(`/approvals/${expired.id}/decision`);
   });
@@ -261,12 +269,12 @@ describe("03 验收 7: 网页会话失败关闭与 HEAD", () => {
 
 describe("03 验收 8: 网页安全头、CSRF、Cookie 隔离与跳转", () => {
   test("来源、表单解析和绑定令牌任一失败不调用核心", async () => {
-    const approval = await f.seed();
-    const user = await f.login();
+    const approval = await c.seed("requester", "tenant-casdoor-a");
+    const user = await c.companyLogin();
     const path = `/approvals/${approval.id}/decision`;
-    const page = await detail(user.cookie, approval.id);
+    const page = await companyDetail(user.cookie, approval.id);
     const fields = formFields(page.html, path, "approved");
-    const decide = vi.spyOn(f.approvals, "decide");
+    const decide = vi.spyOn(c.approvals, "decide");
     try {
       for (const headers of [
         { origin: "null" },
@@ -275,7 +283,7 @@ describe("03 验收 8: 网页安全头、CSRF、Cookie 隔离与跳转", () => {
         { origin, "sec-fetch-site": "cross-site" },
         { origin, "sec-fetch-site": "same-site" },
       ] as Record<string, string>[]) {
-        const result = await f.post(
+        const result = await c.post(
           path,
           headers["sec-fetch-site"] || headers.origin !== origin
             ? fields
@@ -286,7 +294,7 @@ describe("03 验收 8: 网页安全头、CSRF、Cookie 隔离与跳转", () => {
         expect(result.status).toBe(403);
         secure(result);
       }
-      const missingOrigin = await f.request(path, {
+      const missingOrigin = await c.request(path, {
         method: "POST",
         headers: { cookie: user.cookie, "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams(fields),
@@ -297,7 +305,7 @@ describe("03 验收 8: 网页安全头、CSRF、Cookie 隔离与跳转", () => {
         { ...fields, decision: "denied" },
         { ...fields, csrf: formFields(page.html, "/logout").csrf },
       ])
-        expect((await f.post(path, badFields, user.cookie)).status).toBe(403);
+        expect((await c.post(path, badFields, user.cookie)).status).toBe(403);
       for (const [body, status, contentType] of [
         ["decision=approved&csrf=x&csrf=y", 400, "application/x-www-form-urlencoded"],
         ["decision=approved&csrf=%XX", 400, "application/x-www-form-urlencoded"],
@@ -307,7 +315,7 @@ describe("03 验收 8: 网页安全头、CSRF、Cookie 隔离与跳转", () => {
         ["csrf=" + "x".repeat(32768), 413, "application/x-www-form-urlencoded"],
         ["csrf=" + "x".repeat(1024 * 1024), 413, "application/x-www-form-urlencoded"],
       ] as const) {
-        const result = await f.request(path, {
+        const result = await c.request(path, {
           method: "POST",
           headers: { origin, cookie: user.cookie, "content-type": contentType },
           body,
