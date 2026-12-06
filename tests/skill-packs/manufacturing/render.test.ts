@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -893,6 +894,17 @@ describe("晨报渲染脚本", () => {
     const lines = stdout.trim().split("\n");
     expect(lines.at(-1)).toBe(join(out, PAGE));
     const body = lines.slice(0, -1);
+
+    // --out 给相对路径时，最后一行也是绝对路径
+    const parent = realpathSync(tempDir("relative"));
+    mkdirSync(join(parent, "o"));
+    for (const name of COMPUTED) cpSync(join(out, name), join(parent, "o", name));
+    const rel = spawnSync("python3", ["-I", RENDER, "--out", "o"], {
+      encoding: "utf8",
+      cwd: parent,
+    });
+    expect(rel.status).toBe(0);
+    expect(rel.stdout.trim().split("\n").at(-1)).toBe(join(parent, "o", PAGE));
 
     const at = (word: string): number => {
       const hits = body.map((l, i) => (l.includes(word) ? i : -1)).filter((i) => i >= 0);

@@ -6,7 +6,7 @@
 只读 --out 里的 pulse_model.json、figures.csv 和本目录的 page_style.css，只往 --out 里写
 一个文件 晨报-<厂>-<生产日>.html。不联网，不读环境变量。只挑选和排版，不做算术：页面上
 的每个数都取自 figures.csv 的某一行，所在的元素带 data-fig="<那一行的 id>"。
-标准输出是「摘要要点」，一行一句，最后一行是页面文件的路径；回复照它写。
+标准输出是「摘要要点」，一行一句，最后一行是页面文件的绝对路径；回复照它写。
 
 退出码：0 写出了页面；2 自检没过，不写页面；3 输入不对（bad_input）；64 命令行写错；
 1 脚本内部错误。只用标准库，Python 3.9 以上。
@@ -668,7 +668,7 @@ def main(argv):
         if os.path.exists(tmp):
             os.unlink(tmp)
         raise
-    sys.stdout.write("\n".join(lines + [target]) + "\n")
+    sys.stdout.write("\n".join(lines + [os.path.abspath(target)]) + "\n")
     return 0
 
 
