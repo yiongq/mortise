@@ -2,7 +2,7 @@
 
 按操作分节。这里写了步骤不等于授权：部署、读写线上库这类操作，每次要 owner 在当次会话里点名。主机名、域名、IP 不写在这里。
 
-现在只有「配置和密钥」里飞书的一段。首次装机、发版和部署、回滚、备份和恢复、告警怎么处理还没写，等第一次真部署时补。
+现在只有「配置和密钥」里飞书的一段和「装演示数据」。首次装机、发版和部署、回滚、备份和恢复、告警怎么处理还没写，等第一次真部署时补。
 
 ## 配置和密钥
 
@@ -41,5 +41,37 @@
 | `feishu_wrong_tenant` | 消息入发件箱时的租户和现在设置里的 `tenantId` 对不上；发件箱里还有旧消息时改了 `tenantId` 就会出现 | 核对设置里的 `tenantId` 最近有没有改过；没改过再当成程序问题报出来 |
 | `feishu_unknown_operation` | 消息不是连接器认识的操作；正常用不会出现 | 当成程序问题报出来 |
 
+## 装演示数据
+
+把 `demo-data/factory/` 的 9 张表装进飞书多维表格，给晨报、保养工单两个技能读。spec：`docs/features/factory-demo-feishu-load/spec.md`。
+
+### 飞书里先做三件事
+1. **新建表格。** 在飞书里新建一个空的多维表格（如「Mortise 演示封测厂」），时区用东八区、没有夏令时的（上海、新加坡都行）。不要开「高级权限」：开了而应用不是「可管理」时，查询会成功但返回空，脚本会当成空表再装一遍。
+2. **把应用加成文档应用。** 表格里「… > 更多 > 添加文档应用」，搜「Mortise」，权限选「可编辑」（实测够建表、写行、删行）。
+3. **给应用加三项权限。** 开发者后台的权限管理里，在「接飞书多维表格」第 1 步那两项之外再开 `base:table:create`（建数据表）、`base:table:read`（列出数据表）、`base:record:delete`（删除记录）。2026-12-06 在 owner 的企业里实测是免审，勾上就生效，不用另发版。
+
+表格的编号就是地址栏里的那一串；表格在知识库里时，填 `/wiki/` 后面的节点编号。编号不写进仓库。
+
+### 命令
+密钥只放进进程的环境变量（取法见 AGENTS.md「开发」），`FEISHU_APP_ID` 是应用的 App ID。每条命令都要显式给 `--app-token`，没有默认值。
+
+```bash
+pnpm demo-data:feishu load --app-token <编号> --dry-run   # 先看：打算建哪些表、加删多少行，不写
+pnpm demo-data:feishu load --app-token <编号>             # 装；能重跑，已经一致时一行不写
+pnpm demo-data:feishu verify --app-token <编号>           # 用连接器的读法读回来和 CSV 逐格比
+pnpm demo-data:feishu config --app-token <编号> --template skill-packs/manufacturing/examples/systems.json --out .sdd/local/systems.factory-demo.json
+```
+
+- `config` 把样例里的应用编号、表格编号、9 个数据表编号换成真的，写到 `--out`；`--out` 放 `.sdd/local/`（不进 git），已存在时拒绝覆盖。写完用 `node --import tsx packages/server/src/cli/systems-check.ts <文件>` 检查。
+- 相对路径按仓库根解析（pnpm 在仓库根跑脚本）。
+- 标准输出是一个 JSON 对象（每张表的编号、行数、加删条数、`result`），标准错误是进度。退出码：0 成功；2 用法错误或 CSV 不对；10 缺环境变量；11 表格里同名表的列对不上（一行没写，手改表或换表格）；12 飞书不认凭据或没权限（查上面第 2、3 步）；13 飞书的其它失败（重跑即可）；14 核对不一致（输出里写了哪张表、什么原因）；15 一次运行的请求超过 200 个。
+- `load`、`verify` 报 `other_rows` 或 `blank_rows`：表里有不是脚本写的行（出处不以 `synthetic/`、`mortise/` 开头），脚本不删它，在飞书里手删。
+
+### 清理和回退
+- `pnpm demo-data:feishu clean --app-token <编号>`：删演示行和空行，表和列留着，编号不变，本机配置不用重生成。先加 `--dry-run` 看要删多少。
+- `clean --rows skill`：只删保养工单技能真跑时写的行（出处以 `mortise/` 开头）。
+- 整个不要了：在飞书里删掉整个表格；三项权限在开发者后台去掉。脚本没有删表的权限，探针留下的 `zz_probe` 和表格自带的「Table」要手删。
+
 ## 修订
 - 2026-12-05 · 建立，只写了接飞书的配置 · 第一个要配外部系统的连接器 · feishu-connector
+- 2026-12-06 · 加「装演示数据」一节 · 演示数据装进飞书的脚本 · factory-demo-feishu-load
