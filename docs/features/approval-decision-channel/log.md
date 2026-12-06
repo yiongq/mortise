@@ -44,3 +44,15 @@
 - 验收 14 · P2 的步骤不在 spec、令牌怎么拿、怎么输密码、怎么判是 `auth_time` 拦的 · 改了 spec：把步骤写进验收 14，点名用户、应用和参数；判因由验收 13 的单元测试守，这条只断言结果
 - 规矩 2 · 「任何请求」怎么取遍、「状态改变」指什么 · 改了 spec：至少覆盖已去掉的 REST 路径、审批页提交入口、`/mcp`；状态改变＝待批变批准或拒绝
 - 规矩 3 · 建会话入口清单、和验收的关系 · 改了 spec：写明由验收 5、6、13、14 守，不另写用例
+
+## 评审 · 2026-12-06 · 审过 ae913597
+结论：通过（没有未处置的 blocker）    评审：新上下文的 Opus 子 agent，复审：逐条核上一轮挑刺评审的修复，查修复带来的退化，核对格式；对照 `packages/server/src` 的 `web-oidc.ts`、`web-security.ts`、`token.ts`、`web-auth.ts`、`web-routes.ts`、`safe-log.ts`、`packages/core/src/approvals.ts`、`tests/server/oidc-fixture.ts`、P2/P3 原始输出，并读 Casdoor v4.30.0 tag 源码 `controllers/auth.go`、`routers/auto_signin_filter.go`。
+突变：无（只含文档的 spec 分支，没有生产代码）
+上一轮发现：9 条都判「修好了」；「旧测试列不全」那条又漏一个用例（见下面第 2 条）。评审按源码核过：先用访问令牌建 Casdoor 会话再走不带 `prompt` 的授权、用 MCP 的刷新令牌，都拿不到新鲜的 `auth_time`。
+发现：
+- [建议] 开了设备码授权的 Casdoor 应用，按源码可用访问令牌绕到新鲜的 `auth_time`（`controllers/auth.go` → `DeviceAuthComplete` 调 `HandleLoggedIn`）；演示配置没开 · 证据：只读源码，没实跑 · 已修 47c7ab4d（evidence 加 P4，批 ready 前跑；「代价和已知限制」写明审批人能用的应用不开设备码授权；E4 和「接口」第 3 节改成源码级依据）
+- [退化，建议级] `tests/server/oauth-web.test.ts`「12 验收 15: 成功时先撤旧会话…」用 `iat` 早 300 秒登录，加了 `auth_time` 检查会失败，没列进影响；「夹具要补上 `auth_time`」与事实不符（`oidc-fixture.ts` → `idToken` 早就带） · 证据：`tests/server/oidc-fixture.ts` 的 `auth_time: grant.issuedAt` 和该用例的 `{ iat: seconds() - 300 }`，起草会话复核属实 · 已修 47c7ab4d（「接口」第 6 节和 plan 4、5.3 改正；可测性试译里「夹具怎么补」那条的前提同步作废，处置「不改」仍成立）
+- [建议] 验收 10 的命令照写跑不起来，运维脚本在审计上看不出是运维批的 · 证据：现有命令行都用 `node --import tsx` 和 `DATABASE_URL`（`tests/server/demo.pg.test.ts`）· 已修 47c7ab4d（写明命令、库连接和配置来源；决定人编号以 `operator:` 开头，验收 10 断言它）
+- [建议] 令牌会话在提交入口的拒绝点没定，非法 `decision` 回 400 还是 403 不明 · 证据：`packages/server/src/web-routes.ts` → `createWebRoutes` 提交入口的检查顺序 · 已修 47c7ab4d（核过 `Origin` 之后、检查单号和 `decision` 之前回 403）
+- [建议] 「不防什么」没写同机读 Casdoor 会话 Cookie · 无证据 · 已修 47c7ab4d
+- [建议] 几处代码引用只写路径没写函数名；P2 程序有一行没有对应代码的注释 · 无证据 · 已修 47c7ab4d
