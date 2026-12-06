@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   createFeishuApprovalBridge,
   DEFINITION_CODE,
@@ -328,6 +328,17 @@ describe("机器人消息", () => {
     expect(b.body(2).uuid).not.toBe(b.body(0).uuid);
   });
 
+  test("feishu-approval 验收 17: 机器人消息的应答只留 message_id", async () => {
+    const b = bridge();
+    b.fake.onApi(() => approvalOk({ message_id: "om_1", chat_id: "MARK-chat", extra: "MARK" }));
+    expect(
+      await b.operations["approval_sync.notify"](
+        message("approval_sync.notify", notify()),
+        limits(),
+      ),
+    ).toEqual({ kind: "delivered", response: { message_id: "om_1" } });
+  });
+
   test("收件人不在审批人里时不发", async () => {
     const b = bridge();
     expect(
@@ -357,6 +368,25 @@ test("feishu-approval 验收 20: 只能在审批页批的单没有快捷操作�
   expect(b.body(1)).not.toHaveProperty("action_callback");
   expect(b.body(1)).not.toHaveProperty("action_configs");
   expect(b.body(1).actions).toHaveLength(1);
+});
+
+test("feishu-approval 验收 12: 单次请求最多等 10 秒，后台截止时间更远也一样", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    const b = bridge();
+    b.fake.onApi(hang);
+    let outcome: unknown;
+    void b.operations["approval_sync.open"](message("approval_sync.open", instance()), {
+      deadline: new Date(Date.now() + 60_000),
+      signal: new AbortController().signal,
+    }).then((o) => (outcome = o));
+    await vi.advanceTimersByTimeAsync(9_900);
+    expect(outcome).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(outcome).toMatchObject({ kind: "retryable" });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("feishu-approval 验收 12: 限流、500、超时可重试，明确拒绝标失败，不带飞书原文", async () => {
