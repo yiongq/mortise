@@ -63,18 +63,74 @@ export async function login(
   return response;
 }
 
+/**
+ * The whole company login (approval-decision-channel) in the browser. The start request goes to
+ * the real server; its answer reaches the browser as sent (login Cookie included), except that the
+ * redirect points straight at the callback the fake Casdoor gives for that authorization request,
+ * since nothing serves the authorization page. The browser then follows the callback with its own
+ * Cookie and lands on `returnTo` with a session that may decide.
+ */
+export async function companyLogin(
+  page: Page,
+  harness: Harness,
+  returnTo = "/approvals",
+  sub = "synthetic-company-reviewer",
+) {
+  const isStart = (url: URL) =>
+    url.origin === harness.origin && url.pathname === "/login/oidc/start";
+  let authorized = false;
+  await page.route(isStart, async (route) => {
+    const start = await route.fetch({ maxRedirects: 0 });
+    const location = start.headers()["location"] ?? "";
+    if (start.status() !== 303 || !location.startsWith(`${harness.authorizationEndpoint}?`))
+      return route.fulfill({ response: start });
+    const { callback } = harness.authorize(location, {
+      organization: harness.organization,
+      sub,
+      roles: [{ owner: harness.organization, name: "approver" }],
+    });
+    authorized = true;
+    return route.fulfill({
+      response: start,
+      headers: { ...start.headers(), location: `${harness.origin}${callback}` },
+    });
+  });
+  try {
+    const callback = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === "/login/oidc/callback",
+    );
+    // Public: the organization and where to land, nothing that authenticates.
+    const path = `/login/oidc/start?${new URLSearchParams({ org: harness.organization, returnTo })}`;
+    await page.goto(`${harness.origin}${path}`);
+    expect(authorized).toBe(true);
+    const response = await callback;
+    expect(response.status()).toBe(303);
+    expect(response.headers()["location"]).toBe(returnTo);
+    await page.waitForURL(`${harness.origin}${returnTo}`);
+    return response;
+  } finally {
+    await page.unroute(isStart);
+  }
+}
+
+/** A pending ticket in the company tenant, raised by its service account. */
 export async function pending(page: Page, harness: Harness, value = "synthetic-browser-value") {
   const args = { id: randomUUID(), value };
-  const actor = harness.token("requester");
+  const headers = harness.serviceHeaders;
   const response = await page.request.post(`${harness.origin}/api/v1/tools/demo_write`, {
-    headers: harness.headers(actor),
+    headers,
     data: args,
   });
   expect(response.status()).toBe(200);
   const result = await response.json();
   expect(result).toMatchObject({ kind: "pending", reason: "approval_required" });
   expect(result.approvalId).toMatch(/^[0-9a-f-]{36}$/);
-  return { args, actor, id: result.approvalId as string, path: `/approvals/${result.approvalId}` };
+  return {
+    args,
+    headers,
+    id: result.approvalId as string,
+    path: `/approvals/${result.approvalId}`,
+  };
 }
 
 export function expectWebHeaders(headers: Record<string, string>) {

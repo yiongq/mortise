@@ -224,5 +224,12 @@ export function oauthFixture() {
   };
   const registry = { registeredTools: ["read"], systems: ["synthetic"], baseDirectory: base.dir };
   const load = (value: unknown = raw) => loadRequestConfig(JSON.stringify(value), registry);
-  return { dir: base.dir, raw, registry, load, credential: base.credential };
+  return {
+    dir: base.dir,
+    raw,
+    registry,
+    load,
+    credential: base.credential,
+    otherCredential: base.otherCredential,
+  };
 }

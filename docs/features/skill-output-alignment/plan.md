@@ -30,4 +30,4 @@
 1. 页头的写法：已定。owner 2026-12-06 同意沿用仓库里已有的不写类别的写法，不开逐条替换模块，不动门禁文件（decisions.md D4）。
 2. maintenance-workorder 页头的 `Changed by` 行：已定。它的实现 2026-12-06 合进 main（yiongq/mortise#16），合最新 main 进本分支时没有冲突，这一行还在。
 3. 对照的 maintenance-workorder 版本：已定。合进 main 后重核过，对得上（spec「开放问题」第 3 条和修订记录）。
-4. yiongq/mortise#23 合进 main、本分支 merge 之后：把保养工单 `SKILL.md`「第 4 步：提交和审批」里「草稿在三处一致这条照样要守」改成 spec「接口」第 6 节第 3 条的说法（`draft` 和写工具参数一字不差，回复第 7 段是可读子集）。现在不动是因为 #23 改的就是它上一行，动了会冲突。
+4. 保养工单 `SKILL.md`「第 4 步：提交和审批」里「草稿在三处一致」那句：已定。yiongq/mortise#23 合进 main 后，本分支 merge 时改成了 spec「接口」第 6 节第 3 条的说法。

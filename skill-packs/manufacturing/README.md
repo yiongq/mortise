@@ -36,7 +36,7 @@
 - `feishu_pm_plans_search`
 - `feishu_maintenance_work_orders_create`
 
-写工具要在角色配置里配审批（演示配置的 `technician` 角色就是这样），审批人在 Mortise 审批页批。
+写工具要在角色配置里配审批（演示配置的 `technician` 角色就是这样），审批人在飞书审批里批（系统配置要有 `feishuApproval`，演示配置里有样例）；用调用者令牌登录的 Mortise 审批页只能看。
 
 ## 先准备
 
@@ -114,7 +114,7 @@ breakdown-output/
 - `skills/<技能目录名>/`：每个技能自带要用的一切，单拷一个目录也能用。
 - `shared/`：几个技能共用的文件的源头，客户端不直接读；拷进各技能目录（`shared/scripts/x` → 技能里的 `scripts/x`，`shared/x.md` → 技能里的 `reference/x.md`），测试保证逐字节相同。
 - `examples/`：演示用的系统配置和集成配置。
-  - `systems.json`：用 `SYSTEMS_CONFIG_FILE` 指给 Mortise，接飞书多维表格的表（别名等于表名），要环境变量 `FEISHU_APP_SECRET`；`appId`、`appToken`、`tableId` 是占位符，换成你的。
+  - `systems.json`：用 `SYSTEMS_CONFIG_FILE` 指给 Mortise，接飞书多维表格的表（别名等于表名），要环境变量 `FEISHU_APP_SECRET`；`appId`、`appToken`、`tableId` 是占位符，换成你的。`feishuApproval` 一段让主管在飞书里批，配了它还要 `FEISHU_APPROVAL_CALLBACK_TOKEN`、`FEISHU_APPROVAL_CALLBACK_KEY`、`FEISHU_APPROVAL_CONTEXT_KEY` 三个环境变量（每个至少 32 个字符），`approvalCode`、`feishuUserId`、`sub` 也是占位符；怎么建审批定义、拿到 `approvalCode`，见 docs/ops/runbook.md「接飞书审批」。
   - `request-config.json`：用 `SERVER_CONFIG_FILE` 指给 Mortise。同目录要有 `keygen` 生成的 `jwks.json`，`credentialSha256` 换成 `generate-credential` 的输出。集成 `morning-plant-pulse` 只开晨报的 8 个查询工具、不配服务账号；角色 `supervisor`（主管，8 张表都能看，能审批）和 `shift_lead`（班组长，看不到维修工单，`std_cost` 被抹掉）。调用者令牌用 `mint-token` 签发。
 
 ## 新写的文件

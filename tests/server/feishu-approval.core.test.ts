@@ -340,6 +340,23 @@ test("feishu-approval 验收 6: 回调同意后执行（卡片形状和待办形
   expect(s.execute).toHaveBeenCalledTimes(2);
 });
 
+// approval-decision-channel: with the REST decision route gone and token sessions read-only, the
+// Feishu callback is still one of the two ways to decide.
+test("approval-decision-channel 验收 9: 飞书回调照旧能批", async () => {
+  const s = await setup();
+  const args = { title: "approval-decision-channel" };
+  const id = await s.pending(args);
+  expect(await s.callback(s.card(id, "fu_boss"))).toEqual({ status: 200, body: { code: 0 } });
+  expect(await s.status(id)).toBe("approved");
+  const decisions = (await s.audit()).filter(
+    (e) => e.kind === "approval_decision" && e.approval_id === id,
+  );
+  expect(decisions).toHaveLength(1);
+  expect(decisions[0]).toMatchObject({ approver_id: BOSS, decision: "approved" });
+  expect((await s.invoke(args)).kind).toBe("ok");
+  expect(s.execute).toHaveBeenCalledTimes(1);
+});
+
 test("feishu-approval 验收 7: 回调拒绝", async () => {
   const s = await setup();
   const id = await s.pending();
