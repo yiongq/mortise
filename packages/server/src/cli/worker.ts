@@ -17,7 +17,8 @@ import {
 } from "../runtime-config.js";
 import { logEvent } from "../safe-log.js";
 import { startWorker, type WorkerStatus } from "../worker.js";
-import { createRuntimeSystems } from "../systems.js";
+import { createFeishuApprovalBridge } from "../../../connectors/src/feishu-approval.js";
+import { createRuntimeSystems, type LoadedSystems } from "../systems.js";
 
 async function writeHealth(file: string, status: WorkerStatus): Promise<void> {
   const temporary = `${file}.${randomUUID()}`;
@@ -111,7 +112,8 @@ export async function runWorker(
   systemsFactory: (options: {
     demoEnabled: boolean;
     systemsConfig?: Uint8Array;
-  }) => Promise<SystemBinding[]> = async (options) => createRuntimeSystems({ ...options, env }),
+  }) => Promise<SystemBinding[] | LoadedSystems> = async (options) =>
+    createRuntimeSystems({ ...options, env }),
   args: string[] = process.argv.slice(2),
   startRuntime: typeof startWorker = startWorker,
 ): Promise<void> {
@@ -155,9 +157,19 @@ export async function runWorker(
       () => logEvent("database_connection_lost"),
     );
     const authorities = config.authorities.map((authority) => createRfc3161Authority(authority));
+    const approval = (systems as LoadedSystems).feishuApproval;
     const worker = await startRuntime({
       pool,
       systems,
+      ...(approval
+        ? {
+            operations: createFeishuApprovalBridge({
+              appId: approval.appId,
+              approvalCode: approval.approvalCode!,
+              env,
+            }).operations,
+          }
+        : {}),
       signer,
       authorities,
       deliveryIntervalMs: config.deliveryIntervalMs,

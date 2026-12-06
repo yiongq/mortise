@@ -39,6 +39,7 @@ test("01 验收 27: 只跑过 bootstrap 后以 biz_owner 迁移成功，回退�
   expect((await owner.query("SELECT name FROM biz.schema_migrations")).rows).toEqual([
     { name: "0001_init.sql" },
     { name: "0002_web_sessions.sql" },
+    { name: "0003_worker_approval_status.sql" },
   ]);
   const before = installed.publicTempBefore;
   await installed.cleanup();

@@ -12,7 +12,8 @@
     "generate-credential": "node --import tsx src/cli/generate-credential.ts",
     "keygen": "node --import tsx src/cli/keygen.ts",
     "mint-token": "node --import tsx src/cli/mint-token.ts",
-    "systems-check": "node --import tsx src/cli/systems-check.ts"
+    "systems-check": "node --import tsx src/cli/systems-check.ts",
+    "feishu-approval-setup": "node --import tsx src/cli/feishu-approval-setup.ts"
   },
   "dependencies": {
     "@hono/node-server": "2.1.7",

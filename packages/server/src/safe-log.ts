@@ -29,6 +29,8 @@ export type RequestLog = {
   traceId: string;
   integrationId?: string;
   resultKind?: "ok" | "refusal" | "pending" | "replayed" | "error" | "decided";
+  /** Only on the Feishu callback: a reason word, never anything from the request. */
+  reason?: string;
 };
 
 export function logRequest(entry: RequestLog): void {
