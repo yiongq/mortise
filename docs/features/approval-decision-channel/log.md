@@ -149,3 +149,9 @@
 ## 实施 · 2026-12-06
 - `pnpm test:oauth`（owner「同意跑第 1 条」，主会话转达；再起一次 `mortise-adc-pg` 在 127.0.0.1:55472）：20 条过 19 条。验收 14 的「approval-decision-channel 验收 14: 复现 真 Casdoor 上访问令牌走不完公司登录」通过。没过的是已有用例「12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行一次」：它期望 `tools/list` 只有 `demo_read`、`demo_write`，实际多了 `mortise_approval_status`。这个工具是 write-entry（9f1f2f27）加的，`main`（170b448b）上已有，本分支对这个文件只有新增，判为既有问题，记进「以后再说」，这份不修。容器、卷和 18081 都清干净了。
 - `demo/verify.mjs` owner 没同意，这次不跑，留到下次跑演示时。
+
+## 实施 · 2026-12-06
+- 合进最新 `main`（1f7e5a8e，含 #16、#25），a516c0d3。冲突只有 `docs/architecture/overview.md`：「信任边界」留本 spec 新加的一条，飞书回调那条取 `main` 的新顺序；「修订」两边都留。`docs/README.md` 重新生成。owner 点选「推到 #23」后推了一次（不 force）。
+- 加范围（owner 点选「approval-decision-channel 带上技能话术改飞书批和示例配置加飞书审批」，主会话转达）：技能包两份 `write-protocol.md`、`SKILL.md` 第 4 步、包 `README.md` 里「去 Mortise 审批页批」改成在飞书审批里批；`examples/systems.json` 加 `feishuApproval`（占位值，名单里有 `factory-demo` 的主管）；`tests/skill-packs/manufacturing/examples.test.ts` 加守卫「演示配置带飞书审批，主管在名单里，建工单不进 pageOnly」，并给「演示配置能被仓库真正的加载器读入」补上飞书审批的三个占位环境变量（配了 `feishuApproval` 时加载器要它们；只加不删，断言不变）。spec 页头加 Changes，maintenance-workorder 页头加 Changed by；那份正文不动。
+- 验收 12 改成在 Codex 桌面版里跑（owner 点选「approval-decision-channel 验收 12 改成在 Codex 里跑」）。两条都记了修订记录。
+- 撞车提醒：#24（skill-output-alignment）也在 maintenance-workorder 页头 `Phase:` 下加 `Changed by:` 一行，后合的那个把两行并成一行，条目都留。
