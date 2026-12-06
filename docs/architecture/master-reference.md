@@ -58,6 +58,7 @@
 | `features/feishu-approval` | feishu-connector |
 | `features/fix-replay-delivery-status` | 无 |
 | `features/factory-demo-feishu-load` | feishu-connector、factory-demo-data；实现要用 morning-brief 的配置样例 |
+| `features/approval-decision-channel` | feishu-approval（实现等它合进 main） |
 
 ## 以后再说
 这一节记说好以后回来做的事，每条一行，格式是：什么事 · 谁做 · 什么时候做或挡着什么 · 出处。挡着上线的事，第三栏写「挡上线」，`--status` 会单独列出来。
