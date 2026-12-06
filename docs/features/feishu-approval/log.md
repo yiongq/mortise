@@ -95,3 +95,930 @@
 - 测试改动：tests/core/migrate-encoding.pg.test.ts · 迁移列表和校验和 · 同上，加 `0003` 一项
 - 测试改动：tests/core/web-migration.pg.test.ts · 迁移列表 · 同上，加 `0003` 一项
 - 测试改动：tests/support/fake-feishu.ts · 只加了 `approvalOk`、`sealedCallback` 两个帮手，原有的不动
+
+## 评审 · 2026-12-06 · 审过 27edfd7
+结论：不通过    评审：三个视角各一个新上下文的 Opus 子 agent：对照 spec（Opus）、安全（Opus）、突变（Opus），没有反驳者（每条发现都有存活突变或已实跑的复现）；汇总评审 Opus 5.5（claude-opus-5-5），只读评审包 `.sdd/local/review-pack-feishu-approval-27edfd7.md` 和三个视角的回复原文。只审 27edfd7（基线 793f6c0）；之后的 3049914、7c35c72、11e4332 没审，留给下一轮增量评审核对，所以下面各条都还没有处置。不通过的理由：1 条带证据的 blocker、4 条带证据的 major 都没有处置；`tests/core/web-migration.pg.test.ts` 在真 Postgres 上会红，验收测试不是全绿。未开自动合并：还没有 PR，合并留给 owner
+突变：三个视角共出 94 个（对照 spec 7、安全 29（另有 M97 原文定位失败，不计）、突变 58），首跑存活 22 个（对照 spec 7：M40–M46；安全 5：M90，等价的 M74、M77、M88、M99；突变 10：M18、M28、M29、M30、M33、M34、M52、M58，等价的 M48、M51），扣掉等价的 6 个，实际存活 16 个、去掉跨视角重复后 10 处（M40=M90=M18、M41=M30、M42=M28、M43=M29、M46=M33），都写进下面的发现，未处置。登记：三个视角的突变块原样追加 69 个，突变视角的 M44、M45 和对照 spec 撞号，改成 M100、M101；突变视角另外 24 个被杀的突变没登记。撤销 11 个（见下），其中 M73、M94 用 M102、M103 重新登记。
+发现：
+- [blocker] 后台进程判「已决定」时漏掉 `denied`，全量测试照样全绿（对照 spec、安全、突变三个视角都报了）。对照 spec：Nothing tests that a denied approval is skipped like an approved one (M40). In `createOutboxWorker` → `decided()`, deleting `|| rows[0]!.status === "denied"` stays green on the full suite. After a denial, open and notify would still go out: the approver gets a card for a denial that is already final. The expire message would also go out, with `update_time` = expiry time, which is later than the REJECTED `update_time` (decision time). Feishu keeps the later one, so the denied ticket would end up as "已终止". That breaks the invariant "已批准或已拒绝的单，不会被同步成「已终止」". Every worker-side skip test uses an approved ticket; the acceptance 7 test does not run the worker. 安全：If `decided()` in the worker forgets denied (M90), a denied approval gets TERMINATED in Feishu after expiry + 60 s. TERMINATED's `update_time` is the expiry time, larger than the decision time, so Feishu keeps TERMINATED and the earlier REJECTED loses. This breaks the rule "已批准或已拒绝的单，不会被同步成「已终止」". 突变：被拒的单，`expire` 照样投出。它的 `update_time` 是过期时间，比决定时间大；按 E3，飞书会用 TERMINATED 盖掉 REJECTED。先拒后同步时，`open` 和带快捷按钮的 `notify` 也照发。验收 10、25、26 和 worker 测试只走「批准」这条路，没有一条测试先拒再过期。定级：对照 spec、安全定 major（生产代码现在是对的，属测试缺口，按验收和规矩的底线），突变定 blocker；照定级表 blocker 行「已决定的单被同步成相反或终止的状态」定 blocker，三个视角说的后果正是这一行 · 证据：对照 spec：surviving mutant M40。安全：M90 survives all 7 feishu test files and the full `pnpm test`. The only full-run failures were the known sandbox ones (`cli.test`, `core-http` lint, plus hook timeouts that pass when run alone). Every worker test that reaches expiry uses approved only. Repro test (passes on unmutated code, fails under M90 with an extra `"TERMINATED"`): in `feishu-approval.core.test.ts`'s `setup()`, call `pending` → `runWorker` → callback REJECT → `runWorker` → `UPDATE biz.approvals SET expires_at = now() - interval '2 minutes'` → `runWorker({at:+2h})`, then expect `instanceCalls().map(b=>b.status)` to equal `["PENDING","REJECTED"]`. 突变：存活突变 M18
+- [major] `tests/core/web-migration.pg.test.ts` 在真 Postgres 上会红，CI 的 `pg` 门禁过不了，`ci-ok` 绿不了（对照 spec、安全两个视角都报了，都定 major）。对照 spec：The case is "已有0001业务数据上执行0002，旧API、角色和业务权限完全保留…". The author updated the expected `migrate` output to include `0003_worker_approval_status.sql`, but left `expect(await permissions()).toEqual(access)` unchanged. `permissions()` reads `pg_policies WHERE schemaname='biz' AND tablename <> 'web_sessions'`, and 0003 adds the `worker_read` policy on `biz.approvals`, so the comparison must fail. That makes the `pg` gate red, so `ci-ok` cannot pass. Grading: table row "major: 违反其余验收或规矩但不越权、不泄漏" (gate failure). 安全：It isn't a security issue, but `ci-ok` is a required check, so it blocks the merge. Floor: a broken gate · 证据：对照 spec：I reproduced it on PGlite. Starting from a database with only 0001 applied and running the full migrations directory as `biz_owner`, `pg_policies` gains `{"tablename":"approvals","policyname":"worker_read","roles":"{biz_worker}","cmd":"SELECT",…}` and the deep-equal fails. Docker is not available here, so I could not run real `pnpm test:pg`; the logic is identical. 安全：in a temp worktree I applied 0001 with PGlite, snapshotted with the same query, ran 0002 and 0003, and the comparison failed with an extra `"policyname": "worker_read"`. There's no Docker here, so I couldn't run `pnpm test:pg` itself
+- [major] 生产入口的接线全无测试，serve 和后台进程不把飞书同步接进去时全量照样全绿（对照 spec、突变两个视角都报了，都定 major）。对照 spec：removing `operations` from `startWorker` → `createOutboxWorker` (M41); removing `approvalSync` from the `createGovernance` call in serve (M42); removing `feishuCallback` from `createHttpServer` in serve (M43). Acceptances 1, 6, 10 and 11 would then not hold in the running service. Acceptance 15's test only checks that `runWorker` hands `operations` to a mocked `startRuntime`. Serve is only exercised up to a synthetic `createPool` error. Grading: dropping a spread line is an ordinary slip, and it breaks acceptances → floor major (table row "major … 不越权、不泄漏"). 突变：`serve` 不把 `createApprovalSync` 传给核心（M28）：线上永远不入队任何同步行；`serve` 不把 `feishuCallback` 传给 HTTP（M29）：回调地址成 404；`startWorker` 不把 `operations` 传给 `createOutboxWorker`（M30）：同步行永远不被领。原因：验收 1、6 的测试自己搭 governance、http app 和 outbox worker；验收 15 用桩替掉了 `startRuntime`，只断言 `runWorker` 把 operations 交给了桩。依据：验收 1、6、15 在真入口不成立，底线 major；定级表 major 行（不越权、不泄漏） · 证据：对照 spec：the three surviving mutants M41、M42、M43。突变：存活突变 M28、M29、M30
+- [major] 「迁移和回退」写得不全：回退代码后旧版 `migrate` 跑不了，要手删 `biz.schema_migrations` 里 0003 那一行、再撤掉 `worker_read` 策略，spec 和 runbook 都没写（对照 spec、安全、突变三个视角都报了，都定 major）。对照 spec："迁移和回退" says the grants from 0003 are harmless to leave behind. But after rolling the code back, the old version's `db:migrate` refuses to run at all with `0003_worker_approval_status.sql: applied migration was deleted`. To unblock it you must delete that row from `biz.schema_migrations` by hand and drop the `worker_read` policy. Neither the spec nor the runbook mentions this; only REVOKE is mentioned. Old serve and worker still start, because they do not check migrations. Grading: question A says a rollback that is not possible and not documented is at least major. 安全：After code is rolled back, the old `pnpm db:migrate` refuses to run: `migrate()` in `packages/core/src/migrate.ts` throws `0003_worker_approval_status.sql: applied migration was deleted` because the row is still in `biz.schema_migrations`. "要收回就 REVOKE" leaves the `worker_read` policy in place; it also needs a `DROP POLICY` and deleting that `schema_migrations` row. serve and worker don't run migrate, so the service itself still starts. That makes this "rollback written but wrong", not "can't roll back". 突变：「迁移和回退」写「`0003` 给的权限留着无害」，这不对。回退到旧代码后，旧版的 `migrate` 见到已登记的 0003 而目录里没有这个文件，直接报错，以后在旧版本上跑不了任何迁移。spec 没写要先删 `biz.schema_migrations` 里那一行、再撤掉权限和策略。依据：问题 A「退不回去又没写」，至少 major · 证据：对照 spec：Migrate to 27edfd7 (PGlite `createTestDatabase()`); as `biz_owner`, run `migrate(pool, <0001 and 0002 from 793f6c0>)`; it throws the error above. I ran this and confirmed it. 安全：Repro: migrate to 27edfd7, check out 793f6c0, run `pnpm --filter @mortise/core db:migrate`, and it fails. 突变：用 HEAD 的迁移目录建库（`createTestDatabase()`，PGlite）；`SET ROLE biz_owner`；用只含 793f6c0 的 `0001_init.sql`、`0002_web_sessions.sql` 的目录调 `migrate(pool, dir)`；报错 `0003_worker_approval_status.sql: applied migration was deleted`（已实跑）
+- [major] 验收 15「长度按字符数」测不出来（对照 spec、突变两个视角都报了）。对照 spec：Key length is not tested with astral-plane characters (M46). Replacing `[...value].length` with `value.length` stays green. The test uses 32 Chinese characters, which are all in the BMP, so the two counts agree; astral characters such as emoji would expose the difference. 突变：现有用例「32 个汉字够长」和「`字`×31 太短」用的都是一个 UTF-16 单元就能放下的字，分不清 `[...value].length` 和 `value.length`。改成 `value.length` 后，16 个 emoji（32 个单元）的密钥能通过检查。依据：违反验收 15，底线 major。定级：对照 spec 定建议，突变定 major；照定级表 major 行「违反其余验收或规矩但不越权、不泄漏」定 major（验收 15 写明「长度按字符数」，存活突变下这条不成立，不越权不泄漏） · 证据：对照 spec：surviving mutant M46。突变：存活突变 M33
+- [建议] The Markdown escape set is only partly covered (M44). Shrinking the `markdownText` regex to ``/[\\*_[\]()]/g`` (dropping `# > ~ |` and the backtick) stays green. Acceptance 3 only names link syntax and `*`. Grading: table row "建议: 飞书里的文案和展示".（对照 spec） · 证据：surviving mutant M44
+- [建议] The 10 s per-request limit is untested (M45). `REQUEST_LIMIT_MS = 100_000` stays green: the tests always pass a 200 ms deadline, so the 10 s cap from "资源预算" is never exercised. Without the cap, a request is bounded only by the worker deadline (`leaseMs/2` = 30 s).（对照 spec） · 证据：surviving mutant M45
+- [建议] The acceptance 25 test does not test the grace period. It commits the approval before the worker runs, so `onlyIfUndecided` alone skips the expire message. The real race (worker checks while the decision transaction is still uncommitted) is only covered indirectly by acceptance 11's 60 s deferral test. It also never asserts "之后发 APPROVED".（对照 spec） · 无证据 · 不修：只算建议
+- [建议] `runOnce` in `packages/core/src/outbox.ts` uses `deferExpire(m).catch(() => false)`, which fails open: if the DB read errors, the expire message isn't deferred and goes out within the same round. This finding assumes more than the threat model covers: a DB error at exactly that moment, plus a decision transaction that straddles expiry and hasn't committed yet. Under those, an approved approval could end up TERMINATED in Feishu. Treating an error as "deferred" (`() => true`, so the row waits for its lease to expire and is retried) would fail closed.（安全） · 无证据 · 不修：只算建议
+- [建议] The `worker_read` policy in 0003 is redundant (M88 is an equivalent mutation). The existing `tenant` policy from 0001 has no `TO` clause, so it already applies to `biz_worker` with the same condition. Dropping that line keeps acceptance 24 green and also fixes the second major finding.（安全） · 证据：等价突变 M88
+- [建议] The HTTP-layer 64 KiB limit on the callback isn't tested on its own (M74 survives). `readCallback` still rejects before decrypting, so the response is the same and only memory use differs (up to 1 MiB buffered). Basis: the resource budget in "防谁和怎么定级"; this doesn't affect correctness.（安全） · 证据：M74 survives
+- [建议] 名单上限差一（M34）。`list.length > 200` 改成 `>=` 后，正好 200 条会被拒，测试仍绿。接口写的是「1 到 200 条」，验收 14 只测了 201 条。为什么只是建议：验收 14 字面没被违反。（突变） · 证据：存活突变 M34
+- [建议] 找决定人时去掉租户过滤（M52），测试仍绿。为什么只是建议：要多假设同一对 issuer + sub 在两个租户里各有一条、`feishuUserId` 不同，才会把任务状态记到错的人身上。（突变） · 证据：存活突变 M52
+- [建议] `notify` 成功时把飞书返回的整个 `data` 存进应答（M58），测试仍绿。接口要求 `notify` 的应答只放 `{ message_id }`；验收 17 只给 `msg` 和 `error.message` 埋了标记。为什么只是建议：要多假设飞书的 `data` 里带敏感内容，才谈得上泄漏。（突变） · 证据：存活突变 M58
+撤销突变 M37：原文在 HEAD 已不存在，3049914 删掉了 0003 里的 `worker_read` 策略
+撤销突变 M86：原文在 HEAD 已不存在，3049914 删掉了 0003 里的 `worker_read` 策略
+撤销突变 M88：原文在 HEAD 已不存在（3049914 删掉了 `worker_read` 策略）；安全视角也判它为等价突变
+撤销突变 M74：等价突变，`readCallback` 在解密前照样按 64 KiB 拒，应答相同（安全视角判定）
+撤销突变 M51：等价突变，同 M74（突变视角判定）
+撤销突变 M77：等价突变，`feishuUserId` 在整张名单里唯一，签名按 `person.tenant` 算（安全视角判定）
+撤销突变 M99：等价突变，只更严不更松，发起人仍得到「你不能批这张单」（安全视角判定）
+撤销突变 M48：等价突变，审批单不会被删，「查不到这张单」的分支走不到（突变视角判定）
+撤销突变 M73：「改成：」块里是说明文字「（删掉这一行）」，重放时会被原样替换进代码、因语法错误变红；用 M102 重新登记成空块
+撤销突变 M94：同 M73，「改成：」块里是「（删掉这个分支）」；用 M103 重新登记成空块
+撤销突变 M76：同 M73，「改成：」块里是「（删掉这两行）」；同一处已由 M24 用空块登记，不再重登
+
+### 突变 M40 · feishu-approval 验收 10 · 门禁 test
+文件：packages/core/src/outbox.ts
+原文：
+```ts
+return rows.length === 0 || rows[0]!.status === "approved" || rows[0]!.status === "denied";
+```
+改成：
+```ts
+return rows.length === 0 || rows[0]!.status === "approved";
+```
+
+### 突变 M41 · feishu-approval 验收 15 · 门禁 test
+文件：packages/server/src/worker.ts
+原文：
+```ts
+    signer: o.signer,
+    ...(o.operations ? { operations: o.operations } : {}),
+  });
+```
+改成：
+```ts
+    signer: o.signer,
+  });
+```
+
+### 突变 M42 · feishu-approval 验收 1 · 门禁 test
+文件：packages/server/src/cli/serve.ts
+原文：
+```ts
+      inFlight: SERVE_IN_FLIGHT,
+      ...(approval
+        ? {
+            approvalSync: createApprovalSync({
+              config: approval,
+              systems,
+              approvalBaseUrl: config.approvalBaseUrl,
+            }),
+          }
+        : {}),
+    });
+```
+改成：
+```ts
+      inFlight: SERVE_IN_FLIGHT,
+    });
+```
+
+### 突变 M43 · feishu-approval 验收 6 · 门禁 test
+文件：packages/server/src/cli/serve.ts
+原文：
+```ts
+      ...(feishuCallback ? { feishuCallback } : {}),
+```
+改成：
+```ts
+```
+
+### 突变 M44 · feishu-approval 验收 3 · 门禁 test
+文件：packages/connectors/src/feishu-approval.ts
+原文：
+```ts
+/[\\*_[\]()#>~|`]/g
+```
+改成：
+```ts
+/[\\*_[\]()]/g
+```
+
+### 突变 M45 · feishu-approval 验收 12 · 门禁 test
+文件：packages/connectors/src/feishu-approval.ts
+原文：
+```ts
+const REQUEST_LIMIT_MS = 10_000;
+```
+改成：
+```ts
+const REQUEST_LIMIT_MS = 100_000;
+```
+
+### 突变 M46 · feishu-approval 验收 15 · 门禁 test
+文件：packages/server/src/feishu-approval-config.ts
+原文：
+```ts
+if (name !== "FEISHU_APP_SECRET" && [...value].length < MIN_KEY_CHARS)
+```
+改成：
+```ts
+if (name !== "FEISHU_APP_SECRET" && value.length < MIN_KEY_CHARS)
+```
+
+### 突变 M70 · feishu-approval 验收 8 · 门禁 test
+文件：packages/connectors/src/feishu-approval.ts
+原文：
+```
+if (typeof inner.token !== "string" || !timingSafeEqual(digest(inner.token), digest(token)))
+```
+改成：
+```
+if (typeof inner.token !== "string")
+```
+Result: killed.
+
+### 突变 M71 · feishu-approval 验收 8 · 门禁 test
+文件：packages/connectors/src/feishu-approval.ts
+原文：
+```
+    } else if (
+      Object.hasOwn(inner, "approval_code") &&
+      inner.approval_code !== options.approvalCode
+    )
+      return no("bad_approval_code");
+```
+改成：
+```
+    }
+```
+Result: killed.
+
+### 突变 M72 · feishu-approval 验收 8 · 门禁 test
+文件：packages/connectors/src/feishu-approval.ts
+原文：
+```
+if (inner.instance_id !== context.approvalId || inner.task_id !== context.taskId)
+```
+改成：
+```
+if (inner.instance_id !== context.approvalId)
+```
+Result: killed.
+
+### 突变 M73 · feishu-approval 验收 8 · 门禁 test
+文件：packages/connectors/src/feishu-approval.ts
+原文：
+```
+    if (body.byteLength > MAX_CALLBACK_BYTES) return no("too_large");
+```
+改成：
+```
+（删掉这一行）
+```
+Result: killed.
+
+### 突变 M74 · feishu-approval 验收 8 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```
+const FEISHU_CALLBACK_BYTES = 64 * 1024;
+```
+改成：
+```
+const FEISHU_CALLBACK_BYTES = MAX_BODY;
+```
+Result: still green, equivalent (`readCallback` still rejects bodies over 64 KiB first).
+
+### 突变 M75 · feishu-approval 验收 8 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+if (given.length !== expected.length || !timingSafeEqual(given, expected))
+```
+改成：
+```
+if (given.length !== expected.length)
+```
+Result: killed.
+
+### 突变 M76 · feishu-approval 验收 20 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+    if (pageOnly.has(JSON.stringify([view.system, view.tool])))
+      return no("page_only", "这张单要在审批页批");
+```
+改成：
+```
+（删掉这两行）
+```
+Result: killed.
+
+### 突变 M77 · feishu-approval 验收 8 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+(p) => p.tenant === callback.tenantId && p.feishuUserId === callback.feishuUserId
+```
+改成：
+```
+(p) => p.feishuUserId === callback.feishuUserId
+```
+Result: still green, equivalent.
+
+### 突变 M78 · feishu-approval 验收 1 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+if (person.tenant !== tenantId || person.principal.userId === a.initiatorId) return false;
+```
+改成：
+```
+if (person.tenant !== tenantId) return false;
+```
+Result: killed.
+
+### 突变 M79 · feishu-approval 验收 1 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+return Object.hasOwn(binding.rbac.roles, role) && binding.rbac.roles[role]?.approver === true;
+```
+改成：
+```
+return Object.hasOwn(binding.rbac.roles, role);
+```
+Result: killed.
+
+### 突变 M80 · feishu-approval 验收 5 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+if (person.tenant !== tenantId || person.principal.userId === a.initiatorId) return false;
+```
+改成：
+```
+if (person.principal.userId === a.initiatorId) return false;
+```
+Result: killed.
+
+### 突变 M81 · feishu-approval 验收 3 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+if (Array.isArray(value)) return value.map((item) => maskKeepingKeys(item, fields));
+```
+改成：
+```
+if (Array.isArray(value)) return value;
+```
+Result: killed.
+
+### 突变 M82 · feishu-approval 验收 3 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+fields.has(key) ? HIDDEN : maskKeepingKeys(nested, fields),
+```
+改成：
+```
+fields.has(key) ? HIDDEN : nested,
+```
+Result: killed.
+
+### 突变 M83 · feishu-approval 验收 26 · 门禁 test
+文件：packages/core/src/outbox.ts
+原文：
+```
+if (payload.only_if_undecided && (await decided(message.tenantId, payload.approval_id)))
+```
+改成：
+```
+if (false && payload.only_if_undecided)
+```
+Result: killed.
+
+### 突变 M84 · feishu-approval 验收 22 · 门禁 test
+文件：packages/core/src/outbox.ts
+原文：
+```
+AND ((left(operation, $8) <> $9 AND system = ANY($2::text[]))
+```
+改成：
+```
+AND ((system = ANY($2::text[]))
+```
+Result: killed.
+
+### 突变 M85 · feishu-approval 验收 21 · 门禁 test
+文件：packages/core/src/governance.ts
+原文：
+```
+                !m.operation.trim() ||
+                m.operation.startsWith(APPROVAL_SYNC_PREFIX)
+```
+改成：
+```
+                !m.operation.trim()
+```
+Result: killed.
+
+### 突变 M86 · feishu-approval 验收 24 · 门禁 test
+文件：packages/core/migrations/0003_worker_approval_status.sql
+原文：
+```
+USING (tenant_id = nullif(current_setting('app.tenant_id', true), ''));
+```
+改成：
+```
+USING (true);
+```
+Result: killed.
+
+### 突变 M87 · feishu-approval 验收 24 · 门禁 test
+文件：packages/core/migrations/0003_worker_approval_status.sql
+原文：
+```
+GRANT SELECT (tenant_id, id, status, expires_at) ON biz.approvals TO biz_worker;
+```
+改成：
+```
+GRANT SELECT ON biz.approvals TO biz_worker;
+```
+Result: killed.
+
+### 突变 M88 · feishu-approval 验收 24 · 门禁 test
+文件：packages/core/migrations/0003_worker_approval_status.sql
+原文：
+```
+CREATE POLICY worker_read ON biz.approvals FOR SELECT TO biz_worker
+  USING (tenant_id = nullif(current_setting('app.tenant_id', true), ''));
+```
+改成：
+```
+（删掉这两行）
+```
+Result: still green, equivalent (the `tenant` policy already covers `biz_worker`).
+
+### 突变 M89 · feishu-approval 验收 11 · 门禁 test
+文件：packages/core/src/outbox.ts
+原文：
+```
+const EXPIRE_GRACE_SECONDS = 60;
+```
+改成：
+```
+const EXPIRE_GRACE_SECONDS = 0;
+```
+Result: killed.
+
+### 突变 M90 · feishu-approval 验收 10 · 门禁 test
+文件：packages/core/src/outbox.ts
+原文：
+```
+return rows.length === 0 || rows[0]!.status === "approved" || rows[0]!.status === "denied";
+```
+改成：
+```
+return rows.length === 0 || rows[0]!.status === "approved";
+```
+Result: survives (related tests and full suite both green).
+
+### 突变 M91 · feishu-approval 验收 15 · 门禁 test
+文件：packages/server/src/systems.ts
+原文：
+```
+const wrong = feishuApprovalEnvProblem(env, 4);
+```
+改成：
+```
+const wrong = feishuApprovalEnvProblem(env, 3);
+```
+Result: killed.
+
+### 突变 M92 · feishu-approval 验收 20 · 门禁 test
+文件：packages/connectors/src/feishu-approval.ts
+原文：
+```
+          ...(open && d.quick
+```
+改成：
+```
+          ...(open
+```
+Result: killed.
+
+### 突变 M93 · feishu-approval 验收 20 · 门禁 test
+文件：packages/connectors/src/feishu-approval.ts
+原文：
+```
+      if (d.quick) {
+        if (!token || !key)
+```
+改成：
+```
+      if (true) {
+        if (!token || !key)
+```
+Result: killed.
+
+### 突变 M94 · feishu-approval 验收 27 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```
+    if (!body && callback) {
+      c.set("traceId", freshTraceId());
+      c.set("callbackReason", "invalid");
+      c.res = Response.json({ message: CALLBACK_UNUSABLE, without_prefix: true }, { status: 400 });
+      return;
+    }
+```
+改成：
+```
+（删掉这个分支）
+```
+Result: killed.
+
+### 突变 M95 · feishu-approval 验收 11 · 门禁 test
+文件：packages/core/src/outbox.ts
+原文：
+```
+const deferred = await Promise.all(claimed.map((m) => deferExpire(m).catch(() => false)));
+```
+改成：
+```
+const deferred = claimed.map(() => false);
+```
+Result: killed.
+
+### 突变 M96 · feishu-approval 验收 10 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+      if (approvers.length === 0) return [];
+      if (a.status
+```
+改成：
+```
+      if (a.status
+```
+Result: killed.
+
+### 突变 M98 · feishu-approval 验收 15 · 门禁 test
+文件：packages/server/src/feishu-approval-config.ts
+原文：
+```
+if (name !== "FEISHU_APP_SECRET" && [...value].length < MIN_KEY_CHARS)
+```
+改成：
+```
+if (name === "FEISHU_APPROVAL_CONTEXT_KEY" && [...value].length < MIN_KEY_CHARS)
+```
+Result: killed.
+
+### 突变 M99 · feishu-approval 验收 8 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+    const view = await o.approvals.getApproval(person.principal, callback.approvalId);
+```
+改成：
+```
+    const view = await o.approvals.getApproval(person.principal, callback.approvalId, { approversOnly: true });
+```
+Result: still green, equivalent (stricter, not looser).
+
+### 突变 M1 · feishu-approval 验收 1 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+if (person.tenant !== tenantId || person.principal.userId === a.initiatorId) return false;
+```
+改成：
+```
+if (person.tenant !== tenantId) return false;
+```
+（被杀）
+
+### 突变 M5 · feishu-approval 验收 2 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+points.slice(0, SUMMARY_CHARS - 1)
+```
+改成：
+```
+points.slice(0, SUMMARY_CHARS)
+```
+（被杀）
+
+### 突变 M6 · feishu-approval 验收 3 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+if (Array.isArray(value)) return value.map((item) => maskKeepingKeys(item, fields));
+```
+改成：
+```
+if (Array.isArray(value)) return value;
+```
+（被杀）
+
+### 突变 M54 · feishu-approval 验收 4 · 门禁 test
+文件：packages/core/src/approvals.ts
+原文：
+```
+       VALUES ($1,$2,$3,$4::jsonb,$5,'pending',0,$6,$7)
+       ON CONFLICT (tenant_id, idempotency_key) DO NOTHING`,
+```
+改成：
+```
+       VALUES ($1,$2,$3,$4::jsonb,$5,'pending',0,$6,$7)`,
+```
+（被杀）
+
+### 突变 M3 · feishu-approval 验收 5 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+if (person.tenant !== tenantId || person.principal.userId === a.initiatorId) return false;
+```
+改成：
+```
+if (person.principal.userId === a.initiatorId) return false;
+```
+（被杀）
+
+### 突变 M55 · feishu-approval 验收 6 · 门禁 test
+文件：packages/connectors/src/feishu-approval.ts
+原文：
+```
+      inner.action_type === "APPROVE"
+        ? "approved"
+```
+改成：
+```
+      inner.action_type === "APPROVE"
+        ? "denied"
+```
+（被杀）
+
+### 突变 M56 · feishu-approval 验收 7 · 门禁 test
+文件：packages/connectors/src/feishu-approval.ts
+原文：
+```
+        : inner.action_type === "REJECT"
+          ? "denied"
+```
+改成：
+```
+        : inner.action_type === "REJECT"
+          ? "approved"
+```
+（被杀）
+
+### 突变 M23 · feishu-approval 验收 8 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+    if (given.length !== expected.length || !timingSafeEqual(given, expected))
+      return no("bad_signature");
+```
+改成：
+```
+    if (given.length !== expected.length) return no("bad_signature");
+```
+（被杀）
+
+### 突变 M26 · feishu-approval 验收 9 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+if (result.reason === "not_pending") return no("not_pending", "这张单已经处理过了");
+```
+改成：
+```
+if (result.reason === "not_pending") return no("not_pending", cannot);
+```
+（被杀）
+
+### 突变 M10 · feishu-approval 验收 10 · 门禁 test
+文件：packages/connectors/src/feishu-approval.ts
+原文：
+```
+task: (id) => (id === r.decidedBy ? status : "DONE"),
+```
+改成：
+```
+task: () => status,
+```
+（被杀）
+
+### 突变 M12 · feishu-approval 验收 11 · 门禁 test
+文件：packages/core/src/outbox.ts
+原文：
+```
+const EXPIRE_GRACE_SECONDS = 60;
+```
+改成：
+```
+const EXPIRE_GRACE_SECONDS = 0;
+```
+（被杀）
+
+### 突变 M57 · feishu-approval 验收 12 · 门禁 test
+文件：packages/connectors/src/feishu-approval.ts
+原文：
+```
+      if (failed) return undelivered(failed, reply.code, reply.logId);
+```
+改成：
+```
+      if (failed) return undelivered("feishu_invalid_input", reply.code, reply.logId);
+```
+（被杀）
+
+### 突变 M36 · feishu-approval 验收 14 · 门禁 test
+文件：packages/server/src/feishu-approval-config.ts
+原文：
+```
+        if (identities.has(identity)) {
+```
+改成：
+```
+        if (identities.has(identity) && false) {
+```
+（被杀）
+
+### 突变 M34 · feishu-approval 验收 14 · 门禁 test
+文件：packages/server/src/feishu-approval-config.ts
+原文：
+```
+else if (list.length > MAX_APPROVERS)
+```
+改成：
+```
+else if (list.length >= MAX_APPROVERS)
+```
+（存活）
+
+### 突变 M100 · feishu-approval 验收 15 · 门禁 test
+文件：packages/server/src/systems.ts
+原文：
+```
+feishuApprovalEnvProblem(env, 4)
+```
+改成：
+```
+feishuApprovalEnvProblem(env, 3)
+```
+（被杀）
+
+### 突变 M33 · feishu-approval 验收 15 · 门禁 test
+文件：packages/server/src/feishu-approval-config.ts
+原文：
+```
+[...value].length < MIN_KEY_CHARS
+```
+改成：
+```
+value.length < MIN_KEY_CHARS
+```
+（存活）
+
+### 突变 M30 · feishu-approval 验收 15 · 门禁 test
+文件：packages/server/src/worker.ts
+原文：
+```
+    ...(o.operations ? { operations: o.operations } : {}),
+```
+改成：
+```
+```
+（删掉这一行，存活）
+
+### 突变 M28 · feishu-approval 验收 1 · 门禁 test
+文件：packages/server/src/cli/serve.ts
+原文：
+```
+      ...(approval
+        ? {
+            approvalSync: createApprovalSync({
+```
+改成：
+```
+      ...(approval && false
+        ? {
+            approvalSync: createApprovalSync({
+```
+（存活）
+
+### 突变 M29 · feishu-approval 验收 6 · 门禁 test
+文件：packages/server/src/cli/serve.ts
+原文：
+```
+      ...(feishuCallback ? { feishuCallback } : {}),
+```
+改成：
+```
+```
+（删掉这一行，存活）
+
+### 突变 M101 · feishu-approval 验收 16 · 门禁 test
+文件：packages/server/src/cli/feishu-approval-setup.ts
+原文：
+```
+feishuApprovalEnvProblem(env, 3)
+```
+改成：
+```
+feishuApprovalEnvProblem(env, 4)
+```
+（被杀）
+
+### 突变 M58 · feishu-approval 验收 17 · 门禁 test
+文件：packages/connectors/src/feishu-approval.ts
+原文：
+```
+          return typeof id === "string" ? { message_id: id } : {};
+```
+改成：
+```
+          return plainObject(reply.data) ? reply.data : {};
+```
+（存活）
+
+### 突变 M24 · feishu-approval 验收 20 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+    if (pageOnly.has(JSON.stringify([view.system, view.tool])))
+      return no("page_only", "这张单要在审批页批");
+```
+改成：
+```
+```
+（删掉这两行，被杀）
+
+### 突变 M15 · feishu-approval 验收 21 · 门禁 test
+文件：packages/core/src/governance.ts
+原文：
+```
+                !m.operation.trim() ||
+                m.operation.startsWith(APPROVAL_SYNC_PREFIX)
+```
+改成：
+```
+                !m.operation.trim()
+```
+（被杀）
+
+### 突变 M14 · feishu-approval 验收 22 · 门禁 test
+文件：packages/core/src/outbox.ts
+原文：
+```
+OR (operation = ANY($10::text[]) AND system = ANY($11::text[])))
+```
+改成：
+```
+OR (left(operation, $8) = $9 AND cardinality($10::text[]) >= 0 AND system = ANY($11::text[])))
+```
+（被杀）
+
+### 突变 M39 · feishu-approval 验收 23 · 门禁 test
+文件：packages/core/src/approvals.ts
+原文：
+```
+          if (o.approvalSync)
+            await insertApprovalSync(
+```
+改成：
+```
+          if (o.approvalSync && false)
+            await insertApprovalSync(
+```
+（被杀）
+
+### 突变 M37 · feishu-approval 验收 24 · 门禁 test
+文件：packages/core/migrations/0003_worker_approval_status.sql
+原文：
+```
+  USING (tenant_id = nullif(current_setting('app.tenant_id', true), ''));
+```
+改成：
+```
+  USING (true);
+```
+（被杀）
+
+### 突变 M13 · feishu-approval 验收 25 · 门禁 test
+文件：packages/core/src/outbox.ts
+原文：
+```
+AND now() < a.expires_at + make_interval(secs => $5)`
+```
+改成：
+```
+AND now() < a.expires_at AND $5 > 0`
+```
+（被杀）
+
+### 突变 M18 · feishu-approval 验收 10 · 门禁 test
+文件：packages/core/src/outbox.ts
+原文：
+```
+return rows.length === 0 || rows[0]!.status === "approved" || rows[0]!.status === "denied";
+```
+改成：
+```
+return rows.length === 0 || rows[0]!.status === "approved";
+```
+（存活）
+
+### 突变 M11 · feishu-approval 验收 26 · 门禁 test
+文件：packages/connectors/src/feishu-approval.ts
+原文：
+```
+    "approval_sync.open": (m, limits) =>
+      syncInstance(m, limits, (d) => ({
+        status: "PENDING",
+        at: d.createdAt,
+```
+改成：
+```
+    "approval_sync.open": (m, limits) =>
+      syncInstance(m, limits, (d) => ({
+        status: "PENDING",
+        at: Date.now(),
+```
+（被杀）
+
+### 突变 M25 · feishu-approval 验收 27 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+    if (!person) return no("unknown_user");
+```
+改成：
+```
+    if (!person) return no("unknown_user", "你不能批这张单");
+```
+（被杀）
+
+### 突变 M52 · feishu-approval 验收 10 · 门禁 test
+文件：packages/server/src/feishu-approval.ts
+原文：
+```
+(person) => person.tenant === tenantId && person.principal.userId === a.approverId,
+```
+改成：
+```
+(person) => person.principal.userId === a.approverId,
+```
+（存活）
+
+### 突变 M48 · feishu-approval 验收 26 · 门禁 test
+文件：packages/core/src/outbox.ts
+原文：
+```
+return rows.length === 0 || rows[0]!.status
+```
+改成：
+```
+return rows[0]!.status
+```
+（存活，等价）
+
+### 突变 M51 · feishu-approval 验收 8 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```
+      callback
+        ? FEISHU_CALLBACK_BYTES
+        :
+```
+改成：
+```
+      callback
+        ? MAX_BODY
+        :
+```
+（存活，等价）
+
+### 突变 M102 · feishu-approval 验收 8 · 门禁 test
+文件：packages/connectors/src/feishu-approval.ts
+原文：
+```
+    if (body.byteLength > MAX_CALLBACK_BYTES) return no("too_large");
+```
+改成：
+```
+```
+（M73 重新登记：删掉这一行）
+
+### 突变 M103 · feishu-approval 验收 27 · 门禁 test
+文件：packages/server/src/http.ts
+原文：
+```
+    if (!body && callback) {
+      c.set("traceId", freshTraceId());
+      c.set("callbackReason", "invalid");
+      c.res = Response.json({ message: CALLBACK_UNUSABLE, without_prefix: true }, { status: 400 });
+      return;
+    }
+```
+改成：
+```
+```
+（M94 重新登记：删掉这个分支）
