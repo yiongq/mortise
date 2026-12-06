@@ -69,6 +69,11 @@ function rowOf(ref: string): Record<string, string> {
   return Object.fromEntries(header!.map((name, i) => [name, rows[Number(n) - 1]![i] ?? ""]));
 }
 
+function rowOfTable(table: string, row: string[]): Record<string, string> {
+  const header = readRows(factoryDir, table)[0]!;
+  return Object.fromEntries(header.map((name, i) => [name, row[i] ?? ""]));
+}
+
 function compute(exportsDir: string, outDir: string, day: string = DAY): void {
   const res = spawnSync(
     "python3",
@@ -148,6 +153,8 @@ function expectShownEquals(fig: Fig, value: string | undefined): void {
   if (value === undefined) throw new Error(`figures.csv 里没有 ${fig.id}`);
   if (UNKNOWN_WORDS.includes(fig.text) || value === NOT_COMPUTABLE) {
     expect(value, `${fig.id} 显示「${fig.text}」`).toBe(NOT_COMPUTABLE);
+    if (fig.text === "还在停")
+      expect(fig.id, "只有停机的分钟格写「还在停」").toMatch(/^(down|stop)\./);
     expect(UNKNOWN_WORDS, `${fig.id} 是 not computable，显示成「${fig.text}」`).toContain(fig.text);
     return;
   }
@@ -231,6 +238,10 @@ describe("晨报渲染脚本", () => {
         attrs.includes("data-fig=") || /class="[^"]*\bid\b[^"]*"/.test(attrs),
         `数值格 <td${attrs}> 要么带 data-fig，要么是标识`,
       ).toBe(true);
+    // 标了「标识」的数值格里只有日期、时刻、区间、名次或占位，不是量
+    const idCell = /<td class="num id">([^<]*)<\/td>/g;
+    const idText = /^(—|看不到|\d{1,3}|\d{4}-\d{2}-\d{2}(?: 到 \d{4}-\d{2}-\d{2})?)$/;
+    for (const m of html.matchAll(idCell)) expect(unescapeHtml(m[1]!), "标识格").toMatch(idText);
   });
 
   test("skill-output-alignment 验收 3: 7 个埋点都在页面上", () => {
@@ -242,7 +253,7 @@ describe("晨报渲染脚本", () => {
     const still = panel(html, "还停着的机台");
     const stillRows = bodyRows(still).filter((r) => readingOf(r).includes(downAsset));
     expect(stillRows).toHaveLength(1);
-    expect(readingOf(stillRows[0]!)).toContain("还在停");
+    expect(figsOf(stillRows[0]!)).toEqual([{ id: "down.1.minutes", text: "还在停" }]);
     const dayStops = firstTableRows(stops).filter((r) => readingOf(r).includes(downAsset));
     expect(dayStops).toHaveLength(1);
     expect(figsOf(dayStops[0]!).map((f) => f.text)).toEqual(["还在停"]);
@@ -336,7 +347,32 @@ describe("晨报渲染脚本", () => {
       /^exc\.late\..+\.days_late$/.test(f.id),
     );
     expect(lateFigs).toHaveLength(1);
-    expect(lateFigs[0]!.text).toMatch(/^\d+$/);
+    // 新补的几行数：拖了几天按交期到生产日算，逐条停机的分钟照数据，要拍板的事是三样加起来
+    const lateRow = rowOf(refsOf("ANS-11")[0]!);
+    const daysLate = (Date.parse(DAY) - Date.parse(lateRow.due_date!)) / 86_400_000;
+    expect(daysLate).toBeGreaterThan(0);
+    expect(lateFigs[0]).toEqual({
+      id: `exc.late.${lateRow.production_wo}.days_late`,
+      text: String(daysLate),
+    });
+    const stopsOfDay = readRows(factoryDir, "downtime_events")
+      .slice(1)
+      .map((r) => rowOfTable("downtime_events", r))
+      .filter((r) => r.production_day === DAY)
+      .sort((a, b) => a.started_at!.localeCompare(b.started_at!));
+    expect(stopsOfDay.map((r, i) => figures.get(`stop.${DAY}.${i + 1}.minutes`))).toEqual(
+      stopsOfDay.map((r) => r.duration_minutes || NOT_COMPUTABLE),
+    );
+    const model = JSON.parse(readFileSync(join(out, "pulse_model.json"), "utf8"));
+    const waiting = model.data_problems.waiting_on_decision;
+    expect(figures.get("decide.count")).toBe(
+      String(
+        waiting.normalizations.length +
+          Object.keys(waiting.unit_conflicts).length +
+          model.data_problems.duplicates.length,
+      ),
+    );
+    expect(bodyRows(panel(html, "要拍板的事"))).toHaveLength(Number(figures.get("decide.count")));
     const stopFigs = figsOf(panel(html, "停机")).filter((f) =>
       new RegExp(`^stop\\.${DAY}\\.\\d+\\.minutes$`).test(f.id),
     );
@@ -460,6 +496,103 @@ describe("晨报渲染脚本", () => {
     expect(written).toHaveLength(1);
     expect(written[0]).toMatch(/^晨报-[^./\\]+-2026-11-30\.html$/);
     expect(page.stdout.trim().split("\n").at(-1)).toBe(join(evilOut, written[0]!));
+  }, 120_000);
+
+  test("skill-output-alignment 验收 6: 计算结果里每一处来自数据的文字都转义，超长的截断", () => {
+    // 直接改计算结果：除了用来拼 figures id 和做判断的键，所有字符串后面都接一段网页代码
+    const KEEP = new Set([
+      "part",
+      "key",
+      "work_order",
+      "production_day",
+      "label",
+      "status",
+      "kind",
+    ]);
+    const KEEP_MORE = new Set(["day_source", "rate_source", "flags", "class", "run_time"]);
+    let touched = 0;
+    const taint = (x: unknown, key = ""): unknown => {
+      if (KEEP.has(key) || KEEP_MORE.has(key)) return x;
+      if (typeof x === "string") {
+        touched++;
+        return `${x}<u onclick="x">&`;
+      }
+      if (Array.isArray(x)) return x.map((y) => taint(y, key));
+      if (x && typeof x === "object")
+        return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, taint(v, k)]));
+      return x;
+    };
+    const dir = tempDir("taint");
+    for (const name of COMPUTED) cpSync(join(out, name), join(dir, name));
+    const model = taint(JSON.parse(readFileSync(join(dir, "pulse_model.json"), "utf8"))) as {
+      today: { stops: { text: string }[] };
+    };
+    model.today.stops[1]!.text = "长".repeat(300);
+    writeFileSync(join(dir, "pulse_model.json"), JSON.stringify(model));
+    expect(touched).toBeGreaterThan(100);
+
+    const page = renderOk(dir);
+    expect(page.html).not.toContain("<u onclick");
+    expect(page.html).not.toContain('onclick="');
+    for (const pattern of NO_EXTERNAL) expect(page.html).not.toMatch(pattern);
+    const escaped = page.html.split("&lt;u onclick=&quot;x&quot;&gt;&amp;").length - 1;
+    expect(escaped).toBeGreaterThanOrEqual(60);
+    // 页头的厂名、还停着那台的原因、涉及的记录、「查过，没问题」这几处都在里面
+    for (const title of [
+      "还停着的机台",
+      "数据来源和缺口",
+      "要拍板的事",
+      "停机",
+      "损失",
+      "拖期",
+      "数据问题",
+    ])
+      expect(panel(page.html, title), title).toContain("&lt;u onclick");
+    expect(/<header[\s\S]*?<\/header>/.exec(page.html)![0]).toContain("&lt;u onclick");
+    expect(page.html).toContain(`${"长".repeat(200)}…`);
+    expect(page.html).not.toContain("长".repeat(201));
+    // 文件名里的厂名也不带出目录
+    expect(readdirSync(dir).filter((f) => f.endsWith(".html"))).toHaveLength(1);
+  }, 120_000);
+
+  test("skill-output-alignment 验收 7: 自检的每一条不过都不留页面", () => {
+    // 渲染脚本只读自己目录里的样式；拷一份脚本，换掉样式或计算结果，让自检的各条分别不过
+    const scripts = tempDir("selfcheck-scripts");
+    cpSync(RENDER, join(scripts, "render_page.py"));
+    const style = readFileSync(join(SCRIPTS, "page_style.css"), "utf8");
+    const run = (css: string, edit?: (model: { data_problems: { count: number } }) => void) => {
+      writeFileSync(join(scripts, "page_style.css"), css);
+      const dir = tempDir("selfcheck");
+      for (const name of COMPUTED) cpSync(join(out, name), join(dir, name));
+      if (edit) {
+        const model = JSON.parse(readFileSync(join(dir, "pulse_model.json"), "utf8"));
+        edit(model);
+        writeFileSync(join(dir, "pulse_model.json"), JSON.stringify(model));
+      }
+      const res = spawnSync("python3", ["-I", join(scripts, "render_page.py"), "--out", dir], {
+        encoding: "utf8",
+        timeout: 60_000,
+      });
+      return { status: res.status, stderr: res.stderr, files: readdirSync(dir).sort() };
+    };
+    expect(run(style).status).toBe(0);
+    const cases: [string, ReturnType<typeof run>][] = [
+      ["@import", run(`@import "x.css";\n${style}`)],
+      ["url(", run(`${style}\nbody { background: url(x.png); }`)],
+      ["<script", run(`${style}</style><script>alert(1)</script><style>`)],
+      ["<iframe", run(`${style}</style><iframe></iframe><style>`)],
+      ["<form", run(`${style}</style><form></form><style>`)],
+      ["<link", run(`${style}</style><link rel="stylesheet"><style>`)],
+      ["外部地址", run(`${style}</style><a href="https://example.com/x">x</a><style>`)],
+      ["外部地址", run(`${style}</style><a href="//example.com/x">x</a><style>`)],
+      ["1 MB", run(`${style}\n/* ${"x".repeat(1024 * 1024)} */`)],
+      ["条数", run(style, (model) => void (model.data_problems.count += 1))],
+    ];
+    for (const [word, res] of cases) {
+      expect(res.status, word).toBe(2);
+      expect(res.stderr, word).toContain(word);
+      expect(res.files, word).toEqual(COMPUTED);
+    }
   }, 120_000);
 
   test("skill-output-alignment 验收 7: 自检不过不留页面，坏输入报 bad_input", () => {
