@@ -13,7 +13,7 @@
 - [建议] 验收 6 带错表单令牌今天本来就回 403，会测空 · 证据：评审实跑 `RESULT2 403` · 已修 8dacd546（验收 6 要求带对这个会话有效的表单令牌和合法 Origin，并断言 `decide` 没被调用）
 - [建议] 验收 11 的守卫按文本找 `decide` 太脆，运维脚本是第三处调用而路径没定 · 无证据 · 已修 8dacd546（按类型找引用；运维脚本定为 `packages/server/demo/approve-as-operator.mjs`，列为唯一例外）
 - [建议] 威胁模型没提 AI 客户端里能用审批人飞书用户身份的工具 · 无证据 · 已修 8dacd546（写进「不防什么」）
-- [建议] plan 说处置在 log.md 但没有 log.md；D1 说「五条路」和正文三条对不上；00-baseline 的回链在 draft 就加了 · 无证据 · 已修：本文件；8dacd546 改成「三条路」；回链按规则和新 spec 同一个 PR，「接口」第 6 节写明 D1 改选 C、D 时跟着改
+- [建议] plan 说处置在 log.md 但没有 log.md；D1 说「五条路」和正文三条对不上；00-baseline 的回链在 draft 就加了 · 无证据 · 已修 f7c4a8bc：本文件；8dacd546 改成「三条路」；回链按规则和新 spec 同一个 PR，「接口」第 6 节写明 D1 改选 C、D 时跟着改
 
 ## 可测性试译 · 2026-12-06 · 审过 8dacd546
 试译：新上下文的 Sonnet 子 agent，只读 spec.md。下面每条 `<哪条> · <卡在哪> · <处置>`；「改了 spec」的改动在本条之后的提交里。
@@ -107,10 +107,9 @@
 结论：通过（复审第 3 轮）    评审：同一位 Opus 评审（前两轮复审和各次单点核对的那位），范围 8efc0b9f..659246bf（D2 少写的代价、D4、D5 即对话里的 E1、E2）。
 突变：无（只含文档的 spec 分支）
 发现：
-- [建议] §6 对 maintenance-workorder 的跑法和 feishu-approval 的 `pageOnly` 样例写得不全 · 证据：maintenance-workorder「验收标准」说明写主管在审批页批；feishu-approval「接口」样例在调用者令牌租户里会起不来 · 已修，见下一行的提交：§6 写明那份要改跑法，由做它的会话改（plan Open）；样例的适用范围写进运维手册那句
-- [建议] 决策卡用 E 前缀，和 evidence 的 E1、E2 撞号 · 证据：`docs/spec-driven-dev.md` 规定 D 是决策卡、E 是 evidence · 已修：卡号改成 D4、D5，owner 原话照旧逐字，注明对话里的 E1、E2 就是 D4、D5
-- [建议] 验收 16 有两处可能测空或歧义 · 证据：第 2 条没写配了 `web` 和 `oauth.web`；「启动成功」在单元测试里有歧义 · 已修：第 2 条写全条件，「启动成功」改成「走到连库那一步（注入的 `createPool` 被调用）」
-- [建议] `pageOnly` 条目的系统和工具对不上时，行为没定 · 证据：`checkFeishuApproval` 不查工具是否属于这个系统 · 已修：第 7 节写明这种条目跳过，验收 16 补一条
-- [建议] 一页没写「没配飞书审批的调用者令牌租户哪儿都批不了」，且和一条 agent 自定的理由冲突 · 证据：decisions 里「不报警」那条自定的理由 · 已修：一页补上；自定改了理由，要不要扩大启动检查记进 plan Open 交 owner
-- [建议] 运维手册那句没说清哪个命令查不出来 · 证据：`cli/systems-check.ts` 只读系统配置 · 已修：写明 `systems-check` 查不出，以 serve 启动为准
-- 以上 6 条的修改在下一个提交里，送原评审单点核对
+- [建议] §6 对 maintenance-workorder 的跑法和 feishu-approval 的 `pageOnly` 样例写得不全 · 证据：maintenance-workorder「验收标准」说明写主管在审批页批；feishu-approval「接口」样例在调用者令牌租户里会起不来 · 已修 f7c4a8bc：§6 写明那份要改跑法，由做它的会话改（plan Open）；样例的适用范围写进运维手册那句
+- [建议] 决策卡用 E 前缀，和 evidence 的 E1、E2 撞号 · 证据：`docs/spec-driven-dev.md` 规定 D 是决策卡、E 是 evidence · 已修 f7c4a8bc：卡号改成 D4、D5，owner 原话照旧逐字，注明对话里的 E1、E2 就是 D4、D5
+- [建议] 验收 16 有两处可能测空或歧义 · 证据：第 2 条没写配了 `web` 和 `oauth.web`；「启动成功」在单元测试里有歧义 · 已修 f7c4a8bc：第 2 条写全条件，「启动成功」改成「走到连库那一步（注入的 `createPool` 被调用）」
+- [建议] `pageOnly` 条目的系统和工具对不上时，行为没定 · 证据：`checkFeishuApproval` 不查工具是否属于这个系统 · 已修 f7c4a8bc：第 7 节写明这种条目跳过，验收 16 补一条
+- [建议] 一页没写「没配飞书审批的调用者令牌租户哪儿都批不了」，且和一条 agent 自定的理由冲突 · 证据：decisions 里「不报警」那条自定的理由 · 已修 f7c4a8bc：一页补上；自定改了理由，要不要扩大启动检查记进 plan Open 交 owner
+- [建议] 运维手册那句没说清哪个命令查不出来 · 证据：`cli/systems-check.ts` 只读系统配置 · 已修 f7c4a8bc：写明 `systems-check` 查不出，以 serve 启动为准
