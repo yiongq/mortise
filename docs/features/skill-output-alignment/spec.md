@@ -4,7 +4,7 @@ Status: ready
 Approved: ready · 2026-12-06 · 「skill-output-alignment 改 ready」 · 对话
 Tier: standard — 改的是两个技能的产出格式和两份 spec 按它判的验收（别处依赖的格式）；不碰凭据、权限和写操作的做法，新脚本只读本机文件、不联网
 Phase: 1
-Changes: morning-brief（§1. 技能包格式）；morning-brief（§4. 晨报技能）；morning-brief（§验收标准）；maintenance-workorder（§4. 回复的格式）；maintenance-workorder（§5. 提交和审批的做法）；maintenance-workorder（§一直要成立的规矩）；maintenance-workorder（§验收标准）
+Changes: morning-brief（§1. 技能包格式）；morning-brief（§4. 晨报技能）；morning-brief（§验收标准）；maintenance-workorder（§3. 流程和两个脚本）；maintenance-workorder（§4. 回复的格式）；maintenance-workorder（§5. 提交和审批的做法）；maintenance-workorder（§一直要成立的规矩）；maintenance-workorder（§验收标准）
 
 ## 给你看的一页
 做什么：把晨报和保养工单两个技能的产出改成上游 Claude for Manufacturing 的样子。晨报不再让模型手写一份 Markdown，改成由技能自带的脚本出一份能在浏览器里打开的 HTML 页面，回复只留短摘要和文件路径；保养工单的回复不再贴一大段原始 JSON，完整记录存成文件，回复只给一行路径。
@@ -18,7 +18,7 @@ Changes: morning-brief（§1. 技能包格式）；morning-brief（§4. 晨报�
 - 不做趋势面板、不存每天的日记录、不做上游的短页面和定时触发；不把页面发布成 Claude 的看板。
 - 不算设备综合效率（OEE）、不把停机折成钱：演示数据没有标准节拍、计划工时和每小时停机成本。页面上各留一行写明「算不出」和原因，不留空表，也不写 0。
 - 保养工单不出页面（你 2026-12-06 定的）。
-- 不改计算脚本、取数脚本、`facts`、`draft` 算出来的任何数（`facts`、`draft` 各多一个给人看的字段，已有的不动），不改提交和审批的做法（写入协议里说「草稿给人看什么」的几句照第 6 节改措辞，什么时候算批准、怎么提交、怎么重试都不变），不改 Mortise 的代码。计算脚本只做两件事：把写给人看的英文整句换成中文，补几行页面要用的数；已有的数一个不变。
+- 不改计算脚本、取数脚本、`facts`、`draft` 算出来的任何数（`facts` 每行多一个、`draft` 多两个只给人看的字段，已有的不动），不改提交和审批的做法（写入协议里说「草稿给人看什么」的几句照第 6 节改措辞，什么时候算批准、怎么提交、怎么重试都不变），不改 Mortise 的代码。计算脚本只做两件事：把写给人看的英文整句换成中文，补几行页面要用的数；已有的数一个不变。
 代价和已知限制：
 - 页面的版式和句子固定在脚本里，模型不能临场加一节、也不会替你润色；想加内容要改脚本。
 - 页面里引用的停机说明、备注是车间的人写的文字，脚本一律当文字显示，不当网页代码；有人在里面写网页代码，页面上只会看到那串字符。
@@ -54,7 +54,7 @@ Changes: morning-brief（§1. 技能包格式）；morning-brief（§4. 晨报�
 | `skills/morning-plant-pulse/scripts/pulse_compute.py`、`reference/compute-engine.md` | 写给人看的整句换成中文、补几行数（第 2 节最后两条）；`compute-engine.md` 的「页面怎么用」一列和「回复里给日记录一行」照第 4 节改 | 已是改编件，出处不变 |
 | `skills/morning-plant-pulse/reference/mismatch-classes.md`、`reference/absent-is-not-zero.md` | 说到「页面上怎么写」的句子照第 4 节改；后一份的源头 `shared/absent-is-not-zero.md` 一起改 | 已是改编件，出处不变 |
 | `skills/breakdown-diagnosis/SKILL.md`、`reference/computed-figures.md`、`reference/evidence-sources.md` | 「结构化记录」的说法改成第 5 节；数字来源表和草稿的写法照第 6 节 | 已是改编件，出处不变 |
-| `skills/breakdown-diagnosis/scripts/facts.py`、`scripts/draft.py` | 各多输出一个给人看的字段（第 6 节）；已有的键和值都不变 | 出处不变 |
+| `skills/breakdown-diagnosis/scripts/facts.py`、`scripts/draft.py` | 多输出只给人看的字段（第 6 节：`facts` 每行一个，`draft` 两个）；已有的键和值都不变 | 出处不变 |
 | `shared/write-protocol.md` 和它在 `skills/breakdown-diagnosis/reference/` 的拷贝 | 第 4 步「执行后报投递状态」里对用户说的话照第 6 节改 | 已是改编件，出处不变 |
 
 - 对晨报第 1 节的改动只有三处：目录树里技能的 `scripts/` 除了 `*.py` 还可以放 `*.css`；规则 4 的出处行和格式检查的范围从 `.md`、`.py` 扩到 `.css`，CSS 的出处行写成文件开头的一行 `/* … */` 注释，文字不变，`NOTICE` 里源头和拷贝各登记一行；规则 4 点名的新写文件里去掉 `brief-page.md`、加上 `render_page.py`。
@@ -118,11 +118,12 @@ maintenance-workorder 里跟着变的：
 - 「一直要成立的规矩」里两处「结构化记录」指记录文件：模板备注的工单号不出现在任何一份记录文件的 `cited_work_orders` 里；草稿一致照第 6 节第 3 条：记录文件的 `draft` 和写工具的参数一字不差，回复第 7 段是它的可读子集。
 - 第 5 节第 6 步「照第 4 节第 7、8 段展示新草稿和结构化记录」的意思跟着变：展示新草稿，并照新的第 8 段写一份新的记录文件、给出路径。这一步别的不变。
 - 「给你看的一页」里草稿的「防重值」、「代价和已知限制」里「技能把防重值写在草稿里给你看，降低这种事」、「接口」第 4 节第 7 段的「防重值」：回复里显示的是防重值的前 8 位（草稿末尾的核对码，记录文件名里也是它），不是整个值；看得出模型重试或改稿时有没有换值这条缓解还在。maintenance-workorder 的正文不动。
+- 「接口」第 3 节「流程和两个脚本」里两个脚本的输出：`draft` 写的是 `{ idempotency_key, opened_date, site, source_ref }` 四个键，现在多 `opened_date_local` 和 `check_code` 两个只给人看的键；`figures` 每行写的是 `{ figure, value, source, filter }`，现在多一个 `label`。原有的键和值都不变。
 - 「验收标准」真跑通则里「结构化记录取回复里最后一个 JSON 代码块」换成：取这个对话里客户端工作目录 `breakdown-output/` 下最后写的那份记录文件。验收 14 的「提交前最近一条回复的结构化记录」取「提交」那一回合之前最后写的那份。验收 11 到 16 的其余条文不变（验收 16 已经改成按工具调用记录判，不受影响）。
 - 那份 spec 已经照旧格式判过的真跑记录仍然作数（它们判的是诊断和审批的行为，这份没改）；新格式由这份的验收 11 重跑一段来守。
 
 ### 6. 保养工单回复里给人看的三处
-这一节改 maintenance-workorder「接口」第 4 节回复格式的第 5、7 段，和写入协议第 4 步里对用户说的话。照上游的意思：回复是给人读的，不让人读字段名（上游的数字表第一列是给人读的说法，不是内部的键）。
+这一节改 maintenance-workorder「接口」第 4 节回复格式的第 5、7 段、第 3 节里两个脚本的输出（各多出只给人看的键），和写入协议里对用户说的话（第 4 步，以及第 5 条列的批准范围和第 1、2 步的措辞）。照上游的意思：回复是给人读的，不让人读字段名（上游的数字表第一列是给人读的说法，不是内部的键）。
 
 1. 数字来源表（回复第 5 段）：四列的列名是中文「数字｜值｜来自哪张表｜怎么筛的」。第一列写这一行是什么数的中文说法，取 `facts` 输出里 `figures` 每一行新加的 `label`，不写 `figure` 那个键名（`own_history` 这类）。`label` 是 `facts.py` 里一张固定的对照表给的，每个 `figure` 一个，互不相同；`figure`、`value`、`source`、`filter` 都不变。正文里提到某一行时也用中文说法。记录文件里的 `figures` 仍是 `facts` 输出的原样（含 `figure` 和 `label`）。
 2. 保养工单草稿（回复第 7 段）：给人看的是六项，用中文叫法：厂区、设备、类型、内容、开单日期、状态。开单日期写当地日期（`draft.py` 新输出的 `opened_date_local`，形如 `2026-12-06`），不写 UTC 时刻。这一段不显示 `source_ref` 和完整的防重值 `idempotency_key`，也不显示这两个词。六项之后加一行「核对码：<防重值前 8 位>」，取 `draft.py` 新输出的 `check_code`，和记录文件名里那 8 位是同一个值；改稿换了防重值，核对码跟着变。最后一句「说『提交』我才会提交」不变。`opened_date_local`、`check_code` 只用来显示，不进记录文件的 `draft`，也不进写工具的参数。写不了记录文件、记录改印在回复「记录」一段时，给系统用的字段照样印在那张表里，参数照那张表抄。
@@ -188,3 +189,4 @@ maintenance-workorder 里跟着变的：
 - 2026-12-07 · 「给你看的一页」、「接口」第 1 节文件表、新增第 6 节、第 5 节「跟着变的」第 1 条、验收 11、新增验收 13 · 新增要求，owner 点名批准：owner 在客户端里真跑保养工单后看不懂回复，说「不要为了演示特定弄 我要的是就能用的 ant是怎么弄的」；主会话对照上游后问「同意给 skill-output-alignment 加这三处回复改动吗？」，owner 答「同意，加这三处」。三处：数字来源表第一列写中文说法；草稿不显示给机器用的字段、日期写当地日期；写入成功后说人话。`facts.py`、`draft.py` 各多一个给人看的字段，已有的键和值不变 · 实现分支 `skill-output-alignment-impl`
 - 2026-12-07 · 「接口」第 6 节第 5 条、第 5 节「跟着变的」、「代价和已知限制」、「不做」、验收 13 · 评审发现上一行的第 2 处和写入协议、maintenance-workorder 的两句话相撞：协议还要求草稿「写全每一列的值和防重值」，旧 spec 写着「把防重值写在草稿里给你看」是一条缓解。照 owner 同意的「这些字段原样留在记录文件的 draft 和写工具参数里」说清：批准的范围和做法不变，给系统用的字段存记录文件，认草稿靠文件名里的防重值前 8 位，参数照记录文件抄。少了「防重值直接印在回复里」这一层，已写进「代价和已知限制」，请 owner 留意 · 实现分支 `skill-output-alignment-impl`
 - 2026-12-07 · 「给你看的一页」、「接口」第 6 节第 2、5 条、第 5 节「跟着变的」、「代价和已知限制」、验收 11、13 · owner 定了草稿不完全藏防重值：主会话问「草稿末尾留一行 8 位核对码，可以吗？」（说明是防重值前 8 位，`source_ref` 等照旧不显示），owner 答「可以，留核对码」。`draft.py` 多输出 `check_code`；maintenance-workorder 里「防重值给用户看」那条缓解保住了，它的正文不动。同时照评审建议说清：写不了记录文件时系统字段照样印在「记录」那张表里；协议第 1 步写成除系统字段外每一列都给人看 · 实现分支 `skill-output-alignment-impl`
+- 2026-12-07 · 页头 Changes、「接口」第 5 节「跟着变的」、第 1 节文件表、第 6 节开头、「不做」 · 评审发现两个脚本多出的键和 maintenance-workorder「§3. 流程和两个脚本」写的不一样，两边页头都没列 §3。主会话问「同意在 maintenance-workorder 的页头加这一行标注吗？」（说明是加一行「被 skill-output-alignment 改动」的标注、不改正文），owner 答「同意，加标注」。两边页头各补 §3，「跟着变的」加一行；顺手把三句没跟上的话对齐（`draft` 多的是两个键）。要求没变 · 实现分支 `skill-output-alignment-impl`
