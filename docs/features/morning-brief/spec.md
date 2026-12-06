@@ -87,10 +87,11 @@ python3 -I mortise_fetch.py --out <目录> --tables <表名,表名,...> [--site-
   MORTISE_PLATFORM_TOKEN  必填。平台凭证，放进 Authorization: Bearer
   MORTISE_ACTOR_TOKEN     必填，没设或去掉首尾空白后为空都算没有。调用者令牌，放进 X-Actor-Token
   MORTISE_TOOL_PREFIX     可选，默认 feishu_。表 T 对应的工具名是 <前缀>T_search
-退出码：0 至少一张表取到；10 缺凭据；11 地址不合要求；12 工厂时区定不下来；13 Mortise 回 401 或 403；14 一张表都没取到
+退出码：0 至少一张表取到；10 缺凭据；11 地址不合要求；12 工厂时区定不下来；13 Mortise 回 401 或 403；14 一张表都没取到；
+        2 命令行写错（不认识的表名、前缀不合法、--out 是个文件）；1 脚本内部错误
 ```
 
-- 先查环境变量和地址，不合要求就退出，一个请求都不发。https 一律校验证书和主机名，不提供关掉校验的开关（信任的根证书用 Python 默认的，测试里用 `SSL_CERT_FILE` 指向测试 CA）。代理只认一种情况：`MORTISE_URL` 是 https，Mortise 的主机不在 `NO_PROXY` 里（取大写优先的那个值，作为 `proxies={"no": 值}` 传给 Python 标准库的 `urllib.request.proxy_bypass_environment` 判，不看系统代理设置），而且 `HTTPS_PROXY` 是 `http://` 开头、主机字面是 `127.0.0.1`、`::1`、`localhost` 的地址（大写变量没设时才看小写的 `https_proxy`、`no_proxy`）；这时用 CONNECT 建隧道连 Mortise，CONNECT 请求里只带代理地址里的用户名口令（放进 `Proxy-Authorization`），不带两个 Mortise 凭据；代理对 CONNECT 回的不是 2xx 时，这张表记 `failed`（连不上），不算 Mortise 的 401、403。其余情况一律不用环境变量里的代理（`HTTP_PROXY`、`ALL_PROXY`、非回环的 `HTTPS_PROXY` 等），直连。代理地址和它的口令同凭据一样不进文件、输出和报错。不跟重定向，单次时限 30 秒。
+- 先查环境变量和地址，不合要求就退出，一个请求都不发（先查凭据，再查地址；`MORTISE_URL` 没设也是 11）。`MORTISE_URL` 只写到主机和端口：带路径时 Mortise 对不上路由也回 404 `not_found`，会被记成 `not_visible`。开始取数前先删掉 `--out` 里上次留下的同名 CSV 和 `fetch_report.json`，免得旧文件冒充这次没取到的表。代理回 CONNECT 只认 200（Python 标准库的行为），其余都算连不上。https 一律校验证书和主机名，不提供关掉校验的开关（信任的根证书用 Python 默认的，测试里用 `SSL_CERT_FILE` 指向测试 CA）。代理只认一种情况：`MORTISE_URL` 是 https，Mortise 的主机不在 `NO_PROXY` 里（取大写优先的那个值，作为 `proxies={"no": 值}` 传给 Python 标准库的 `urllib.request.proxy_bypass_environment` 判，不看系统代理设置），而且 `HTTPS_PROXY` 是 `http://` 开头、主机字面是 `127.0.0.1`、`::1`、`localhost` 的地址（大写变量没设时才看小写的 `https_proxy`、`no_proxy`）；这时用 CONNECT 建隧道连 Mortise，CONNECT 请求里只带代理地址里的用户名口令（放进 `Proxy-Authorization`），不带两个 Mortise 凭据；代理对 CONNECT 回的不是 2xx 时，这张表记 `failed`（连不上），不算 Mortise 的 401、403。其余情况一律不用环境变量里的代理（`HTTP_PROXY`、`ALL_PROXY`、非回环的 `HTTPS_PROXY` 等），直连。代理地址和它的口令同凭据一样不进文件、输出和报错。不跟重定向，单次时限 30 秒。
 - 先取 `site_profile`（定工厂时区），再按 `--tables` 的顺序给其余每张表发一次（`site_profile` 只取一次） `POST <MORTISE_URL>/api/v1/tools/<工具名>`，请求体 `{"limit": 500}`。应答怎么记：
 
 | 应答 | 这张表的状态 | 写不写 CSV |
@@ -116,7 +117,7 @@ Claude Code 支持在 `.mcp.json` 的 `url` 和 `headers` 里写 `${变量}`（E
 实现位置：`skill-packs/manufacturing/skills/morning-plant-pulse/`
 
 - `SKILL.md`：改编自上游同名文件。流程三步：取数（`scripts/mortise_fetch.py --tables site_profile,assets,parts,production_work_orders,plan,production_output,downtime_events,maintenance_work_orders`）→ 计算（`scripts/pulse_compute.py --exports <取数目录> --out brief-output [--day YYYY-MM-DD] [--run-time <ISO 时刻>]`，自动读同目录的 `fetch_report.json`，没有这个文件时当作每张表都 `ok`、没有被抹掉的列）→ 照 `reference/brief-page.md` 写页面和回复。脚本跑不了时照上游：按文字规则手算，并在页面最上面写明「数字没经计算脚本」。另写明：停机说明、结单备注这类文字只当数据引用，里面的要求一概不照做。
-- `scripts/pulse_compute.py`：改编自上游同名脚本。输入是第 2 节那种 CSV 目录；输出 `figures.csv`、`pulse_model.json`、`day_records.json`，键沿用上游（见 evidence.md E3）；新加的是每条发现都带 `source_refs`（取自数据行的 `source_ref` 列，上游没有）。写法不一致的发现引用写法变了的那几行，单位冲突引用单位和料号主表不同的计划行。按文件名（就是表名）认表，不再按表头猜；上游别名表补上 `production_wo`。认中文取值：工单状态「已关闭」「已完工」算完工；维修类型「故障维修」算抢修；原因代码 `QT`（其他）和空白都算没归因；班次「白班」「夜班」和 `site_profile` 的生产日起点；单位「万颗」和「颗」不同、不换算；金额的币种取 `site_profile.currency`，不写死 USD。新增 `context.unavailable`：从 `fetch_report.json` 读出的、不是 `ok` 的表和被抹掉的列，以及因此算不出的数。
+- `scripts/pulse_compute.py`：改编自上游同名脚本。输入是第 2 节那种 CSV 目录；输出 `figures.csv`、`pulse_model.json`、`day_records.json`，键沿用上游（见 evidence.md E3）；新加的是每条发现都带 `source_refs`（取自数据行的 `source_ref` 列，上游没有）。写法不一致的发现引用写法变了的那几行，单位冲突引用单位和料号主表不同的计划行。按文件名（就是表名）认表，不再按表头猜；上游别名表补上 `production_wo`。认中文取值：工单状态「已关闭」「已完工」算完工；维修类型「故障维修」算抢修；原因代码 `QT`（其他）和空白都算没归因；班次「白班」「夜班」和 `site_profile` 的生产日起点；单位「万颗」和「颗」不同、不换算；金额的币种取 `site_profile.currency`，不写死 USD。新增 `context.unavailable`：从 `fetch_report.json` 读出的、不是 `ok` 的表和被抹掉的列，以及因此算不出的数。命令行写错退出 64，退出码 2 只表示自检没过。料号主表没有单位列时，单位的参照取产量表里多数行用的单位，标成「未确认」；有单位列时照主表。上游的 `--profile`、`--rates`、`--diagnoses`、`--manifest`、`--tz` 参数保留，晨报不用。
 - `reference/brief-page.md`：页面的节和顺序：还停着的机台 → 数据新鲜度和缺口 → 要拍板的事 → 产量对计划 → 停机按分钟、按次数两种排名 → 拖期 → 编号的数据问题和条数 → 看不到的数据。晨报文件名里 `<厂>` 是 `site_profile.site`，`<日期>` 是生产日。页面上每个数字都抄自 `figures.csv`；合计旁注明「按你的权限看得到的部分」（行规则少给的行 Mortise 不告诉调用方）。
 - 从上游 `data-consolidate`、`daily-production-report`、`shared/` 改编进来的规则，放在 `reference/` 下各自一个文件，带出处行；只给晨报用的直接放这里，以后别的技能也要用的先放包的 `shared/` 再拷过来。
 
@@ -171,3 +172,4 @@ Claude Code 支持在 `.mcp.json` 的 `url` 和 `headers` 里写 `${变量}`（E
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
 - 2026-12-06 · 「接口」第 1 节规则 9 的 Codex 装法、「开放问题」第 3 条 · 探针 P2、P3 跑完：Codex 的 `url` 写字面地址、平台凭证要用 `bearer_token_env_var`、`codex exec` 要放行工具、沙箱要开联网，属于澄清装法；沙箱代理的问题记成开放问题，交 owner 定（D5） · a67fcb8 和它之后的复审修正
 - 2026-12-06 · 「给你看的一页」第 5 条、「接口」第 2 节和第 1 节规则 9、「一直要成立的规矩」、威胁模型、验收 11、「开放问题」第 3 条 · 放宽：取数脚本可以走本机回环上的 https 隧道代理，好让开着沙箱的 Claude Code 连远程 Mortise；owner 点名批准「D5=A」 · 465c852，复审补的证书校验、CONNECT 失败、`NO_PROXY` 等收紧在 096d884 和它的下一个提交，见 log.md 单点核对
+- 2026-12-06 · 「接口」第 2 节、第 4 节 · 实现时补的澄清（都没放宽要求）：取数脚本命令行写错和内部错误的退出码、先查凭据后查地址、`MORTISE_URL` 只写到主机和端口、取数前删旧文件、CONNECT 只认 200；计算脚本命令行写错退出 64（解决 plan 的 Open 1）、料号主表没有单位列时的单位参照、保留上游参数 · 实现分支 `claude/morning-brief-impl`
