@@ -68,3 +68,10 @@
 单点核对：e7eddb41 · 原评审看了 ef9b72a9..e7eddb41 的 decisions、spec、evidence P4、log、plan，对照 `research/p4-output.txt`、P4 程序、`init-data.template.json`、Casdoor v4.30.0 源码 · 通过
 - 单点核对的三条建议（验收 15 防测空、验收 14 设备码段写清且可测、「同一组织」写窄了）· 已修 acd4a0da
 单点核对：acd4a0da · 原评审看了 e7eddb41..acd4a0da 的 decisions D3、spec 限制和验收 14、15、log，对照 Casdoor v4.30.0 源码和 `init-data.template.json` · 通过
+
+## 评审 · 2026-12-06 · 审过 2ec3ddf7
+结论：通过（复审第 2 轮）    评审：同一位 Opus 评审（第 1 轮复审和三次单点核对的那位），因为 research/ 下 P4 的 `.txt` 程序和输出不在单点核对能放行的范围，开第 2 轮复审，范围 ae913597..2ec3ddf7。
+突变：无（只含文档的 spec 分支）
+上一轮发现：挑刺评审 9 条、第 1 轮复审 N1–N6、三次单点核对的建议，都判修好了。另确认 P4 程序只连本机 Casdoor（`tests/server/casdoor-real.ts` 的 `ISSUER` 是 127.0.0.1:18081），改前读原配置、`finally` 里写回，输出和 evidence P4 逐步一致。
+发现：
+- [建议] P4 程序只打印还原结果、没断言 · 无证据 · 不修：一次性探针，输出显示已还原（`P4 restore biz-mcp-a: ok`），容器跑完即删；以后重跑时加断言
