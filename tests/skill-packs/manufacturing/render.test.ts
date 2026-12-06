@@ -69,10 +69,10 @@ function rowOf(ref: string): Record<string, string> {
   return Object.fromEntries(header!.map((name, i) => [name, rows[Number(n) - 1]![i] ?? ""]));
 }
 
-function compute(exportsDir: string, outDir: string): void {
+function compute(exportsDir: string, outDir: string, day: string = DAY): void {
   const res = spawnSync(
     "python3",
-    ["-I", COMPUTE, "--exports", exportsDir, "--out", outDir, "--day", DAY, "--run-time", RUN_TIME],
+    ["-I", COMPUTE, "--exports", exportsDir, "--out", outDir, "--day", day, "--run-time", RUN_TIME],
     { encoding: "utf8", timeout: 60_000 },
   );
   expect(res.status, `计算脚本 exit ${res.status}\n${res.stderr}`).toBe(0);
@@ -498,6 +498,62 @@ describe("晨报渲染脚本", () => {
 
     expect(render([]).status).toBe(64);
     expect(render(["--out"]).status).toBe(64);
+  }, 120_000);
+
+  test("skill-output-alignment 接口第 2、4 节: 生产日少一个班照样出页面，良品合计写算不出", () => {
+    const shortOut = tempDir("short-day");
+    compute(factoryDir, shortOut, "2026-11-22");
+    const page = renderOk(shortOut);
+    const values = figureValues(shortOut);
+    for (const fig of figsOf(page.html)) expectShownEquals(fig, values.get(fig.id));
+    const output = panel(page.html, "产量对计划");
+    expect(figsOf(output)).toContainEqual({ id: "out.2026-11-22.total.good", text: "算不出" });
+    expect(readingOf(panel(page.html, "数据来源和缺口"))).toContain("夜班");
+    const lines = page.stdout.trim().split("\n");
+    expect(lines.find((l) => l.includes("良品合计"))).toContain("算不出");
+    expect(lines.find((l) => l.startsWith("数据缺口"))).toContain("夜班");
+  }, 120_000);
+
+  test("skill-output-alignment 接口第 4 节: 两张表写成同一种错写法，要拍板的事各占一行", () => {
+    const input = tempDir("twice-in");
+    cpSync(factoryDir, input, { recursive: true });
+    const spelled = rowOf(refsOf("ANS-07")[0]!).part_number!;
+    const plan = readRows(input, "plan");
+    plan[1]![plan[0]!.indexOf("part_number")] = spelled;
+    writeRows(input, "plan", plan);
+    const twiceOut = tempDir("twice-out");
+    compute(input, twiceOut);
+    const page = renderOk(twiceOut);
+    const decide = panel(page.html, "要拍板的事");
+    const whats = figsOf(decide).filter((f) => /^problem\.\d+\.what$/.test(f.id));
+    expect(whats).toHaveLength(Number(figureValues(twiceOut).get("decide.count")));
+    expect(new Set(whats.map((f) => f.id)).size).toBe(whats.length);
+    expect(
+      whats
+        .filter((f) => f.text.includes(spelled))
+        .map((f) => f.text.split(" ")[0])
+        .sort(),
+    ).toEqual(["plan.csv", "production_output.csv"]);
+  }, 120_000);
+
+  test("skill-output-alignment 接口第 4 节: 日期窗口对不上的行写在数据来源和缺口里", () => {
+    const input = tempDir("window-in");
+    cpSync(factoryDir, input, { recursive: true });
+    const stopsRows = readRows(input, "downtime_events");
+    const dayCol = stopsRows[0]!.indexOf("production_day");
+    writeRows(
+      input,
+      "downtime_events",
+      stopsRows.filter((r, i) => i === 0 || r[dayCol]! >= "2026-10-31"),
+    );
+    const windowOut = tempDir("window-out");
+    compute(input, windowOut);
+    const model = JSON.parse(readFileSync(join(windowOut, "pulse_model.json"), "utf8"));
+    expect(model.data_problems.class7.length).toBeGreaterThan(0);
+    const sources = readingOf(panel(renderOk(windowOut).html, "数据来源和缺口"));
+    for (const line of model.data_problems.class7) expect(sources).toContain(line);
+    expect(sources).toContain("产量记录");
+    expect(sources).not.toMatch(/rows outside/);
   }, 120_000);
 
   test("skill-output-alignment 验收 8: 摘要要点顺序固定，数字都在 figures.csv 里", () => {

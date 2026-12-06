@@ -23,7 +23,7 @@ python3 -I <本技能目录>/scripts/pulse_compute.py --exports mortise-export -
 
 ## `pulse_model.json`：页面从这里搭
 
-写给人看的句子是中文：`freshness` 的缺口说明、`data_problems` 各条的 `what` 和 `fix`、`checked_nothing_wrong` 的 `line`、`today.unpriced`、`context.day_boundary`、`context.unavailable` 各项的 `not_computable`。`status`、`name`、`day_source` 这类状态词还是英文，渲染脚本用一张对照表换成中文。
+写给人看的句子是中文：`freshness` 的缺口说明、`data_problems` 各条的 `what` 和 `fix`、`checked_nothing_wrong` 的 `line`、`today.unpriced`、`context.day_boundary`、`context.unavailable` 各项的 `not_computable`、`data_problems.class7`。`status`、`name`、`day_source` 这类状态词还是英文，渲染脚本用一张对照表换成中文。
 
 | 键               | 放什么                                                                                                                                                      | 页面怎么用                                                                                                                 |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
