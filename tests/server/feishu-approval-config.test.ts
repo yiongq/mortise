@@ -170,6 +170,8 @@ describe("feishu-approval 验收 15: 缺密钥不启动、不配不变", () => {
     ["FEISHU_APPROVAL_CONTEXT_KEY", undefined, "missing_env FEISHU_APPROVAL_CONTEXT_KEY"],
     ["FEISHU_APPROVAL_CALLBACK_TOKEN", "字".repeat(31), "too_short FEISHU_APPROVAL_CALLBACK_TOKEN"],
     ["FEISHU_APPROVAL_CONTEXT_KEY", "x".repeat(31), "too_short FEISHU_APPROVAL_CONTEXT_KEY"],
+    // 16 characters that are 32 UTF-16 code units: counted as 16.
+    ["FEISHU_APPROVAL_CALLBACK_KEY", "🔑".repeat(16), "too_short FEISHU_APPROVAL_CALLBACK_KEY"],
   ])("%s=%s", (name, value, expected) => {
     const env: NodeJS.ProcessEnv = { ...ENV };
     if (value === undefined) delete env[name];

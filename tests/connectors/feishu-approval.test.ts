@@ -4,6 +4,7 @@ import {
   createFeishuApprovalBridge,
   DEFINITION_CODE,
   feishuTaskId,
+  markdownText,
   type NotifyData,
   type ResultData,
   type SyncInstance,
@@ -309,6 +310,7 @@ describe("机器人消息", () => {
     expect(texts["@i18n@s1"]).toBe("phone：已隐藏");
     expect(texts["@i18n@name"]).toBe("feishu · feishu_maint_create");
     expect(texts["@i18n@note"]).toBe("过期时间 2026-12-07 10:00");
+    expect(markdownText("# > ~ | ` _ \\")).toBe("\\# \\> \\~ \\| \\` \\_ \\\\");
   });
 
   test("feishu-approval 验收 12: 同一条消息每次重试 uuid 相同", async () => {
