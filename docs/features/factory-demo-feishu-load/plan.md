@@ -4,7 +4,7 @@
 当前：spec 是 draft。调研、对抗核查、挑刺评审、可测性试译都做完了，记录在 log.md；探针 P1 到 P3 还没跑，等你在飞书里做完三步。
 需要你：
 1. 在飞书里做三步（spec「代价和已知限制」第 2 条）：新建多维表格「Mortise 演示封测厂」（时区用上海时间）；在表格的「… > 更多 > 添加文档应用」里加上「Mortise」，给「可编辑」；在开发者后台给「Mortise」加三项应用身份权限 `base:table:create`、`base:table:read`、`base:record:delete`（要发版就发一次）。做完把表格地址栏里的编号告诉 agent。
-2. 同意跑探针 P1、P2、P3（evidence.md「探针」，会真调飞书、在表格里留一张临时表 `zz_probe`，每个跑之前再问你一次）。
+2. 同意跑探针 P1、P2、P3（evidence.md「探针」，会真调飞书、在表格里留一张临时表 `zz_probe`，每个跑之前再问你一次；原始输出只存本机，仓库里的记录打码）。
 3. 探针跑完、结果修进 spec 之后，读 spec 开头的「给你看的一页」，回一句「factory-demo-feishu-load 改 ready」。
 
 ## 步骤
@@ -15,7 +15,7 @@
 - [ ] 5. `clean`（验收 5、6）
 - [ ] 6. `verify`，经连接器的查询工具读（验收 11）
 - [ ] 7. `config`（验收 12）
-- [ ] 8. 配置样例里 `maintenance_work_orders` 的 `type`、`status` 改成单选（保养工单的实施已经改了就不动）；验收 14 对样例的那一半
+- [ ] 8. 配置样例里 `maintenance_work_orders` 的 `type`、`status` 改成单选（保养工单的实施已经改了就不动）；验收 14 对样例的那一半；同时改晨报的测试夹具 `tests/skill-packs/manufacturing/support.ts` → `feishuCell`（单选列要给字符串），并跑 `pnpm test:pg`
 - [ ] 9. 文档：`docs/ops/runbook.md` 加「装演示数据」一节；`docs/reference/feishu.md` 加探针核到的行；`package.json` 加命令；AGENTS.md「开发」加一条怎么跑
 - [ ] 10. 跑 `pnpm check` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审（对照 spec、安全、突变三个视角），带证据的问题按细则分类处置
 - [ ] 11. 准备走查：场景是验收 15 的五条命令和 owner 打开表格看；agent 先对真表格走通一遍（每次真调飞书前问 owner），命令和输出留档
