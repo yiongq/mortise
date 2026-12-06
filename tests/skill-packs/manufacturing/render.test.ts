@@ -308,6 +308,11 @@ describe("晨报渲染脚本", () => {
         const figs = figsOf(r).map((f) => f.id.split(".").at(-1));
         expect(figs).toEqual(i % 2 === 0 ? ["minutes", "events"] : ["events", "minutes"]);
         expect(rowBars[n]![0]!.id).toBe(`${figsOf(r)[0]!.id}_bar_pct`);
+        // 条宽是这一行的数占本表第一名的百分之几，一位小数
+        const share = (100 * Number(figsOf(r)[0]!.text)) / Number(figsOf(rows[0]!)[0]!.text);
+        expect(Math.abs(Number(rowBars[n]![0]!.width) - share), rowBars[n]![0]!.id).toBeLessThan(
+          0.06,
+        );
       }
     });
 
@@ -340,6 +345,45 @@ describe("晨报渲染脚本", () => {
         .map((f) => f.text),
     ).toContain("130.5%");
   });
+
+  test("skill-output-alignment 接口第 4 节: 要点数字是 0 时用中性色，看不到停机记录时写看不到", () => {
+    const tilesOf = (page: string) =>
+      [...page.matchAll(/<div class="tile tile--(\w+)">([\s\S]*?)<\/div>/g)].map((t) => [
+        t[1],
+        readingOf(t[2]!).replaceAll(" ", ""),
+      ]);
+    // 拖期和要拍板是 0：中性色，数照写
+    const dir = tempDir("zero");
+    for (const name of COMPUTED) cpSync(join(out, name), join(dir, name));
+    const lines = readFileSync(join(dir, "figures.csv"), "utf8").split("\n");
+    for (const id of ["exc.late", "decide.count"]) {
+      const at = lines.findIndex((l) => l.startsWith(`${id},`));
+      const cells = parseCsv(`${lines[at]!}\n`)[0]!;
+      cells[2] = "0";
+      lines[at] = cells.map(csvCell).join(",");
+    }
+    writeFileSync(join(dir, "figures.csv"), lines.join("\n"));
+    const zero = tilesOf(renderOk(dir).html);
+    expect(zero[0]![0]).toBe("critical");
+    expect(zero.slice(2, 4)).toEqual([
+      ["neutral", "拖期0张"],
+      ["neutral", "要拍板0条"],
+    ]);
+
+    // 没有停机表：页面照样出，前两块写「看不到」
+    const input = tempDir("no-stops-in");
+    cpSync(factoryDir, input, { recursive: true });
+    rmSync(join(input, "downtime_events.csv"));
+    const noStops = tempDir("no-stops-out");
+    compute(input, noStops);
+    const page = renderOk(noStops).html;
+    expect(tilesOf(page).slice(0, 2)).toEqual([
+      ["neutral", "还停着看不到"],
+      ["neutral", "生产日停机看不到"],
+    ]);
+    expect(readingOf(panel(page, "停机"))).toContain("看不到停机记录");
+    expect(looseNumbers(page), "不带 data-fig 的数").toEqual([]);
+  }, 120_000);
 
   test("skill-output-alignment 验收 3: 7 个埋点都在页面上", () => {
     const figs = figsOf(html);
