@@ -3,14 +3,15 @@
 ## 给你看的一页
 Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查数据或改数据，都要先经过它。
 
-现在有三块：
+现在有三块，外加一个技能包：
 - 核心：判断这个人能不能做这件事，要不要先找人批，同样的请求是不是做过了，并把每一步记进带签名的记录里。
 - 服务入口：对外开网络接口，认出调用的人是谁，再把请求交给核心；另有一个审批用的网页和一个在后台补发消息的进程。
 - 连接器：真正去调外部系统的代码。现在有三个：接飞书多维表格的、演示用的，和一个给记录盖可信时间戳的客户端。
+- 技能包（`skill-packs/manufacturing/`）：装进 Claude Code、Codex 这类客户端的 AI 技能，改编自 Anthropic 的 Claude for Manufacturing。现在有一个技能「晨报」：经 Mortise 按调用者本人的权限读工厂数据，用自带的 Python 脚本算出早会要看的数，写成一页晨报，只读。
 
 一次典型的写操作：技能发来请求 → 服务入口验明身份 → 核心查权限、查是不是重复请求 → 需要审批就先返回一个审批链接，等人在网页上批 → 批了之后执行，把结果、待发的消息和签名记录一起存进数据库 → 把消息发给外部系统，发不出去就由后台进程接着重试。
 
-还没有的：行业技能包、飞书以外的国内系统的连接器、安装文档。
+还没有的：除晨报以外的行业技能、飞书以外的国内系统的连接器、Mortise 本身的安装文档。
 
 运行在哪：还没有线上部署；要人动手配的步骤见 `docs/ops/runbook.md`。
 
@@ -33,6 +34,7 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 | 飞书审批同步 | 配了 `feishuApproval` 时：待批单在建单事务里写同步消息进发件箱，决定时再写一条结果；后台进程按操作名（`approval_sync.` 开头）交给飞书侧投递，投之前看单子是否已决定，过期加 60 秒后才收成「已终止」。审批人、任务编号、任务签名、参数摘要（抹字段、取前 5 项、截断）都在服务端算 | 多级审批、飞书账号自动绑定、在飞书里发起审批 | `packages/server/src/feishu-approval.ts` → `createApprovalSync`；`packages/server/src/feishu-approval-config.ts`；`packages/core/src/approvals.ts` → `insertApprovalSync`；`packages/core/src/outbox.ts` → `OperationDeliver`；`packages/connectors/src/feishu-approval.ts` → `createFeishuApprovalBridge` |
 | 飞书回调入口 | `POST /feishu/approval/callback`：解密、核口令和格式（`readCallback`），再按名单、任务编号、任务签名、`pageOnly` 查，最后只经 `ApprovalDesk.decide` 改状态。不配时不注册 | 审批规矩本身（同审批页） | `packages/server/src/feishu-approval.ts` → `createFeishuCallback`；`packages/server/src/http.ts` → `createHttpApp` |
 | 命令行 | 起服务、起后台进程、生成密钥、签发令牌、导出审计、离线检查系统配置文件（`systems-check`）、建飞书审批定义（`feishu-approval-setup`） | — | `packages/server/src/cli/` |
+| 技能包 | 技能的格式（插件清单、MCP 声明、每个技能目录自带要用的文件、出处行和 `NOTICE`）；晨报技能：取数脚本带调用者本人的凭据经 HTTP 工具接口取数、只往配置的地址发请求，计算脚本照上游规则算数、看不到的数写「算不出」 | 治理本身（全在 Mortise）；看板和历史存档；定时触发 | `.claude-plugin/marketplace.json`；`skill-packs/manufacturing/`（`shared/scripts/mortise_fetch.py`、`skills/morning-plant-pulse/scripts/pulse_compute.py`）；格式检查 `tests/skill-packs/manufacturing/format.test.ts` |
 | 连接器 | RFC 3161 时间戳客户端；合成的演示连接器；飞书多维表格连接器：按设置里的表生成查询工具和新增工具，新增只入发件箱，投递时带防重值，同一个多维表格的写排队，自己守租户、输入格式、请求只发到写死的两个地址 | 飞书的更新和删除、翻页、按用户的飞书身份调用；飞书以外的业务系统（还没有） | `packages/connectors/src/tsa.ts` → `createRfc3161Authority`；`packages/connectors/src/demo.ts` → `createDemoConnector`；`packages/connectors/src/feishu.ts` → `createFeishuConnector`、`checkFeishuSettings` |
 
 依赖方向：connectors 只能依赖 core，server 可以依赖 core 和 connectors，core 谁都不依赖（`config/workspace-layers.json`）。`pnpm lint:deps` 按它检查；提交钩子和 CI 的 `checks` job 都跑 `pnpm lint`，会带上它。演示连接器没从 connectors 的入口导出，`packages/server/src/systems.ts` 按相对路径引它。
@@ -98,6 +100,7 @@ PostgreSQL：每租户一条审计链 ──► 锚定 ──► connectors ─�
 | GitHub Actions | `.github/workflows/ci.yml` | CI：`checks`、`pg`、`spec-check`，汇总成 `ci-ok` | restore-hooks-ci |
 | oxlint / oxfmt | 1.93.0 / 0.78.0 | 代码检查和格式 | 沿用原仓库 |
 | dependency-cruiser | 18.7.2 | 依赖方向检查 | 沿用原仓库 |
+| Python | 3.9 以上（本机 3.12；CI 的 ubuntu-24.04 自带 3.12） | 技能包的脚本跑在客户端机器上，只用标准库、不加依赖；上游晨报的计算脚本就是 Python，改写成 TypeScript 等于重写一遍 | morning-brief |
 | 飞书开放平台接口 | 多维表格 v1、三方审批（定义 v4、实例 v4、审批机器人消息 v1）、令牌 `oauth/v3/token` | 不用官方 SDK，不加依赖：SDK 默认还在调旧的令牌接口，而要用的只有三个接口，直接用 Node 自带的 `fetch`。现行事实见 `docs/reference/feishu.md` | feishu-connector |
 
 ## 修订
