@@ -1956,3 +1956,118 @@ test("12 第 3 步核对: 两个应用切到新证书后，旧的刷新令牌被
     "demo-org-b/cert-rotate-b": "ok",
   });
 }, 180_000);
+
+/**
+ * approval-decision-channel 验收 14: the company login's way in on real Casdoor. Start a login at
+ * our start route, have Casdoor issue biz-web-a a code through /api/login, and hand the code to our
+ * callback. A code an access token got (Bearer, no password, no prompt) carries no auth_time and
+ * must not log in; one a password got must.
+ */
+async function companyLoginVia(signIn: { bearer?: string; password?: string }) {
+  const start = await fetch(
+    `${server.web}/login/oidc/start?${new URLSearchParams({ org: "demo-org", returnTo: "/approvals" })}`,
+    { redirect: "manual" },
+  );
+  expect(start.status).toBe(303);
+  const authorize = new URL(start.headers.get("location")!);
+  const oidcCookie = start.headers
+    .getSetCookie()
+    .find((cookie) => cookie.startsWith("__Host-biz-oidc="))!
+    .split(";", 1)[0];
+  const query = authorize.searchParams;
+  const url = new URL("/api/login", ISSUER);
+  for (const [key, value] of Object.entries({
+    clientId: query.get("client_id")!,
+    responseType: "code",
+    redirectUri: query.get("redirect_uri")!,
+    type: "code",
+    scope: query.get("scope")!,
+    state: query.get("state")!,
+    nonce: query.get("nonce")!,
+    code_challenge_method: "S256",
+    code_challenge: query.get("code_challenge")!,
+  }))
+    url.searchParams.set(key, value);
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (signIn.bearer) headers.authorization = `Bearer ${signIn.bearer}`;
+  const issued = await fetch(url, {
+    method: "POST",
+    headers,
+    redirect: "manual",
+    body: JSON.stringify({
+      application: "biz-web-a",
+      organization: "demo-org",
+      type: "code",
+      ...(signIn.password === undefined
+        ? {}
+        : { username: "mgr-a", password: signIn.password, signinMethod: "Password" }),
+    }),
+  });
+  const reply = (await issued.json()) as { status?: string; data?: unknown };
+  expect(reply.status).toBe("ok");
+  expect(typeof reply.data).toBe("string");
+  const callback = await fetch(
+    `${server.web}/login/oidc/callback?${new URLSearchParams({
+      code: reply.data as string,
+      state: query.get("state")!,
+      iss: ISSUER,
+    })}`,
+    { headers: { cookie: oidcCookie }, redirect: "manual" },
+  );
+  await callback.arrayBuffer();
+  return {
+    status: callback.status,
+    session: callback.headers
+      .getSetCookie()
+      .some((cookie) => cookie.startsWith("__Host-biz-session=")),
+  };
+}
+
+test("approval-decision-channel 验收 14: 复现 真 Casdoor 上访问令牌走不完公司登录", async () => {
+  const casdoor = await adminSession();
+  const registered = await getApp(casdoor, "biz-web-a");
+  let restored: unknown;
+  try {
+    // For this case only, biz-web-a's one callback is our web callback, as in approveInBrowser.
+    webAppToRestore = registered;
+    expect(
+      (
+        await putApp(casdoor, "biz-web-a", {
+          ...registered,
+          redirectUris: [`${server.web}/login/oidc/callback`],
+        })
+      ).body.status,
+    ).toBe("ok");
+    const tokens = await mintTokens("biz-mcp-a", "demo-org/mgr-a", {
+      resource: server.oauth.resource,
+    });
+    expect(await companyLoginVia({ bearer: tokens.access_token })).toEqual({
+      status: 401,
+      session: false,
+    });
+    expect(await companyLoginVia({ password: users["demo-org/mgr-a"] })).toEqual({
+      status: 303,
+      session: true,
+    });
+  } finally {
+    restored = await putApp(casdoor, "biz-web-a", registered).then(
+      (reply) => reply.body.status,
+      () => "unreachable",
+    );
+    if (restored === "ok") webAppToRestore = undefined;
+  }
+  expect(restored).toBe("ok");
+  // P4's chain starts at device authorization: the demo applications refuse it as configured.
+  for (const application of ["biz-mcp-a", "biz-web-a", "biz-mcp-b", "biz-web-b"]) {
+    const response = await fetch(new URL("/api/device-auth", ISSUER), {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: clients[application].clientId, scope: "openid" }),
+      redirect: "manual",
+    });
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body.error, application).toBe("unauthorized_client");
+    expect(body.device_code, application).toBeUndefined();
+    expect(response.headers.getSetCookie(), application).toEqual([]);
+  }
+}, 120_000);
