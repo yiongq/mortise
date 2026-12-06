@@ -1,6 +1,6 @@
 # approval-decision-channel · plan
 ## 当前 / 需要你
-当前：spec 是 draft，挑刺评审、可测性试译、独立评审已做，处置记在 log.md；D1 到 D3 owner 已按推荐定（2026-12-06），P4 之后 D3 又确认选 A；等 owner 点名批 ready。实现要等 feishu-approval 的实现（草稿 PR 18）合进 `main` 后，从 `main` 另开分支。
+当前：spec 是 draft，挑刺评审、可测性试译、独立评审已做，处置记在 log.md；D1 到 D3 owner 已按推荐定（2026-12-06），P4 之后 D3 又确认选 A，D1 也再次确认保持 A；等 owner 点名批 ready。实现要等 feishu-approval 的实现（草稿 PR 18）合进 `main` 后，从 `main` 另开分支。
 需要你：说一句仓库外有没有在调 REST 决定接口（还未确认）；然后回一句点名这份 spec 的话，比如「approval-decision-channel 改 ready」。
 ## 步骤
 - [ ] 1. 写复现的失败测试：P1 的三条路和 P2 的「访问令牌走完公司登录」都还能批，用例名带「复现」和验收号（验收 1、2、6、14）
