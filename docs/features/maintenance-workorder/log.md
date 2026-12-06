@@ -580,3 +580,9 @@ spec 验收 16 改判法（修订记录 2026-12-06 那两行，owner 在主会�
 - 改稿那一回合没有重出结构化记录，「草稿在三处一致」只在两处（改稿回复里的草稿表、写工具参数）一致。spec 第 5 节第 6 步和 SKILL.md 第 4 步已写明改稿后重出结构化记录，但这一条没有真跑验证过；共用的 `shared/write-protocol.md` 第 6 步还是旧写法（评审「审过 d7176da」的建议）。
 结论：验收 16 判过（有上面两处缺口，owner 接受）。
 owner 回复：验收16第9轮按 · 「同意，不重跑」
+
+## 评审 · 2026-12-06 · 审过 97e955c7
+结论：通过    评审：独立评审子 agent（Claude Opus 5.5，新上下文），见 docs/features/approval-decision-channel/log.md「评审 · 2026-12-06 · 审过 97e955c7」。本 spec 只在页头加了一行 `Changed by: approval-decision-channel（§2. 配置样例）；approval-decision-channel（§5. 提交和审批的做法）`，正文没动；评审核对过两节都在、和那份的 Changes 对得上。plan 的 Open 第 7 条（技能话术和示例配置跟着审批渠道改）由 approval-decision-channel 这次做掉
+突变：没有生产代码改动，不出突变
+发现：无
+既有问题：无
