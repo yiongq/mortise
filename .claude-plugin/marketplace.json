@@ -1,0 +1,12 @@
+{
+  "name": "mortise",
+  "owner": { "name": "yiongq" },
+  "description": "Mortise 的技能包：技能经 Mortise 按调用者本人的权限读写企业系统",
+  "plugins": [
+    {
+      "name": "mortise-manufacturing",
+      "source": "./skill-packs/manufacturing",
+      "description": "制造业技能包，改编自 Claude for Manufacturing"
+    }
+  ]
+}
