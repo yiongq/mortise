@@ -1,6 +1,7 @@
 # skill-output-alignment（两个技能的产出对齐上游）
 
-Status: draft
+Status: ready
+Approved: ready · 2026-12-06 · 「skill-output-alignment 改 ready」 · 对话
 Tier: standard — 改的是两个技能的产出格式和两份 spec 按它判的验收（别处依赖的格式）；不碰凭据、权限和写操作的做法，新脚本只读本机文件、不联网
 Phase: 1
 Changes: morning-brief（§1. 技能包格式）；morning-brief（§4. 晨报技能）；morning-brief（§验收标准）；maintenance-workorder（§4. 回复的格式）；maintenance-workorder（§5. 提交和审批的做法）；maintenance-workorder（§一直要成立的规矩）；maintenance-workorder（§验收标准）
@@ -24,7 +25,7 @@ Changes: morning-brief（§1. 技能包格式）；morning-brief（§4. 晨报�
 - 页面文件名带厂名和日期，同一天重跑会盖掉上一份。
 - 保养工单的记录文件由模型来写；客户端写不了文件时，记录改成一张表印在回复里，标「没存下来」。
 - 保养工单的真模型验收（它的验收 11 到 16）已经照旧格式判过，这份只重跑一段对话核对新格式，其余沿用旧记录；晨报也要真跑一次。每次真调飞书前先问你。
-要你定的：3 张卡你 2026-12-06 都选了推荐项（页面由脚本出；保养工单不出页面；两份旧 spec 先收口，这份随后做），档位定了 standard。页头沿用仓库里已有的写法，你也同意了。agent 自定了 13 项，见 decisions.md，其中两项请留意：晨报不再另写 Markdown 那份；有四处没照上游。
+要你定的：3 张卡你 2026-12-06 都选了推荐项（页面由脚本出；保养工单不出页面；两份旧 spec 先收口，这份随后做），档位定了 standard。页头沿用仓库里已有的写法，你也同意了。两项请你留意的自定你看过了，同日批了 ready。agent 自定了 13 项，见 decisions.md，其中两项请留意：晨报不再另写 Markdown 那份；有四处没照上游。
 怎么算做完：
 1. 渲染脚本跑演示数据出页面，两次结果一样，7 个埋点都在页面上（验收 1、3）
 2. 页面上的数逐个对得上计算结果，算不出的写「算不出」，各面板齐、顺序对（验收 2、4）

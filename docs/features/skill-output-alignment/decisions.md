@@ -53,9 +53,10 @@ D3 选了 A 之后才有的问题：两份旧 spec 收口后正文冻结，这�
 - 自定：真模型验收重跑多少 · 晨报 1 次、保养工单 1 段对话（含一次改稿） · 这份只改产出的形式，诊断和审批的行为没动，旧的真跑记录仍作数；省用量
 
 ## owner 原话
-四条都是定决策卡和档位，不是批 ready。
+前四条是定决策卡和档位，不是批 ready；批 ready 是最后一条。
 - 「skill-output-alignment D1 选 A：脚本出页面」 · 2026-12-06 · owner 在主会话的选择题里点选，经主会话转达
 - 「skill-output-alignment D2 选 A：不做」 · 2026-12-06 · owner 在主会话的选择题里点选，经主会话转达
 - 「skill-output-alignment D3 选 A：旧的先收口」 · 2026-12-06 · owner 在主会话的选择题里点选，经主会话转达
 - 「skill-output-alignment 档位定 standard」 · 2026-12-06 · owner 在主会话的选择题里点选，经主会话转达
 - 「同意做法二」 · 2026-12-06 主会话，owner 回答这句问话：「『skill-output-alignment 页头用做法二，沿用现有写法』，同意吗？」（问之前主会话说明了做法二要认的事：和流程文档「换掉一节要标替换并开模块」的字面不完全一致，仓库里已有三份这么写、检查脚本不拦，这点不一致继续留着）。经主会话转达
+- 「skill-output-alignment 改 ready」 · 2026-12-06 · owner 在主会话的选择题里点选，经主会话转达。之前主会话把两项自定（晨报不再另写 Markdown、四处没照上游）带给 owner 看过，问「『skill-output-alignment 改 ready』，同意吗？」，owner 打字回「同意改 ready」；这句没带 spec 名，主会话再用选择题确认，点选的就是页头 Approved 行引的这句
