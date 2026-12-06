@@ -69,7 +69,7 @@ Phase: 1
 - 技能里任何文件都不提 `demo-data/factory-answers/`、答案编号或答案原文。目录里只有上表七项。
 
 ### 2. 配置样例
-加进包的 `skill-packs/manufacturing/examples/`（晨报那份建的系统配置和集成配置样例，格式照 systems-config「接口」、feishu-connector「接口」第 1 节和 `packages/server/src/config.ts` → `IntegrationConfig`）。`appToken`、`tableId` 写演示表格的真实编号（不是密钥），测试里换成假的。
+加进包的 `skill-packs/manufacturing/examples/`（晨报那份建的系统配置和集成配置样例，格式照 systems-config「接口」、feishu-connector「接口」第 1 节和 `packages/server/src/config.ts` → `IntegrationConfig`）。`appToken`、`tableId` 在样例里保持占位符，真实编号不进仓库（仓库是公开的）：由「演示数据装进飞书」那份（factory-demo-feishu-load）装好表格后生成到只在本机的配置文件里，真跑时用那份；测试里换成假的。
 
 表：五张表 `site_profile`、`assets`、`downtime_events`、`maintenance_work_orders`、`pm_plans` 照晨报第 2 节「飞书那边要守的约定」接（表别名等于表名，列设置名等于 CSV 列名，`site`、`source_ref` 也接）。这份对 `maintenance_work_orders` 另加：
 
@@ -222,3 +222,4 @@ figures        数字来源表的行：{ figure, value, source, filter }。上�
 ## 修订记录
 - 2026-12-06 · 第 5 节第 5 步补一句：`refusal` 和参数错误不重试（澄清，不放宽；实现写技能说明时发现原文没覆盖这两种结果）。
 - 2026-12-06 · 第 5 节第 5 步再补一句：先看 `code`，冲突照第 7 步，其余 `error` 当调用出错（澄清；实现评审发现冲突也是以 `kind: "error"` 返回的，`packages/server/src/tool-results.ts` → `toMcpToolResult`）。
+- 2026-12-06 · 「接口」第 2 节：样例里的表格编号、数据表编号从「写真实编号」改成保持占位符，真实编号由 factory-demo-feishu-load 生成到只在本机的配置文件里，和那份 decisions.md 的 D3（选 A，真实编号不进仓库）一致。收紧（进公开仓库的东西更少），验收 9、10 本来就换成假编号，不受影响。经主会话转达：主会话对 owner 说「保养工单的 spec 里有一句『样例写真实编号』，和你在这份里定的『真实编号不进仓库』冲突。那份已经是 ready，要改得你点名。」owner 回「那份已经是 ready，要改得你点名。 改」（引用主会话那句再说「改」，原话里没有出现 maintenance-workorder 这个名字）。
