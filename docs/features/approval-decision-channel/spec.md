@@ -1,6 +1,7 @@
 # approval-decision-channel（审批只认人在场的渠道）
 
-Status: draft
+Status: ready
+Approved: ready · 2026-12-06 · 「approval-decision-channel 改 ready」 · owner 在主会话的选择题里点选（题目「收紧审批接口这份 spec（approval-decision-channel）：D1、D2、D3 你都定了，评审通过。要把它批成 ready（可以开始实现）吗？」，选项「approval-decision-channel 改 ready」和「先不改」），由主会话转达
 Tier: heavy — 碰审批权和凭据：改谁能批准写操作，并改已合入的 HTTP 接口、审批页和公司账号登录
 Phase: 1
 Changes: 00-baseline（§接口）
