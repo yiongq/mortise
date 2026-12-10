@@ -193,3 +193,14 @@ owner 原话：主会话问「把今天这次彩排算作 #23 的验收，可以
 - 范围：这次只走了「提交 → 飞书同意 → 重调写入」这一条顺路。拒绝、过期、自批、令牌会话只读、工具凭证批不了等由测试覆盖：拒绝和过期见 `tests/core/approvals.test.ts`、`tests/core/governance.approval.test.ts`，飞书回调里拒绝见 `tests/server/feishu-approval.core.test.ts`；令牌会话只读见验收 5–7（`tests/server/web-routes.pg.test.ts`、`tests/server/approval-decision-channel.pg.test.ts`、浏览器门禁）；决定接口不在了见验收 1–3、11；模型读到注入指令也批不成见验收 12 的真跑（2026-12-06）。
 - 待定（owner 提，未改）：「提交」后的回复把 Mortise 审批链接说成「飞书审批」，owner 觉得不准。
 单点核对：bd3c91d8 · 原评审看了两份 write-protocol.md「pending」一行写明审批链接是只读的 Mortise 审批页、不是飞书审批（逐字节相同，和服务端行为一致，是澄清不是放宽）和 spec 修订记录那一行 · 通过
+
+## 验收 · 2026-12-11 · 改 Status
+- 实现由 yiongq/mortise#23 合进 main（0f11ed31，CI 全过，普通合并）。owner 原话「同意，approval-decision-channel 改 implemented」（2026-12-11 主会话对话，经主会话转达），Status 改成 implemented，页头记了 Approved。
+
+## 收尾 · 2026-12-11 · 演示环境
+- owner 定了不再演示（经主会话转达）。停了 serve、worker、时间戳服务、cloudflared，删了容器 `mortise-demo-pg`，删了仓库外的演示准备目录（签名钥、三个集成的平台凭证、令牌、本机系统配置都在里面）。
+- 留在飞书里、等 owner 定的：维修保养工单表 1 条空行（12 月 7 日真跑写的那一行，后来在飞书里被清空，连 `source_ref` 也空了，清理脚本认不出它是技能写的）；飞书审批里 3 个审批定义（临时隧道两次断开各重建一次，只有最后一个的回调地址曾经可用，现在隧道也停了）。
+- 演示用过的本机做法（没进仓库）：演示合并身份（集成 `plant-demo`、角色 `demo_operator`，读两组表、建单要审批、不是审批人），让 Codex 只起一次就能跑晨报和保养工单；Codex 桌面版从终端直接起二进制带三个环境变量；Codex 的对话要选 Full access，取数脚本才连得上本机（`config.toml` 的 `network_access` 不管用）；临时隧道在机器睡眠后会被 Cloudflare 作废，换新域名就要重跑 `feishu-approval-setup`，会多出一个审批定义。
+
+## 实施 · 2026-12-11 · 改 implemented 前了结 Open
+- plan 的 Open 两条：启动要不要对「会起单却无处可批」的调用者令牌租户也报错（等 owner 定，新增机制）挪进总参考「以后再说」；maintenance-workorder 跑法改成在飞书批已由 97e955c7 做掉。plan 的 Open 改成（无）。spec「开放问题」那条早已答（「没有」），正文没动。
