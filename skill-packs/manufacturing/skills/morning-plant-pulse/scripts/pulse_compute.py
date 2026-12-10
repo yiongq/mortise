@@ -247,25 +247,26 @@ REQUIRED_COLUMNS = {
 # What goes unknown when a table, or one column of it, cannot be read. Written into
 # context.unavailable so the page can say what it could not compute.
 NOT_COMPUTABLE_TABLE = {
-    "site_profile": ["context.site", "context.time_zone and day_start (assumed instead)", "context.currency"],
-    "assets": ["asset cell and location"],
-    "parts": ["part reference (item master) and unit reference", "data_problems unit conflicts against the item master",
-              "scrap priced amount"],
-    "production_work_orders": ["exceptions.late_jobs", "orphan MES rows (class 1)"],
-    "plan": ["output against plan", "day_records planned_qty"],
-    "production_output": ["output against plan", "scrap quantity and priced amount", "data problems on output rows"],
-    "downtime_events": ["downtime rankings", "uncoded share", "machines still down"],
-    "maintenance_work_orders": ["exceptions.maintenance_history", "figures maint.*"],
+    "site_profile": ["厂名", "时区和生产日起点（改用假定值）", "币种"],
+    "assets": ["机台所在的车间和位置"],
+    "parts": ["料号和单位的基准（料号主数据）", "对照料号主数据的单位冲突", "报废折成的金额"],
+    "production_work_orders": ["拖期的工单", "工单系统里没有的产量行"],
+    "plan": ["产量对计划", "日记录里的计划数"],
+    "production_output": ["产量对计划", "报废数量和折成的金额", "产量行上的数据问题"],
+    "downtime_events": ["停机排名", "没写原因的占比", "还停着的机台"],
+    "maintenance_work_orders": ["各机台的维修历史", "维修记录的条数"],
 }
 NOT_COMPUTABLE_COLUMN = {
-    ("parts", "std_cost"): ["today.scrap_priced_usd", "today.scrap[].scrap_usd", "periods.*.scrap_priced_usd",
-                            "day_records[].loss_usd.scrap", "figures scrapusd.* and per.*.scrapusd*"],
-    ("parts", "uom"): ["unit conflicts are judged against the unit most MES rows carry, which is unconfirmed"],
-    ("production_output", "qty_scrap"): ["scrap quantity, scrap priced amount and quality"],
-    ("production_output", "uom"): ["MES-side unit conflicts"],
-    ("downtime_events", "reason_code"): ["downtime by reason code", "uncoded share of downtime"],
-    ("plan", "uom"): ["plan-side unit conflicts"],
+    ("parts", "std_cost"): ["报废折成的金额（当天、各料号、各时段和日记录里的）"],
+    ("parts", "uom"): ["单位冲突只能对照多数产量行用的单位来判，这个单位没人确认过"],
+    ("production_output", "qty_scrap"): ["报废数量、报废折成的金额和良率"],
+    ("production_output", "uom"): ["产量记录这一侧的单位冲突"],
+    ("downtime_events", "reason_code"): ["按原因的停机排名", "没写原因的占比"],
+    ("plan", "uom"): ["生产计划这一侧的单位冲突"],
 }
+# 写给人看的句子里，表和来源的叫法。
+ROLE_ZH = {"plan": "生产计划", "output": "产量记录", "downtime": "停机记录"}
+UNIT_SOURCE_ZH = {"MES output": "产量记录", "plan": "生产计划", "ERP work orders": "生产工单"}
 
 
 def resolve_columns(header, overrides=None):
@@ -336,7 +337,7 @@ def unavailable_entry(table, column, status, reason=None, trace_id=None):
     if column is None:
         todo = NOT_COMPUTABLE_TABLE.get(table, [])
     else:
-        todo = NOT_COMPUTABLE_COLUMN.get((table, column), ["figures that read %s.%s" % (table, column)])
+        todo = NOT_COMPUTABLE_COLUMN.get((table, column), ["用到 %s.%s 的数" % (table, column)])
     return OrderedDict([("table", table), ("column", column), ("status", status), ("reason", reason),
                         ("trace_id", trace_id), ("not_computable", list(todo))])
 
@@ -527,7 +528,7 @@ def profile_from_table(tb):
     ds, rule = field("day_start"), field("cross_midnight_rule")
     if ds and re.match(r"^\d{1,2}:\d{2}$", ds):
         p["day_start"] = ds
-        p["day_boundary_text"] = "day starts %s%s" % (ds, "; " + rule if rule else "")
+        p["day_boundary_text"] = "生产日从 %s 起%s" % (ds, "；" + rule if rule else "")
     pattern = field("shift_pattern")
     if pattern:
         p["shift_pattern"] = pattern
@@ -785,16 +786,16 @@ class Pulse:
         # Day start: the profile's, else the earliest shift label in the MES.
         if p.get("day_start"):
             self.day_start = p["day_start"]
-            self.day_rule = p.get("day_boundary_text") or "day starts %s" % self.day_start
+            self.day_rule = p.get("day_boundary_text") or "生产日从 %s 起" % self.day_start
         else:
-            why = "the site profile sets no day start" if self.profile else "no site profile"
+            why = "厂区档案没写生产日起点" if self.profile else "没有厂区档案"
             shifts = sorted({out.get(r, "shift") for r in out.rows if re.match(r"^\d{1,2}:\d{2}$", out.get(r, "shift"))},
                             key=hm) if out and out.has("shift") else []
             self.day_start = shifts[0] if shifts else "00:00"
-            self.day_rule = ("day starts %s, the earliest MES shift; a shift belongs to the production day it "
-                             "starts on (assumed; %s)" % (self.day_start, why)) if shifts else \
-                ("calendar day, plant local (assumed; %s and no MES shift labels)" % why)
-            self.assumptions.append("Production-day rule: " + self.day_rule + ".")
+            self.day_rule = ("生产日从 %s 起（取产量记录里最早的班次；班次算在它开始的那个生产日；假定，%s）"
+                             % (self.day_start, why)) if shifts else \
+                ("按自然日，厂区当地时间（假定，%s，产量记录里也没有班次时刻）" % why)
+            self.assumptions.append("生产日的算法：" + self.day_rule + "。")
         # Money is in the site's currency, never assumed to be USD.
         self.currency = p.get("currency")
         items = self.t("items")
@@ -957,18 +958,18 @@ class Pulse:
         missing = [r for r in need if r not in self.T]
         not_cover = [r for r in need if r in cov and not (cov[r]["first"] <= str(day) <= cov[r]["last"])]
         gaps = []
-        names = {"plan": "planning export", "output": "production (MES output) export", "downtime": "downtime export"}
+        names = ROLE_ZH
         for r in missing:
-            gaps.append("%s did not land" % names[r])
+            gaps.append("%s没取到" % names[r])
         for r in not_cover:
-            gaps.append("%s has no rows for %s (covers %s to %s)" % (names[r], day, cov[r]["first"], cov[r]["last"]))
+            gaps.append("%s里没有 %s 的行（覆盖 %s 到 %s）" % (names[r], day, cov[r]["first"], cov[r]["last"]))
         for r in need:
             if unread.get(r):   # rows whose date cannot be read are in no day: a gap, never silence
-                gaps.append("%s has %d rows whose date could not be read (first: %r); dates must be YYYY-MM-DD" % (
+                gaps.append("%s有 %d 行的日期读不出来（第一个是 %r）；日期要写成 YYYY-MM-DD" % (
                     names[r], len(unread[r]), unread[r][0]))
         for r in need:   # recognised, has rows, but no date column resolved (or it is blank): its rows are in no day
             if self.t(r) and self.t(r).rows and r not in cov and not unread.get(r):
-                gaps.append("%s has no readable date column, so none of its rows can be placed in a production day" % names[r])
+                gaps.append("%s没有读得出的日期列，它的行排不进任何生产日" % names[r])
         self.data_complete = not gaps
         # Activity window intersection (class 7 reference)
         inter = None
@@ -1081,13 +1082,13 @@ class Pulse:
                        " / ".join(str(g) for g in d["good_values"]))
             problems.append(OrderedDict([
                 ("class", 8), ("name", "Duplicate key"), ("key", d["work_order"]),
-                ("what", "%s has %d MES rows; %d collide on %s at %s (good %s, none picked or summed)%s" % (
+                ("what", "%s 有 %d 行产量记录，其中 %d 行撞在 %s %s（良品 %s，哪一行都没取，也没相加）%s" % (
                     d["work_order"], d["rows_for_key"], d["rows_colliding"], d["day"], d["shift"],
                     " / ".join(str(g) for g in d["good_values"]),
-                    "; " + "; ".join("the %s on the %s shift is its own shift" % (o["good"], o["shift"]) for o in same_day)
+                    "；" + "；".join("%s的 %s 是另一班自己的数" % (o["shift"], o["good"]) for o in same_day)
                     if same_day else "")),
                 ("rows", d["rows_colliding"]), ("source_refs", d["source_refs"]),
-                ("fix", "None automatic. Both rows held out of every total until someone says which is real.")]))
+                ("fix", "不自动处理。这几行都不进任何合计，等人说哪一行是真的。")]))
         self.dup_list = dups
         # Lot on two different parts: class 8. Same lot across work orders of one part is traceability, not a duplicate.
         lot_parts = defaultdict(set)
@@ -1099,10 +1100,10 @@ class Pulse:
         for lot, parts in lot_parts.items():
             if len(parts) > 1:
                 problems.append(OrderedDict([("class", 8), ("name", "Duplicate key"), ("key", lot),
-                                             ("what", "Lot %s is on %d different parts: %s" % (lot, len(parts), ", ".join(sorted(map(str, parts))))),
+                                             ("what", "批号 %s 出现在 %d 个不同的料号上：%s" % (lot, len(parts), "、".join(sorted(map(str, parts))))),
                                              ("rows", sum(1 for x in self.out_rows if x["lot"] == lot)),
                                              ("source_refs", [x["ref"] for x in self.out_rows if x["lot"] == lot and x["ref"]]),
-                                             ("fix", "None automatic. The plant says which part the lot belongs to.")]))
+                                             ("fix", "不自动处理。由工厂说这个批号属于哪个料号。")]))
         self.shared_lots = {l: sorted(w) for l, w in lot_wos.items() if len(w) > 1 and len(lot_parts[l]) == 1}
         # Class 1: output against a work order the ERP does not hold.
         if wos:
@@ -1113,10 +1114,10 @@ class Pulse:
                 x["held_out"] = x["held_out"] or "orphan"
                 problems.append(OrderedDict([
                     ("class", 1), ("name", "Orphan record"), ("key", x["work_order"]),
-                    ("what", "%s in the MES (%s, %s good, %s, %s shift) is not in the ERP" % (
+                    ("what", "产量记录里的 %s（%s，良品 %s，%s，%s）在工单系统里找不到" % (
                         x["work_order"], x["part_verbatim"], fmtq(x["good"]), x["day"], x["shift"])),
                     ("rows", 1), ("source_refs", [x["ref"]] if x["ref"] else []),
-                    ("fix", "None automatic: an unauthorized job, a deleted order, or a typo. A question for whoever ran that shift.")]))
+                    ("fix", "不自动处理：可能是没下单就做的活、被删掉的工单，或者号写错了。要问当班的人。")]))
             # Part on the MES row disagrees with the ERP work order's part.
             for x in self.out_rows:
                 if x["in_erp"] and x["part_verbatim"] and x["part_class"] != 1:
@@ -1169,17 +1170,19 @@ class Pulse:
         for part, h in hits.items():
             us, item_unit = sorted(h["units"]), self.unit_of(part)
             where = " and ".join(h["sources"])
+            where_zh = "和".join(UNIT_SOURCE_ZH.get(x, x) for x in h["sources"])
+            ref_zh = "料号主数据" if self.unit_ref_short == "item master" else "多数产量行"
             self.unit_conflicts[part] = OrderedDict([("export_units", us), ("item_unit", item_unit), ("rows", h["rows"]),
                                                      ("sources", h["sources"]), ("source_refs", h["refs"])])
             self.F.add("unit.%s" % part, "units_conflict rows: %s, %s %s vs %s %s" % (part, where, "/".join(us), self.unit_ref_short, item_unit),
                        h["rows"], where + " vs " + self.unit_ref_short, "part == %r and uom != %r" % (part, item_unit))
             self.problems.append(OrderedDict([
                 ("class", "units"), ("name", "Unit conflict"), ("key", part),
-                ("what", "%s is counted in %s in the %s and %s in the %s; no conversion factor on file" % (
-                    part, "/".join(us), where, item_unit, self.unit_ref_short)),
+                ("what", "%s 在%s里按 %s 计，%s里是 %s；没有换算关系" % (
+                    part, where_zh, "/".join(us), ref_zh, item_unit)),
                 ("rows", h["rows"]), ("source_refs", h["refs"]),
-                ("fix", "Waiting on a decision: how many %s per %s. Until then no variance, no completion%s." % (
-                    item_unit, "/".join(us), ", no price" if "MES output" in h["sources"] else ""))]))
+                ("fix", "等人定：每 %s 合多少 %s。定之前不算差额和完成率%s。" % (
+                    "/".join(us), item_unit, "，也不折钱" if "MES output" in h["sources"] else ""))]))
 
     # -- downtime ----------------------------------------------------------
     def downtime(self):
@@ -1332,6 +1335,9 @@ class Pulse:
               round(100.0 * out["uncoded_minutes"] / out["minutes"]) if out["minutes"] and out["uncoded_minutes"] is not None else None,
               "downtime export", "uncoded minutes / minutes; not computable with no recorded minutes", period=label, unit="%")
         for kind, rows in (("asset", assets), ("code", codes)):
+            # Bar widths for the page: each entry as a share of the largest entry in its ranking.
+            top_min = max([a["minutes"] for a in rows if a["minutes"] is not None] or [0])
+            top_ev = max([a["events"] for a in rows] or [0])
             for a in rows:
                 mins = "%s min" % a["minutes"] if a["minutes"] is not None else "minutes not known"
                 rank = "rank %s by minutes" % a["rank_minutes"] if a["rank_minutes"] is not None else "not ranked by minutes"
@@ -1346,6 +1352,14 @@ class Pulse:
                       "downtime export", period + "; %s == %r; trusted rows" % (what, a["key"]), period=label)
                 f.add("%s.%s.%s.events" % (p, kind, a["key"]), "Events, %s %s [%s]" % (kind, a["key"], label), a["events"],
                       "downtime export", period + "; %s == %r" % (what, a["key"]), period=label)
+                f.add("%s.%s.%s.minutes_bar_pct" % (p, kind, a["key"]),
+                      "Bar width: minutes of %s %s as %% of the top %s [%s]" % (kind, a["key"], kind, label),
+                      "%.1f" % (100.0 * a["minutes"] / top_min) if a["minutes"] is not None and top_min else None,
+                      "downtime export", "minutes / largest minutes in this ranking", period=label, unit="%")
+                f.add("%s.%s.%s.events_bar_pct" % (p, kind, a["key"]),
+                      "Bar width: events of %s %s as %% of the top %s [%s]" % (kind, a["key"], kind, label),
+                      "%.1f" % (100.0 * a["events"] / top_ev) if top_ev else None,
+                      "downtime export", "events / largest events in this ranking", period=label, unit="%")
         # Reconcile: per-asset events and minutes sum to the totals; coded plus uncoded equal the total.
         total_min = out["minutes"] or 0
         self.check(sum(a["events"] for a in assets) == out["events"], "%s: asset events sum to the total" % label)
@@ -1508,24 +1522,24 @@ class Pulse:
                                ("downtime_minutes", intish(down) if self.t("downtime") else None), ("availability", None), ("performance", None),
                                ("quality", None), ("oee", None), ("why_not", [])])
             if not mine:
-                row["why_not"].append("no output recorded for this asset")
+                row["why_not"].append("这台没有产量记录")
             if self.t("downtime") is None:
-                row["why_not"].append("no downtime export, so availability is not computed")
+                row["why_not"].append("没有停机记录，时间稼动率不算")
             elif pm is None:
-                row["why_not"].append("no planned production time")
+                row["why_not"].append("没有计划生产时间")
             elif held:
-                row["why_not"].append("downtime minutes untrusted or open (%s)" % ", ".join(
+                row["why_not"].append("停机分钟不可信或还没结束（%s）" % "、".join(
                     "%s %s" % (e["start_local"], "/".join(e["flags"])) for e in held))
             elif down > pm:
-                row["why_not"].append("stops charged to this day (%s min) exceed its planned production time (%s min): "
-                                      "an outage runs past the day, so availability is not computed" % (intish(down), intish(pm)))
+                row["why_not"].append("算在这一天的停机（%s 分钟）超过了计划生产时间（%s 分钟）："
+                                      "有一次停机跨过了这一天，时间稼动率不算" % (intish(down), intish(pm)))
             else:
                 row["availability"] = round((pm - down) / pm, 4)
             counted = [x for x in mine if not x["held_out"]]
             if mine and len(counted) < len(mine):
-                row["why_not"].append("duplicate, orphan or unreadable-quantity rows held out")
+                row["why_not"].append("重复、对不上工单或数量读不出的行没进合计")
             if incomplete and mine:
-                row["why_not"].append("a shift is missing from the MES export: quality and performance are not computed")
+                row["why_not"].append("产量记录缺一个班：良率和性能稼动率不算")
             elif counted and all(x["scrap_recorded"] for x in counted) and not any(x["held_out"] for x in mine):
                 g = sum(x["good"] or 0 for x in counted)
                 s = sum(x["scrap"] or 0 for x in counted)
@@ -1533,7 +1547,7 @@ class Pulse:
                 if g + s + rw:
                     row["quality"] = round(g / (g + s + rw), 4)
             elif counted and not all(x["scrap_recorded"] for x in counted):
-                row["why_not"].append("scrap not recorded (absent, not zero)")
+                row["why_not"].append("报废没记（是没记，不是 0）")
             if row["availability"] is not None and counted and not any(x["held_out"] for x in mine) and not incomplete:
                 ideal = 0.0
                 ok = True
@@ -1547,9 +1561,9 @@ class Pulse:
                 if ok and run > 0:
                     row["performance"] = round(ideal / run, 4)
                 elif not ok:
-                    row["why_not"].append("performance not computable: " + (
-                        "no routing file in the drop, so no ideal cycle time" if not self.ideal else
-                        "no routing run standard for this part and work center, or a unit conflict"))
+                    row["why_not"].append("性能稼动率算不出：" + (
+                        "没有工艺路线，也就没有标准节拍" if not self.ideal else
+                        "这个料号和工作中心没有标准节拍，或者单位冲突"))
             if None not in (row["availability"], row["performance"], row["quality"]):
                 row["oee"] = round(row["availability"] * row["performance"] * row["quality"], 4)
             oee_rows.append(row)
@@ -1594,15 +1608,15 @@ class Pulse:
             s["scrap"] = intish(s["scrap"]) if s["recorded"] else None
             if incomplete:   # a shift is missing: the day's scrap is unknown, not what the rows seen add up to
                 s["scrap"] = None
-                unpriced.append("%s scrap: the day is incomplete (a shift is missing from the MES export)" % part)
+                unpriced.append("%s 的报废：这一天数据不全（产量记录缺一个班）" % part)
             elif not s["recorded"]:
-                unpriced.append("%s scrap: not recorded in the MES export (absent, not zero)" % part)
+                unpriced.append("%s 的报废：产量记录里没记（是没记，不是 0）" % part)
             elif s["unit_conflict"]:
-                unpriced.append("%s scrap: unit conflict, MES %s / %s %s" % (part, s["unit"], self.unit_ref_short, self.unit_of(part)))
+                unpriced.append("%s 的报废：单位冲突，产量记录按 %s，基准按 %s" % (part, s["unit"], self.unit_of(part)))
             elif cost_col is None:
-                unpriced.append("%s scrap: no standard cost column (masked for this caller, or not exported)" % part)
+                unpriced.append("%s 的报废：看不到标准成本这一列（对你隐藏，或者没导出）" % part)
             elif cost is None:
-                unpriced.append("%s scrap: no standard cost on file" % part)
+                unpriced.append("%s 的报废：没有登记标准成本" % part)
             else:
                 s["scrap_usd"] = round(s["scrap"] * cost, 2)
                 priced_total += s["scrap_usd"]
@@ -1611,7 +1625,7 @@ class Pulse:
             s["share_of_priced"] = round(100.0 * s["scrap_usd"] / priced_total, 1) if s["scrap_usd"] is not None and priced_total else None
         held_out_scrap = [x for x in outs if x["held_out"]]
         if held_out_scrap:
-            unpriced.append("held-out rows (%s): duplicate, orphan or no readable quantity, none counted" % ", ".join(
+            unpriced.append("没进合计的行（%s）：重复、对不上工单或数量读不出，都没算" % "、".join(
                 sorted({x["work_order"] for x in held_out_scrap})))
         trusted = [e for e in evs if e["minutes"] is not None and not e["blocked"]]
         untrusted = [e for e in evs if e["minutes"] is None and not e["blocked"]]
@@ -1619,7 +1633,7 @@ class Pulse:
         down_total = sum(e["minutes"] for e in trusted) if trusted or not untrusted else None
         down_usd = round(down_total / 60.0 * rate, 2) if rate is not None and down_total is not None else None
         if rate is None:
-            unpriced.insert(0, "all downtime: no downtime cost rate (MFG_DOWNTIME_COST_PER_HOUR not set, none in the plant's rates)")
+            unpriced.insert(0, "全部停机：没有每小时停机成本（没设 MFG_DOWNTIME_COST_PER_HOUR，工厂的费率文件里也没有）")
         rework_col = self.t("output") is not None and self.t("output").has("qty_rework")
         return OrderedDict([
             ("day", d), ("parts", parts), ("planned_qty", {k: intish(v) for k, v in planned_qty.items()}),
@@ -1662,7 +1676,7 @@ class Pulse:
         for part in self.master:
             if part not in produced and part not in planned:
                 checked.append(OrderedDict([("record", part), ("type", "part"),
-                                            ("line", "in the item master, not planned and not produced in the window"),
+                                            ("line", "在料号主数据里，这段时间没排计划也没生产"),
                                             ("source_refs", refs_of(self.t("items"), [self.master[part]]) if self.t("items") else [])]))
         assets = self.t("assets")
         active_assets = {x["asset"] for x in self.out_rows if x["asset"]} | {x["asset"] for x in self.plan_rows if x["asset"]}
@@ -1671,7 +1685,7 @@ class Pulse:
                 a = assets.get(r, "asset_id").strip()
                 if a not in active_assets:
                     checked.append(OrderedDict([("record", a), ("type", "asset"),
-                                                ("line", "in the asset list, in no plan and no production record"),
+                                                ("line", "在设备台账里，计划和产量记录里都没有它"),
                                                 ("source_refs", refs_of(assets, [r]))]))
         # Closed work orders with no output: one-sided, unless another source contradicts it.
         self.contradicted = []
@@ -1691,31 +1705,31 @@ class Pulse:
                 ev = sorted(set(evidence.get(wo, [])))
                 if ev:
                     c = OrderedDict([("record", wo), ("type", "production work order"), ("contradicted_by", ev),
-                                     ("line", "closed with no MES output, contradicted by %s" % ", ".join(ev)),
+                                     ("line", "已结单但没有产量记录，%s 里却有它" % "、".join(ev)),
                                      ("source_refs", refs_of(wos, [r]))])
                     self.contradicted.append(c)
                     problems.append(OrderedDict([("class", 6), ("name", "One-sided, contradicted"), ("key", wo),
-                                                 ("what", "%s is closed with no MES output, but %s" % (wo, ", ".join(ev))),
+                                                 ("what", "%s 已结单、没有产量记录，但 %s 里有它" % (wo, "、".join(ev))),
                                                  ("rows", 1), ("contradicted_by", ev), ("source_refs", c["source_refs"]),
-                                                 ("fix", "None automatic: the work order was run. Find its output.")]))
+                                                 ("fix", "不自动处理：这张工单做过，把它的产量找出来。")]))
                 else:
                     checked.append(OrderedDict([("record", wo), ("type", "production work order"),
-                                                ("line", "closed in the ERP with no MES output in the window"),
+                                                ("line", "工单系统里已结单，这段时间没有产量记录"),
                                                 ("source_refs", refs_of(wos, [r]))]))
         # Class 2-5 rows for the numbered table, one block per verbatim spelling.
         names = {2: "Format drift", 3: "Leading-zero loss", 4: "Revision suffix", 5: "Case and whitespace"}
         for e in self.norm_log.values():
             if e["class"] in names:
                 problems.append(OrderedDict([("class", e["class"]), ("name", names[e["class"]]), ("key", e["verbatim"]),
-                                             ("what", "%s spells %r; the item master has %s (%s)" % (e["source"], e["verbatim"], e["canonical"], e["rule"])),
+                                             ("what", "%s 里写成 %r，料号主数据里是 %s" % (e["source"], e["verbatim"], e["canonical"])),
                                              ("verbatim", e["verbatim"]), ("canonical", e["canonical"]), ("status", e["status"]),
                                              ("rows", e["rows"]), ("source_refs", e["source_refs"]),
-                                             ("fix", "Proposed, awaiting approval: read %r as %s. %d rows stay provisional until then." % (
-                                                 e["verbatim"], e["canonical"], e["rows"]))]))
+                                             ("fix", "待确认：把 %r 读成 %s。确认之前这几行的数先标待确认。" % (
+                                                 e["verbatim"], e["canonical"]))]))
         for e in self.unmatched_parts.values():
             problems.append(OrderedDict([("class", 1), ("name", "Orphan record"), ("key", e["verbatim"]),
-                                         ("what", "%s carries part %r, which matches nothing in the item master (%s)" % (e["source"], e["verbatim"], e["why"])),
-                                         ("rows", e["rows"]), ("source_refs", e["source_refs"]), ("fix", "None automatic.")]))
+                                         ("what", "%s 里的料号 %r 在料号主数据里对不上（%s）" % (e["source"], e["verbatim"], e["why"])),
+                                         ("rows", e["rows"]), ("source_refs", e["source_refs"]), ("fix", "不自动处理。")]))
         # Class 7: activity rows outside the overlapping window.
         c7 = []
         if self.window:
@@ -1724,10 +1738,10 @@ class Pulse:
                 rows = self.out_rows if role == "output" else self.plan_rows
                 n = sum(1 for x in rows if x[col] and not (str(lo) <= x[col] <= str(hi)))
                 if n:
-                    c7.append("%s: %d rows outside %s to %s" % (role, n, lo, hi))
+                    c7.append("%s有一些行的日期在 %s 到 %s 之外" % (ROLE_ZH[role], lo, hi))
             n = sum(1 for e in self.events if e["day"] and not (str(lo) <= e["day"] <= str(hi)))
             if n:
-                c7.append("downtime: %d events outside %s to %s" % (n, lo, hi))
+                c7.append("停机记录有一些行的日期在 %s 到 %s 之外" % (lo, hi))
         # NCR integrity.
         ncrs = self.t("ncrs")
         first_out = {}
@@ -1787,6 +1801,11 @@ class Pulse:
                    "close_out_note in ('Fixed.', 'Done', ...)")
         self.F.add("integrity.blank_lot", "MES rows with a blank lot number", len(self.integrity["blank_lot"]), "MES export",
                    "lot_number == ''")
+        pending = [e for e in self.norm_log.values() if e["status"] != "approved"]
+        self.F.add("decide.count", "Decisions waiting on someone (pending normalizations, unit conflicts, duplicate output rows)",
+                   len(pending) + len(self.unit_conflicts) + len(self.dup_list), "this run",
+                   "%d pending normalizations + %d unit conflicts + %d duplicate keys" % (
+                       len(pending), len(self.unit_conflicts), len(self.dup_list)))
         self.model["data_problems"] = OrderedDict([
             ("numbered", numbered), ("count", len(numbered)),
             ("mismatched", [x for x in numbered if x["class"] in (1, 2, 3, 4, 5, 8)]), ("duplicates", self.dup_list),
@@ -1843,6 +1862,9 @@ class Pulse:
         for x in late:
             self.F.add("exc.late.%s" % x["work_order"], "Good / ordered, %s" % x["work_order"], "%s / %s" % (x["good"], x["ordered"]),
                        "ERP vs MES", "due %s" % x["due"])
+            self.F.add("exc.late.%s.days_late" % x["work_order"], "Days late, %s" % x["work_order"],
+                       (date.fromisoformat(d) - date.fromisoformat(x["due"])).days, "ERP",
+                       "production day %s minus due date %s" % (d, x["due"]), unit="days")
             exc.append(OrderedDict([("kind", "late_job"), ("ref", x["work_order"]), ("detail", x), ("source_refs", x["source_refs"]),
                                     ("commitment_impact", None if so_link else "not traceable: no work order to sales order link in the ERP")]))
         self.F.add("exc.late", "Open work orders due on or before %s with good output short of ordered" % d, len(late),
@@ -1870,6 +1892,10 @@ class Pulse:
         for c in self.contradicted:
             exc.append(OrderedDict([("kind", "one_sided_contradicted"), ("ref", c["record"]), ("detail", c),
                                     ("source_refs", c["source_refs"]), ("commitment_impact", None)]))
+        # One row per stop still open at the window close: its minutes are not known until it ends.
+        for n, x in enumerate([x for x in exc if x["kind"] == "machine_down"], 1):
+            self.F.add("down.%d.minutes" % n, "Minutes of the stop still open on %s since %s" % (x["ref"], x["detail"]["down_since"]),
+                       None, "downtime export", "no end time; not known until the stop ends", unit="min")
         self.F.add("exc.count", "Exceptions (late jobs, machines down, quality holds, contradicted one-sided)", len(exc),
                    "this run", ", ".join("%s %s" % (x["kind"], x["ref"]) for x in exc))
         # Maintenance history per asset. No maintenance table means the history is unknown (null), never "none".
@@ -2212,6 +2238,10 @@ class Pulse:
                   "sum of priced parts", period=d, unit=cur)
             f.add("dtusd.%s" % d, "Downtime amount, %s" % d, today["downtime_usd"], "downtime minutes x rate", today["rate_source"],
                   period=d, unit=cur)
+            for n, e in enumerate(today["stops"], 1):   # in the order today.stops lists them
+                f.add("stop.%s.%d.minutes" % (d, n), "Minutes of stop %d on %s, %s from %s" % (n, d, e["asset"], e["start"]),
+                      e["minutes"], "downtime export", "source_ref == %s; not known while the stop is open or held out" % e["source_ref"],
+                      period=d, unit="min")
             self.check(abs(sum(s["scrap_usd"] or 0 for s in today["scrap"]) - (today["scrap_priced_usd"] or 0)) <= 0.005,
                        "priced scrap per part sums to the total")
             self.model["today"] = today
@@ -2222,7 +2252,7 @@ class Pulse:
         for day, r in self.perday.items():
             complete = all(self.covers(role, day) for role in ("plan", "output", "downtime"))
             gaps = [] if complete else [
-                ("%s export did not land" % role) if role not in self.T else ("%s export has no rows for %s" % (role, day))
+                ("%s没取到" % ROLE_ZH[role]) if role not in self.T else ("%s里没有 %s 的行" % (ROLE_ZH[role], day))
                 for role in ("plan", "output", "downtime") if not self.covers(role, day)]
             incomplete = day in self.partial_shifts
             if incomplete:
@@ -2295,8 +2325,8 @@ class Pulse:
             for d, have in sorted(by_day.items()):
                 lacking = [s for s in usual if s not in have]
                 if lacking:
-                    self.partial_shifts[d] = "production (MES output) export has no %s rows for %s (only %s); most days carry %s" % (
-                        ", ".join(lacking), d, ", ".join(sorted(have, key=self.shift_key)), ", ".join(usual))
+                    self.partial_shifts[d] = "产量记录里 %s 没有%s的行（只有%s）；多数日子有%s" % (
+                        d, "、".join(lacking), "、".join(sorted(have, key=self.shift_key)), "、".join(usual))
                     self.partial_refs[d] = refs[d]
         fr = self.model["freshness"]
         fr["incomplete_days"] = [OrderedDict([("day", d), ("gap", g), ("source_refs", self.partial_refs[d])])
