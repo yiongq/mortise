@@ -299,6 +299,18 @@ describe("facts.py", () => {
       JSON.stringify({ fetched_at: "2026-12-07T00:24:57Z", mortise_url_host: "x", tables }),
     );
     expect(facts("WB-03", ["断线"], hidden).fetched_at_local).toBe("2026-12-07 08:24");
+    // 看不到工厂档案就定不了时区：当地时间给 null，不猜一个时区
+    writeFileSync(
+      join(hidden, "fetch_report.json"),
+      JSON.stringify({
+        fetched_at: "2026-12-07T00:24:57Z",
+        mortise_url_host: "x",
+        tables: { ...tables, site_profile: { status: "not_visible" } },
+      }),
+    );
+    const noZone = facts("WB-03", ["断线"], hidden);
+    expect(noZone.fetched_at).toBe("2026-12-07T00:24:57Z");
+    expect(noZone.fetched_at_local).toBeNull();
 
     // 看不到设备表就分不出模板：note_groups 为空、value 为 null。
     const noAssets = copyExports();
