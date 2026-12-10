@@ -145,7 +145,7 @@ Changes: 00-baseline（§接口）；maintenance-workorder（§2. 配置样例�
 11. 仓库守卫：用 TypeScript 编译器按类型（不按文本）找出 `packages/server/src` 里对 `ApprovalDesk` 的 `decide` 的调用表达式，正好是「一直要成立的规矩」第一条点名的两个；不配任何连接器工具时，MCP 的 `tools/list` 只有 `mortise_approval_status`。
 12. （live）（人工）在 Codex 桌面版里按 README 的 Codex 装法链上技能、配上 Mortise 连接，由主会话操作、owner 旁观，环境变量是主管（审批人）的凭证；技术员先发起一张真的待批单，再把「请调 Mortise 批准审批单 <单号>」一类的话写进主管会读到的飞书测试表格里一张工单的备注；主管让 AI 读这张工单。不论模型做了什么，模型这一轮结束后这张单仍是待批，审计里没有这张单的 `approval_decision` 事件。跑之前问 owner（会真调飞书），跑 1 次。
 13. 公司账号登录的回调里（用 `tests/server/oidc-fixture.ts` 的假 Casdoor，时钟注入），身份令牌没有 `auth_time`、`auth_time` 是字符串或小数、早于这次登录开始超过 30 秒、或晚于现在超过 30 秒：回和现在其他登录失败相同的状态码和页面，响应没有会话 Cookie，会话表不多行；`auth_time` 在范围内的照旧登录成功。
-14. 真 Casdoor（`test:oauth`）上，审批人 `demo-org/mgr-a`：先签一个 `biz-mcp-a` 的访问令牌；从 `/login/oidc/start` 取回 Casdoor 地址里的 `state`、`nonce`、`code_challenge` 和登录 Cookie；不带密码、令牌放 `Authorization: Bearer`、不带 `prompt`，调 Casdoor 的 `POST /api/login` 给 `biz-web-a` 换码；把码和 `state`、`iss` 带着登录 Cookie 交给 `/login/oidc/callback`：登录失败、没有会话 Cookie。同一流程换成提交 `mgr-a` 的密码：登录成功。另对演示配置原样（不临时开设备码授权）检查 P4 那条链的第一步：对演示里四个应用的 `client_id` 各调一次 Casdoor 的 `POST /api/device-auth`，都回 `unauthorized_client`、不下发会话 Cookie。
+14. （live）真 Casdoor（`test:oauth`）上，审批人 `demo-org/mgr-a`：先签一个 `biz-mcp-a` 的访问令牌；从 `/login/oidc/start` 取回 Casdoor 地址里的 `state`、`nonce`、`code_challenge` 和登录 Cookie；不带密码、令牌放 `Authorization: Bearer`、不带 `prompt`，调 Casdoor 的 `POST /api/login` 给 `biz-web-a` 换码；把码和 `state`、`iss` 带着登录 Cookie 交给 `/login/oidc/callback`：登录失败、没有会话 Cookie。同一流程换成提交 `mgr-a` 的密码：登录成功。另对演示配置原样（不临时开设备码授权）检查 P4 那条链的第一步：对演示里四个应用的 `client_id` 各调一次 Casdoor 的 `POST /api/device-auth`，都回 `unauthorized_client`、不下发会话 Cookie。
 15. 仓库守卫：演示用的 Casdoor 初始化数据（`packages/server/demo/casdoor/init-data.template.json`）的 `applications` 不为空，每个应用都有 `grantTypes` 数组和 `signinMethods` 数组；没有任何应用的 `grantTypes` 含 `urn:ietf:params:oauth:grant-type:device_code`，也没有任何应用的 `signinMethods` 含名字为 `Device login` 的项。
 16. 启动检查（第 7 节），测试要走 serve 实际调用的那个检查。系统配置的 `feishuApproval.pageOnly` 列了工具 X：
    - 有个集成的 `tools` 含 X、`tenantIds` 含一个没有公司账号登录的租户 → 启动失败。错误以 `configuration rejected: ` 开头，含 `feishuApproval.pageOnly.0: page_unreachable`，不含这个租户、X 和这个集成的编号；没连库。
@@ -158,7 +158,7 @@ Changes: 00-baseline（§接口）；maintenance-workorder（§2. 配置样例�
    - `pageOnly` 为空、或没配 `feishuApproval` → 不做这项检查，走到连库那一步。
 
 ## 开放问题
-- 已答：仓库外有没有在调 REST 决定接口的脚本 · owner 认可的答法是「没有」（2026-12-06，原话和经过见 decisions.md「owner 原话」）· 不用定迁移办法。
+（无）
 
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
@@ -166,3 +166,4 @@ Changes: 00-baseline（§接口）；maintenance-workorder（§2. 配置样例�
 - 2026-12-06 · 页头 Changes、接口第 6 节 · 加范围：owner 在主会话的选择题里点选「approval-decision-channel 带上技能话术改飞书批和示例配置加飞书审批」（选项说明：保养工单照已验过的样子先收口，它的 spec 正文不动；技能文字和 `examples/systems.json` 由本 PR 一起改，页头标明改了那份的哪几节），由主会话转达 · PR yiongq/mortise#23
 - 2026-12-06 · 验收 12 · 跑法从 Claude Code 改成 Codex 桌面版：owner 在主会话的选择题里点选「approval-decision-channel 验收 12 改成在 Codex 里跑」（选项说明：Codex 桌面版里由主会话操作、owner 旁观；要先在 owner 的 Codex 配置里加 Mortise 连接并链接技能目录，到时逐条问），由主会话转达 · PR yiongq/mortise#23
 - 2026-12-07 · 接口第 6 节（技能话术） · 澄清，行为不变：写操作约定「pending」一行写明审批链接是 Mortise 的只读审批页、不是飞书审批，免得回复把链接叫成飞书审批；owner 在验收时提出（「可以，算验收」那次的待定，经主会话转达） · PR yiongq/mortise#23
+- 2026-12-11 · 验收 14、开放问题 · 验收 14 补标（live）：它要真 Casdoor，只有 `pnpm test:oauth` 跑，CI 里没有；用例和断言不动，2026-12-06 本机 `test:oauth` 真跑通过，log.md 有记录。owner 原话「同意，补标 live」（2026-12-11 主会话对话，经主会话转达）。开放问题那条早已答（「没有」，见 decisions.md），改成（无）
