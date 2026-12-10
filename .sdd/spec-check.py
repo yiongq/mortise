@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# sdd:spec-check v=2.7.0 hash=6fda367ad172
+# sdd:spec-check v=2.8.0 hash=8fb809507fc7
 """sdd spec-check：规格驱动开发（sdd）的检查脚本。
 
 单文件，只用 Python 标准库（兼容 3.9），调子进程和 git，不联网。
@@ -33,7 +33,7 @@ import time
 import traceback
 import unicodedata
 
-VERSION = "2.7.0"
+VERSION = "2.8.0"
 TIERS = ("lite", "standard", "heavy")
 TIER_RANK = {"lite": 0, "standard": 1, "heavy": 2}
 BLOCK = "block"
@@ -4234,12 +4234,77 @@ def mode_red_on_base(ctx, args):
 
 
 def related_cmd(template, path):
-    """把相关测试命令模板里的 {file} 换成转义过的路径。"""
+    """把相关测试命令模板里的 {file} 换成转义过的路径；按路径配的命令可以不带 {file}，原样跑。"""
     return template.replace("{file}", shlex.quote(path))
 
 
+class RelatedEntry:
+    """一个门禁的相关测试命令：按路径的规则（第一条匹配的生效），没匹配上用默认的 {file} 模板。"""
+
+    def __init__(self, rules, default):
+        self.rules = [([glob_to_re(strip_dot(g)) for g in globs], cmd) for globs, cmd in rules]
+        self.default = default
+
+    def pick(self, path):
+        """这个文件该跑哪条相关命令，以及是不是按路径的规则给的；(None, False) = 没有，直接跑全量。"""
+        path = strip_dot(path)
+        for pats, cmd in self.rules:
+            if any(p.match(path) for p in pats):
+                return cmd, True
+        return self.default, False
+
+
+def strip_dot(path):
+    return path[2:] if path.startswith("./") else path
+
+
+# 输出说一个测试都没跑：vitest（related / run）、jest、pytest 的原话。只认这几句，宁可漏判，不误判。
+# 同一份输出里另有跑过测试的汇总（多包命令里别的包跑了），不算没跑
+NO_TESTS_RE = re.compile(r"No (?:affected )?test files found|No tests found, exiting with code|\bno tests ran\b")
+RAN_TESTS_RE = re.compile(r"Test Files\s+\d+ (?:passed|failed)|Tests:\s+\d+ (?:passed|failed)|\b[1-9]\d* (?:passed|failed)\b")
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def ran_no_tests(out):
+    text = ANSI_RE.sub("", out or "")
+    return bool(NO_TESTS_RE.search(text)) and not RAN_TESTS_RE.search(text)
+
+
+def parse_related_entry(conf):
+    """config 里一个门禁的写法 → (RelatedEntry, None) 或 (None, 哪里写得不对)。"""
+    if isinstance(conf, str):
+        if "{file}" not in conf:
+            return None, None
+        return RelatedEntry([], conf), None
+    if not isinstance(conf, dict):
+        return None, None
+    extra = sorted(k for k in conf if k not in ("rules", "default"))
+    if extra:
+        return None, "不认识的键 %s（只有 rules、default）" % "、".join(extra)
+    rules_conf = conf.get("rules", [])
+    default = conf.get("default")
+    if not isinstance(rules_conf, list):
+        return None, "rules 要是数组"
+    rules = []
+    for i, r in enumerate(rules_conf, 1):
+        if not isinstance(r, dict):
+            return None, "rules 第 %d 条要是对象（paths、cmd）" % i
+        globs, cmd = r.get("paths"), r.get("cmd")
+        if not (isinstance(globs, list) and globs and all(isinstance(g, str) and g for g in globs)):
+            return None, "rules 第 %d 条的 paths 要是非空的路径 glob 数组" % i
+        if not (isinstance(cmd, str) and cmd.strip()):
+            return None, "rules 第 %d 条的 cmd 要是命令字符串" % i
+        rules.append((globs, cmd))
+    if default is not None and not (isinstance(default, str) and "{file}" in default):
+        return None, "default 要是带 {file} 的命令字符串"
+    if not rules and default is None:
+        return None, "rules 和 default 至少写一个"
+    return RelatedEntry(rules, default), None
+
+
 def related_templates(ctx, root):
-    """读 config 的 related_gates：门禁名 → 带 {file} 的命令模板。写得不对的条目报警并忽略，那个门禁照旧跑全量。"""
+    """读 config 的 related_gates：门禁名 → 带 {file} 的命令模板，或按路径的规则加默认模板。
+    写得不对的条目报警并忽略，那个门禁照旧跑全量。"""
     conf = ctx.cfg.get("related_gates")
     if conf is None:
         return {}
@@ -4249,12 +4314,15 @@ def related_templates(ctx, root):
         return {}
     res = {}
     for gate, tpl in sorted(conf.items()):
-        if not isinstance(tpl, str) or "{file}" not in tpl:
+        entry, why = parse_related_entry(tpl)
+        if why:
+            ctx.warn("mutants", where, "related_gates 的 %s 写得不对：%s；这一条忽略，这个门禁的突变跑全量" % (gate, why))
+        elif entry is None:
             ctx.warn("mutants", where, "related_gates 的 %s 要是带 {file} 的命令字符串，这一条忽略，这个门禁的突变跑全量" % gate)
         elif not gate_cmd(ctx, gate, root):
             ctx.warn("mutants", where, "related_gates 的 %s 不是已配置的门禁（gates 里没有），这一条忽略" % gate)
         else:
-            res[gate] = tpl
+            res[gate] = entry
     return res
 
 
@@ -4292,7 +4360,8 @@ def mode_mutants(ctx, args):
         prepare_worktree(ctx, wt)
         related = related_templates(ctx, wt.path)
         base_secs = {}
-        rel_base = {}  # (门禁, 文件) → 相关命令的基线耗时；None = 基线不绿，这个文件走全量
+        rel_base = {}  # (门禁, 相关命令) → (基线耗时, 不能用的原因, 是否没跑测试)；耗时 None = 走全量
+        rel_warned = set()
 
         def full_baseline(gate):
             """全量门禁的基线：用到时才跑，每个门禁只跑一次；不绿就中止。"""
@@ -4303,16 +4372,27 @@ def mode_mutants(ctx, args):
                 base_secs[gate] = secs
             return base_secs[gate]
 
-        def related_baseline(gate, path):
-            key = (gate, path)
+        def related_baseline(gate, path, cmd, by_rule):
+            """相关命令的基线：同一个门禁的同一条命令只跑一次（按路径配的命令常被多个文件共用）；不能用的，每个文件各报一条警。"""
+            key = (gate, cmd)
             if key not in rel_base:
-                rc, secs, to, out = exec_cmd(related_cmd(related[gate], path), wt.path, timeout=GATE_TIMEOUT, env=gate_env())
-                if rc != 0 or to:
-                    ctx.warn("mutants", path, "相关测试命令（related_gates 的 %s）在没打突变的代码上就不绿（退出码 %s），这个文件的突变改跑全量门禁" %
-                             (gate, "超时" if to else rc))
-                    secs = None
-                rel_base[key] = secs
-            return rel_base[key]
+                rc, secs, to, out = exec_cmd(cmd, wt.path, timeout=GATE_TIMEOUT, env=gate_env())
+                empty = not to and ran_no_tests(out)
+                if empty:
+                    why = "一个测试都没跑（%s输出说没找到测试）" % ("退出码 %s，" % rc if rc != 0 else "")
+                elif rc != 0 or to:
+                    why = "就不绿（退出码 %s）" % ("超时" if to else rc)
+                else:
+                    why = None
+                rel_base[key] = (None if why else secs, why, empty)
+            secs, why, empty = rel_base[key]
+            if why and (gate, path) not in rel_warned:
+                rel_warned.add((gate, path))
+                hint = ""
+                if empty:
+                    hint = "；核对这条 rules 的 cmd 跑的是哪些测试" if by_rule else "；在 related_gates 里按路径给它配相关测试"
+                ctx.warn("mutants", path, "相关测试命令（related_gates 的 %s）在没打突变的代码上%s，这个文件的突变改跑全量门禁%s" % (gate, why, hint))
+            return secs
 
         for _, _, m in todo:
             if not gate_cmd(ctx, m.gate, wt.path):
@@ -4349,14 +4429,15 @@ def mode_mutants(ctx, args):
             if crlf:
                 new = new.replace("\n", "\r\n")
             # 先跑相关测试：它是全量的子集，变红就一定杀死；全绿或超时说明不了问题，退回全量
-            rel_secs = related_baseline(m.gate, m.path) if m.gate in related else None
+            tpl, by_rule = related[m.gate].pick(m.path) if m.gate in related else (None, False)
+            rcmd = related_cmd(tpl, m.path) if tpl else None
+            rel_secs = related_baseline(m.gate, m.path, rcmd, by_rule) if rcmd else None
             by_related = False
             if rel_secs is not None:
                 try:
                     with open(fpath, "wb") as f:
                         f.write(new.encode("utf-8"))
-                    rc, secs, to, out = exec_cmd(related_cmd(related[m.gate], m.path), wt.path,
-                                                 timeout=max(rel_secs * 3, 5.0), env=gate_env())
+                    rc, secs, to, out = exec_cmd(rcmd, wt.path, timeout=max(rel_secs * 3, 5.0), env=gate_env())
                 finally:
                     with open(fpath, "wb") as f:
                         f.write(raw)
