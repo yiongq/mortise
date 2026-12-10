@@ -15,6 +15,12 @@ import json
 import os
 import re
 import sys
+from datetime import datetime
+
+try:
+    from zoneinfo import ZoneInfo
+except ImportError:  # Python < 3.9
+    ZoneInfo = None
 
 TABLES = ["site_profile", "assets", "downtime_events", "maintenance_work_orders", "pm_plans"]
 COLUMNS = {
@@ -145,6 +151,21 @@ def load(exports):
     return data, unavailable, fetched_at
 
 
+def local_time(fetched_at, data):
+    """取数时刻在厂区时区的写法，给人看；时刻或时区定不下来时是 None。"""
+    profile = (data.get("site_profile") or {}).get("rows") or []
+    zone_name = profile[0].get("timezone") if profile else None
+    if not isinstance(fetched_at, str) or not zone_name or ZoneInfo is None:
+        return None
+    try:
+        instant = datetime.fromisoformat(fetched_at.replace("Z", "+00:00"))
+        if instant.tzinfo is None:
+            return None
+        return instant.astimezone(ZoneInfo(zone_name)).strftime("%Y-%m-%d %H:%M")
+    except Exception:
+        return None
+
+
 def compute(data, unavailable, fetched_at, asset_id, terms, dropped):
     status = {u["table"]: u["status"] for u in unavailable}
 
@@ -166,8 +187,22 @@ def compute(data, unavailable, fetched_at, asset_id, terms, dropped):
     def wo_id(row):
         return row.get("maintenance_wo") or row.get("source_ref")
 
-    out = {"fetched_at": fetched_at, "unavailable": unavailable}
+    out = {"fetched_at": fetched_at, "fetched_at_local": local_time(fetched_at, data),
+           "unavailable": unavailable}
     figures = []
+
+    # 每一行的中文说法：回复里数字来源表的第一列写它，不写 figure 那个键名。
+    labels = {
+        "own_history": "这台设备的历史维修保养工单",
+        "sibling_hits": "同型号别的设备上含症状词的工单",
+        "symptom_hits": "这台设备上含症状词的工单",
+        "note_groups": "全部工单的结单备注按原文分成的组",
+        "open_orders": "这台设备没完成的工单",
+        "ongoing_downtime": "这台设备还没结束的停机",
+        "pm_plans": "这台设备的保养计划",
+        "safety_hits": "这台设备命中安全关键词的记录",
+        "dropped_terms": "没参与匹配的泛词",
+    }
 
     def put(key, value, sources, condition, gaps):
         gaps = [g for g in gaps if g]
@@ -177,6 +212,7 @@ def compute(data, unavailable, fetched_at, asset_id, terms, dropped):
             text += "；" + "；".join(gaps)
         figures.append({
             "figure": key,
+            "label": labels[key],
             "value": None if value is None else len(value),
             "source": "、".join(sources),
             "filter": text,
@@ -290,7 +326,7 @@ def compute(data, unavailable, fetched_at, asset_id, terms, dropped):
         "asset_id = %s 的停机 reason_text、工单 description 和 close_out_note 含安全关键词（%s）"
         % (asset_id, "、".join(SAFETY_KEYWORDS)), safety_gaps)
 
-    figures.append({"figure": "dropped_terms", "value": dropped, "source": "",
+    figures.append({"figure": "dropped_terms", "label": labels["dropped_terms"], "value": dropped, "source": "",
                     "filter": "症状词里的泛词（%s），不参与匹配" % "、".join(sorted(GENERIC_TERMS))})
     out["figures"] = figures
     return out
