@@ -1,7 +1,8 @@
 # approval-decision-channel · plan
 ## 当前 / 需要你
-当前：步骤 1 到 10 做完，owner 已把 2026-12-07 Codex 里的飞书批彩排算作验收（「可以，算验收」，记在 log.md）。#23 是草稿。
-需要你：同意把 #23 转正式并合并；合并后点名「approval-decision-channel 改 implemented」（Status 由 owner 改，我不改）。待定一条：「提交」后回复把审批链接叫成「飞书审批」，改不改等你定。
+当前：全部做完。实现由 yiongq/mortise#23 合进 main（0f11ed31），owner 点名改 implemented（2026-12-11）。
+需要你：没有。
+
 ## 步骤
 - [x] 1. 写复现的失败测试：P1 的三条路和 P2 的「访问令牌走完公司登录」都还能批，用例名带「复现」和验收号（验收 1、2、6、14）
 - [x] 2. 去掉 `POST /api/v1/approvals/{id}/decision` 路由和它的日志标签（验收 1、2、3、4）
@@ -17,7 +18,7 @@
 - [x] 9. 跑 `pnpm check`、`pnpm test:pg`、`pnpm test:oauth`、`python3 .sdd/spec-check.py`；多视角评审
 - [x] 10. 真模型走查（验收 12，在 Codex 桌面版里跑；跑之前问 owner）。飞书批实测 owner 定「现在只跑第一段」，另排时间
 - [ ] 11. 准备走查：带 owner 走验收 5、6、8、12、14；确认 5、6、8、14 有自动测试守着，自己先录一遍
-- [ ] 12. owner 验收 → 改 Status
+- [x] 12. owner 验收 → 改 Status
 ## 交接
 2026-12-06 实现会话：实现和测试迁移都在分支 `claude/approval-decision-channel-impl`，评审记录、突变 M1 到 M28、三条建议的处置都在 log.md。剩下：test:oauth 和演示 compose 真跑（等端口和 owner）；步骤 10、11 要 owner。
 ## Open
