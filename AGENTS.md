@@ -50,6 +50,8 @@ spec 怎么写、怎么改、怎么评审，见 docs/spec-driven-dev.md。各阶
 - 技能包测试起 `python3` 子进程：macOS 自带的 Python 3.9.6（LibreSSL）不认 `SSL_CERT_FILE`，取数脚本验收 11 里两个 https 情况会失败；用 Homebrew 的 python3（3.12）跑。
 - Claude 的沙箱不许 shell 写名叫 `.mcp.json` 的文件，改它要用编辑工具，不用 shell 重定向。
 - cloudflared 临时隧道在 owner 本机要加 `--protocol http2`：默认的 QUIC 经本机代理一直超时，隧道建不起来也不报致命错。
+- cloudflared 临时隧道在电脑睡眠后会被 Cloudflare 作废（日志报 `Unauthorized: Tunnel not found`），重连回不来、域名会变：停掉旧进程起新隧道，按 docs/ops/runbook.md「接飞书审批」第 4 步改配置、第 5 步重跑 `feishu-approval-setup`（会在飞书里多建一个审批定义），再重启 serve 和 worker。
+- Codex 桌面版里技能脚本要连本机服务时，对话要选 Full access；`~/.codex/config.toml` 的 `[sandbox_workspace_write] network_access = true` 对桌面版的对话不管用。
 - 踩过的坑写在这一节：实施中发现、下个会话还要用的事实（工具的怪脾气、命令的顺序、密钥在钥匙串里叫什么），一条一行，写成能直接照做的话；不要只写在 log、交接或 auto memory 里。版本约束不写在这里，写进 docs/architecture/overview.md 技术栈表的「为什么选」一列。这个文件快到 200 行时，把踩过的坑拆到 docs/architecture/dev-notes.md，这里留一行链接。
 
 ## 多个 agent 一起干活
