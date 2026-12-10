@@ -18,7 +18,15 @@
     "typecheck"
   ],
   "related_gates": {
-    "test": "pnpm exec vitest related {file} --run --project unit",
+    "test": {
+      "rules": [
+        {
+          "paths": ["skill-packs/manufacturing/**", "NOTICE"],
+          "cmd": "pnpm exec vitest run --project unit tests/skill-packs/manufacturing/"
+        }
+      ],
+      "default": "pnpm exec vitest related {file} --run --project unit"
+    },
     "test:pg": "pnpm exec vitest related {file} --run --project pg"
   },
   "commit_time_limit_s": 30,
