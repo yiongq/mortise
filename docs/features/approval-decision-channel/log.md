@@ -196,3 +196,8 @@ owner 原话：主会话问「把今天这次彩排算作 #23 的验收，可以
 
 ## 验收 · 2026-12-11 · 改 Status
 - 实现由 yiongq/mortise#23 合进 main（0f11ed31，CI 全过，普通合并）。owner 原话「同意，approval-decision-channel 改 implemented」（2026-12-11 主会话对话，经主会话转达），Status 改成 implemented，页头记了 Approved。
+
+## 收尾 · 2026-12-11 · 演示环境
+- owner 定了不再演示（经主会话转达）。停了 serve、worker、时间戳服务、cloudflared，删了容器 `mortise-demo-pg`，删了仓库外的演示准备目录（签名钥、三个集成的平台凭证、令牌、本机系统配置都在里面）。
+- 留在飞书里、等 owner 定的：维修保养工单表 1 条空行（12 月 7 日真跑写的那一行，后来在飞书里被清空，连 `source_ref` 也空了，清理脚本认不出它是技能写的）；飞书审批里 3 个审批定义（临时隧道两次断开各重建一次，只有最后一个的回调地址曾经可用，现在隧道也停了）。
+- 演示用过的本机做法（没进仓库）：演示合并身份（集成 `plant-demo`、角色 `demo_operator`，读两组表、建单要审批、不是审批人），让 Codex 只起一次就能跑晨报和保养工单；Codex 桌面版从终端直接起二进制带三个环境变量；Codex 的对话要选 Full access，取数脚本才连得上本机（`config.toml` 的 `network_access` 不管用）；临时隧道在机器睡眠后会被 Cloudflare 作废，换新域名就要重跑 `feishu-approval-setup`，会多出一个审批定义。
