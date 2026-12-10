@@ -24,6 +24,7 @@ function run(script: string, args: string[], env: Record<string, string> = {}, c
 type Row = Record<string, string | null>;
 interface Facts {
   fetched_at: string | null;
+  fetched_at_local: string | null;
   unavailable: { table: string; status: string; masked: string[] }[];
   asset: Row | null;
   own_history: Row[];
@@ -83,6 +84,7 @@ describe("facts.py", () => {
     expect(figure(f, "own_history").filter).toContain("WB-04");
     expect(f.unavailable).toEqual([]);
     expect(f.fetched_at).toBeNull();
+    expect(f.fetched_at_local).toBeNull();
     // 别的型号上的「断线」工单不算同型号。
     const other = copyExports();
     writeFileSync(
@@ -290,6 +292,13 @@ describe("facts.py", () => {
     }
     expect(h.ongoing_downtime).toHaveLength(1);
     expect(h.fetched_at).toBe("2026-12-06T08:00:00+08:00");
+    // 给人看的取数时间：厂区当地时间，不带 T、Z；取数脚本写的是 UTC 时刻
+    expect(h.fetched_at_local).toBe("2026-12-06 08:00");
+    writeFileSync(
+      join(hidden, "fetch_report.json"),
+      JSON.stringify({ fetched_at: "2026-12-07T00:24:57Z", mortise_url_host: "x", tables }),
+    );
+    expect(facts("WB-03", ["断线"], hidden).fetched_at_local).toBe("2026-12-07 08:24");
 
     // 看不到设备表就分不出模板：note_groups 为空、value 为 null。
     const noAssets = copyExports();
@@ -386,6 +395,17 @@ describe("给人看的说法", () => {
     // 批准覆盖的范围和参数从哪抄，跟「回复里不显示防重值」对得上
     expect(shared).not.toContain("写全每一列的值和防重值");
     expect(shared).toContain("参数照这张草稿的记录文件里的 `draft` 原样抄");
+    // 给人看的每一项照 draft 原文印：用户批的那段话就是写进去的那段话
+    expect(skill).not.toContain("可读子集");
+    expect(skill).toContain("一字不差：不缩写、不改写、不换说法、不拆成条目");
+    expect(skill).toContain("先把 `description` 定稿，写好第 8 段的记录文件");
+    expect(shared).toContain("不指缩写、改写任何一个值");
+    expect(shared).toContain("再把记录文件里的值原样印给用户");
+    // 取数时间写当地时间；空的泛词行不印；表名说中文
+    expect(skill).toContain("`fetched_at_local`");
+    expect(skill).toContain("`value` 是空列表时不印这一行");
+    expect(skill).toContain("已在飞书『维修保养工单』表新增一行");
+    expect(shared).toContain("不用英文表名");
   });
 });
 
