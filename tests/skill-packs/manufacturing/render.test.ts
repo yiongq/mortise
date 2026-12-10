@@ -925,6 +925,10 @@ describe("晨报渲染脚本", () => {
     expect(new Set(order).size).toBe(order.length);
     expect(body[at("设备综合效率")]).toContain("算不出");
     expect(body[at("计划合计")]).toContain("良品合计");
+    // 演示数据里计划有 颗 和 万颗 两个单位：两个合计各写各的，并说明没相加；良品只有一个单位，不加这句
+    expect(body[at("计划合计")]).toMatch(
+      /^计划合计 180,000 颗、4 万颗（单位不同，没相加）；良品合计 [\d,]+ 颗$/,
+    );
     for (const line of body) expect(line).not.toContain("完成率");
     for (const line of body) expect(line).not.toMatch(/[A-Za-z]+(?: [A-Za-z]+){3,}/);
 

@@ -15,6 +15,12 @@ import json
 import os
 import re
 import sys
+from datetime import datetime
+
+try:
+    from zoneinfo import ZoneInfo
+except ImportError:  # Python < 3.9
+    ZoneInfo = None
 
 TABLES = ["site_profile", "assets", "downtime_events", "maintenance_work_orders", "pm_plans"]
 COLUMNS = {
@@ -145,6 +151,21 @@ def load(exports):
     return data, unavailable, fetched_at
 
 
+def local_time(fetched_at, data):
+    """取数时刻在厂区时区的写法，给人看；时刻或时区定不下来时是 None。"""
+    profile = (data.get("site_profile") or {}).get("rows") or []
+    zone_name = profile[0].get("timezone") if profile else None
+    if not isinstance(fetched_at, str) or not zone_name or ZoneInfo is None:
+        return None
+    try:
+        instant = datetime.fromisoformat(fetched_at.replace("Z", "+00:00"))
+        if instant.tzinfo is None:
+            return None
+        return instant.astimezone(ZoneInfo(zone_name)).strftime("%Y-%m-%d %H:%M")
+    except Exception:
+        return None
+
+
 def compute(data, unavailable, fetched_at, asset_id, terms, dropped):
     status = {u["table"]: u["status"] for u in unavailable}
 
@@ -166,7 +187,8 @@ def compute(data, unavailable, fetched_at, asset_id, terms, dropped):
     def wo_id(row):
         return row.get("maintenance_wo") or row.get("source_ref")
 
-    out = {"fetched_at": fetched_at, "unavailable": unavailable}
+    out = {"fetched_at": fetched_at, "fetched_at_local": local_time(fetched_at, data),
+           "unavailable": unavailable}
     figures = []
 
     # 每一行的中文说法：回复里数字来源表的第一列写它，不写 figure 那个键名。
