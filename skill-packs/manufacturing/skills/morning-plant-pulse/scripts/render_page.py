@@ -565,13 +565,14 @@ class Page:
         planned, good = as_dict(self.today.get("planned_qty")), as_dict(self.today.get("actual_qty"))
         if planned or good:
             # 几个单位的合计是各算各的；不说清楚，读起来像一个数写了两遍。
-            apart = lambda units: "（单位不同，没相加）" if len(units) > 1 else ""
+            # 只数算得出的：生产日不全时良品退到一行不分单位的「算不出」，那不是单位的事。
+            apart = lambda ids: "（单位不同，没相加）" if len([i for i in ids if self.value(i) is not None]) > 1 else ""
             lines.append("计划合计 %s%s；良品合计 %s%s" % (
                 "、".join("%s %s" % (self.shown("out.%s.total.planned.%s" % (day, u)), u) for u in planned) or "没有",
-                apart(planned),
+                apart(["out.%s.total.planned.%s" % (day, u) for u in planned]),
                 "、".join(self.shown(self.good_total(u)) + (" %s" % u if self.value(self.good_total(u)) is not None else "")
                          for u in good) or "没有",
-                apart(good)))
+                apart([self.good_total(u) for u in good])))
         else:
             lines.append("计划合计和良品合计：算不出")
         lines.append("设备综合效率：%s" % (self.shown("oee.%s.oee" % day) if self.today else "算不出"))
