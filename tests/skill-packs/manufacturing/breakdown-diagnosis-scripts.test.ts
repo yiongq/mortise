@@ -24,6 +24,7 @@ function run(script: string, args: string[], env: Record<string, string> = {}, c
 type Row = Record<string, string | null>;
 interface Facts {
   fetched_at: string | null;
+  fetched_at_local: string | null;
   unavailable: { table: string; status: string; masked: string[] }[];
   asset: Row | null;
   own_history: Row[];
@@ -83,6 +84,7 @@ describe("facts.py", () => {
     expect(figure(f, "own_history").filter).toContain("WB-04");
     expect(f.unavailable).toEqual([]);
     expect(f.fetched_at).toBeNull();
+    expect(f.fetched_at_local).toBeNull();
     // 别的型号上的「断线」工单不算同型号。
     const other = copyExports();
     writeFileSync(
@@ -290,6 +292,25 @@ describe("facts.py", () => {
     }
     expect(h.ongoing_downtime).toHaveLength(1);
     expect(h.fetched_at).toBe("2026-12-06T08:00:00+08:00");
+    // 给人看的取数时间：厂区当地时间，不带 T、Z；取数脚本写的是 UTC 时刻
+    expect(h.fetched_at_local).toBe("2026-12-06 08:00");
+    writeFileSync(
+      join(hidden, "fetch_report.json"),
+      JSON.stringify({ fetched_at: "2026-12-07T00:24:57Z", mortise_url_host: "x", tables }),
+    );
+    expect(facts("WB-03", ["断线"], hidden).fetched_at_local).toBe("2026-12-07 08:24");
+    // 看不到工厂档案就定不了时区：当地时间给 null，不猜一个时区
+    writeFileSync(
+      join(hidden, "fetch_report.json"),
+      JSON.stringify({
+        fetched_at: "2026-12-07T00:24:57Z",
+        mortise_url_host: "x",
+        tables: { ...tables, site_profile: { status: "not_visible" } },
+      }),
+    );
+    const noZone = facts("WB-03", ["断线"], hidden);
+    expect(noZone.fetched_at).toBe("2026-12-07T00:24:57Z");
+    expect(noZone.fetched_at_local).toBeNull();
 
     // 看不到设备表就分不出模板：note_groups 为空、value 为 null。
     const noAssets = copyExports();
@@ -357,6 +378,49 @@ describe("facts.py", () => {
   });
 });
 
+describe("给人看的说法", () => {
+  test("skill-output-alignment 验收 13: figures 每一行有中文说法，写入协议和技能说明照着写", () => {
+    const f = facts("WB-03", ["断线"]) as unknown as { figures: Record<string, unknown>[] };
+    expect(f.figures.length).toBeGreaterThanOrEqual(9);
+    const labels = f.figures.map((row) => String(row.label ?? ""));
+    for (const [i, row] of f.figures.entries()) {
+      expect(Object.keys(row).sort()).toEqual(["figure", "filter", "label", "source", "value"]);
+      expect(labels[i], String(row.figure)).toMatch(/^[\u4e00-\u9fff][\u4e00-\u9fff、，（）]+$/);
+    }
+    expect(new Set(labels).size).toBe(labels.length);
+
+    const skill = readFileSync(join(skillDir, "SKILL.md"), "utf8");
+    expect(skill).toContain("数字｜值｜来自哪张表｜怎么筛的");
+    expect(skill).toContain("不写 `figure` 那个键名");
+    expect(skill).toContain("不显示 `source_ref` 和完整的防重值");
+    expect(skill).toContain("核对码：<`check_code`>");
+    expect(skill).toContain("opened_date_local");
+    const shared = readFileSync(
+      resolve("skill-packs/manufacturing/shared/write-protocol.md"),
+      "utf8",
+    );
+    expect(readFileSync(join(skillDir, "reference/write-protocol.md"), "utf8")).toBe(shared);
+    expect(shared).toContain("新增一行");
+    expect(shared).toContain("核对码");
+    expect(shared.split("已投递")).toHaveLength(2);
+    expect(shared).toContain("不说「已投递」");
+    // 批准覆盖的范围和参数从哪抄，跟「回复里不显示防重值」对得上
+    expect(shared).not.toContain("写全每一列的值和防重值");
+    expect(shared).toContain("参数照这张草稿的记录文件里的 `draft` 原样抄");
+    // 给人看的每一项照 draft 原文印：用户批的那段话就是写进去的那段话
+    expect(skill).not.toContain("可读子集");
+    expect(skill).toContain("一字不差：不缩写、不改写、不换说法、不拆成条目");
+    expect(skill).toContain("先把 `description` 定稿，写好第 8 段的记录文件");
+    expect(shared).toContain("不指缩写、改写任何一个值");
+    expect(shared).toContain("再把记录文件里的值原样印给用户");
+    // 取数时间写当地时间；空的泛词行不印；表名说中文
+    expect(skill).toContain("`fetched_at_local`");
+    expect(skill).toContain("`value` 是空列表时不印这一行");
+    expect(skill).toContain("已在飞书『维修保养工单』表新增一行");
+    expect(shared).toContain("不用英文表名");
+  });
+});
+
 describe("draft.py", () => {
   test("maintenance-workorder 验收 8: 草稿的防重值和日期", () => {
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -376,6 +440,22 @@ describe("draft.py", () => {
     }
     expect(a.idempotency_key).not.toBe(b.idempotency_key);
     expect(draft("2026-12-05T15:59:59.000Z").opened_date).toBe("2026-12-04T16:00:00.000Z");
+    // skill-output-alignment 验收 13：给人看的当地日期，和 opened_date 是同一天
+    expect(a.opened_date_local).toBe("2026-12-06");
+    expect(draft("2026-12-05T15:59:59.000Z").opened_date_local).toBe("2026-12-05");
+    expect(Object.keys(a).sort()).toEqual(
+      [
+        "check_code",
+        "idempotency_key",
+        "opened_date",
+        "opened_date_local",
+        "site",
+        "source_ref",
+      ].sort(),
+    );
+    // 核对码是防重值的前 8 位，换了防重值就跟着变
+    for (const d of [a, b]) expect(d.check_code).toBe(d.idempotency_key!.slice(0, 8));
+    expect(a.check_code).not.toBe(b.check_code);
 
     const empty = mkdtempSync(join(tmpdir(), "breakdown-"));
     temps.push(empty);

@@ -49,6 +49,9 @@ SOFTWARE.
 - skill-packs/manufacturing/skills/morning-plant-pulse/reference/mismatch-classes.md ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/skills/data-consolidate/reference/mismatch-classes.md · 0222014 · Apache-2.0
 - skill-packs/manufacturing/skills/morning-plant-pulse/scripts/pulse_compute.py ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/skills/morning-plant-pulse/scripts/pulse_compute.py · 0222014 · Apache-2.0
 - skill-packs/manufacturing/skills/morning-plant-pulse/reference/compute-engine.md ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/skills/morning-plant-pulse/reference/compute-engine.md · 0222014 · Apache-2.0
+- skill-packs/manufacturing/skills/morning-plant-pulse/reference/brief-page.md ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/skills/morning-plant-pulse/reference/operations-dashboard.md · 0222014 · Apache-2.0
+- skill-packs/manufacturing/shared/scripts/page_style.css ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/shared/artifact-style.md · 0222014 · Apache-2.0
+- skill-packs/manufacturing/skills/morning-plant-pulse/scripts/page_style.css ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/shared/artifact-style.md · 0222014 · Apache-2.0
 - skill-packs/manufacturing/skills/breakdown-diagnosis/SKILL.md ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/skills/breakdown-diagnosis/SKILL.md · 0222014 · Apache-2.0
 - skill-packs/manufacturing/skills/breakdown-diagnosis/reference/evidence-sources.md ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/skills/breakdown-diagnosis/reference/evidence-sources.md · 0222014 · Apache-2.0
 - skill-packs/manufacturing/skills/breakdown-diagnosis/reference/computed-figures.md ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/shared/computed-figures.md · 0222014 · Apache-2.0

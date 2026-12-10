@@ -8,7 +8,7 @@
 
 ### `morning-plant-pulse` 晨报
 
-说「出一下昨天的晨报」：按你本人的权限读 8 张表，算出产量对计划、停机两种排名、拖期和数据问题，写成 `brief-output/晨报-<厂>-<生产日>.md`。只读。上游同名技能还发布看板、存日记录、做趋势，这里都不做（这些靠 Claude 自己的 Artifact 工具，别的客户端没有）。
+说「出一下昨天的晨报」：按你本人的权限读 8 张表，算出产量对计划、停机两种排名、拖期和数据问题，由技能自带的脚本出一页能在浏览器里直接打开的 `brief-output/晨报-<厂>-<生产日>.html`，回复是 200 字以内的摘要和这个文件的路径。只读。上游同名技能还发布看板、存日记录、做趋势，这里都不做（这些靠 Claude 自己的 Artifact 工具，别的客户端没有）。
 
 要在 Mortise 集成里开的工具（只开这 8 个查询工具，不开写工具）：
 
@@ -25,7 +25,7 @@
 
 ### `breakdown-diagnosis` 故障诊断并起草保养工单
 
-说「3 号焊线机又断线了，帮我看看」：按你本人的权限读 5 张表，先报安全隐患，再按可能性排出原因，每条引用旧工单号；然后起草一张「计划保养」工单，你看过整张草稿说「提交」后，经 Mortise 审批写进维修保养工单表。写操作的约定（防重值、待批、冲突怎么处理）见 [shared/write-protocol.md](shared/write-protocol.md)，包里写数据的技能都照它。
+说「3 号焊线机又断线了，帮我看看」：按你本人的权限读 5 张表，先报安全隐患，再按可能性排出原因，每条引用旧工单号；然后起草一张「计划保养」工单，你看过整张草稿说「提交」后，经 Mortise 审批写进维修保养工单表。完整的诊断记录存成 `breakdown-output/诊断记录-<设备编号>-<防重值前 8 位>.json`，回复里只给路径，不贴原始 JSON。写操作的约定（防重值、待批、冲突怎么处理）见 [shared/write-protocol.md](shared/write-protocol.md)，包里写数据的技能都照它。
 
 要在 Mortise 集成里开的工具（5 个查询加 1 个写工具；`mortise_approval_status` 是 Mortise 内置的，不用开）：
 
@@ -100,11 +100,13 @@ WorkBuddy 等还没测过，不承诺。
 
 ## 产出放哪
 
-技能只往两个目录写：取数目录 `mortise-export/` 和 `brief-output/`。把它们加进你工作目录的 `.gitignore`：
+技能只往你的工作目录里这几个目录写：晨报是取数目录 `mortise-export/` 和 `brief-output/`，故障诊断是取数目录 `breakdown-data/` 和 `breakdown-output/`（诊断记录）。把它们加进你工作目录的 `.gitignore`：
 
 ```gitignore
 mortise-export/
 brief-output/
+breakdown-data/
+breakdown-output/
 ```
 
 ## 目录
@@ -122,7 +124,7 @@ brief-output/
 - `README.md`
 - `shared/scripts/mortise_fetch.py`
 - `skills/morning-plant-pulse/scripts/mortise_fetch.py`
-- `skills/morning-plant-pulse/reference/brief-page.md`
+- `skills/morning-plant-pulse/scripts/render_page.py`
 - `skills/breakdown-diagnosis/scripts/facts.py`
 - `skills/breakdown-diagnosis/scripts/draft.py`
 - `skills/breakdown-diagnosis/scripts/mortise_fetch.py`
