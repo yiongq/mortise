@@ -5,7 +5,7 @@
 ## 规格一览
 
 - [00](architecture/00-baseline/spec.md) · implemented · 记下这个项目现在的样子，和已经被别处依赖的格式；不提新设计 · 需要你：定阶段 1 做什么。「以后再说」里挡上线的一条是权限配置 `rows` 条目写错键不报错，建议先做它（heavy）；写…
-- [approval-decision-channel](features/approval-decision-channel/spec.md) · ready · 让 AI 手里的凭证批不了审批单。现在技能用的那套凭证（平台凭证加调用者本人的令牌），在调用者本人是审批人时，既能直接调审批决定接口，也能拿去登录审批页再点批… · 需要你：步骤 10 的走查清单（验收 12 最小跑法、飞书批实测）里每条真调飞书、动飞书设置、改 Codex 配置的命令，到时…
+- [approval-decision-channel](features/approval-decision-channel/spec.md) · implemented · 让 AI 手里的凭证批不了审批单。现在技能用的那套凭证（平台凭证加调用者本人的令牌），在调用者本人是审批人时，既能直接调审批决定接口，也能拿去登录审批页再点批… · 需要你：没有。
 - [connector-settings](features/connector-settings/spec.md) · implemented · 系统配置文件里每个系统现在只能写「用哪种连接器」和「权限表」。飞书连接器还要知道接哪个多维表格、哪几张表，没地方写。这次给每个系统加一项「设置」，文件加载时原… · 需要你：合并 PR（或说一声让 agent 把草稿转成正式）。
 - [factory-demo-data](features/factory-demo-data/spec.md) · implemented · 给阶段 1 的两个技能（晨报；故障诊断并起草保养工单）造一份演示数据。数据按半导体封测厂（封装测试厂）的样子生成，不是真实数据，也不涉及前道晶圆厂。生成器按固… · 需要你：无。第 2 轮评审留的 4 条建议都按「不修」处置，记在 log.md；停机和保养之间还有几处对不上（如写「计划保养」…
 - [factory-demo-feishu-load](features/factory-demo-feishu-load/spec.md) · implemented · 写一个能重跑的装载脚本，把 `demo-data/factory/` 的 9 张表装进你新建的飞书多维表格「Mortise 演示封测厂」，让晨报和保养工单两个… · 需要你：(1) 决定合并 PR yiongq/mortise#21；(2) 想清掉「Table」（5 行空行）和 `zz_pr…
@@ -16,7 +16,7 @@
 - [maintenance-workorder](features/maintenance-workorder/spec.md) · implemented · 做阶段 1 的第二个技能「故障诊断并起草保养工单」。设备停了，用户跟 AI 说哪台、什么症状，AI 经 Mortise 读这台设备和同型号设备的维修历史、停机… · 需要你：没有。
 - [morning-brief](features/morning-brief/spec.md) · ready · 做第一个技能「晨报」，同时定下仓库里放技能包的格式（保养工单那份照着用）。工厂主管说「出一下昨天的晨报」，AI 经 Mortise 按他本人的权限读产线数据，… · 需要你：—
 - [restore-hooks-ci](features/restore-hooks-ci/spec.md) · implemented · 把搬迁时拿掉的两道自动检查补回来。一道在提交时跑（钩子）：格式、lint、类型检查、spec-check、提交信息格式，几秒钟。一道在 GitHub 上跑（C… · 需要你：合 PR yiongq/mortise#2（改了门禁文件，不开自动合并）；临时分支 `tmp-ci-red-check…
-- [skill-output-alignment](features/skill-output-alignment/spec.md) · ready · 把晨报和保养工单两个技能的产出改成上游 Claude for Manufacturing 的样子。晨报不再让模型手写一份 Markdown，改成由技能自带的脚… · 需要你：合 PR yiongq/mortise#24（这份只含文档的 spec）。实现不用你做什么，等依赖。
+- [skill-output-alignment](features/skill-output-alignment/spec.md) · ready · 把晨报和保养工单两个技能的产出改成上游 Claude for Manufacturing 的样子。晨报不再让模型手写一份 Markdown，改成由技能自带的脚… · 需要你：—
 - [systems-config](features/systems-config/spec.md) · implemented · 现在服务接哪些系统、每个系统的权限怎么配，是写死在 `packages/server/src/systems.ts` 里的，只有一个演示系统，想接新系统或改一… · 需要你：无。两件没验证的事你知道一下：走查的第一个场景（起真的服务和数据库，文件里写的系统被接上）agent 没走通，本机 D…
 - [write-entry](features/write-entry/spec.md) · implemented · 补上技能经 MCP 做写操作时缺的三处。不加通用的「提交写入」工具，每张表各自的写工具照旧。 · 需要你：决定合并 PR yiongq/mortise#10。
 
@@ -59,6 +59,7 @@
   实现位置：packages/connectors/src/demo.ts → createDemoConnector
 - maintenance-workorder §2. 配置样例 ← approval-decision-channel
 - maintenance-workorder §5. 提交和审批的做法 ← approval-decision-channel ← skill-output-alignment
+- maintenance-workorder §3. 流程和两个脚本 ← skill-output-alignment
 - maintenance-workorder §4. 回复的格式 ← skill-output-alignment
 - maintenance-workorder §一直要成立的规矩 ← skill-output-alignment
 - maintenance-workorder §验收标准 ← skill-output-alignment

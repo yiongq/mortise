@@ -193,3 +193,6 @@ owner 原话：主会话问「把今天这次彩排算作 #23 的验收，可以
 - 范围：这次只走了「提交 → 飞书同意 → 重调写入」这一条顺路。拒绝、过期、自批、令牌会话只读、工具凭证批不了等由测试覆盖：拒绝和过期见 `tests/core/approvals.test.ts`、`tests/core/governance.approval.test.ts`，飞书回调里拒绝见 `tests/server/feishu-approval.core.test.ts`；令牌会话只读见验收 5–7（`tests/server/web-routes.pg.test.ts`、`tests/server/approval-decision-channel.pg.test.ts`、浏览器门禁）；决定接口不在了见验收 1–3、11；模型读到注入指令也批不成见验收 12 的真跑（2026-12-06）。
 - 待定（owner 提，未改）：「提交」后的回复把 Mortise 审批链接说成「飞书审批」，owner 觉得不准。
 单点核对：bd3c91d8 · 原评审看了两份 write-protocol.md「pending」一行写明审批链接是只读的 Mortise 审批页、不是飞书审批（逐字节相同，和服务端行为一致，是澄清不是放宽）和 spec 修订记录那一行 · 通过
+
+## 验收 · 2026-12-11 · 改 Status
+- 实现由 yiongq/mortise#23 合进 main（0f11ed31，CI 全过，普通合并）。owner 原话「同意，approval-decision-channel 改 implemented」（2026-12-11 主会话对话，经主会话转达），Status 改成 implemented，页头记了 Approved。
