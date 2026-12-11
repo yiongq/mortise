@@ -135,6 +135,22 @@ export function filterResult(
   return { kind: "ok", data: maskFields(data, role.mask), maskedFields: [...role.mask] };
 }
 
+/**
+ * 写的结果。没核过前像时，写结果就代表写进去的那一行：角色有行规则时只收一个比得上的对象，
+ * 列表不滤、整个拒（滤掉不匹配的行不会撤回已经写下的它们）。读仍走 filterResult。
+ */
+export function filterWriteResult(
+  data: unknown,
+  role: RoleRule,
+  principal: Principal,
+  ownershipPreVerified: boolean,
+): Extract<ToolResult, { kind: "ok" | "refusal" }> {
+  if (!ownershipPreVerified && role.rows.length > 0 && Array.isArray(data)) {
+    return rowDenial(role.rows);
+  }
+  return filterResult(data, role, principal, ownershipPreVerified);
+}
+
 /** 按字段名递归抹除，覆盖嵌套对象和数组；不修改连接器提供的数据。 */
 export function maskFields(data: unknown, fields: readonly string[]): unknown {
   if (fields.length === 0) return data;

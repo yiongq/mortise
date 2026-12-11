@@ -24,6 +24,7 @@ import {
   authorizeTool,
   checkPreimage,
   filterResult,
+  filterWriteResult,
   indexTools,
   maskFields,
   needsApproval,
@@ -554,7 +555,7 @@ export function createGovernance(o: GovernanceOptions): Governance & ApprovalDes
       assertCallContent(ctx.call, expectedCall);
       const data = executed.data === undefined ? null : executed.data;
       canonicalJson(data);
-      const result = filterResult(data, ctx.role, ctx.principal, ownershipPreVerified);
+      const result = filterWriteResult(data, ctx.role, ctx.principal, ownershipPreVerified);
       if (result.kind === "refusal") throw new OwnershipChanged(result);
       await storeResult(client, {
         tenantId: ctx.principal.tenantId,
