@@ -30,7 +30,7 @@ Changes: 00-baseline §6. HTTP 接口（增补）；00-baseline §9. OAuth 令�
 - 外网不登录也能调注册接口：没被授权的客户端最多 500 个、每小时最多注册 60 个，超了就拒；满了的那段时间，新同事接不了新客户端，要等 24 小时清理。
 - 改了已合入的令牌、服务配置、HTTP 接口和技能包的取数做法（00-baseline、morning-brief 定的），都是只加不改，见文末两节增补。
 - Mortise 只记员工的编号（feishu-login 定的）：确认页和「已授权的客户端」页不显示员工名字。
-要你定的：6 张卡已定（2026-12-12），都按推荐；D1 选错难退，批 ready 时请补一句「D1=A」。3 项 agent 自定你没推翻。待实测 4 项，列在 evidence.md 的探针里，其中两项要用你装的客户端和账号。
+要你定的：6 张卡已定（2026-12-12），都按推荐；D1 选错难退，批 ready 时请补一句「D1=A」。当时的 3 项 agent 自定你没推翻；挑刺评审后加了 4 项自定（每次授权都重新登录、注册总量上限、续期令牌重用就撤整条、授权码换一次就作废），另有 1 项要你确认：个人取数令牌改成也向 Casdoor 定期核对（不然停用的人 30 天里还能读）。都列在 decisions.md。待实测 4 项，列在 evidence.md 的探针里，其中两项要用你装的客户端和账号。
 怎么算做完：
 1. 客户端只填地址就能发现怎么授权、自己注册，乱填的跳回地址被拒（验收 1、2）
 2. 没登录先登录；确认页写清谁、跳回哪、能做什么；空、错两种情况有说明（验收 3、4、5、6）
@@ -146,7 +146,7 @@ Changes: 00-baseline §6. HTTP 接口（增补）；00-baseline §9. OAuth 令�
 
 ## 对 00-baseline 的增补
 都是只加不改，旧的接法照旧能用：
-- 「6. HTTP 接口」：加 `/.well-known/oauth-authorization-server`、`/oauth/register`、`/oauth/authorize`、`/oauth/token`、`/oauth/grants`、`/oauth/personal-token`（本份「接口」第 1 到 5 节）；`POST /api/v1/tools/{tool}` 另认 Mortise 签的访问令牌和个人取数令牌（第 4、5 节）；`/.well-known/oauth-protected-resource/mcp` 在配了 `authorizationServer` 时指向 Mortise 自己（第 1 节）。
+- 「6. HTTP 接口」：加 `/.well-known/oauth-authorization-server`、`/oauth/register`、`/oauth/authorize`、`/oauth/continue`、`/oauth/token`、`/oauth/grants`、`POST /oauth/grants/<编号>/revoke`、`/oauth/personal-token` 和它的生成、作废两个 POST（本份「接口」第 1 到 5 节）；审批页登录的回跳白名单加上 `/oauth/continue`（第 3 节）；`POST /api/v1/tools/{tool}` 另认 Mortise 签的访问令牌和个人取数令牌（第 4、5 节）；`/.well-known/oauth-protected-resource/mcp` 在配了 `authorizationServer` 时指向 Mortise 自己（第 1 节）。
 - 「9. OAuth 令牌」：加一种 Mortise 自己签的访问令牌、续期令牌、个人取数令牌（第 4、5 节）；Casdoor 签的令牌照旧认。
 - 「10. 服务的配置文件」：`oauth` 下加 `authorizationServer`（第 6 节）；不配它时行为和现在一样。
 

@@ -30,8 +30,8 @@
 | 1 | 单元 | feishu-login 验收 1: 上线模板的登录页开关（另有人工看样子） | test | — |
 | 2 | live | （live）企业里的人用飞书登录 | 人工 | — |
 | 3 | live | （live）企业外、范围外的人登不进 | 人工 | — |
-| 4 | 单元 | feishu-login 验收 4: 没角色的令牌被拒 | test | — |
-| 5 | 集成 | feishu-login 验收 5: 加角色后按角色生效 | test:oauth | — |
+| 4 | 单元 | feishu-login 验收 4: 没角色的身份令牌在审批页看到无权限提示、不建会话 | test | — |
+| 5 | 集成 | feishu-login 验收 5: 加审批人角色后进得去审批页 | test:oauth | — |
 | 6 | 集成 | feishu-login 验收 6: 库和审计里没有姓名、邮箱、手机号 | test:pg | — |
 | 7 | live | （live）飞书登录审批页能批单 | 人工 | — |
 | 8 | 集成 | feishu-login 验收 8: 上线模板上设备码换不出审批页认的登录 | test:oauth | — |
