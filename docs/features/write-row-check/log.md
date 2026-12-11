@@ -232,3 +232,14 @@ owner 原话：主会话问「write-row-check 这两个场景对吗？」，owne
 真飞书：没走（要调真接口，owner 没要求）。
 spec「你会看到」第三条（没配行规则的角色，写操作和现在一样）没单独走：spec 里没有（人工）条目，这条由验收 5、9 的自动测试守着。
 录制：命令和原始输出留在主会话的对话里，没有另存到 `.sdd/local/walkthrough/write-row-check/`。
+
+## 评审 · 2026-12-11 · 审过 9d4bff6a
+结论：通过    评审：收尾 PR，单个新上下文的子 agent（Sonnet 5.5），只给 9df4049d..9d4bff6a 的完整 diff 和 spec 路径，按 review.md「收尾 PR」核对四件事；未开自动合并：草稿 PR yiongq/mortise#36，不开
+突变：不出（收尾 PR 只改记录和页头）
+说明：diff 只有 log.md、plan.md、spec.md 页头（Status、Approved）、`docs/README.md` 一行状态；spec 正文没动，不用加修订记录；spec「开放问题」、plan「Open」都是（无），各轮「不修」或进以后再说的条目都有去处；Approved 的原话点名了 spec；评审重跑了走查命令，3 passed、6 skipped；spec-check 拦 0 条
+发现：
+- [major] 两个场景共用 owner 一句话：主会话问「write-row-check 这两个场景对吗？」，owner 答「write-row-check 改 implemented」，没有按场景说对或不对 · 证据：docs/spec-driven-dev.md「开工与交接」「每个场景要 owner 明确说对或不对，笼统的一句「通过」不算」；walkthrough.md「请 owner 按场景回，或者明说哪几个看过」 · 交 owner
+- [minor] spec「你会看到」第三条没走，记录里没写原因 · 证据：spec「给你看的一页」三条 vs 走查记录两个场景 · 已修 2c59b92b（走查记录补一句：没有（人工）条目，由验收 5、9 的测试守着）
+- [minor] 走查的命令和原始输出没有留档到 `.sdd/local/walkthrough/write-row-check/` · 证据：log.md「录制：…没有另存」 · 不修：走查由主会话跑，原始输出只在主会话的对话里，本会话拿不到；记录如实写明了去处
+- [建议] spec「代价和已知限制」里有三条没有「以后再说」的行（没前像的写工具先进审批、以后一次写多行的连接器必须给前像、前像和实际写入不一致不防） · 无证据 · 不修：只算建议；这三条是 spec 批 ready 时就接受的代价，已定，不是跟进事项
+- [建议] 走查记录说 `-t` 正则同时选中验收 6、7、8，原因写得不准 · 证据：重跑后是 describe 名「验收 6 到 8」被匹配 · 已修 2c59b92b（更正走查记录那一句）
