@@ -3,7 +3,7 @@
 Status: draft
 Tier: heavy — 碰权限和凭据：要改数据库角色的授权和行级策略、调用者令牌头的校验、登录 Cookie 名，改漏或改错一处就可能让权限变宽或登录失效
 Phase: 1
-Changes: 00-baseline（§接口）
+Changes: 00-baseline §接口（增补）
 
 ## 给你看的一页
 做什么：Mortise 的底座是从作者早期的项目 biz-agent-kit 演进来的，很多对外的名字还带着 `biz`：数据库模式和表、数据库角色、调用者令牌头、三个登录 Cookie、审计导出格式、演示用的客户端编号和 OAuth 范围。上线之前把它们一次换成 `mortise` 一族，之后就不再动。现在没有真实用户和数据，演示库能重建，所以不做数据迁移。部署的三份 spec（deploy-tunnel、feishu-login、mcp-consent）等这份做完再上线。
@@ -18,19 +18,20 @@ Changes: 00-baseline（§接口）
 - 不改飞书接口自己的字段名（`biz_name`、`biz_type`）。
 - 不给已有的库做迁移：旧库删了重建，新的迁移运行器见到旧库会停下提示。
 代价和已知限制：
-- 本机已有的库（演示库、走查用的库）要删掉重建，里面的审批单、审计记录会丢；演示数据能用生成器和演示脚本重新生成。
+- 本机已有的库（演示库、走查用的库）要删掉重建，里面的审批单、审计记录会丢；演示数据能用生成器和演示脚本重新生成。数据库角色是整个 Postgres 实例共有的，只删库不够，旧角色也要删（运维手册写步骤），否则新的迁移运行器会停下提示。
 - 改名之前发出的调用者令牌、浏览器里的登录、导出的审计文件都不再认，不留兼容期：令牌最长 1 小时本来就会过期，重新签；浏览器要重新登录；旧的导出文件要用旧版本的代码去校验。
 - 演示的 Casdoor 要按新模板重建一次；你本机 AI 客户端里要是按 `biz-mcp-a` 这类编号配过 OAuth，要按新编号重配。
+- 登录和浏览器的两组测试（`test:oauth`、`test:browser`）CI 不跑，改名后要在本机起 Casdoor 和浏览器跑一遍，跑之前先问你。
 - 已冻结的 00 里写的「实现位置」还是旧名，`spec-check` 在这份的 PR 里会报几条「找不到」的警告，不拦；读的时候按「接口」第 1 节的对照表换名。
-- feishu-approval 的 log.md 里登记过几条突变，原文带 `biz` 旧名，改名后对不上。突变只在它所属的 spec 是 PR 的主角时重放，那份已冻结，不会再跑；收尾评审时在那份 log 末尾追加「撤销突变」行说明原因。
+- feishu-approval 的 log.md 里登记过几条突变，原文带 `biz` 旧名，改名后对不上。突变只在它所属的 spec 是 PR 的主角时重放；实现 PR 不碰那份 log，它就不会重放。真要撤销，另开一个只改文档的 PR。
 - 这份要在部署上线之前合进 `main`；部署那几份里写到 `biz` 模式、`biz-web-*` 的地方，要按对照表跟着改（mcp-consent 新加的表会建在 `mortise` 模式下）。
-要你定的：5 张卡都定了，全按推荐（2026-12-12）；D1、D3 选错难退。6 项 agent 自定你没推翻，列在 decisions.md。
+要你定的：5 张卡都定了，全按推荐（2026-12-12）；D1、D3 选错难退。agent 自定原有 6 项你没推翻；挑刺评审后改了 1 项、新增 3 项，列在 decisions.md，请一并看。
 怎么算做完：
 1. 全新的库里只有新模式、新角色，没有 `biz`（验收 1）
 2. 每个角色的权限、每条行级策略和改名前一模一样，只是换了名（验收 2、3）
 3. 令牌、Cookie、导出文件只认新名，旧名按出错处理（验收 4、5、6）
-4. 审计记录的哈希和签名不因改名变化（验收 7）
-5. 新的迁移运行器连到还带 `biz` 模式的旧库会停下来、叫你重建（验收 8）
+4. 改名前导出的审计文件，只换第一行的格式名就能用新代码校验通过（验收 7）
+5. 新的迁移运行器碰到改名前的库或旧角色会停下来、叫你清掉重建（验收 8）
 6. 演示一键闭环用新名字跑通（验收 9）
 7. 仓库里除了白名单搜不到 `biz`（验收 10）
 
@@ -52,74 +53,90 @@ Changes: 00-baseline（§接口）
 | 审计导出格式 | `biz-audit/1` | `mortise-audit/1` |
 | 演示库名 | `biz_demo` | `mortise_demo` |
 | 演示 compose 项目名 | `biz02a` + 8 位十六进制 | `mortisedemo` + 8 位十六进制 |
+| 演示运行目录前缀（`setup.mjs`、`verify.mjs`、`compose-command.mjs` 三处一致） | `biz-02a-demo-` | `mortise-demo-` |
 | 演示令牌受众 `aud` | `biz-demo` | `mortise-demo` |
 | 演示 Casdoor 应用 | `biz-web-a`、`biz-web-b`、`biz-mcp-a`、`biz-mcp-b` | `mortise-web-a`、`mortise-web-b`、`mortise-mcp-a`、`mortise-mcp-b` |
 | 演示 OAuth 范围 | `biz.mcp` | `mortise.mcp` |
-| 临时目录前缀（代码和测试） | `biz-audit-verify-`、`biz-test-*` 等 | `mortise-` 开头，其余不变 |
+| 测试证书名 | `biz-test-root`、`biz-test-tsa` | `mortise-test-root`、`mortise-test-tsa` |
+| 浏览器测试的令牌受众 | `biz` | `mortise` |
+| 其余临时目录前缀、测试里拼的临时名 | `biz-audit-verify-`、`biz-browser-`、`biz_missing_` 等 | 把 `biz` 换成 `mortise`，其余不变 |
 
 实现位置：`packages/core/migrations/0001_init.sql` → `mortise.approvals`
 实现位置：`packages/core/sql/bootstrap-roles.sql` → `mortise_owner`
+实现位置：`packages/core/src/legacy-names.ts` → `LEGACY_SCHEMA`
 实现位置：`packages/server/src/token.ts` → `mortise-actor+jwt`
 实现位置：`packages/server/src/web-security.ts` → `WEB_SESSION_COOKIE`
 实现位置：`packages/core/src/audit-export.ts` → `mortise-audit/1`
 
 ### 2. 不改的
-- 飞书审批定义里的 `biz_name`、`biz_type`：飞书接口自己的字段名（`packages/connectors/src/feishu-approval.ts` → 建审批定义的请求体），值已经是 `mortise`。
-- 来源说明里的 `biz-agent-kit`：NOTICE、README，和从它带来的文件第一行的出处。
-- 已冻结的 spec 正文、各份 log.md、evidence.md、`research/` 下的材料：只追加或不动；00 页头加一行 `Changed by`。
+- 飞书审批定义里的 `biz_name`、`biz_type` 和多语言键 `@i18n@biz`（`packages/connectors/src/feishu-approval.ts` → 建审批定义的请求体）：前两个是飞书接口的字段名；第三个改了要在飞书里重建审批定义。
+- 来源说明里的 `biz-agent-kit`。
+- 已冻结的 spec 正文、各份 log.md、evidence.md、`research/` 下的材料：只追加或不动。
 - 生成的 `docs/README.md`：收尾时用 `python3 .sdd/spec-check.py --index` 重新生成，里面摘自冻结 spec 的旧名留着。
 - 迁移锁号 `MIGRATION_LOCK`、表名、列名、策略名、审计事件的内容。
 
-白名单（规矩和验收 10 用）：`biz-agent-kit` 这个词；飞书审批定义里的 `biz_name`、`biz_type` 两个字段名和多语言键 `@i18n@biz`（改它要在飞书里重建审批定义）；`pnpm-lock.yaml`（完整性哈希里会碰巧出现这三个字母）；`.sdd/` 下 sdd skill 管的文件；`docs/features/**`、`docs/architecture/00-baseline/**`、`docs/architecture/master-reference.md`、生成的 `docs/README.md`。其余 git 跟踪的文件里不许有 `biz`。
+### 3. 旧名只写在一处，守卫怎么判
+改名前的名字（模式名、四个角色名、令牌头、三个 Cookie 名、导出格式名）只写在 `packages/core/src/legacy-names.ts` 一个文件里。迁移运行器的旧库检查、测试辅助的清理、点名本 spec 验收的测试都从这里取，别处不直接写旧名。现有测试里的旧名一律换成新名（比如 `tests/server/oauth-token.test.ts` 里「typ 是调用者令牌的」那条用 `mortise-actor+jwt`）。
 
-### 3. 怎么改
-- 0001 到 0003 三份迁移、建角色脚本、演示的 `install.sql` 原地改名（D3）。迁移运行器的校验和随之变化，旧库不能接着用。
-- `packages/core/src/migrate.ts` → `migrate`：只认 `mortise_owner` 连库，只读写 `mortise.schema_migrations`。
+守卫（规矩和验收 10 用）对每个 git 跟踪的文本文件这样判：路径在「整份放过」里就跳过；其余文件先删掉它允许的字面量，再不分大小写搜 `biz`，搜到就算违规。
+- 整份放过：`NOTICE`、`README.md`、`README.zh-CN.md`、`pnpm-lock.yaml`（完整性哈希里会碰巧出现这三个字母）、`.sdd/**`、`packages/core/src/legacy-names.ts`、`tests/fixtures/drop-biz-prefix/**`（改名前的原样快照）、`docs/architecture/00-baseline/**`、生成的 `docs/README.md`、本 spec 的整个目录；`docs/features/**` 下的 log.md、evidence.md、decisions.md、plan.md、`research/**` 和其余附件，以及 `Status` 是 implemented 或 superseded 的 spec.md。
+- 所有文件都允许的字面量：`biz-agent-kit`。
+- 只在 `packages/connectors/src/feishu-approval.ts` 和测它的测试文件里允许：`biz_name`、`biz_type`、`@i18n@biz`。
+- `docs/architecture/master-reference.md` 不整份放过：收尾 PR 里改掉「以后再说」里写旧名的条目。
+
+### 4. 怎么改
+- 0001 到 0003 三份迁移、建角色脚本、演示的 `install.sql` 原地改名。迁移运行器的校验和随之变化，旧库不能接着用。
+- `packages/core/src/migrate.ts` → `migrate`：连上库以后、查当前角色之前，先查旧库：当前库里有 `biz` 模式，或者实例里有对照表左列的任一个角色，就报「这是改名前的库或实例，按运维手册清掉旧模式和旧角色再重建」并退出，什么都不建。之后只认 `mortise_owner`，只读写 `mortise.schema_migrations`。
 - `packages/server/src/database-role.ts` → `assertDatabaseRole`：期望的角色、模式和策略里的角色名换成新名，查的内容不变。
-- `packages/server/src/token.ts`：校验和签发都只用 `mortise-actor+jwt`（D2）。
+- `packages/server/src/token.ts`：校验和签发都只用 `mortise-actor+jwt`。
 - `packages/server/src/web-security.ts`：三个 Cookie 常量换名，`__Host-` 前缀和属性不变。
-- `packages/core/src/audit-export.ts`：导出头和校验都只用 `mortise-audit/1`（D2）。
+- `packages/core/src/audit-export.ts`：导出头和校验都只用 `mortise-audit/1`。
+- `packages/core/test/postgres.ts` → `installForTest`：开头除了清 `mortise` 模式和新角色，也清残留的 `biz` 模式和旧角色（名字从 `legacy-names.ts` 取），免得共用的测试库里旧代码留下的东西让整组真库测试停下。
 - 演示目录（`packages/server/demo/`）、`compose.demo.yaml`、`.env.example`、测试里的名字照对照表改。
-- 现行文档：`docs/architecture/overview.md`、`docs/ops/runbook.md` 里的旧名同一个 PR 里改；运维手册加「改名后重建库」的步骤。
+- 现行文档：`docs/architecture/overview.md`、`docs/ops/runbook.md` 同一个 PR 里改；运维手册写升级、回退的步骤，旧名照本 spec「迁移和回退」写法引用，不在手册里直接写旧名。
 
-### 4. 迁移和回退
+### 5. 迁移和回退
 - 不是只扩不改：所有名字一次换掉。新代码读不了旧库，旧代码也读不了新库。
-- 升级：删掉旧库（或旧的 Postgres 卷），用新代码跑建角色脚本和 `db:migrate`；演示环境重跑演示的 setup；Casdoor 按新模板重建。步骤写进运维手册。
-- 回退：回退代码，再删库按旧代码重建。回不去的点：库删了，里面的审批单和审计记录就没了；演示数据能重新生成，审计记录不能。
+- 角色是整个实例共有的（E6），只删库会留下旧角色。升级最省事是删掉整个 Postgres 卷重建；不删卷的话，以超级用户在每个用过旧角色的库里 `DROP OWNED BY biz_owner, biz_app, biz_worker, biz_importer`，删掉旧库，再 `DROP ROLE` 这四个角色。然后用新代码跑建角色脚本和 `db:migrate`；演示环境重跑演示的 setup；Casdoor 按新模板重建。
+- 回退：回退代码，按同样的办法清掉 `mortise` 模式和 `mortise_*` 角色，再按旧代码重建。回不去的点：库删了，里面的审批单和审计记录就没了；演示数据能重新生成，审计记录不能。
 - 上线不算这份的完成条件：这份合进 `main` 后，部署那几份才上线。
 
+## 对 00 的增补
+00「接口」一节里写到的模式名、表的前缀、四个角色名（第 3、4、5 节）、调用者令牌头（第 8 节）、环境变量说明里的角色名（第 11 节）、三个 Cookie 名（第 12 节）、导出格式名（第 13 节），一律按本 spec「接口」第 1 节的对照表读成新名。名字以外的约定都不变。
+
 ## 一直要成立的规矩
-- 新建的库里没有名叫 `biz` 的模式，也没有 `biz_` 开头的角色。
-- 每个角色对每张表、每一列的权限，和每条行级策略的名字、命令、适用角色、条件，都等于改名前的快照把名字照对照表换掉之后的样子。
+- 全新的 Postgres 实例跑完建角色脚本和迁移以后，没有名叫 `biz` 的模式，实例里也没有 `biz_` 开头的角色。
+- 验收 2 列的每一项权限和策略，都等于改名前在旧代码上拍的原样快照、照对照表换名后的样子。
 - 服务只用 `mortise_app` 连库能起来，后台进程只用 `mortise_worker`，迁移只用 `mortise_owner`。
+- 迁移运行器碰到当前库有 `biz` 模式、或实例里有旧角色，在查当前角色之前就停下，不建任何东西。
 - 调用者令牌的 `typ` 只认 `mortise-actor+jwt`，别的值（含 `biz-actor+jwt`）一律按令牌无效拒绝，错误和别的错 `typ` 一样。
-- 三个 Cookie 都带 `__Host-` 前缀，属性和改名前一样；只认新名。
+- 三个 Cookie 都带 `__Host-` 前缀，属性串和改名前一样（`Path=/; Secure; HttpOnly; SameSite=Lax`，没有 `Domain`）；只认新名。
 - 审计导出头写 `mortise-audit/1`；校验只认这一个格式名。
-- 同一个事件、同一把签名密钥，算出的审计哈希和签名与改名前相同。
-- 仓库里 `biz`（不分大小写）只出现在白名单里（由守卫测试守着）。
+- 改名前导出的审计文件，只把第一行的格式名换成新名，新代码校验通过。
+- 旧名只出现在第 3 节守卫允许的地方。
 
 ## 防谁和怎么定级
 - 保护什么：角色之间的权限分隔和租户隔离（怕被改宽）；调用者令牌的校验（怕被放宽）；审计记录能离线校验（怕用不了）。
 - 边界：这份不加新入口、不收新的外部输入。风险来自改名本身改漏、改错；过边界时的检查照旧由 Postgres 的授权和行级策略、`token.ts` 的令牌校验、`audit-export.ts` 的校验来做。
-- 防谁：防的是实现时改错（人或 agent 把一条策略挂到错的角色上、漏改一处授权、把令牌校验改成多认一种头）。外部的人能做到的事和改名前一样，前提照 00 的「防谁和怎么定级」。
-- 不防什么：改名前发出的令牌、浏览器登录、导出文件不再认，这是有意的（D2），演示环境里重新签、重新登录、用旧代码校验兜底。已删的旧库数据回不来（D3），只有演示数据。
+- 防谁：防的是实现时改错（人或 agent 把一条策略挂到错的角色上、漏改一处授权、关掉一张表的行级安全、把令牌校验改成多认一种头）。外部的人能做到的事和改名前一样，前提照 00 的「防谁和怎么定级」。
+- 不防什么：改名前发出的令牌、浏览器登录、导出文件不再认，这是有意的（D2），演示环境里重新签、重新登录、换头校验兜底。已删的旧库数据回不来（D3），只有演示数据。
 - 资源预算：不加接收外部输入的入口，不适用。
 - 定级表：
-  - blocker：任一角色的权限或行级策略比改名前宽（比如 `mortise_app` 能跨租户读、跨租户读的策略挂到了 `mortise_app` 上）；令牌校验比改名前宽（旧头或任意头能过）；Cookie 丢了 `__Host-` 前缀或安全属性。
-  - major：权限比改名前窄，导致功能坏；迁移在全新的库上失败；导出或校验跑不通；演示闭环跑不通；同一事件的审计哈希变了。
-  - 建议：文档、注释、测试临时目录名漏改（守卫测试漏拦的除外，那算 major）。
+  - blocker：任一角色的权限、行级策略、表的行级安全开关、角色属性比改名前宽（比如 `mortise_app` 能跨租户读、跨租户读的策略挂到了 `mortise_app` 上）；令牌校验比改名前宽（旧头或任意头能过）；Cookie 丢了 `__Host-` 前缀或安全属性；快照不是改名前原样拍的。
+  - major：权限比改名前窄，导致功能坏；迁移在全新的库上失败；旧库检查漏判；导出或校验跑不通；演示闭环跑不通；守卫漏拦。
+  - 建议：文档、注释漏改（守卫管不到的地方）。
 
 ## 验收标准
-1. 在一个全新的 Postgres 上跑建角色脚本和 `db:migrate`：有 `mortise` 模式和 9 张表，有 `mortise_owner`、`mortise_app`、`mortise_worker`、`mortise_importer`；查不到 `biz` 模式，也查不到 `biz_` 开头的角色。
-2. 权限快照：从 `information_schema` 的表和列授权、`pg_policies` 里读出的全部授权和行级策略，和仓库里登记的改名前快照（名字已照对照表换掉）逐条相同，不多不少。快照在改名之前用旧代码生成，提交在测试旁边。
+1. 在一个全新的 Postgres 实例上跑建角色脚本和 `db:migrate`：有 `mortise` 模式和 9 张表，有 `mortise_owner`、`mortise_app`、`mortise_worker`、`mortise_importer`；查不到 `biz` 模式，实例里也查不到 `biz_` 开头的角色。
+2. 权限快照：在跑完建角色脚本、迁移和演示 `install.sql` 的库上读出下面各项，和 `tests/fixtures/drop-biz-prefix/` 里改名前的原样快照照对照表换名后逐条相同，不多不少：表和列的授权（含给 PUBLIC 的）；模式的授权；每张表的属主、行级安全开没开、是否强制；每条行级策略的名字、命令、适用角色、`USING`、`WITH CHECK`；四个角色的 `LOGIN`、`SUPERUSER`、`CREATEDB`、`CREATEROLE`、`REPLICATION`、`BYPASSRLS`；库上 PUBLIC 有没有 `TEMP`。原样快照在改名之前用旧代码拍，名字不换，单独一笔提交；评审在那笔提交上重拍一次，要一致。
 3. 服务用 `mortise_app` 连库能起来；换成 `mortise_worker` 或 `mortise_owner` 连库起不来，报错说角色不对。后台进程同理只认 `mortise_worker`。
 4. 用 `mortise-actor+jwt` 签的调用者令牌能通过；同样内容、头是 `biz-actor+jwt` 的令牌被拒，返回的错误和头是随便一个错值时一样。
-5. 网页登录后，浏览器拿到的 Cookie 名是 `__Host-mortise-session`、`__Host-mortise-login`（配了公司账号登录时还有 `__Host-mortise-oidc`），带 `Secure`、`Path=/`、没有 `Domain`，和改名前的属性一样；只带旧名 `__Host-biz-session` 的请求按没登录处理，跳到登录页。
+5. 网页登录后，响应里设的 Cookie 名是 `__Host-mortise-session`、`__Host-mortise-login`（配了公司账号登录时还有 `__Host-mortise-oidc`），每条除名字和值以外的属性串都和改名前一样：`Path=/; Secure; HttpOnly; SameSite=Lax`，没有 `Domain`；只带旧名 `__Host-biz-session` 的请求按没登录处理，跳到登录页。
 6. `audit-export` 导出的第一行 `format` 是 `mortise-audit/1`，用 `audit-verify` 校验通过；把这一行改成 `biz-audit/1` 的文件校验失败，报格式不对。
-7. 固定的一条审计事件、固定的一把测试密钥，改名后算出的哈希和签名等于改名前记下的值（值写在测试里）。
-8. 新的 `db:migrate` 连到一个还有 `biz` 模式的库：不建任何东西，退出码非 0，报错说这是改名前的库、要删了重建；库里的模式和表都没变。
+7. 一份改名前用旧代码导出的审计文件（原样提交在 `tests/fixtures/drop-biz-prefix/`，带记录和时间戳回执）：只把第一行的格式名换成 `mortise-audit/1`，新代码的 `audit-verify` 校验通过；不换头的原样文件校验失败。
+8. 新的 `db:migrate` 碰到下面三种情形，都在查当前角色之前停下，退出码非 0，报错说是改名前的库或实例、要按运维手册清掉重建；迁移运行器不建记录表、不跑任何迁移：（a）当前库里有 `biz` 模式；（b）库里没有 `biz` 模式，但实例里还有旧角色；（c）用旧角色 `biz_owner` 连库。
 9. 演示的一键闭环（建环境、起服务、签令牌、读、写、批准、导出、校验）在全新的演示环境里跑通，用的是 `mortise_demo`、`mortise-demo`、`mortise-*` 的 Casdoor 应用和 `mortise.mcp` 范围；要起 Docker 和演示的 Casdoor。（live）
-10. 仓库守卫：在 git 跟踪的文件里搜 `biz`（不分大小写），只命中白名单里的文件或字符串；往白名单外的任一文件加一个 `biz_app`，守卫变红。
+10. 仓库守卫：按「接口」第 3 节的判法，当前仓库没有违规；守卫的判断写成纯函数，用合成的输入测：白名单外的文件里加一个 `biz_app` 报违规；同一行里既有允许的 `biz_type` 又有 `biz_app` 也报违规；`feishu-approval.ts` 以外的文件里出现 `biz_type` 报违规。
 
 ## 开放问题
 （无）

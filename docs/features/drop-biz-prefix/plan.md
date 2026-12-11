@@ -1,17 +1,17 @@
 # drop-biz-prefix · plan
 
 ## 当前 / 需要你
-当前：spec、决策卡、evidence 起草完，停在决策卡；挑刺评审和可测性试译等卡定了再做。
-需要你：确认档位（建议 heavy，理由见页头）；定 D1 到 D5（每张都标了推荐，D1、D3 选错难退），看一眼 decisions.md 里 6 项 agent 自定。定了以后再请你批 ready。
+当前：步骤 2，挑刺评审已处置（log.md），在做可测性试译。
+需要你：无（试译处置完再请你批 ready）。
 
 ## 步骤
 - [x] 1. owner 确认档位、定 D1 到 D5；按选择改 spec（2026-12-12：heavy，D1 到 D5 全选 A）
 - [ ] 2. 挑刺评审（含安全、测试视角），带证据的发现修进 spec，记进 log.md；再做可测性试译，逐条处置
 - [ ] 3. owner 批 ready；只含文档的 spec PR 先合进 `main`，实现另开分支
-- [ ] 4. 改名之前：用旧代码在全新库上生成权限快照（授权、列授权、行级策略），名字照对照表换好，提交到测试旁边；记下验收 7 用的固定事件的哈希和签名
-- [ ] 5. 先写验收 1 到 8、10 的测试（用例名带「drop-biz-prefix 验收 N」），确认是红的
-- [ ] 6. 改名：迁移、建角色脚本、`migrate.ts`、`database-role.ts`、`token.ts`、`web-security.ts`、`audit-export.ts`，再改演示目录、`compose.demo.yaml`、`.env.example`、测试（00 页头的 `Changed by` 起草时已加）；同一个 PR 改 `docs/architecture/overview.md`、`docs/ops/runbook.md`（加改名后重建库的步骤）
-- [ ] 7. 跑 `pnpm check`、`pnpm test:pg`、`python3 .sdd/spec-check.py`；收尾时用 `--index` 重新生成 `docs/README.md`；新上下文里按 heavy 多视角评审；在 feishu-approval 的 log.md 末尾追加撤销那几条带旧名的突变
+- [ ] 4. 改名之前，在旧代码上单独一笔提交到 `tests/fixtures/drop-biz-prefix/`：验收 2 列的各项权限和策略的原样快照（名字不换），和一份带记录、时间戳回执的原样审计导出文件；评审在这笔提交上重拍一次，要一致
+- [ ] 5. 加 `packages/core/src/legacy-names.ts`；先写验收 1 到 8、10 的测试（用例名带「drop-biz-prefix 验收 N」，旧名从 `legacy-names.ts` 取），确认是红的
+- [ ] 6. 改名：迁移、建角色脚本、`migrate.ts`（含旧库检查）、`packages/core/test/postgres.ts` → `installForTest`、`database-role.ts`、`token.ts`、`web-security.ts`、`audit-export.ts`，再改演示目录、`compose.demo.yaml`、`.env.example`、测试（00 页头的 `Changed by` 起草时已加）；同一个 PR 改 `docs/architecture/overview.md`、`docs/ops/runbook.md`（加改名后重建库的步骤）
+- [ ] 7. 跑 `pnpm check`、`pnpm test:pg`、`python3 .sdd/spec-check.py`；`pnpm test:oauth`、`pnpm test:browser`（CI 不跑，要起 Casdoor 和浏览器，先问 owner）；收尾时用 `--index` 重新生成 `docs/README.md`，改掉总参考「以后再说」里写旧名的条目；新上下文里按 heavy 多视角评审。不碰 feishu-approval 的 log.md
 - [ ] 8. 准备走查：带 owner 看全新演示环境的一键闭环（验收 9，要起 Docker 和 Casdoor，先问 owner），和浏览器里的新 Cookie 名；其余场景都有自动测试守着，agent 先自己走通一遍
 - [ ] 9. owner 验收 → 改 Status
 
