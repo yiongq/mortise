@@ -1,8 +1,8 @@
 # feishu-connector · plan
 
 ## 当前 / 需要你
-当前：全部做完。owner 2026-12-05 验收并批了 implemented。代码在分支 `feishu-connector-impl`、草稿 PR yiongq/mortise#7 上，提交 9ae9719 的 CI 四项（含 `pg`）全绿，还没合入 `main`。
-需要你：合并 PR（或说一声让 agent 把草稿转成正式）。Open 里有两条等你定。飞书测试表里的测试行要你手删（evidence.md P3、P5 列了哪几行，加上走查写的记录 `reczz28herMBoI0X`）。
+当前：全部做完。owner 2026-12-05 验收并批了 implemented。代码已随 yiongq/mortise#7 合进 `main`。
+需要你：Open 里有两条等你定。飞书测试表里的测试行要你手删（evidence.md P3、P5 列了哪几行，加上走查写的记录 `reczz28herMBoI0X`）。
 
 ## 步骤
 - [x] 1. 探针 P1 到 P4（evidence.md）：在开发者后台勾权限、发版，建「Mortise 试验」多维表格并把应用加为文档应用，真调飞书；每个探针的实际结果填进 evidence.md，照「结果是 X 就改什么」改 spec，「开放问题」里的四条逐条了结

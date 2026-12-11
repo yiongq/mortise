@@ -1,8 +1,8 @@
 # feishu-approval · plan
 
 ## 当前 / 需要你
-当前：做完了。owner 2026-12-06 验收，Status 改成 implemented。验收 19（侧边栏登录）的真实走查上次跳过了，没算通过，记在总参考「以后再说」。PR yiongq/mortise#18 已转成可评审，没合。
-需要你：决定合并 PR yiongq/mortise#18。
+当前：做完了。owner 2026-12-06 验收，Status 改成 implemented。验收 19（侧边栏登录）的真实走查上次跳过了，没算通过，记在总参考「以后再说」。yiongq/mortise#18 已合进 `main`。
+需要你：无。
 
 ## 步骤
 - [x] 1. 起草 spec、plan、evidence、决策卡；owner 改成在飞书审批应用里批后重写，依赖的飞书事实重读一手文档
