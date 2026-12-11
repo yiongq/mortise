@@ -1,8 +1,8 @@
 # write-row-check · plan
 
 ## 当前 / 需要你
-当前：spec 已是 ready（owner 2026-12-11「write-row-check 改 ready」）。只含文档的 spec PR 已开成草稿，等合进 main 后从 main 起分支做第 3 步。
-需要你：spec PR 的 CI 绿了以后合进 main。另外知会一声，不用定：挑刺评审报了一条碰权限的既有问题——以后有前像的更新工具，前像核过后不再查改后的结果，能把自己的行改到范围之外。现在没有更新工具，碰不到；已写进 spec 的「代价和已知限制」，收尾时记进「以后再说」，做第一个更新工具时处理。
+当前：在第 5 步：实现做完、门禁全绿，在做多视角独立评审。
+需要你：无。
 
 ## 步骤
 - [x] 1. 核实前提，跑探针 P1 到 P5（evidence.md）
@@ -10,14 +10,14 @@
   - [x] 2.1 D1 已定（选 A）
   - [x] 2.2 挑刺评审、可测性试译，逐条处置
   - [x] 2.3 owner 批 ready
-- [ ] 3. 核心：写验收 1 到 5 和 9 的测试（`tests/core/`，用例名带「write-row-check 验收 N」，验收 1 带「复现」），确认 1、2 是红的；改 `packages/core/src/guard.ts` → `filterResult` 和 `packages/core/src/governance.ts` → `executeWriteTransaction`，全绿
-- [ ] 4. 飞书：在 `tests/connectors/feishu.core.test.ts` 写验收 6 到 8 的测试、`tests/connectors/feishu.test.ts` 写验收 10 的测试，确认 6 是红的；`packages/connectors/src/feishu.ts` → `createFeishuConnector` 实现 `preimage`，全绿；同一个 PR 改 `docs/architecture/overview.md` 里写连接器约定的地方（如有）
+- [x] 3. 核心：写验收 1 到 5 和 9 的测试（`tests/core/`，用例名带「write-row-check 验收 N」，验收 1 带「复现」），确认 1、2 是红的；在 `packages/core/src/guard.ts` 加 `filterWriteResult`（写专用，读仍走 `filterResult`），`packages/core/src/governance.ts` → `executeWriteTransaction` 改调它，全绿
+- [x] 4. 飞书：在 `tests/connectors/feishu.core.test.ts` 写验收 6 到 8 的测试、`tests/connectors/feishu.test.ts` 写验收 10 的测试，确认 6 是红的；`packages/connectors/src/feishu.ts` → `createFeishuConnector` 实现 `preimage`，全绿；同一个 PR 改 `docs/architecture/overview.md` 里写连接器约定的地方（如有）
 - [ ] 5. 跑 `pnpm check`、`pnpm test:pg` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审，带证据的问题按细则分类处置
 - [ ] 6. 准备走查：带 owner 看两个场景（越权的飞书新建第一次就被拒、审批人那边没有单；本人范围的新建照常审批写入），都有自动测试守着，agent 先自己走通一遍
 - [ ] 7. owner 验收 → 改 Status
 
 ## 交接
-2026-12-11：已完成：spec 改成 ready（owner「write-row-check 改 ready」）；探针 P1 到 P5、决策卡（D1=A）、挑刺评审和可测性试译都处置完，记录在 log.md。只含文档的 spec PR 开成草稿。半成品：无代码改动。下一步：spec PR 合进 main 后，从 main 起新分支做第 3 步（核心的验收 1 到 5、9，先写测试看红）。收尾的 PR 里要把总参考「以后再说」里「连接器没给前像时…」那一行换成指向这份的链接、改准措辞，并加一条「有前像的更新工具核过前像后不查改后结果」；实现过程中不动它，也不动 `docs/README.md`。
+2026-12-11：已完成：从 main 起分支 `claude/impl-write-row-check`；先提交只含测试的一笔（验收 1、2、6、10 按预期红），再提交实现（核心 `filterWriteResult`、飞书 `preimage`），overview 跟着改。`pnpm check` 全绿（沙箱里 `tests/server/cli.test.ts` 那条已知用例在沙箱外跑是绿的），`pnpm test:pg` 124 条全绿，spec-check 拦 0。半成品：无。下一步：多视角评审、处置；收尾时改总参考「以后再说」和 `docs/README.md`。
 
 ## Open
 （无）
