@@ -6,6 +6,7 @@ Approved: ready · 2026-12-06 · 「approval-decision-channel 改 ready」 · ow
 Tier: heavy — 碰审批权和凭据：改谁能批准写操作，并改已合入的 HTTP 接口、审批页和公司账号登录
 Phase: 1
 Changes: 00-baseline（§接口）；maintenance-workorder（§2. 配置样例）；maintenance-workorder（§5. 提交和审批的做法）
+Changed by: feishu-login（§3. 公司账号登录要输过密码）
 
 ## 给你看的一页
 做什么：让 AI 手里的凭证批不了审批单。现在技能用的那套凭证（平台凭证加调用者本人的令牌），在调用者本人是审批人时，既能直接调审批决定接口，也能拿去登录审批页再点批准；用 OAuth 接 MCP 的客户端，手里的访问令牌还能不输密码走完公司账号登录。业务数据里被人写进的一句话（比如工单的结单备注）就可能引导模型替主管批掉一笔写操作。改完以后，只有要人亲自动手的两条路能批：输了密码的公司账号登录审批页、飞书审批（feishu-approval 做的那条）。
