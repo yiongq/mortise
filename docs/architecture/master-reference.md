@@ -61,8 +61,8 @@
 | `features/approval-decision-channel` | feishu-approval（已合进 main，c5f23aa9） |
 | `features/skill-output-alignment` | morning-brief、maintenance-workorder（两份的实现都合进 main 之后） |
 | `features/write-row-check` | feishu-connector |
-| `features/deploy-tunnel` | 无（拆成三份、放进阶段 1 是按 deploy-tunnel 决策卡 D1 的推荐写的，等 owner 定） |
-| `features/feishu-login` | 真跑要 deploy-tunnel 的登录域名 |
+| `features/deploy-tunnel` | 镜像、CI、compose、setup 无依赖；登录域名的放行规则和外网验收要等 feishu-login（拆成三份、放进阶段 1 按 deploy-tunnel 决策卡 D1 的推荐写，等 owner 定） |
+| `features/feishu-login` | deploy-tunnel 的上线 compose 和 setup |
 | `features/mcp-consent` | feishu-login；真跑要 deploy-tunnel |
 
 ## 以后再说

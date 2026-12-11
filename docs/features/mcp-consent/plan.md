@@ -1,8 +1,8 @@
 # mcp-consent · plan
 
 ## 当前 / 需要你
-当前：spec 是 draft，5 张决策卡等你定；4 个探针（evidence.md 的 P1 到 P4）还没跑，P2 要用你装的客户端。卡定完之后补页头、做挑刺评审和可测性试译，再请你批 ready。
-需要你：定 decisions.md 的 D1 到 D5（可以整批按推荐，D1 选错难退，另写一行「D1=A」这样）。
+当前：spec 是 draft，6 张决策卡等你定；4 个探针（evidence.md 的 P1 到 P4）还没跑，P2 要用你装的客户端。卡定完之后补页头、做挑刺评审和可测性试译，再请你批 ready。
+需要你：定 decisions.md 的 D1 到 D6（可以整批按推荐，D1 选错难退，另写一行「D1=A」这样）。
 
 ## 步骤
 - [ ] 1. 卡定完后：补 `Changes:` 页头和对方的 `Changed by`；跑探针 P1（只读和本机实验）；挑刺评审、可测性试译，修进 spec，请 owner 批 ready

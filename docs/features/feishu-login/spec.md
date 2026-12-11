@@ -20,7 +20,7 @@ Phase: 1
 代价和已知限制：
 - 飞书应用的 App Secret 要多存一份进 Casdoor 的库：拿到 Casdoor 库或它的备份的人就拿到了它，备份要当密钥保管。
 - Casdoor 用的是飞书旧版的登录接口，飞书哪天下线它，飞书登录就坏了，只剩邮箱验证码；现在能不能用要先实测。
-- 免费邮箱每天发信有上限，够第一批人用。
+- 免费邮箱每天发信有上限（各家多少没核实），估计够第一批人用。
 - 员工的名字、飞书编号、邮箱会存进 Casdoor 库和每天的备份，都在你的 Mac 上（要你点头，见卡）。
 - 「人在场」变弱了：电脑上飞书登录着、飞书又不再弹授权页时，能操作这台电脑浏览器的 AI 点一下就能登录、批单；能读审批人邮箱的 AI 能用验证码登录。approval-decision-channel 本来就不防「能操作审批人浏览器的 AI」，这次把邮箱也算进同一类。
 - 每来一个新同事，你要在 Casdoor 后台给他加一次角色（按推荐）。
@@ -59,12 +59,13 @@ deploy-tunnel 的 setup 按本机配置生成 Casdoor 的初始化文件；这�
 - 服务配置 `oauth.organizations` 只有 `<组织名>` 一项，映射到一个租户；`roles` 把 Casdoor 角色映射成 Mortise 角色（沿用现有格式，见 00-baseline「10. 服务的配置文件」）。
 - 没有任何角色的账号：登录 Casdoor 成功，但拿到的令牌在 Mortise 验身份时被拒（现有 `packages/server/src/token.ts` 里角色对不上就拒的行为），审批页显示「你的账号还没有权限，请找管理员」。
 - 第一次用飞书登录：按 D2，自动建账号、不带角色。
+- 这个租户和现在跑技能包演示的租户（集成用调用者令牌的）不是同一个：调用者令牌租户不许再映射成 Casdoor 组织（approval-decision-channel 定的）。所以上线的系统配置、飞书审批名单要给这个新租户配一份。
 
 ### 3. 登录页
 在 `mortise` 应用上配：隐藏用户名框、密码框、注册链接、忘记密码；显示飞书按钮（放大成主按钮）和「用邮箱验证码登录」入口；换 Mortise 标志和主题色；整页样式用 `formCss` 收拾成单列居中。具体的 `formCss` 在实现时按探针 P5 的截图调，验收靠人看。
 
 ### 4. 审批页认哪些登录
-按 D1 的推荐 A：身份令牌带新鲜登录时间的都认，飞书登录和邮箱验证码都算；规则本身（`packages/server/src/token.ts` → `verifyOAuthIdToken` 查 `auth_time`）不改。选 B 要加一处判断、选 C 要改审批页，到时补这一节并按规定加 `Changes:` 页头。
+按 D1 的推荐 A：身份令牌带新鲜登录时间的都认，飞书登录和邮箱验证码都算；代码里的检查（`packages/server/src/token.ts` → `verifyOAuthIdToken` 查 `auth_time`）不改。但这放宽了 approval-decision-channel「3. 公司账号登录要输过密码」和 overview「信任边界」里「输过密码」的说法，所以选哪项都要加 `Changes:` 页头连到那一节，overview 跟着改；选 B 还要加一处判断、选 C 要改审批页，到时补这一节。
 
 ### 5. 迁移和回退
 - 只改上线用的 Casdoor 初始化模板和本机配置；演示模板、Mortise 代码不动（按 D1 推荐）。
@@ -104,7 +105,7 @@ deploy-tunnel 的 setup 按本机配置生成 Casdoor 的初始化文件；这�
 
 ## 开放问题
 - 飞书现在还认不认 Casdoor 用的旧版登录接口：探针 P1 跑完就能定；不认就出新卡（改用 Casdoor 的通用 OIDC 方式接飞书，或升级 Casdoor）。
-- D1 选 B 或 C 时，这份要加 `Changes: approval-decision-channel …` 页头并在那份页头加 `Changed by`：owner 定卡后、批 ready 前补。
+- D1 选哪项，这份都要加 `Changes: approval-decision-channel §3. 公司账号登录要输过密码（增补）` 这样的页头，并在那份页头加 `Changed by`：owner 定卡后、批 ready 前补。
 - 选 D4 的 A 或 B 时，总参考「目标和不做」要不要写一句「上线用真实员工的个人信息」：要 owner 原话，定卡时一起问。
 
 ## 修订记录
