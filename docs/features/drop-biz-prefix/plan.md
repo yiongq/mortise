@@ -1,12 +1,12 @@
 # drop-biz-prefix · plan
 
 ## 当前 / 需要你
-当前：步骤 2，挑刺评审已处置（log.md），在做可测性试译。
-需要你：无（试译处置完再请你批 ready）。
+当前：步骤 2 做完：挑刺评审 15 条、可测性试译 24 条都已处置（log.md），没有交 owner 的。
+需要你：读 spec 开头「给你看的一页」，看一眼 decisions.md 里挑刺评审后改的 1 项、新增的 3 项 agent 自定；同意就回一句「drop-biz-prefix 改 ready」。
 
 ## 步骤
 - [x] 1. owner 确认档位、定 D1 到 D5；按选择改 spec（2026-12-12：heavy，D1 到 D5 全选 A）
-- [ ] 2. 挑刺评审（含安全、测试视角），带证据的发现修进 spec，记进 log.md；再做可测性试译，逐条处置
+- [x] 2. 挑刺评审（含安全、测试视角），带证据的发现修进 spec，记进 log.md；再做可测性试译，逐条处置
 - [ ] 3. owner 批 ready；只含文档的 spec PR 先合进 `main`，实现另开分支
 - [ ] 4. 改名之前，在旧代码上单独一笔提交到 `tests/fixtures/drop-biz-prefix/`：验收 2 列的各项权限和策略的原样快照（名字不换），和一份带记录、时间戳回执的原样审计导出文件；评审在这笔提交上重拍一次，要一致
 - [ ] 5. 加 `packages/core/src/legacy-names.ts`；先写验收 1 到 8、10 的测试（用例名带「drop-biz-prefix 验收 N」，旧名从 `legacy-names.ts` 取），确认是红的
@@ -16,7 +16,7 @@
 - [ ] 9. owner 验收 → 改 Status
 
 ## 交接
-2026-12-12：起草完 spec.md、decisions.md、evidence.md 和这份 plan，停在决策卡，等 owner 定档位和 D1 到 D5。同一分支上另有三笔只改文档的提交（README 中英文对齐、来源说法、README 一处小修），和这份无关；推送时建议分成两个 PR，因为 NOTICE 不是 .md，和这份放在一个 PR 里 spec-check 会按「不是只改文档」要评审记录。半成品：无。下一步：owner 回卡后按步骤 1 改 spec，再做步骤 2。
+2026-12-12：owner 定了 heavy、D1 到 D5 全选 A（b8064e89）。挑刺评审（Opus）审 b8064e89，15 条全修（57ecc561）；可测性试译（Sonnet）审 57ecc561，24 条全修。分支上另有三笔只改 README、NOTICE 的提交，推送时拆成两个 PR。半成品：无。下一步：owner 批 ready 后，spec PR 先合进 `main`，实现另开分支，从步骤 4 做起。
 
 ## Open
 （无）

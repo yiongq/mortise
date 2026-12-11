@@ -19,3 +19,18 @@
 - [建议] 对照表「临时目录前缀」一行含糊，漏了演示运行目录前缀（三处正则要一致）、测试证书名、浏览器测试的受众 · 证据：`packages/server/demo/setup.mjs`、`verify.mjs`、`compose-command.mjs` 里的 `biz-02a-demo-`；`packages/core/test/tsa.ts` · 已修：对照表逐个列出
 - [建议] 白名单整份放过还在用的 master-reference.md，`docs/features/**` 也放得太宽 · 证据：「以后再说」里有写旧名的条目 · 已修：master-reference.md 不整份放过，收尾 PR 改掉；`docs/features/**` 只放过 log、evidence、decisions、plan、research、附件和已冻结的 spec.md
 - [建议] 测试辅助和共用测试库没写进「怎么改」：旧代码测试留下的 `biz` 模式会让新运行器在每个真库测试里停下 · 证据：`packages/core/test/postgres.ts` → `installForTest`；`scripts/pg-test-up.sh` 的容器在分支间共用 · 已修：「接口」第 4 节写明 `installForTest` 也清旧模式和旧角色
+
+## 可测性试译 · 2026-12-12 · 审过 57ecc561
+试译：新上下文的子 agent（Sonnet），只读 spec.md。24 条，全部改了 spec 或写明理由，没有交 owner 的。
+- 验收 1、规矩 1 · 9 张表没列名，`biz_` 怎么匹配 · 改了 spec：对照表列出 9 张表名（含 `schema_migrations`）；验收 1 写明用真库测试辅助建库、按字面前缀 `LIKE 'biz\_%'` 查
+- 验收 2、规矩 2 · 快照格式、读法、比较方式、换名范围、哪个库、`schema_migrations` 算不算 · 改了 spec：JSON；用 `pg_catalog` 读；排序后当集合比；只换模式名、角色名和表达式里的 `biz.` 前缀；同一个测试库跑完建角色、迁移和演示 `install.sql`；`schema_migrations` 算
+- 验收 2 · 「评审重拍」是流程动作不是验收 · 改了 spec：从验收里移到 plan 步骤 4
+- 验收 3、规矩 3 · 「起来」怎么判、其余角色组合 · 改了 spec：照现有测试直接调 `assertDatabaseRole`；只有点名的一个角色通过，另外三个新角色和旧角色一律报角色不对。报错文字沿用现有的，不重新规定
+- 验收 4、规矩 5 · 怎么签、「错误一样」比什么、错值范围 · 改了 spec：照现有调用者令牌测试的签法；比 HTTP 状态和错误码；错值列出旧头、大写、`x`、不带 `typ`。`typ` 和签名谁先查不规定：结果在外面看不出来
+- 验收 5、规矩 6 · 怎么登录、属性串怎么比、哪些响应、旧名带哪几个、跳到哪 · 改了 spec：照现有网页路由测试（令牌登录、假的公司账号登录提供方）；名值之后逐字比 `Max-Age=<秒数>; Path=/; Secure; HttpOnly; SameSite=Lax`；含登出清 Cookie 的响应；三个旧名都带；请求 `/approvals`，303 跳 `/login?returnTo=…`
+- 验收 6、规矩 7 · 导出入口、怎么改头、别的格式值 · 改了 spec：照现有导出测试；只换值其余字节不动；`biz-audit/1`、`mortise-audit/2`、缺键三种都按格式错误拒
+- 验收 7、规矩 8 · 时间戳回执是旧名测试证书签的，新代码信任哪个根 · 改了 spec：夹具连同当时的审计公钥和时间戳根证书一起提交，证书里的旧名不换，校验用它们
+- 验收 8、规矩 4 · 报错怎么和「角色不对」区分、「什么都不建」在哪看、场景怎么造、`mortise_app` 跑迁移 · 改了 spec：报错文字以 `Pre-rename database or roles found` 开头；比对前后 `pg_class` 对象清单；测试管理员建场景，三种情形写明库里有什么、实例里剩哪个能登录的旧角色、用谁连；没有旧库时 `mortise_app` 连报角色不对
+- 验收 9 · 每步成功怎么判、新名在哪看 · 改了 spec：演示 verify 退出码 0；令牌 `aud`、库名；Casdoor 演示拿到的令牌范围和客户端。仍标（live）
+- 验收 10、规矩 9 · 纯函数入参出参、文本文件怎么判、`Status` 从哪读、附件范围、测它的测试是哪些、字面量删法 · 改了 spec：入参「路径 + 内容」、出参「路径加行号」；git 认作文本的文件；读页头 `Status:` 行，缺、draft、ready 都不放过；`docs/features/**` 下除 spec.md 外全放过；测试文件按 `tests/**/feishu-approval*`；字面量区分大小写逐字匹配、换成空格再搜；验收 10 加 `Status: ready` 和大写两组输入
+- 规矩 9 和验收 4 到 8 · `legacy-names.ts` 只写了一个常量名 · 改了 spec：列出五个导出名和形状
