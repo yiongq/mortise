@@ -1,0 +1,44 @@
+# deploy-tunnel · plan
+
+## 当前 / 需要你
+当前：spec 是 draft，6 张决策卡等你定；要动你账号的 5 个探针（evidence.md 的 P1 到 P5）还没跑。卡定完之后做挑刺评审和可测性试译，再请你批 ready。
+需要你：定 decisions.md 的 D1 到 D6（可以整批按推荐，D5 另写一行）；告诉主会话 P1、P4、P5 能不能跑（要动你的 Cloudflare 和飞书账号、真调时间戳服务）。
+
+## 步骤
+- [ ] 1. 卡定完后：挑刺评审、可测性试译，修进 spec，请 owner 批 ready
+- [ ] 2. 镜像和 CI：修 `Dockerfile`，CI 加 `image` job 并入 `ci-ok`（验收 1、2）；改了门禁文件，PR 等 owner 合
+- [ ] 3. 上线 compose、隧道配置模板、setup（验收 3、4、5、6、7）；新顶层文件加进 `package.json` 的 `format`、`format:check` 路径清单；登录域名的放行路径等探针 P3
+- [ ] 4. 备份和恢复（验收 8、9）
+- [ ] 5. 同一个 PR 里更新文档：运维手册第 6 节列的各节、`.env.example`、overview 的「运行在哪」一行
+- [ ] 6. 在 owner 的 Mac 上真跑：探针 P1 到 P5，验收 10 到 13、15（每次真调外部服务前问 owner）
+- [ ] 7. 跑 `pnpm check`、`pnpm test:pg` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审，带证据的问题按细则分类处置
+- [ ] 8. 准备走查：场景是验收 10 到 15；确认验收 1 到 9 都有自动测试守着；agent 先自己录制走通一遍
+- [ ] 9. owner 验收 → 改 Status
+
+## 交接
+2026-12-12：起草会话写完 spec、decisions、evidence，停在决策卡。没有代码改动。下一步等 owner 定卡，然后做第 1 步。
+
+## Open
+- 三份（deploy-tunnel、feishu-login、mcp-consent）的拆法和阶段归属等 D1 定；定了再改总参考的清单（现在按推荐写在阶段 1）。
+- 「以后再说」里两条到这时该处理：飞书回调要不要只收飞书出口 IP（那条写的时间是「回调地址上线到固定域名之前」）、`biz` 前缀改名（D5）。前者第 6 步上线前定：要么写 spec，要么请 owner 认可先不做。
+
+## 验收矩阵
+每行一条验收，说明这条验收最低要在哪一层测、由哪个门禁拦、被哪个突变盯着。门禁用 `.sdd/config.json` 里的通用名写。突变一列等评审登记后补编号，先写 `—`。层从下到上是：单元、集成、e2e、live。
+
+| 验收号 | 层 | 测试用例名 | 门禁命令 | 突变 |
+|---|---|---|---|---|
+| 1 | 集成 | deploy-tunnel 验收 1: 干净检出构建镜像（CI 的 image job） | ci | — |
+| 2 | 集成 | deploy-tunnel 验收 2: ci-ok 等 image job | test | — |
+| 3 | 单元 | deploy-tunnel 验收 3: 上线 compose 的端口和网络 | test | — |
+| 4 | 单元 | deploy-tunnel 验收 4: 隧道配置模板只转发两个主机名、兜底 404 | test | — |
+| 5 | 单元 | deploy-tunnel 验收 5: setup 的目录权限和不覆盖密钥 | test | — |
+| 6 | 单元 | deploy-tunnel 验收 6: 仓库里没有隧道凭证和真实域名 | test | — |
+| 7 | 单元 | deploy-tunnel 验收 7: 生成的服务配置用传入的域名 | test | — |
+| 8 | 集成 | deploy-tunnel 验收 8: 备份按天、留 14 天、失败日志 | test:pg | — |
+| 9 | 集成 | deploy-tunnel 验收 9: 从备份恢复到新库 | test:pg | — |
+| 10 | live | （live）外网访问两个域名 | 人工 | — |
+| 11 | live | （live）外网连不上数据库和管理后台 | 人工 | — |
+| 12 | live | （live）飞书回调走固定域名、睡醒恢复 | 人工 | — |
+| 13 | live | （live）线上时间戳服务盖章并离线校验 | 人工 | — |
+| 14 | live | （人工）照手册装机、升级、回滚 | 人工 | — |
+| 15 | live | （live）撤掉隧道 | 人工 | — |
