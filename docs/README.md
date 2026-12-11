@@ -4,21 +4,21 @@
 
 ## 规格一览
 
-- [00](architecture/00-baseline/spec.md) · implemented · 记下这个项目现在的样子，和已经被别处依赖的格式；不提新设计 · 需要你：定阶段 1 做什么。「以后再说」里挡上线的一条是权限配置 `rows` 条目写错键不报错，建议先做它（heavy）；写…
+- [00](architecture/00-baseline/spec.md) · implemented · 记下这个项目现在的样子，和已经被别处依赖的格式；不提新设计 · 需要你：无。
 - [approval-decision-channel](features/approval-decision-channel/spec.md) · implemented · 让 AI 手里的凭证批不了审批单。现在技能用的那套凭证（平台凭证加调用者本人的令牌），在调用者本人是审批人时，既能直接调审批决定接口，也能拿去登录审批页再点批… · 需要你：没有。
-- [connector-settings](features/connector-settings/spec.md) · implemented · 系统配置文件里每个系统现在只能写「用哪种连接器」和「权限表」。飞书连接器还要知道接哪个多维表格、哪几张表，没地方写。这次给每个系统加一项「设置」，文件加载时原… · 需要你：合并 PR（或说一声让 agent 把草稿转成正式）。
+- [connector-settings](features/connector-settings/spec.md) · implemented · 系统配置文件里每个系统现在只能写「用哪种连接器」和「权限表」。飞书连接器还要知道接哪个多维表格、哪几张表，没地方写。这次给每个系统加一项「设置」，文件加载时原… · 需要你：无。
 - [factory-demo-data](features/factory-demo-data/spec.md) · implemented · 给阶段 1 的两个技能（晨报；故障诊断并起草保养工单）造一份演示数据。数据按半导体封测厂（封装测试厂）的样子生成，不是真实数据，也不涉及前道晶圆厂。生成器按固… · 需要你：无。第 2 轮评审留的 4 条建议都按「不修」处置，记在 log.md；停机和保养之间还有几处对不上（如写「计划保养」…
-- [factory-demo-feishu-load](features/factory-demo-feishu-load/spec.md) · implemented · 写一个能重跑的装载脚本，把 `demo-data/factory/` 的 9 张表装进你新建的飞书多维表格「Mortise 演示封测厂」，让晨报和保养工单两个… · 需要你：(1) 决定合并 PR yiongq/mortise#21；(2) 想清掉「Table」（5 行空行）和 `zz_pr…
-- [feishu-approval](features/feishu-approval/spec.md) · implemented · AI 发起一笔要审批的写操作时，这张单同时出现在审批人飞书「审批」应用的待办里，审批人还会收到审批机器人的消息卡片；在待办或卡片上按「同意」「拒绝」就批完，M… · 需要你：决定合并 PR yiongq/mortise#18。
-- [feishu-connector](features/feishu-connector/spec.md) · implemented · 加第一个真连企业系统的连接器，接飞书多维表格。在系统配置文件里写明接哪几张表、每张表有哪些列，Mortise 就为每张表生成一个「查这张表」的工具；标了可写的… · 需要你：合并 PR（或说一声让 agent 把草稿转成正式）。Open 里有两条等你定。飞书测试表里的测试行要你手删（evid…
+- [factory-demo-feishu-load](features/factory-demo-feishu-load/spec.md) · implemented · 写一个能重跑的装载脚本，把 `demo-data/factory/` 的 9 张表装进你新建的飞书多维表格「Mortise 演示封测厂」，让晨报和保养工单两个… · 需要你：想清掉「Table」（5 行空行）和 `zz_probe`（0 行）的话在飞书里手删，留着不碍事。
+- [feishu-approval](features/feishu-approval/spec.md) · implemented · AI 发起一笔要审批的写操作时，这张单同时出现在审批人飞书「审批」应用的待办里，审批人还会收到审批机器人的消息卡片；在待办或卡片上按「同意」「拒绝」就批完，M… · 需要你：无。
+- [feishu-connector](features/feishu-connector/spec.md) · implemented · 加第一个真连企业系统的连接器，接飞书多维表格。在系统配置文件里写明接哪几张表、每张表有哪些列，Mortise 就为每张表生成一个「查这张表」的工具；标了可写的… · 需要你：Open 里有两条等你定。飞书测试表里的测试行要你手删（evidence.md P3、P5 列了哪几行，加上走查写的记…
 - [fix-rbac-rows](features/fix-rbac-rows/spec.md) · implemented · 权限配置里的 `rows` 是行过滤规则，规定一个角色只能碰哪些行。现在一条规则里多写或写错的键不报错，被悄悄丢掉，剩下的部分照常生效。比如想写「金额小于 1… · 需要你：这份没有要你做的了。评审报的那条碰安全的既有问题（刻意构造的隐藏键能让角色失去行过滤）记在总参考「以后再说」，要不要提…
 - [fix-replay-delivery-status](features/fix-replay-delivery-status/spec.md) · implemented · 修一个 bug。一笔写入执行完以后，往企业系统的投递如果当场没成，会留给后台进程接着投。现在用同一个防重值再调一次，看到的投递状态永远停在「排队中」，哪怕后台… · 需要你：无。
 - [maintenance-workorder](features/maintenance-workorder/spec.md) · implemented · 做阶段 1 的第二个技能「故障诊断并起草保养工单」。设备停了，用户跟 AI 说哪台、什么症状，AI 经 Mortise 读这台设备和同型号设备的维修历史、停机… · 需要你：没有。
 - [morning-brief](features/morning-brief/spec.md) · ready · 做第一个技能「晨报」，同时定下仓库里放技能包的格式（保养工单那份照着用）。工厂主管说「出一下昨天的晨报」，AI 经 Mortise 按他本人的权限读产线数据，… · 需要你：—
-- [restore-hooks-ci](features/restore-hooks-ci/spec.md) · implemented · 把搬迁时拿掉的两道自动检查补回来。一道在提交时跑（钩子）：格式、lint、类型检查、spec-check、提交信息格式，几秒钟。一道在 GitHub 上跑（C… · 需要你：合 PR yiongq/mortise#2（改了门禁文件，不开自动合并）；临时分支 `tmp-ci-red-check…
+- [restore-hooks-ci](features/restore-hooks-ci/spec.md) · implemented · 把搬迁时拿掉的两道自动检查补回来。一道在提交时跑（钩子）：格式、lint、类型检查、spec-check、提交信息格式，几秒钟。一道在 GitHub 上跑（C… · 需要你：本地临时分支 `tmp-ci-red-check` 删不删由你定。
 - [skill-output-alignment](features/skill-output-alignment/spec.md) · ready · 把晨报和保养工单两个技能的产出改成上游 Claude for Manufacturing 的样子。晨报不再让模型手写一份 Markdown，改成由技能自带的脚… · 需要你：—
-- [systems-config](features/systems-config/spec.md) · implemented · 现在服务接哪些系统、每个系统的权限怎么配，是写死在 `packages/server/src/systems.ts` 里的，只有一个演示系统，想接新系统或改一… · 需要你：无。两件没验证的事你知道一下：走查的第一个场景（起真的服务和数据库，文件里写的系统被接上）agent 没走通，本机 D…
-- [write-entry](features/write-entry/spec.md) · implemented · 补上技能经 MCP 做写操作时缺的三处。不加通用的「提交写入」工具，每张表各自的写工具照旧。 · 需要你：决定合并 PR yiongq/mortise#10。
+- [systems-config](features/systems-config/spec.md) · implemented · 现在服务接哪些系统、每个系统的权限怎么配，是写死在 `packages/server/src/systems.ts` 里的，只有一个演示系统，想接新系统或改一… · 需要你：无。一件没验证的事你知道一下：走查的第一个场景（起真的服务和数据库，文件里写的系统被接上）agent 没走通，本机 D…
+- [write-entry](features/write-entry/spec.md) · implemented · 补上技能经 MCP 做写操作时缺的三处。不加通用的「提交写入」工具，每张表各自的写工具照旧。 · 需要你：无。
 
 ## 被改过的节
 

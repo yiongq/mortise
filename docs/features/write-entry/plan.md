@@ -1,8 +1,8 @@
 # write-entry · plan
 
 ## 当前 / 需要你
-当前：做完了。owner 2026-12-06 验收，Status 改成 implemented。PR yiongq/mortise#10 开着，没合。
-需要你：决定合并 PR yiongq/mortise#10。
+当前：做完了。owner 2026-12-06 验收，Status 改成 implemented。yiongq/mortise#10 已合进 `main`。
+需要你：无。
 
 ## 步骤
 - [x] 1. owner 回决策卡；跑探针 P1（evidence.md），结果填进 evidence.md，照「结果是 X 就改什么」改 spec（P2 挪到步骤 3 之后）

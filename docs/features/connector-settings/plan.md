@@ -1,8 +1,8 @@
 # connector-settings · plan
 
 ## 当前 / 需要你
-当前：全部做完。owner 2026-12-05 验收并批了 implemented。代码在分支 `feishu-connector`、草稿 PR yiongq/mortise#6 上，CI 四项（含 `pg`）全绿，还没合入 `main`。
-需要你：合并 PR（或说一声让 agent 把草稿转成正式）。
+当前：全部做完。owner 2026-12-05 验收并批了 implemented。代码已随 yiongq/mortise#6 合进 `main`。
+需要你：无。
 
 ## 步骤
 - [x] 1. 文件格式和形状检查：条目认识 `settings`，不是对象按 `invalid_shape` 报。先写验收 1、5 的测试（`tests/server/connector-settings.test.ts`，用例名带「connector-settings 验收 N」），看它红再写实现
