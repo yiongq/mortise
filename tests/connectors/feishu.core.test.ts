@@ -1,8 +1,8 @@
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { createFeishuConnector } from "../../packages/connectors/src/feishu.js";
 import { createGovernance } from "../../packages/core/src/governance.js";
 import { loadRbacConfig } from "../../packages/core/src/rbac.js";
-import type { Principal, ToolResult } from "../../packages/core/src/types.js";
+import type { ApprovalSync, Principal, ToolResult } from "../../packages/core/src/types.js";
 import { createTestDatabase } from "../../packages/core/test/pglite.js";
 import { createRuntimeSystems, loadSystemsConfig } from "../../packages/server/src/systems.js";
 import { now, signer } from "../core/approvals-fixture.js";
@@ -209,6 +209,92 @@ describe("feishu-connector 验收 18: 审批通过才写", () => {
     expect((await app.decide(reviewer, id, "denied")).kind).toBe("decided");
     const result = await app.invoke(connector, requester, order("更换吸嘴", "k-deny"));
     expect(result).toMatchObject({ kind: "refusal", reason: "approval_denied" });
+    expect(feishu.requests).toHaveLength(0);
+  });
+});
+
+describe("write-row-check 验收 6 到 8: 飞书新建在审批前比行规则", () => {
+  function governedWithSync(approval: boolean) {
+    const feishu = createFakeFeishu();
+    feishu.onApi(() => createOk("recXYZ", "L1"));
+    const connector = createFeishuConnector({
+      settings,
+      env: { FEISHU_APP_SECRET: SECRET },
+      fetch: feishu.fetch,
+    });
+    const sync = {
+      onPending: vi.fn<ApprovalSync["onPending"]>(() => []),
+      onDecided: vi.fn<ApprovalSync["onDecided"]>(() => []),
+    };
+    const roles = {
+      requester: {
+        tools: ["feishu_work_orders_create"],
+        rows: [{ field: "asset_id", equals: "BG-01" }],
+        ...(approval ? { approval: ["feishu_work_orders_create"] } : {}),
+      },
+      reviewer: { tools: [], approver: true },
+    };
+    const app = createGovernance({
+      pool: db.pool,
+      systems: [{ connector, rbac: loadRbacConfig({ roles }) }],
+      signer,
+      approvalBaseUrl: "/approvals",
+      approvalTtlMs: 60_000,
+      approvalSync: sync,
+      now: () => now,
+    });
+    return { feishu, connector, app, sync };
+  }
+  const requester = who("u1", "requester");
+  const reviewer = who("boss", "reviewer");
+  const order = (args: Record<string, unknown>, key: string) => ({
+    tool: "feishu_work_orders_create",
+    args,
+    idempotencyKey: key,
+    traceId: "trace-wrc",
+  });
+
+  test("write-row-check 验收 6: 飞书越权新建第一次就拒且不建审批单", async () => {
+    const { feishu, connector, app, sync } = governedWithSync(true);
+    const before = (await app.listPending(reviewer)).length;
+    const result = await app.invoke(
+      connector,
+      requester,
+      order({ asset_id: "DA-02", summary: "更换劈刀" }, "wrc-6"),
+    );
+    expect(result).toEqual({ kind: "refusal", reason: "row_denied", rule: "asset_id==BG-01" });
+    expect(await app.listPending(reviewer)).toHaveLength(before);
+    expect(sync.onPending).not.toHaveBeenCalled();
+    expect(feishu.requests).toHaveLength(0);
+  });
+
+  test("write-row-check 验收 7: 飞书本人范围新建照常审批写入", async () => {
+    const { feishu, connector, app } = governedWithSync(true);
+    const args = { asset_id: "BG-01", summary: "更换劈刀" };
+    const first = await app.invoke(connector, requester, order(args, "wrc-7"));
+    expect(first.kind).toBe("pending");
+    if (first.kind !== "pending") throw new Error("expected pending");
+    expect((await app.decide(reviewer, first.approvalId, "approved")).kind).toBe("decided");
+    const result = await app.invoke(connector, requester, order(args, "wrc-7"));
+    expect(result).toMatchObject({ kind: "ok" });
+    if (result.kind !== "ok") throw new Error("expected ok");
+    expect(result.data).toEqual({ asset_id: "BG-01", summary: "更换劈刀", due: null });
+    expect(creates(feishu)).toHaveLength(1);
+    expect(JSON.parse(creates(feishu)[0]!.body)).toEqual({
+      fields: { 设备编号: "BG-01", 工单内容: "更换劈刀" },
+    });
+  });
+
+  test("write-row-check 验收 8: 飞书输入不合法时报输入错不报越权", async () => {
+    const { feishu, connector, app } = governedWithSync(false);
+    const bad = [
+      { asset_id: "DA-02" },
+      { asset_id: "DA-02", summary: "更换劈刀", due: "2026-13-45T00:00:00.000Z" },
+    ];
+    for (const [i, args] of bad.entries()) {
+      const result = await app.invoke(connector, requester, order(args, `wrc-8-${i}`));
+      expect(result.kind).toBe("error");
+    }
     expect(feishu.requests).toHaveLength(0);
   });
 });

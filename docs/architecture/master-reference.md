@@ -69,7 +69,9 @@
 
 - `Dockerfile` 里 COPY 的 `adapters/` 仓库里没有（`LICENSE`、`NOTICE` 2026-12-04 已补），镜像应该构建不出来（没实际构建过） · agent · 要跑演示 compose 之前 · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「先记进以后再说」
 - 对外的名字还带原仓库的 `biz` 前缀（令牌头 `biz-actor+jwt`、三个 Cookie 名、导出格式 `biz-audit/1`、数据库模式和四个角色名），要不要改名 · owner 定，agent 做 · 第一次对外发布之前，之后改就是破坏性变更 · 00-baseline log.md 同一节；owner 2026-12-04「先记进以后再说」
-- 连接器没给前像时（`packages/core/src/guard.ts` → `checkPreimage` 收到 undefined），写操作不做行归属预检、直接执行，`rows` 只过滤返回结果；00 没写明这一点，要不要收紧或至少写进文档 · agent · 第一个真实系统的写连接器接入之前 · fix-rbac-rows log.md「挑刺评审 · 2026-12-04 · 审过 05e651e」的既有问题
+- 连接器没给前像时写操作的行检查：已写成 spec，见 [write-row-check](../features/write-row-check/spec.md)（写结果是列表也整笔拒绝；飞书新建在审批前就比行规则）
+- 有前像的更新工具核过前像后不再查改后的结果，能把调用者本人的行改到行规则之外 · agent · 做第一个更新工具时，写它的 spec 时一并处理 · write-row-check spec「代价和已知限制」、log.md「挑刺评审 · 2026-12-11 · 审过 205a38e2」的既有问题
+- 调用者能故意让飞书新建的前像返回 undefined（越权的 `asset_id` 配一个格式对、内容不对的日期），注定失败的单仍会送到审批人那里，写不进飞书 · owner 定，agent 做 · 审批人被这类单打扰成问题时 · write-row-check log.md「评审 · 2026-12-11 · 审过 665f4869」安全视角的建议
 - 权限配置里角色名正好叫 `__proto__`（从 JSON 读进来）时，这个角色被校验库悄悄跳过，它下面的内容不校验；后果是这个角色不存在、请求按未知角色拒绝，只少给不多给。要不要改成加载时报错 · agent · 下一次改 `packages/core/src/rbac.ts` 的校验时 · fix-rbac-rows log.md「评审 · 2026-12-04 · 审过 21de5b3」的既有问题
 - 角色上把 `rows` 这个键本身拼错、而错键是代码里刻意构造的不可枚举键或 Symbol 键时，权限配置能加载，这个角色的行过滤变成空；从配置文件读出来的对象不会是这种。要不要在加载时把这类键也查出来 · owner 定，agent 做 · 接第一个不是本仓库写的配置来源之前 · fix-rbac-rows log.md「评审 · 2026-12-04 · 审过 21de5b3」的既有问题
 - 公开入口的守卫测试只比导出的「名字 + 声明处数」，把纯数据接口（如 `Principal`）换成 `declare class` 查不出；修法是在 `tests/repo/baseline-guards.test.ts` → `exportsOf` 里把符号种类也一起比，或换成 API Extractor 的接口报告 · agent · 下一次改 `packages/core/src/index.ts` 或 `types.ts` 的导出之前 · 00-baseline log.md「评审 · 2026-12-04 · 审过 b40ce3f」；owner 2026-12-04「升级完后 00 按新规则收口」
