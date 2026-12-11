@@ -19,7 +19,7 @@
 - [skill-output-alignment](features/skill-output-alignment/spec.md) · ready · 把晨报和保养工单两个技能的产出改成上游 Claude for Manufacturing 的样子。晨报不再让模型手写一份 Markdown，改成由技能自带的脚… · 需要你：—
 - [systems-config](features/systems-config/spec.md) · implemented · 现在服务接哪些系统、每个系统的权限怎么配，是写死在 `packages/server/src/systems.ts` 里的，只有一个演示系统，想接新系统或改一… · 需要你：无。一件没验证的事你知道一下：走查的第一个场景（起真的服务和数据库，文件里写的系统被接上）agent 没走通，本机 D…
 - [write-entry](features/write-entry/spec.md) · implemented · 补上技能经 MCP 做写操作时缺的三处。不加通用的「提交写入」工具，每张表各自的写工具照旧。 · 需要你：无。
-- [write-row-check](features/write-row-check/spec.md) · implemented · 权限配置里的行规则（`rows`）规定一个角色只能碰哪些行。写操作现在有两处没守好，这次补上。第一处：连接器没提供「写之前的那一行」（前像）时，核心拿写完返回… · 需要你：收尾评审有一条交 owner：走查时两个场景共用了一句「write-row-check 改 implemented」，…
+- [write-row-check](features/write-row-check/spec.md) · implemented · 权限配置里的行规则（`rows`）规定一个角色只能碰哪些行。写操作现在有两处没守好，这次补上。第一处：连接器没提供「写之前的那一行」（前像）时，核心拿写完返回… · 需要你：无。
 
 ## 被改过的节
 

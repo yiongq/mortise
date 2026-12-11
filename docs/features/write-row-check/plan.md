@@ -2,7 +2,7 @@
 
 ## 当前 / 需要你
 当前：已完成。owner 2026-12-11 走查验收通过，Status 改为 implemented（log.md「验收 · 2026-12-11」）。
-需要你：收尾评审有一条交 owner：走查时两个场景共用了一句「write-row-check 改 implemented」，规矩要按场景说对或不对。请 owner 回一句，比如「场景 1 对，场景 2 对」。
+需要你：无。
 
 ## 步骤
 - [x] 1. 核实前提，跑探针 P1 到 P5（evidence.md）
@@ -19,7 +19,7 @@
 - [x] 7. owner 验收 → 改 Status
 
 ## 交接
-2026-12-11：做完了。PR yiongq/mortise#36：实现、两轮评审（第 2 轮通过）、走查记录（da96199f），owner 原话「write-row-check 改 implemented」，Status 已改。跟进事项都在总参考「以后再说」。半成品：无。下一步：无。
+2026-12-11：做完了。PR yiongq/mortise#36：实现、两轮评审（第 2 轮通过）、走查记录（da96199f）、改 Status（9d4bff6a）、收尾评审（d8d054e6，交 owner 的一条 owner 已按场景回「场景 1 对，场景 2 对」）。跟进事项都在总参考「以后再说」。半成品：无。下一步：无。
 
 ## Open
 （无）
