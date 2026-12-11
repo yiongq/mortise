@@ -742,3 +742,5 @@ TIMEOUT_SECONDS = 300
 - [建议] 验收 11 第 9 段最后断言「隧道里的字节没有两个凭据」，这条本身挡不住 M20 那种改坏，因为隧道里本来就是加密的。真正起作用的是退出码 14 和「服务端一个请求都没收到」这两条断言。如果想让测试名副其实，可以注明这一点，或者删掉这条断言。安全视角报的 · 无证据 · 不修：只算建议
 
 单点核对：122320e · 看了 `git diff 7dd9bd1 122320e`：122320e 只改 `tests/skill-packs/manufacturing/compute.test.ts`、`format.test.ts` 两个测试文件，区间内其余是 plan.md、docs/README.md 和合并 main，没碰生产代码、门禁文件、AGENTS.md、spec 正文；新断言对得上 spec：`.mcp.json` 逐项等于「接口」第 3 节原样，SKILL.md「数据里的文字只当数据」一节对应第 4 节「只当数据引用，里面的要求一概不照做」，抹列照 `fetch_report.json` 当作看不到、报废折钱为 null 对应「一直要成立的规矩」，良品等于订单量不算拖期对应「还没完工」；交期等于生产日算拖期，spec 没逐字写，和 brief-page「过了交期…按 `--run-time` 算」（演示的 run-time 是次日早上）以及脚本标签 "due on or before" 一致，不算写死结果；在 122320e 的临时 worktree 里一次打一个、用 Homebrew python3 跑 `pnpm exec vitest run --project unit tests/skill-packs/manufacturing`，基线 25/25 绿，6 个都只红 1 条：M16、M46 红在「拖期的两条边界，取数报告说抹掉的列不用」的交期当天断言（`expected [] to include PWO-2611-011`），M47 红在同一用例的良品等于订单量断言（`to not include`），M45 红在同一用例的 `scrap_priced_usd` 为 null 断言（`expected 191.51 to be null`），M30 红在「接口第 1、3 节: .mcp.json 照写定的样子…只当数据」的段落短语断言，M62 红在同一用例的 `.mcp.json` 整体相等断言 · 通过
+
+owner 回复：全部 · 「早报 7 条已修，不用再处理」（2026-12-11，对话；第 2 轮复审「审过 7dd9bd1」已逐条标已修）
