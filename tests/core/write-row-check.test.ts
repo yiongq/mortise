@@ -118,6 +118,17 @@ test("write-row-check 验收 1: 复现 没前像的写返回列表时必须整�
   await expectRolledBackDenial(setup("wrc-1", [{ owner: "someone-else" }]), "k1");
 });
 
+test("write-row-check 验收 1: 前像返回 undefined 也算没核过，列表和比不上的对象都整笔拒绝", async () => {
+  await expectRolledBackDenial(
+    setup("wrc-1u-list", [{ owner: "someone-else" }], { preimage: undefined }),
+    "k1u-list",
+  );
+  await expectRolledBackDenial(
+    setup("wrc-1u-object", { owner: "someone-else" }, { preimage: undefined }),
+    "k1u-object",
+  );
+});
+
 test("write-row-check 验收 2: 没前像的写返回全匹配列表或空列表也拒绝", async () => {
   await expectRolledBackDenial(setup("wrc-2a", [{ owner: ME }]), "k2a");
   await expectRolledBackDenial(setup("wrc-2b", []), "k2b");
@@ -130,10 +141,10 @@ test("write-row-check 验收 3: 没前像的写返回不匹配的对象或 null 
 
 test("write-row-check 验收 4: 没前像的写返回匹配的对象照常提交", async () => {
   const s = setup("wrc-4", { owner: ME, value: "v" });
-  expect(await s.invoke("write", "k4")).toMatchObject({
-    kind: "ok",
-    data: { owner: ME, value: "v" },
-  });
+  const result = await s.invoke("write", "k4");
+  expect(result).toMatchObject({ kind: "ok" });
+  if (result.kind !== "ok") throw new Error("expected ok");
+  expect(result.data).toEqual({ owner: ME, value: "v" });
   expect(await s.state()).toMatchObject({ business: 1, outbox: 1 });
 });
 

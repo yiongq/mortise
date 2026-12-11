@@ -276,10 +276,9 @@ describe("write-row-check 验收 6 到 8: 飞书新建在审批前比行规则",
     if (first.kind !== "pending") throw new Error("expected pending");
     expect((await app.decide(reviewer, first.approvalId, "approved")).kind).toBe("decided");
     const result = await app.invoke(connector, requester, order(args, "wrc-7"));
-    expect(result).toMatchObject({
-      kind: "ok",
-      data: { asset_id: "BG-01", summary: "更换劈刀", due: null },
-    });
+    expect(result).toMatchObject({ kind: "ok" });
+    if (result.kind !== "ok") throw new Error("expected ok");
+    expect(result.data).toEqual({ asset_id: "BG-01", summary: "更换劈刀", due: null });
     expect(creates(feishu)).toHaveLength(1);
     expect(JSON.parse(creates(feishu)[0]!.body)).toEqual({
       fields: { 设备编号: "BG-01", 工单内容: "更换劈刀" },
