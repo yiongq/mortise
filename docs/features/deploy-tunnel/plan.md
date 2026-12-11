@@ -1,8 +1,8 @@
 # deploy-tunnel · plan
 
 ## 当前 / 需要你
-当前：6 张卡已定（2026-12-12）；挑刺评审和可测性试译做完、处置完，记在 log.md。开工要等 drop-biz-prefix（分支 `claude/biz-rename-87545d`，`docs/features/drop-biz-prefix/`）先合进 `main`。
-需要你：批 ready（说一句「deploy-tunnel 改 ready」）；告诉主会话 P1、P4、P5 能不能跑（要动你的 Cloudflare 和飞书账号、真调时间戳服务）。
+当前：spec 已批 ready（2026-12-12）。6 张卡已定（2026-12-12）；挑刺评审和可测性试译做完、处置完，记在 log.md。开工要等 drop-biz-prefix（分支 `claude/biz-rename-87545d`，`docs/features/drop-biz-prefix/`）先合进 `main`。
+需要你：告诉主会话 P1、P4、P5 能不能跑（要动你的 Cloudflare 和飞书账号、真调时间戳服务）。
 
 ## 步骤
 - [x] 1. 卡定完后：挑刺评审、可测性试译，修进 spec
@@ -17,7 +17,7 @@
 - [ ] 9. owner 验收 → 改 Status
 
 ## 交接
-2026-12-12：owner 定了 6 张卡；起草会话按结果改了 spec，做完挑刺评审和可测性试译。没有代码改动。下一步等 owner 批 ready，再等改名 spec 合进 `main`。
+2026-12-12：owner 批了 ready（「deploy-tunnel 改 ready」），spec PR 推上去等合。没有代码改动。下一步：spec PR 和 drop-biz-prefix 都合进 main 后，从 main 起实现分支，做 plan 里下一个没勾的步骤。
 
 ## Open
 - 第 3 步的登录域名规则和第 6 步的验收 4、11 要等 feishu-login 的登录配置落地，两份交替做，先后写在 D1 里。

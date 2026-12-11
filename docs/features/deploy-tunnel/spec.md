@@ -1,6 +1,7 @@
 # deploy-tunnel（本机部署和固定隧道）
 
-Status: draft
+Status: ready
+Approved: ready · 2026-12-12 · 「deploy-tunnel 改 ready」 · 对话（owner 在主会话对话里说，由主会话转达）
 Tier: heavy — 把服务对外暴露，碰隧道凭证、Casdoor 管理员密码和含个人信息的数据库备份
 Phase: 1
 

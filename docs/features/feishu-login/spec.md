@@ -1,6 +1,7 @@
 # feishu-login（用飞书登录）
 
-Status: draft
+Status: ready
+Approved: ready · 2026-12-12 · 「feishu-login 改 ready」 · 对话（owner 在主会话对话里说，由主会话转达）
 Tier: heavy — 改谁能登录、审批页认什么当「人在场」，把飞书应用密钥和员工个人信息放进 Casdoor
 Phase: 1
 Changes: approval-decision-channel §3. 公司账号登录要输过密码（增补）
