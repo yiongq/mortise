@@ -7,13 +7,17 @@
 - [00](architecture/00-baseline/spec.md) · implemented · 记下这个项目现在的样子，和已经被别处依赖的格式；不提新设计 · 需要你：无。
 - [approval-decision-channel](features/approval-decision-channel/spec.md) · implemented · 让 AI 手里的凭证批不了审批单。现在技能用的那套凭证（平台凭证加调用者本人的令牌），在调用者本人是审批人时，既能直接调审批决定接口，也能拿去登录审批页再点批… · 需要你：没有。
 - [connector-settings](features/connector-settings/spec.md) · implemented · 系统配置文件里每个系统现在只能写「用哪种连接器」和「权限表」。飞书连接器还要知道接哪个多维表格、哪几张表，没地方写。这次给每个系统加一项「设置」，文件加载时原… · 需要你：无。
+- [deploy-tunnel](features/deploy-tunnel/spec.md) · ready · 让 Mortise 在你的 Mac 上用 docker compose 常驻，经 Cloudflare 固定隧道用两个固定子域名对外：服务域名给技能包、审批网… · 需要你：告诉主会话 P1、P4、P5 能不能跑（要动你的 Cloudflare 和飞书账号、真调时间戳服务）。
+- [drop-biz-prefix](features/drop-biz-prefix/spec.md) · ready · Mortise 的底座是从作者早期的项目 biz-agent-kit 演进来的，很多对外的名字还带着 `biz`：数据库模式和表、数据库角色、调用者令牌头、三… · 需要你：定 Open 里守卫多放过 `drop-biz-prefix` 这一条；跑 `test:oauth`、`test:br…
 - [factory-demo-data](features/factory-demo-data/spec.md) · implemented · 给阶段 1 的两个技能（晨报；故障诊断并起草保养工单）造一份演示数据。数据按半导体封测厂（封装测试厂）的样子生成，不是真实数据，也不涉及前道晶圆厂。生成器按固… · 需要你：无。第 2 轮评审留的 4 条建议都按「不修」处置，记在 log.md；停机和保养之间还有几处对不上（如写「计划保养」…
 - [factory-demo-feishu-load](features/factory-demo-feishu-load/spec.md) · implemented · 写一个能重跑的装载脚本，把 `demo-data/factory/` 的 9 张表装进你新建的飞书多维表格「Mortise 演示封测厂」，让晨报和保养工单两个… · 需要你：想清掉「Table」（5 行空行）和 `zz_probe`（0 行）的话在飞书里手删，留着不碍事。
 - [feishu-approval](features/feishu-approval/spec.md) · implemented · AI 发起一笔要审批的写操作时，这张单同时出现在审批人飞书「审批」应用的待办里，审批人还会收到审批机器人的消息卡片；在待办或卡片上按「同意」「拒绝」就批完，M… · 需要你：无。
 - [feishu-connector](features/feishu-connector/spec.md) · implemented · 加第一个真连企业系统的连接器，接飞书多维表格。在系统配置文件里写明接哪几张表、每张表有哪些列，Mortise 就为每张表生成一个「查这张表」的工具；标了可写的… · 需要你：Open 里有两条等你定。飞书测试表里的测试行要你手删（evidence.md P3、P5 列了哪几行，加上走查写的记…
+- [feishu-login](features/feishu-login/spec.md) · ready · 把公司账号登录改成「用飞书登录」，登录页做成干净的一个主按钮；技能接入（mcp-consent）和审批页都走这个登录。登录用一个只管登录的飞书自建应用。Mor… · 需要你：告诉主会话 P1、P2、P3、P5 能不能跑（要在飞书后台新建登录专用应用、加重定向地址、开权限、发版）。
 - [fix-rbac-rows](features/fix-rbac-rows/spec.md) · implemented · 权限配置里的 `rows` 是行过滤规则，规定一个角色只能碰哪些行。现在一条规则里多写或写错的键不报错，被悄悄丢掉，剩下的部分照常生效。比如想写「金额小于 1… · 需要你：这份没有要你做的了。评审报的那条碰安全的既有问题（刻意构造的隐藏键能让角色失去行过滤）记在总参考「以后再说」，要不要提…
 - [fix-replay-delivery-status](features/fix-replay-delivery-status/spec.md) · implemented · 修一个 bug。一笔写入执行完以后，往企业系统的投递如果当场没成，会留给后台进程接着投。现在用同一个防重值再调一次，看到的投递状态永远停在「排队中」，哪怕后台… · 需要你：无。
 - [maintenance-workorder](features/maintenance-workorder/spec.md) · implemented · 做阶段 1 的第二个技能「故障诊断并起草保养工单」。设备停了，用户跟 AI 说哪台、什么症状，AI 经 Mortise 读这台设备和同型号设备的维修历史、停机… · 需要你：没有。
+- [mcp-consent](features/mcp-consent/spec.md) · ready · 让任何 MCP 客户端（Claude Code、Codex、Cursor…）只填一个地址就能用员工本人的身份接 Mortise：第一次连时跳浏览器用飞书登录，… · 需要你：P2 到时要用你装的客户端。
 - [morning-brief](features/morning-brief/spec.md) · ready · 做第一个技能「晨报」，同时定下仓库里放技能包的格式（保养工单那份照着用）。工厂主管说「出一下昨天的晨报」，AI 经 Mortise 按他本人的权限读产线数据，… · 需要你：—
 - [restore-hooks-ci](features/restore-hooks-ci/spec.md) · implemented · 把搬迁时拿掉的两道自动检查补回来。一道在提交时跑（钩子）：格式、lint、类型检查、spec-check、提交信息格式，几秒钟。一道在 GitHub 上跑（C… · 需要你：本地临时分支 `tmp-ci-red-check` 删不删由你定。
 - [skill-output-alignment](features/skill-output-alignment/spec.md) · ready · 把晨报和保养工单两个技能的产出改成上游 Claude for Manufacturing 的样子。晨报不再让模型手写一份 Markdown，改成由技能自带的脚… · 需要你：—
@@ -23,7 +27,7 @@
 
 ## 被改过的节
 
-- 00 §接口 ← fix-rbac-rows ← write-entry ← approval-decision-channel ← fix-replay-delivery-status ← write-row-check
+- 00 §接口 ← fix-rbac-rows ← write-entry ← approval-decision-channel ← fix-replay-delivery-status ← write-row-check ← drop-biz-prefix
   实现位置：packages/core/src/index.ts → 整个文件
   实现位置：packages/core/src/types.ts → ToolResult`、`Principal`、`ToolSpec`、`ToolCall`、`Tx`、`Connector`、`OutboxDelivery`、`DeliveryOutcome`、`Governance
   实现位置：packages/core/src/governance.ts → createGovernance
@@ -51,6 +55,14 @@
   实现位置：packages/connectors/src/index.ts → 整个文件（只导出 `createRfc3161Authority`）
   实现位置：packages/connectors/src/tsa.ts → createRfc3161Authority
   实现位置：packages/connectors/src/demo.ts → createDemoConnector
+- 00 §6. HTTP 接口 ← mcp-consent
+  实现位置：packages/server/src/http.ts → createHttpApp
+  实现位置：packages/server/src/openapi.ts → buildOpenApi
+  实现位置：packages/server/src/tool-results.ts → safeToolResult
+- 00 §9. OAuth 令牌 ← mcp-consent
+  实现位置：packages/server/src/token.ts → verifyOAuthAccessToken`、`verifyOAuthIdToken
+- 00 §10. 服务的配置文件 ← mcp-consent
+  实现位置：packages/server/src/config.ts → RequestConfig`、`IntegrationConfig`、`IssuerConfig`、`OAuthResourceConfig`、`OAuthOrganization`、`OAuthRoleMapping`、`parseRequestConfig
 - 00 §11. 环境变量和后台进程的配置 ← systems-config
   实现位置：packages/server/src/runtime-config.ts → parseServeRuntimeConfig`、`WorkerRuntimeConfig`、`loadAuditSigner
 - 00 §14. 命令行 ← systems-config
@@ -58,6 +70,9 @@
   实现位置：packages/connectors/src/index.ts → 整个文件（只导出 `createRfc3161Authority`）
   实现位置：packages/connectors/src/tsa.ts → createRfc3161Authority
   实现位置：packages/connectors/src/demo.ts → createDemoConnector
+- approval-decision-channel §3. 公司账号登录要输过密码 ← feishu-login
+  实现位置：packages/server/src/web-oidc.ts → createWebOidc
+  实现位置：packages/server/src/token.ts → verifyOAuthIdToken
 - feishu-connector §5. 写怎么执行 ← write-row-check
 - feishu-connector §一直要成立的规矩 ← write-row-check
 - maintenance-workorder §2. 配置样例 ← approval-decision-channel
@@ -66,6 +81,8 @@
 - maintenance-workorder §4. 回复的格式 ← skill-output-alignment
 - maintenance-workorder §一直要成立的规矩 ← skill-output-alignment
 - maintenance-workorder §验收标准 ← skill-output-alignment
+- morning-brief §2. 取数脚本 ← mcp-consent
+- morning-brief §3. `.mcp.json` ← mcp-consent
 - morning-brief §1. 技能包格式 ← skill-output-alignment
 - morning-brief §4. 晨报技能 ← skill-output-alignment
 - morning-brief §验收标准 ← skill-output-alignment
