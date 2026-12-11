@@ -17,7 +17,7 @@ Phase: 1
 不做：
 - 不租任何服务器，不用任何付费服务；不做多租户、监控告警、高可用。
 - 登录方式（用飞书登录、登录页的样子）在 feishu-login 那份；任意 MCP 客户端接入和授权确认页在 mcp-consent 那份。这份只把现有的公司账号登录照原样搬上固定域名。
-- 不改对外名字里的 `biz` 前缀：你定了上线前先改名，在 drop-biz-prefix 那份做。这份等它合进 `main` 之后再实现；数据库模式、角色、Cookie 等名字都按它「1. 新旧名字对照表」用 `mortise` 一族。
+- 不改对外名字里的 `biz` 前缀：你定了上线前先改名，在 drop-biz-prefix 那份做。这份等它的实现合进 `main` 之后再实现（它的 spec 已 ready、已合进 `main`）；数据库模式、角色、Cookie 等名字都按它「1. 新旧名字对照表」用 `mortise` 一族。
 代价和已知限制：
 - Mac 关机、睡眠、断网时服务就停：技能调用失败，飞书里点同意会失败，待批的单可能等到过期。你已接受。
 - Cloudflare 在它的边缘解开 HTTPS，看得到经过隧道的全部内容，包括登录令牌和业务数据。这一层信 Cloudflare，记为已知限制。
@@ -115,7 +115,7 @@ ingress:
 - 提交钩子加一步：读 `${DEPLOY_DIR}/hosts`（默认 `~/.mortise/deploy/hosts`），暂存区里出现其中的域名就拦下、退出码非 0（没有这个文件就跳过）。改了 `lefthook.yml`，PR 等 owner 合。
 
 ### 7. 迁移和回退
-- 先后：依赖 drop-biz-prefix（分支 `claude/biz-rename-87545d`，`docs/features/drop-biz-prefix/`）先合进 `main`才开工（D5）；登录域名那一条规则和外网验收等 feishu-login 的登录配置（D1）。
+- 先后：依赖 drop-biz-prefix（`docs/features/drop-biz-prefix/`，spec 已 ready、已合进 `main`，PR #39）的实现先合进 `main` 才开工（D5）；登录域名那一条规则和外网验收等 feishu-login 的登录配置（D1）。
 - 只加文件，不改数据库结构、不改已有接口；演示 compose 和演示脚本不动。
 - 回退：停掉上线 compose，撤掉隧道（第 6 节），数据在本机卷和备份里。
 - 升级：本机构建新镜像 → 先备份 → 停服务和后台进程 → 跑迁移 → 起新镜像。回滚：起上一个镜像；迁移只往前走，新版本跑过的迁移旧版本不认，所以跨了迁移的回滚要从升级前那份备份恢复，升级之后写进去的数据会丢，这是回不去的点。
@@ -165,3 +165,4 @@ ingress:
 
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
+2026-12-12 · 「接口」先后 · 依赖的 drop-biz-prefix 已批 ready、spec 已合进 `main`（PR #39），把「分支上」改成「等它的实现合进 `main`」，只是澄清 · PR #37

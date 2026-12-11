@@ -77,7 +77,7 @@ deploy-tunnel 的 setup 按本机配置生成 Casdoor 的初始化文件；这�
 在审批页的网页客户端上配：隐藏用户名框、密码框、注册链接、忘记密码、Casdoor 自带的页脚和语言切换；显示飞书按钮（放大成主按钮）；换 Mortise 标志和主题色；整页样式用 `formCss` 收拾成单列居中。具体的 `formCss` 在实现时按探针 P5 的截图调，验收靠人看。
 
 ### 5. 迁移和回退
-- 先后：依赖 drop-biz-prefix（分支 `claude/biz-rename-87545d`，`docs/features/drop-biz-prefix/`）先合进 `main`，再接 deploy-tunnel 的 setup 实现。
+- 先后：依赖 drop-biz-prefix（`docs/features/drop-biz-prefix/`，spec 已 ready、已合进 `main`，PR #39）的实现先合进 `main`，再接 deploy-tunnel 的 setup 实现。
 - 只改上线用的 Casdoor 初始化模板和本机配置，Mortise 代码只改第 2 节那一处提示；演示模板不动。
 - 应急：飞书登录坏了，在 Mac 本机进 Casdoor 后台，给要用的人设密码、打开这个组织的密码登录，修好后关掉、清掉这些密码。这段时间外网的人能对这几个账号试密码。
 - 回退：同上，长期开着密码登录。
@@ -124,3 +124,4 @@ deploy-tunnel 的 setup 按本机配置生成 Casdoor 的初始化文件；这�
 
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
+2026-12-12 · 「接口」先后 · 依赖的 drop-biz-prefix 已批 ready、spec 已合进 `main`（PR #39），把「分支上」改成「等它的实现合进 `main`」，只是澄清 · PR #37

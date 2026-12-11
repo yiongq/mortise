@@ -25,7 +25,7 @@ AI 技能要读写企业系统时，都先经过 Mortise：按调用者本人的
 | | 保证 | 怎么做到 |
 |---|---|---|
 | 🔐 | **按调用者本人的权限** | 每个请求都带着背后那个人的身份。角色、工具白名单、行级过滤和字段脱敏决定这个人能看什么、能做什么。 |
-| ✋ | **写操作先审批** | 需要审批的写操作不会直接执行，先返回一个审批链接；有人在审批网页上批了才执行。 |
+| ✋ | **写操作先审批** | 需要审批的写操作不会直接执行，先返回一个审批链接；有审批权的人在审批网页或飞书审批里批了才执行。 |
 | ♻️ | **同样的请求只执行一次** | 请求带幂等键。重放返回存下的旧结果；不同的请求用了同一个键，按冲突拒绝。 |
 | 🧾 | **每一步都有记录** | 每个租户一条哈希链式的审计记录，用 Ed25519 签名，定期交给 RFC 3161 时间戳服务盖时间戳，可以离线校验。 |
 
@@ -58,7 +58,7 @@ sequenceDiagram
     else 新请求
         Core->>Core: 角色 → 白名单 → 归属预检
         Core-->>Skill: 需要审批 + 审批链接
-        Approver->>Server: 在网页上批准
+        Approver->>Server: 在网页或飞书里批准
         Skill->>Server: 同样的调用，同一个键
         rect rgba(124, 58, 237, 0.08)
             Note over Core,DB: 同一个事务
@@ -79,8 +79,9 @@ sequenceDiagram
 |---|---|
 | `packages/core` | 权限与行级过滤、审批、幂等、签名审计链、发件箱与投递、时间戳锚定、数据库迁移 |
 | `packages/server` | HTTP 与 MCP 入口、身份与令牌、OAuth 登录（Casdoor）、审批网页、后台进程、命令行工具 |
-| `packages/connectors` | RFC 3161 时间戳客户端、合成的演示连接器 |
-| `tests` | 上面三个包的单元测试、真库测试、浏览器测试和仓库级守卫 |
+| `packages/connectors` | 飞书多维表格连接器、飞书审批客户端、RFC 3161 时间戳客户端、合成的演示连接器 |
+| `skill-packs/manufacturing` | 制造业技能包：晨报、故障诊断 |
+| `tests` | 上面三个包和技能包的单元测试、真库测试、浏览器测试和仓库级守卫 |
 
 ### 对外的入口
 
@@ -89,7 +90,10 @@ sequenceDiagram
 | REST 工具调用 | `POST /api/v1/tools/{tool}` |
 | MCP 工具调用 | `/mcp` |
 | OpenAPI 文档 | `/api/openapi-3.1.json`, `/api/openapi-3.0.json` |
-| 审批接口和网页 | `/approvals`, `/login` |
+| 审批状态（只读） | `GET /api/v1/approvals/{id}` |
+| 审批网页（批准、拒绝要用公司账号登录） | `/approvals`, `/login` |
+| 飞书审批回调（配了飞书审批才有） | `POST /feishu/approval/callback` |
+| 给 MCP 客户端的 OAuth 元数据（配了 OAuth 才有） | `/.well-known/oauth-protected-resource` |
 | 健康检查 | `/health/live`, `/health/ready` |
 
 同时提供 MCP 和 OpenAPI 两种接口，AI 客户端和编排平台都能接，不绑定某一家。
@@ -111,9 +115,8 @@ flowchart LR
 
 ## 还没有的
 
-- 行业技能包。制造业先做，以 Anthropic 开源的技能包为基础，按国内的法规和业务系统做适配。
-- 面向技能的统一写入入口。
-- 真实业务系统的连接器。计划先接飞书；现在只有一个合成的演示连接器。
+- 更多行业技能。制造业技能包以 Anthropic 开源的 Claude for Manufacturing 为底，按国内工厂改编，目前有两个技能：晨报（只读）和故障诊断（起草保养工单，批了才写进飞书）。
+- 飞书以外的连接器。飞书多维表格连接器能查、能新建记录，还不能改、不能删；别的业务系统还没接。
 - 安装和部署文档。
 
 ## 开发
@@ -146,4 +149,6 @@ pnpm test:pg                 # 真库测试，要先用 scripts/pg-test-up.sh �
 
 ## 许可证
 
-Apache License 2.0，全文见 [LICENSE](LICENSE)。从其他仓库搬入的代码登记在 [NOTICE](NOTICE)。
+Apache License 2.0，全文见 [LICENSE](LICENSE)。
+
+Mortise 由作者本人的早期项目 biz-agent-kit、mcp-foundry 演进而来。从这两个项目带过来的代码，以及改编自 Anthropic Claude for Manufacturing 的文件，逐条登记在 [NOTICE](NOTICE)。
