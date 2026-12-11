@@ -2,7 +2,7 @@
 
 这里放这份 spec 依赖的事实和动手前先跑的探针。探针是动手前先做的小实验，每个都事先写好「结果是 X 就改什么」。这份不依赖第三方行为，只有本仓库现有代码的实测。
 
-探针的做法（四个相同）：2026-12-11，在 63d54d63 上临时写一个测试文件，复用 `tests/connectors/feishu.core.test.ts` 里的 `governed()`（假飞书 + pglite 上的真核心），表 `work_orders`，角色的行规则是 `asset_id` 等于 `BG-01`；`pnpm exec vitest run --project unit <文件> --silent=false` 跑，看打印出的结果和假飞书收到的新增请求数。跑完文件已删。
+探针的做法（P1 到 P4 相同，P5 见它自己那一条）：2026-12-11，在 63d54d63 上临时写一个测试文件，复用 `tests/connectors/feishu.core.test.ts` 里的 `governed()`（假飞书 + pglite 上的真核心），表 `work_orders`，角色的行规则是 `asset_id` 等于 `BG-01`；`pnpm exec vitest run --project unit <文件> --silent=false` 跑，看打印出的结果和假飞书收到的新增请求数。跑完文件已删，源码留在 `research/probes.md`。
 
 ## 探针
 
