@@ -211,3 +211,12 @@ if (!table || principal.tenantId !== settings.tenantId) return undefined;
 ```ts
 if (!table) return undefined;
 ```
+
+## 评审 · 2026-12-11 · 审过 2942ba4e
+结论：通过    评审：复审，第 2 轮；增量：只看 665f4869..2942ba4e；单个新上下文的子 agent（Sonnet 5.5），读评审包、上一轮记录和增量 diff（去掉 log.md），不出新突变；未开自动合并：没有 PR，不开自动合并
+突变：不出新的；只重跑上一轮存活的 M8 一个：在临时 worktree（2942ba4e）里打上，`pnpm exec vitest run --project unit tests/core/write-row-check.test.ts`，没打突变时 12 条全绿，打上后变红（1 failed | 11 passed），杀死 M8；M1–M7、M9–M16 上一轮就已被杀，这一轮不重跑
+说明：①增量里没有生产代码改动：`665f4869..2942ba4e` 只动了 `tests/core/write-row-check.test.ts`、`tests/connectors/feishu.core.test.ts`、plan.md、`docs/README.md`、总参考「以后再说」和 log.md，所以「修复改动的代码和调用方有没有被改坏」这一项没有对象；`governance.ts`、`guard.ts`、`feishu.ts` 与 665f4869 逐字一致。②测试改动里没有放宽：`write-row-check.test.ts` 新增「验收 1: 前像返回 undefined 也算没核过，列表和比不上的对象都整笔拒绝」，用 `setup(..., { preimage: undefined })`（`"preimage" in options` 为真，连接器的 `preimage` 返回 `undefined`），列表和比不上的对象各一次 `expectRolledBackDenial`，断言拒绝、三张表都没留下东西、审计最后一条是 DENY；验收 4 和飞书验收 7 的 `toMatchObject` 改成 `toMatchObject({ kind: "ok" })` 加 `result.data` 的 `toEqual`，是收紧，顺带处理了上一轮第二条建议。③`tests/core/write-row-check.test.ts`、`tests/connectors/feishu.core.test.ts`、`tests/core/guard.test.ts` 三个文件 96 条全绿；没有重跑全量和 `pnpm test:pg`（增量只动测试和文档）。④spec-check 现在报的 4 条拦（结论不通过、第 1 轮那条 major 没处置、`aa4baa28` 改了审过提交之后的两个测试文件）都是针对上一条记录的，由这一条记录接上：增量里的测试改动就是它审的内容。⑤plan.md 的验收矩阵「突变」列写上了 M1–M16 的对应关系，和 log.md 登记的块一致，没有核出对不上的。
+发现：
+- [major] 上一轮第 1 条：规矩 1 和「对 00 的增补」第 4 条写明 `preimage` 返回 `undefined` 不算做过事前检查，写结果照样要过行规则检查，这一支没有测试守着（存活突变 M8） · 证据：复审重跑 M8（`packages/core/src/governance.ts` → `executeWriteTransaction`，`ownershipPreVerified = checked.ownershipPreVerified;` 改成 `ownershipPreVerified = true;`）：665f4869 上全绿，2942ba4e 上打突变后新用例红，`× write-row-check 验收 1: 前像返回 undefined 也算没核过，列表和比不上的对象都整笔拒绝`，`Tests 1 failed | 11 passed (12)`；去掉突变后 12 条全绿 · 已修 aa4baa28（只补了测试，没有新增状态、机制、接口或配置项，不需要问 owner；没有生产代码改动，所以没有新风险清单可核）
+- [建议] 上一轮第二条建议（调用者能故意绕过飞书新建在审批前的行检查） · 无新证据 · 不修：只算建议；作者已记进总参考「以后再说」，复审核对过那一行在
+- [建议] 上一轮第三条建议（验收 4、7 用 `toMatchObject`） · 无证据 · 不修：只算建议；作者在 aa4baa28 里顺手收紧成 `toEqual` 比 `data`，复审核对属实，这条不再算数
