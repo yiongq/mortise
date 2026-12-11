@@ -1,11 +1,10 @@
 # morning-brief · plan
 
 ## 当前 / 需要你
-当前：spec 是 ready，D1–D5 都定了。实现在分支 `claude/morning-brief-impl`，PR yiongq/mortise#17（含 #13 的 spec 提交）。步骤 9 做完：heavy 第 1 轮不通过（7 条 major，都是测试缺口），补测试后第 2 轮复审通过（记录 dbba5f0），spec-check 拦 0 条；沙箱外 `pnpm check`（1091 条）和 `pnpm test:pg`（123 条）全绿。剩步骤 10、11。
+当前：spec 是 ready，D1–D5 都定了。实现已随 yiongq/mortise#17 合进 `main`（spec 是 yiongq/mortise#13）。步骤 9 做完：heavy 第 1 轮不通过（7 条 major，都是测试缺口），补测试后第 2 轮复审通过（记录 dbba5f0），spec-check 拦 0 条；沙箱外 `pnpm check`（1091 条）和 `pnpm test:pg`（123 条）全绿。剩步骤 10、11。
 需要你：
-- 合 PR：先合 yiongq/mortise#13（spec），再合 yiongq/mortise#17（实现）。#17 没改门禁文件；评审通过时它还是草稿，所以没开自动合并。
 - 第 1 轮记录里那 7 条 major 的处置写成了「交 owner」（汇总评审照录了一个视角的写法）；第 2 轮复审已核对它们都修好了（已修 6c953e5、4337c09、7dd9bd1）。请在 log.md 里回一句，比如 `owner 回复：全部 · 「按已修处理」`，否则 `--status` 会一直列着；不回也不挡合并。
-- 步骤 10 的真跑（验收 15 到 18）要等「演示数据装进飞书」那份 spec 做完。
+- 步骤 10 的真跑（验收 15 到 18）还没做；它等的「演示数据装进飞书」已做完（yiongq/mortise#21）。跑之前要你同意真调飞书。
 
 ## 步骤
 - [x] 1. owner 回决策卡和档位；按回答改 spec。D2 选 A 时，在总参考「以后再说」或新 spec 里登记「演示数据装进飞书」

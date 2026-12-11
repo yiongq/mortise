@@ -2,7 +2,7 @@
 
 ## 当前 / 需要你
 当前：做完了。owner 2026-12-04 回「systems-config 改 implemented」，Status 和 Approved 已改。
-需要你：无。两件没验证的事你知道一下：走查的第一个场景（起真的服务和数据库，文件里写的系统被接上）agent 没走通，本机 Docker 没起；`pnpm test:pg` 本地没跑过，等推上去由 CI 跑。
+需要你：无。一件没验证的事你知道一下：走查的第一个场景（起真的服务和数据库，文件里写的系统被接上）agent 没走通，本机 Docker 没起。
 
 ## 步骤
 - [x] 1. owner 回四张卡；按结果改 spec

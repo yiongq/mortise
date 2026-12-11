@@ -1,8 +1,8 @@
 # factory-demo-feishu-load · plan
 
 ## 当前 / 需要你
-当前：做完了。owner 2026-12-06 验收，Status 改成 implemented。PR yiongq/mortise#21 转成可评审。
-需要你：(1) 决定合并 PR yiongq/mortise#21；(2) 想清掉「Table」（5 行空行）和 `zz_probe`（0 行）的话在飞书里手删，留着不碍事。
+当前：做完了。owner 2026-12-06 验收，Status 改成 implemented。yiongq/mortise#21 已合进 `main`。
+需要你：想清掉「Table」（5 行空行）和 `zz_probe`（0 行）的话在飞书里手删，留着不碍事。
 
 ## 步骤
 - [x] 1. 假的飞书多维表格（内存里的表、列、行，六种业务请求和换令牌），文件头写明复现了真飞书的哪几条行为，照探针结果校准
