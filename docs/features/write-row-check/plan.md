@@ -1,15 +1,15 @@
 # write-row-check · plan
 
 ## 当前 / 需要你
-当前：spec 是 draft，D1 已定（选 A）；挑刺评审和可测性试译都做完、逐条处置了（log.md），等 owner 批 ready。
-需要你：读 spec 的「给你看的一页」，回一句「write-row-check 改 ready」。另外知会一声，不用定：挑刺评审报了一条碰权限的既有问题——以后有前像的更新工具，前像核过后不再查改后的结果，能把自己的行改到范围之外。现在没有更新工具，碰不到；已写进 spec 的「代价和已知限制」，收尾时记进「以后再说」，做第一个更新工具时处理。
+当前：spec 已是 ready（owner 2026-12-11「write-row-check 改 ready」）。只含文档的 spec PR 已开成草稿，等合进 main 后从 main 起分支做第 3 步。
+需要你：spec PR 的 CI 绿了以后合进 main。另外知会一声，不用定：挑刺评审报了一条碰权限的既有问题——以后有前像的更新工具，前像核过后不再查改后的结果，能把自己的行改到范围之外。现在没有更新工具，碰不到；已写进 spec 的「代价和已知限制」，收尾时记进「以后再说」，做第一个更新工具时处理。
 
 ## 步骤
 - [x] 1. 核实前提，跑探针 P1 到 P5（evidence.md）
-- [ ] 2. owner 定 D1；挑刺评审和可测性试译，处置记进 log.md；请 owner 批 ready
+- [x] 2. owner 定 D1；挑刺评审和可测性试译，处置记进 log.md；请 owner 批 ready
   - [x] 2.1 D1 已定（选 A）
   - [x] 2.2 挑刺评审、可测性试译，逐条处置
-  - [ ] 2.3 owner 批 ready
+  - [x] 2.3 owner 批 ready
 - [ ] 3. 核心：写验收 1 到 5 和 9 的测试（`tests/core/`，用例名带「write-row-check 验收 N」，验收 1 带「复现」），确认 1、2 是红的；改 `packages/core/src/guard.ts` → `filterResult` 和 `packages/core/src/governance.ts` → `executeWriteTransaction`，全绿
 - [ ] 4. 飞书：在 `tests/connectors/feishu.core.test.ts` 写验收 6 到 8 的测试、`tests/connectors/feishu.test.ts` 写验收 10 的测试，确认 6 是红的；`packages/connectors/src/feishu.ts` → `createFeishuConnector` 实现 `preimage`，全绿；同一个 PR 改 `docs/architecture/overview.md` 里写连接器约定的地方（如有）
 - [ ] 5. 跑 `pnpm check`、`pnpm test:pg` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审，带证据的问题按细则分类处置
@@ -17,7 +17,7 @@
 - [ ] 7. owner 验收 → 改 Status
 
 ## 交接
-2026-12-11：已完成：探针 P1 到 P5；spec、决策卡（D1 已定 A）、evidence；挑刺评审（1 条 major、7 条建议，全修）和可测性试译（11 条，全改进 spec），记录在 log.md。00 和 feishu-connector 页头加了 `Changed by`，总参考「当前阶段的 spec」加了一行。半成品：无代码改动；都只在本地分支，没推。下一步：owner 批 ready 后，先把只含文档的 spec PR 合进 main，再从 main 起分支做第 3 步。收尾的 PR 里要把总参考「以后再说」里「连接器没给前像时…」那一行换成指向这份的链接、改准措辞，并加一条「有前像的更新工具核过前像后不查改后结果」；实现过程中不动它。
+2026-12-11：已完成：spec 改成 ready（owner「write-row-check 改 ready」）；探针 P1 到 P5、决策卡（D1=A）、挑刺评审和可测性试译都处置完，记录在 log.md。只含文档的 spec PR 开成草稿。半成品：无代码改动。下一步：spec PR 合进 main 后，从 main 起新分支做第 3 步（核心的验收 1 到 5、9，先写测试看红）。收尾的 PR 里要把总参考「以后再说」里「连接器没给前像时…」那一行换成指向这份的链接、改准措辞，并加一条「有前像的更新工具核过前像后不查改后结果」；实现过程中不动它，也不动 `docs/README.md`。
 
 ## Open
 （无）
