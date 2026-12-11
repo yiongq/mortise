@@ -26,8 +26,8 @@
 什么时候重核：这份开工前。
 
 ### E6 · Postgres 的角色是整个实例共有的；MD5 密码在角色改名时会被清掉
-PostgreSQL 文档「Database Roles」：角色在整个数据库集群（实例）范围内全局有效，不属于某一个库（https://www.postgresql.org/docs/current/user-manag.html）。「ALTER ROLE」：MD5 加密的密码用角色名做盐，所以角色改名会清掉 MD5 密码（https://www.postgresql.org/docs/current/sql-alterrole.html）。这两句是按记忆引的文档原意，起草时没有重新打开这两页核对；只有 D3 选 C 才用得上，选 C 时先打开原文核对，再在 Postgres 18.6 上实测，记成探针。
-什么时候重核：D3 选 C 时；升级 Postgres 大版本时。
+PostgreSQL 文档「Database Roles」：角色在整个数据库集群（实例）范围内全局有效，不属于某一个库（https://www.postgresql.org/docs/current/user-manag.html）。「ALTER ROLE」：MD5 加密的密码用角色名做盐，所以角色改名会清掉 MD5 密码（https://www.postgresql.org/docs/current/sql-alterrole.html）。这两句是按记忆引的文档原意，起草时没有重新打开这两页核对。第一句 D3 选 A 也要靠它：只删库会留下旧角色，所以升级步骤要删角色、迁移运行器也要查旧角色；开工前打开原文核对一次。第二句只在改角色名时用得上，这份不改角色名（删了重建）。
+什么时候重核：这份开工前；升级 Postgres 大版本时。
 
 ## 探针
-（无。D3 选 C 时要加一个：在 Postgres 18.6 上改模式名和角色名，看授权、行级策略、密码是不是都跟着走。）
+（无。D3 选了 A，不改模式名和角色名，用不着实测改名的行为。）
