@@ -1,8 +1,8 @@
 # feishu-login · plan
 
 ## 当前 / 需要你
-当前：D1 到 D4 已定（2026-12-12），定卡后新出 D5、D6 两张卡；挑刺评审和可测性试译做完、处置完，记在 log.md。
-需要你：定 decisions.md 的 D5、D6；告诉主会话 P1 能不能跑（D6 选 A 要在飞书后台新建一个登录专用应用；都要加重定向地址、开权限、发版）；看一眼「开放问题」里审批页只显示编号这条能不能接受；然后批 ready。
+当前：6 张卡都定了（2026-12-12），挑刺评审和可测性试译做完、处置完，记在 log.md。实现要等 drop-biz-prefix（分支 `claude/biz-rename-87545d`，`docs/features/drop-biz-prefix/`）先合进 `main`，再等 deploy-tunnel 的 setup。
+需要你：批 ready（说一句「feishu-login 改 ready」）；告诉主会话 P1、P2、P3、P5 能不能跑（要在飞书后台新建登录专用应用、加重定向地址、开权限、发版）。
 
 ## 步骤
 - [x] 1. 卡定完后：补 `Changes:` 页头；挑刺评审、可测性试译，修进 spec
@@ -17,7 +17,7 @@
 - [ ] 10. owner 验收 → 改 Status
 
 ## 交接
-2026-12-12：owner 定了 D1 到 D4；起草会话按定的结果改了 spec，新出 D5、D6，做完挑刺评审和可测性试译。没有代码改动。下一步等 owner 定 D5、D6 并批 ready。
+2026-12-12：owner 定了 D1 到 D4；起草会话按定的结果改了 spec，新出 D5、D6，做完挑刺评审和可测性试译。没有代码改动。owner 同日定了 D5、D6。下一步等 owner 批 ready。
 
 ## Open
 - 依赖：真跑要 deploy-tunnel 的登录域名和上线 compose；本机先用 `127.0.0.1` 端口试也行（飞书的重定向地址允许本机地址，要 P1 实测）。

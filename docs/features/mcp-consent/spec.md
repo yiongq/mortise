@@ -30,7 +30,7 @@ Changes: 00-baseline §6. HTTP 接口（增补）；00-baseline §9. OAuth 令�
 - 外网不登录也能调注册接口：没被授权的客户端最多 500 个、每小时最多注册 60 个，超了就拒；满了的那段时间，新同事接不了新客户端，要等 24 小时清理。
 - 改了已合入的令牌、服务配置、HTTP 接口和技能包的取数做法（00-baseline、morning-brief 定的），都是只加不改，见文末两节增补。
 - Mortise 只记员工的编号（feishu-login 定的）：确认页和「已授权的客户端」页不显示员工名字。
-要你定的：6 张卡已定（2026-12-12），都按推荐；D1 选错难退，批 ready 时请补一句「D1=A」。当时的 3 项 agent 自定你没推翻；挑刺评审后加了 4 项自定（每次授权都重新登录、注册总量上限、续期令牌重用就撤整条、授权码换一次就作废），另有 1 项要你确认：个人取数令牌改成也向 Casdoor 定期核对（不然停用的人 30 天里还能读）。都列在 decisions.md。待实测 4 项，列在 evidence.md 的探针里，其中两项要用你装的客户端和账号。
+要你定的：6 张卡已定（2026-12-12），都按推荐，选错难退的那张（Mortise 自己当授权入口）你单列确认了。当时的 3 项 agent 自定你没推翻；挑刺评审后加了 4 项自定（每次授权都重新登录、注册总量上限、续期令牌重用就撤整条、授权码换一次就作废），个人取数令牌改成也向 Casdoor 定期核对（不然停用的人 30 天里还能读），你也确认了。都列在 decisions.md。待实测 4 项，列在 evidence.md 的探针里，其中两项要用你装的客户端和账号。
 怎么算做完：
 1. 客户端只填地址就能发现怎么授权、自己注册，乱填的跳回地址被拒（验收 1、2）
 2. 没登录先登录；确认页写清谁、跳回哪、能做什么；空、错两种情况有说明（验收 3、4、5、6）
@@ -90,7 +90,7 @@ Changes: 00-baseline §6. HTTP 接口（增补）；00-baseline §9. OAuth 令�
 
 ### 6. 服务配置和库
 - 服务配置的 `oauth` 下新增 `authorizationServer`：`signingKeyFile`（签名私钥，在仓库外）、`grantKeyFile`（加密 Casdoor 续期令牌的钥匙）、`accessTokenSeconds`（默认 900）、`refreshTokenDays`（默认 30）、`personalTokenDays`（默认 30）、`readTools`（个人取数令牌能调的工具）。原来的 `organizations.<组织>.clients` 只留给还在用 Casdoor 令牌的旧接入；配了 `authorizationServer` 时它可以是空的（现在空了会报错，这份改成允许）。
-- 新增四张表：客户端、授权、授权码、续期令牌（另加个人取数令牌一张），都在现有的数据库模式下（`biz` 前缀改名那份合进 `main` 后用改名后的名字），按现有迁移规则只加不改。
+- 新增四张表：客户端、授权、授权码、续期令牌（另加个人取数令牌一张），都在 `mortise` 模式下（drop-biz-prefix「1. 新旧名字对照表」），按现有迁移规则只加不改。
 - 这些表和审计里，人只以编号出现（第 4 节那个编号），不存姓名、邮箱（feishu-login「3. Mortise 只存编号」）；客户端自报的名字只存在客户端表里。
 
 ### 7. 技能包
@@ -155,7 +155,7 @@ Changes: 00-baseline §6. HTTP 接口（增补）；00-baseline §9. OAuth 令�
 - 「3. `.mcp.json`」：文件照旧；README 加一种只填地址的接法（第 7 节）。
 
 ## 开放问题
-- 先后：`biz` 前缀改名那份 spec 合进 `main` 之后才开工（deploy-tunnel D5）。
+- 先后：依赖 drop-biz-prefix（分支 `claude/biz-rename-87545d`，`docs/features/drop-biz-prefix/`）先合进 `main`才开工（deploy-tunnel D5）。
 - 现在 `mortise_approval_status` 不看连接上配的工具清单（「以后再说」里有这一条，写的是「第一个只想开放读工具的 OAuth 接入之前」）：个人取数令牌就是这种接入，这份实现前定要不要一起管；挑刺评审时一并看。
 - `test:oauth` 不在 CI 里：这份加了真 Casdoor 的上游登录测试，要不要把它接进 CI，实现第 1 步前定。
 

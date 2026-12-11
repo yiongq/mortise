@@ -1,12 +1,12 @@
 # deploy-tunnel · plan
 
 ## 当前 / 需要你
-当前：6 张卡已定（2026-12-12）；挑刺评审和可测性试译做完、处置完，记在 log.md。开工要等 `biz` 前缀改名那份 spec 合进 `main`。
-需要你：确认「管理后台怎么挡」加的第二层（内置组织 IP 白名单，decisions.md D3 的补记）；批 ready；告诉主会话 P1、P4、P5 能不能跑（要动你的 Cloudflare 和飞书账号、真调时间戳服务）。
+当前：6 张卡已定（2026-12-12）；挑刺评审和可测性试译做完、处置完，记在 log.md。开工要等 drop-biz-prefix（分支 `claude/biz-rename-87545d`，`docs/features/drop-biz-prefix/`）先合进 `main`。
+需要你：批 ready（说一句「deploy-tunnel 改 ready」）；告诉主会话 P1、P4、P5 能不能跑（要动你的 Cloudflare 和飞书账号、真调时间戳服务）。
 
 ## 步骤
 - [x] 1. 卡定完后：挑刺评审、可测性试译，修进 spec
-- [ ] 1a. 等 `biz` 前缀改名那份 spec 合进 `main`，从 `main` 起实现分支（D5）
+- [ ] 1a. 等 drop-biz-prefix 合进 `main`，从 `main` 起实现分支（D5）
 - [ ] 2. 镜像和 CI：修 `Dockerfile`，CI 加 `image` job 并入 `ci-ok`（验收 1、2）；改了门禁文件，PR 等 owner 合
 - [ ] 3. 上线 compose、隧道配置模板、setup（验收 3、4、5、6、7）；新顶层文件加进 `package.json` 的 `format`、`format:check` 路径清单；登录域名的放行路径等探针 P3
 - [ ] 4. 备份和恢复（验收 8、9）
@@ -21,7 +21,7 @@
 
 ## Open
 - 第 3 步的登录域名规则和第 6 步的验收 4、11 要等 feishu-login 的登录配置落地，两份交替做，先后写在 D1 里。
-- 「以后再说」里两条到这时该处理：飞书回调要不要只收飞书出口 IP（那条写的时间是「回调地址上线到固定域名之前」）；`biz` 前缀改名已定上线前做（D5，另一份 spec）。前者第 6 步上线前定：要么写 spec，要么请 owner 认可先不做。
+- 「以后再说」里两条到这时该处理：飞书回调要不要只收飞书出口 IP（那条写的时间是「回调地址上线到固定域名之前」）；`biz` 前缀改名已定上线前做（D5，drop-biz-prefix）。前者第 6 步上线前定：要么写 spec，要么请 owner 认可先不做。
 
 ## 验收矩阵
 每行一条验收，说明这条验收最低要在哪一层测、由哪个门禁拦、被哪个突变盯着。门禁用 `.sdd/config.json` 里的通用名写。突变一列等评审登记后补编号，先写 `—`。层从下到上是：单元、集成、e2e、live。
