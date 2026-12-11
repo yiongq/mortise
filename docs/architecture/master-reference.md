@@ -30,7 +30,9 @@
 
 没有沿用的旧规矩：原仓库「永远不做」里的「自研智能体平台、编排器、对话界面（只做最小审批工作台）」在这里不成立。以后可能接一个能用 LangGraph 的功能；接 Dify 这类平台时可能要自己做对话界面。这两件现在都没排期，要做时各写 spec。
 
-原仓库「永远不做」的其余七条（SaaS 化、把审批幂等审计交给平台、搬平台源码、让模型算钱和日期、用真实个人信息、部分平台只写接入说明、编造用量）owner 还没说在这里成不成立，先不写。
+原仓库「永远不做」里的「用真实个人信息」在这里不成立，范围收窄：Mortise 自己的库和审计链只存不可读的用户编号（如飞书用户 ID），不存姓名、邮箱；页面要显示名字时从令牌现读；登录服务 Casdoor 的账号只存名字，不存邮箱、手机号（Casdoor 还会存头像链接、飞书编号和一个飞书应用令牌，配置关不掉，见 feishu-login 决策卡 D6）。出处：owner 2026-12-12 主会话对话，对提议「同意登录服务只存员工名字、其余只存编号，『用真实个人信息』不再是永远不做」答「照这样定，开会话」。
+
+原仓库「永远不做」的其余六条（SaaS 化、把审批幂等审计交给平台、搬平台源码、让模型算钱和日期、部分平台只写接入说明、编造用量）owner 还没说在这里成不成立，先不写。
 
 出处：owner 2026-12-04 对话。定位、技能包、接入三段是 owner 给的原文（核实情况是 agent 加的）；搬迁范围和旧规矩两段的原话是「后面可能会接个能用langGraph的功能还有 如果接入dify啥的 需要自定义对话界面 ，只要底座」「这四个是不做了的」，以及随后的澄清「我说迁移过来的内容 只有底座，或者你绝得以这个方向需要的内容」。 典型场景和怎样算成功两项是 owner 2026-12-05 在对话里从选项中选的（「晨报」「故障诊断并起草工单」「外人能走通试用」），措辞是 agent 写的。
 
@@ -62,6 +64,9 @@
 | `features/skill-output-alignment` | morning-brief、maintenance-workorder（两份的实现都合进 main 之后） |
 | `features/write-row-check` | feishu-connector |
 | `features/drop-biz-prefix` | 无；部署上线要等它合进 `main` |
+| `features/deploy-tunnel` | drop-biz-prefix（已 ready、spec 已合进 `main`）实现合进 `main` 之后才实现；登录域名的放行规则和外网验收要等 feishu-login（deploy-tunnel 决策卡 D1、D5，owner 2026-12-12 定） |
+| `features/feishu-login` | deploy-tunnel 的上线 compose 和 setup（所以也在 drop-biz-prefix 之后） |
+| `features/mcp-consent` | feishu-login；真跑要 deploy-tunnel；drop-biz-prefix 之后 |
 
 ## 以后再说
 这一节记说好以后回来做的事，每条一行，格式是：什么事 · 谁做 · 什么时候做或挡着什么 · 出处。挡着上线的事，第三栏写「挡上线」，`--status` 会单独列出来。

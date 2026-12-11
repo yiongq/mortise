@@ -1,0 +1,70 @@
+# deploy-tunnel · evidence
+
+这里放这份 spec 依赖的第三方事实，和动手前先跑的探针。探针每个都事先写好「结果是 X 就改什么」。要动 owner 账号或真调外部服务的探针，起草会话一律没跑，由主会话问过 owner 再跑。
+
+## 事实
+
+### E1 · 固定隧道的两个凭据文件各管什么
+结论：`cloudflared tunnel login` 生成 `cert.pem`，只在建隧道、删隧道、改 DNS、改隧道路由时要用，跑一条已有的隧道不用它；它至少 10 年有效，里面的服务令牌在撤销之前一直有效。`cloudflared tunnel create <名字>` 生成每条隧道一份的凭证文件 `<隧道编号>.json`，它本身就是这条隧道的令牌。所以建完隧道、配完 DNS 就可以把 `cert.pem` 删掉，跑隧道只留凭证文件。
+一手来源：https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/local-tunnel-terms/ 「Cert.pem」「Credentials file」两节；https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/create-local-tunnel/
+核查：核实，起草会话 2026-12-12 读官方文档原文。
+什么时候重核：这份 spec 开工前；cloudflared 换大版本时。
+
+### E2 · 隧道的转发规则必须以兜底规则结尾
+结论：配置文件的 `ingress` 按顺序匹配主机名（可再加 `path` 正则），最后一条必须是不带主机名的兜底规则，常用 `service: http_status:404`，没匹配上的请求一律回 404。`cloudflared tunnel route dns <隧道> <主机名>` 给一个主机名建指向这条隧道的 DNS 记录。
+一手来源：https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/configuration-file/ ；上面 E1 的第二个链接（route dns 一步）
+核查：核实，起草会话 2026-12-12 读官方文档原文。
+什么时候重核：这份 spec 开工前。
+
+### E3 · 现在的镜像构建不出来
+结论：`Dockerfile` 有一行 `COPY adapters ./adapters`，仓库里没有 `adapters/` 目录，`docker build` 会在这一步失败；CI（`.github/workflows/ci.yml`）里没有构建镜像的 job，所以一直没人发现。
+一手来源：仓库根的 `Dockerfile`、`.github/workflows/ci.yml`；总参考「以后再说」第一条。
+核查：核实，起草会话 2026-12-12 读文件；没实际跑 `docker build`。
+什么时候重核：开工第一步就实际构建一次。
+
+### E4 · 演示 compose 的网络不能直接拿来上线
+结论：`compose.demo.yaml` 里 `demo`、`casdoor` 两个网络是 `internal: true`，后台进程只在 `demo` 网络上，出不了网，连不到飞书和公共时间戳服务；演示用的时间戳服务是本机合成的（`packages/server/demo/tsa-server.mjs`）；Casdoor 的 `origin` 写死成 `http://127.0.0.1:18081`（`packages/server/demo/casdoor/app.conf.template`）。上线要另写一份 compose 和 Casdoor 配置。
+一手来源：上面三个文件。
+核查：核实，起草会话 2026-12-12 读文件。
+什么时候重核：开工前，演示 compose 有改动时。
+
+### E5 · 只按路径放行挡不住管理员从外网登录；按来源 IP 限制要实测
+结论：
+- Casdoor v4.30.0 的飞书登录回调和管理员密码登录都走 `POST /api/login`；密码那一支用哪个应用，取的是请求体里自报的 `application`（`controllers/auth.go` → `getSigninApplication(fmt.Sprintf("admin/%s", authForm.Application), …)`），再看这个应用开没开密码。内置应用 `app-built-in` 初始化时开着密码（`object/init.go`）。所以隧道只要放行 `/api/login`，外网就能对内置管理员试密码。挑刺评审（2026-12-12）从源码查出，起草时的「先实测再说」改成肯定要加第二层。
+- `object/check_ip.go` → `CheckEntryIp` 按用户、应用、组织的 IP 白名单拦登录，白名单空就放行，回环地址一律放行。来源地址由 `util/request.go` → `GetClientIpFromRequest` 定：直连方是受信代理时读转发头；`trustedProxies` 没配时，私网和回环地址都算受信代理（`isTrustedProxy`），从转发头里取最右边那个不受信的地址。所以 cloudflared 带上 `X-Forwarded-For` 时，Casdoor 看到的应当是真实公网地址；不带时看到的是 cloudflared 容器的私网地址。cloudflared 带不带、外人伪造 `X-Forwarded-For: 127.0.0.1` 会怎样，没实测。
+一手来源：Casdoor 源码 v4.30.0 标签（https://github.com/casdoor/casdoor/tree/v4.30.0 ）的上述文件和函数。
+核查：核实（源码），起草会话 2026-12-12；实际看到的地址未实测，见 P3。
+什么时候重核：升级 Casdoor 时。
+
+### E6 · 时间戳客户端对地址的要求
+结论：后台进程配置里的时间戳地址（`authorities[].url`）只收 `http:` 或 `https:`、不带用户名密码和 `#` 的规范地址；客户端发 RFC 3161 请求，不跟随重定向，10 秒超时（`packages/connectors/src/tsa.ts` → `createRfc3161Authority`；`packages/server/src/runtime-config.ts` → `parseWorkerRuntimeConfig`）。所以任何公开的 RFC 3161 服务都能直接配，不用改代码。
+一手来源：上面两个文件和函数。
+核查：核实，起草会话 2026-12-12 读代码。
+什么时候重核：改这两个函数时。
+
+## 探针
+
+### P1 · 用 owner 的域名建固定隧道、配两个子域名
+做什么：owner 在本机跑 `cloudflared tunnel login`（浏览器里选域名授权）、`cloudflared tunnel create mortise`、两次 `cloudflared tunnel route dns`，再用 spec「接口」第 3 节的配置模板加 `--protocol http2` 跑起来，从手机流量（不经本机网络）访问两个子域名和一个没配的子域名；跑完按运维手册删掉 `cert.pem`，再停、再起隧道。要动 owner 的 Cloudflare 账号和 DNS，起草会话没跑。
+结果是 X 就改什么：两个子域名通、没配的回 404、删了 `cert.pem` 照样能起 → spec 不改；`http2` 仍连不上 → 「代价和已知限制」加一条，查本机代理；删了 `cert.pem` 起不来 → 推翻 E1，改「接口」第 3 节和运维手册，`cert.pem` 改成长期保管。
+实际结果：（没跑，待 owner 同意。）
+
+### P2 · Mac 睡眠再醒来，固定隧道会不会自己恢复
+做什么：P1 的隧道跑着，让 Mac 睡 30 分钟以上再唤醒，看 cloudflared 日志和外网访问；对比临时隧道睡醒后报 `Tunnel not found` 的老问题（AGENTS.md「开发」一节）。
+结果是 X 就改什么：几分钟内自己恢复 → spec 不改；不恢复 → 「接口」第 2 节给 cloudflared 加重启策略或健康检查，验收 12 写明恢复时限。
+实际结果：（没跑，依赖 P1。）
+
+### P3 · 登录域名上只放行登录要用的路径，管理后台从外网打不开
+做什么：在本机起部署 compose，先不开隧道：开着浏览器开发者工具，用飞书登录走一遍登录（feishu-login 那份的流程；它的 D5 选了邮箱验证码，再走一遍验证码）、走一遍 Mortise 审批页的登录，记下浏览器请求的全部 Casdoor 路径；据此写出隧道配置里登录域名的 `path` 正则。同时记下从 Mac 本机 `127.0.0.1:<登录端口>` 进来、从隧道进来时 Casdoor 看到的来源地址（看登录记录里的 IP），定内置组织 IP 白名单填什么。再开隧道，从外网试：管理后台首页、`/`、`/login`、`/api/get-organizations` 这类管理接口、`POST /api/signup`、用内置管理员账号 `POST /api/login`（分别带和不带伪造的 `X-Forwarded-For: 127.0.0.1`、伪造成 Mac 本机进来时的那个地址）。
+结果是 X 就改什么：管理页面、管理接口、`/`、`/login`、注册都 404，正常登录都通，内置管理员加了 IP 白名单后从外网（含伪造转发头）登不进 → spec 不改；伪造转发头能冒充本机来源、或 Casdoor 分不清本机和隧道来的请求 → IP 白名单这一层立不住，停下出卡（比如配 `trustedProxies` 只认 cloudflared 容器、在 Casdoor 前加一层只放行飞书登录请求的转发、或用 Cloudflare 的访问控制），请 owner 定。
+实际结果：（没跑，依赖 feishu-login 的登录配置和 P1。）
+
+### P4 · 线上时间戳服务连得通、回执能离线校验
+做什么：后台进程配置里换成「agent 自定」选的公共时间戳服务，在本机跑一轮锚定，再导出审计用 `audit:verify` 离线校验，校验要的根证书放在本机配置目录。会真调外部服务，起草会话没跑。
+结果是 X 就改什么：连得通、校验过 → spec 不改；连不通或证书链校验不过 → 换另一家（候选写在 decisions.md 那一行），还不行就把验收 13 改成只用本机合成服务、记进「代价和已知限制」。
+实际结果：（没跑，待 owner 同意。）
+
+### P5 · 飞书审批回调改用固定域名
+做什么：按运维手册「接飞书审批」第 4、5 步，把回调地址换成 `https://<服务域名>/feishu/approval/callback`，重跑 `feishu-approval-setup`（会在飞书里多建一个审批定义），在飞书里同意一张演示单。要动 owner 的飞书应用，起草会话没跑。
+结果是 X 就改什么：单子变已批 → spec 不改；飞书报回调地址校验失败 → 查隧道是否把 `POST` 原样转发，结论写进运维手册。
+实际结果：（没跑，依赖 P1。）
