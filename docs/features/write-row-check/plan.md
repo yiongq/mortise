@@ -1,8 +1,8 @@
 # write-row-check · plan
 
 ## 当前 / 需要你
-当前：spec 是 draft，有 1 张卡等 owner 定；卡定了再做挑刺评审和可测性试译，然后请 owner 批。
-需要你：回 D1 选哪个（推荐 A：沿用前像）。
+当前：spec 是 draft，D1 已定（选 A）；在做挑刺评审和可测性试译，处置完再请 owner 批。
+需要你：无。
 
 ## 步骤
 - [x] 1. 核实前提，跑探针 P1 到 P4（evidence.md）
