@@ -28,10 +28,12 @@
 核查：核实，起草会话 2026-12-12 读文件。
 什么时候重核：开工前，演示 compose 有改动时。
 
-### E5 · Casdoor 的「按来源 IP 限制登录」在隧道后面靠不住
-结论：Casdoor v4.30.0 的 `object/check_ip.go` → `CheckEntryIp` 对回环地址一律放行；`util/request.go` → `GetClientIpFromRequest` 只在直连方是「受信代理」时才读转发头里的客户端地址。隧道进来的请求，直连方是同一个 compose 网络里的 cloudflared 容器，Casdoor 认不认它为受信代理、读到的是哪个地址，没实测；所以不能只靠「管理员账号限本机 IP」挡外网。
-一手来源：Casdoor 源码 v4.30.0 标签（https://github.com/casdoor/casdoor/tree/v4.30.0 ）的 `object/check_ip.go` → `CheckEntryIp`、`util/request.go` → `GetClientIpFromRequest`、`isTrustedProxy`。
-核查：核实（源码），起草会话 2026-12-12 读 v4.30.0 源码包；行为未实测，见 P3。
+### E5 · 只按路径放行挡不住管理员从外网登录；按来源 IP 限制要实测
+结论：
+- Casdoor v4.30.0 的飞书登录回调和管理员密码登录都走 `POST /api/login`；密码那一支用哪个应用，取的是请求体里自报的 `application`（`controllers/auth.go` → `getSigninApplication(fmt.Sprintf("admin/%s", authForm.Application), …)`），再看这个应用开没开密码。内置应用 `app-built-in` 初始化时开着密码（`object/init.go`）。所以隧道只要放行 `/api/login`，外网就能对内置管理员试密码。挑刺评审（2026-12-12）从源码查出，起草时的「先实测再说」改成肯定要加第二层。
+- `object/check_ip.go` → `CheckEntryIp` 按用户、应用、组织的 IP 白名单拦登录，白名单空就放行，回环地址一律放行。来源地址由 `util/request.go` → `GetClientIpFromRequest` 定：直连方是受信代理时读转发头；`trustedProxies` 没配时，私网和回环地址都算受信代理（`isTrustedProxy`），从转发头里取最右边那个不受信的地址。所以 cloudflared 带上 `X-Forwarded-For` 时，Casdoor 看到的应当是真实公网地址；不带时看到的是 cloudflared 容器的私网地址。cloudflared 带不带、外人伪造 `X-Forwarded-For: 127.0.0.1` 会怎样，没实测。
+一手来源：Casdoor 源码 v4.30.0 标签（https://github.com/casdoor/casdoor/tree/v4.30.0 ）的上述文件和函数。
+核查：核实（源码），起草会话 2026-12-12；实际看到的地址未实测，见 P3。
 什么时候重核：升级 Casdoor 时。
 
 ### E6 · 时间戳客户端对地址的要求
@@ -53,8 +55,8 @@
 实际结果：（没跑，依赖 P1。）
 
 ### P3 · 登录域名上只放行登录要用的路径，管理后台从外网打不开
-做什么：在本机起部署 compose，先不开隧道：开着浏览器开发者工具，用飞书登录走一遍登录（feishu-login 那份的流程；它的 D5 选了邮箱验证码，再走一遍验证码）、走一遍 Mortise 审批页的登录，记下浏览器请求的全部 Casdoor 路径；据此写出隧道配置里登录域名的 `path` 正则。再开隧道，从外网试：管理后台首页、`/api/get-organizations` 这类管理接口、用内置管理员账号 `POST /api/login`。
-结果是 X 就改什么：管理页面和管理接口都 404、正常登录都通 → spec 不改；内置管理员仍能经登录接口从外网登录 → 「接口」第 3 节再加一层（选项写进决策卡「Casdoor 管理后台怎么挡外网」，比如给内置组织关掉外网登录或用 Cloudflare 免费的访问控制挡住），再请 owner 定。
+做什么：在本机起部署 compose，先不开隧道：开着浏览器开发者工具，用飞书登录走一遍登录（feishu-login 那份的流程；它的 D5 选了邮箱验证码，再走一遍验证码）、走一遍 Mortise 审批页的登录，记下浏览器请求的全部 Casdoor 路径；据此写出隧道配置里登录域名的 `path` 正则。同时记下从 Mac 本机 `127.0.0.1:<登录端口>` 进来、从隧道进来时 Casdoor 看到的来源地址（看登录记录里的 IP），定内置组织 IP 白名单填什么。再开隧道，从外网试：管理后台首页、`/`、`/login`、`/api/get-organizations` 这类管理接口、`POST /api/signup`、用内置管理员账号 `POST /api/login`（分别带和不带伪造的 `X-Forwarded-For: 127.0.0.1`、伪造成 Mac 本机进来时的那个地址）。
+结果是 X 就改什么：管理页面、管理接口、`/`、`/login`、注册都 404，正常登录都通，内置管理员加了 IP 白名单后从外网（含伪造转发头）登不进 → spec 不改；伪造转发头能冒充本机来源、或 Casdoor 分不清本机和隧道来的请求 → IP 白名单这一层立不住，停下出卡（比如配 `trustedProxies` 只认 cloudflared 容器、在 Casdoor 前加一层只放行飞书登录请求的转发、或用 Cloudflare 的访问控制），请 owner 定。
 实际结果：（没跑，依赖 feishu-login 的登录配置和 P1。）
 
 ### P4 · 线上时间戳服务连得通、回执能离线校验

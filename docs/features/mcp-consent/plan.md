@@ -35,12 +35,12 @@
 | 4 | 单元 | mcp-consent 验收 4: 确认页的内容 | test | — |
 | 5 | 单元 | mcp-consent 验收 5: 没工具和对不上的情况 | test | — |
 | 6 | 单元 | mcp-consent 验收 6: 已核实和自称 | test | — |
-| 7 | 单元 | mcp-consent 验收 7: 拒绝 | test | — |
-| 8 | 集成 | mcp-consent 验收 8: 授权码和 PKCE | test:pg | — |
+| 7 | e2e | mcp-consent 验收 7: 拒绝后浏览器跳回本机 | test:browser | — |
+| 8 | e2e | mcp-consent 验收 8: 允许后跳回本机；授权码并发只换一次、PKCE（后半在 test:pg） | test:browser | — |
 | 9 | 集成 | mcp-consent 验收 9: 访问令牌按本人权限调用 | test:pg | — |
 | 10 | 单元 | mcp-consent 验收 10: 令牌批不了单 | test | — |
 | 11 | 集成 | mcp-consent 验收 11: 续期轮换和角色变化 | test:oauth | — |
 | 12 | 集成 | mcp-consent 验收 12: 已授权客户端页和撤销 | test:pg | — |
 | 13 | 集成 | mcp-consent 验收 13: 个人取数令牌 | test:pg | — |
-| 14 | 单元 | mcp-consent 验收 14: 技能包只填地址 | test | — |
+| 14 | 单元 | mcp-consent 验收 14: 取数脚本只带个人取数令牌 | test | — |
 | 15 | live | （live）Claude Code、Codex 真连 | 人工 | — |

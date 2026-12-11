@@ -34,8 +34,8 @@
 | 5 | 集成 | feishu-login 验收 5: 加角色后按角色生效 | test:oauth | — |
 | 6 | 集成 | feishu-login 验收 6: 库和审计里没有姓名、邮箱、手机号 | test:pg | — |
 | 7 | live | （live）飞书登录审批页能批单 | 人工 | — |
-| 8 | 集成 | feishu-login 验收 8: 访问令牌换不出审批页认的登录（上线模板） | test:oauth | — |
-| 9 | 单元 | feishu-login 验收 9: 上线模板不开动态注册、设备码、密码登录，令牌格式只带 Owner、Roles | test | — |
+| 8 | 集成 | feishu-login 验收 8: 上线模板上设备码换不出审批页认的登录 | test:oauth | — |
+| 9 | 集成 | feishu-login 验收 9: 上线模板和按它起的 Casdoor 不开动态注册、设备码、密码登录，只许飞书注册，令牌只带 Owner、Roles | test:oauth | — |
 | 10 | 单元 | feishu-login 验收 10: 模板里只有占位、生成文件 0600 | test | — |
 | 11 | 集成 | feishu-login 验收 11: 内置管理员能用密码登录 | test:oauth | — |
 | 12 | live | （人工）运维手册的飞书应用、加角色、应急几节 | 人工 | — |
