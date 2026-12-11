@@ -1,0 +1,1316 @@
+{
+  "schemas": [
+    {
+      "schema": "biz",
+      "owner": "biz_owner",
+      "grantee": "biz_app",
+      "privilege": "USAGE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "owner": "biz_owner",
+      "grantee": "biz_importer",
+      "privilege": "USAGE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "owner": "biz_owner",
+      "grantee": "biz_owner",
+      "privilege": "CREATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "owner": "biz_owner",
+      "grantee": "biz_owner",
+      "privilege": "USAGE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "owner": "biz_owner",
+      "grantee": "biz_worker",
+      "privilege": "USAGE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "demo",
+      "owner": "biz_owner",
+      "grantee": "biz_app",
+      "privilege": "USAGE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "demo",
+      "owner": "biz_owner",
+      "grantee": "biz_owner",
+      "privilege": "CREATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "demo",
+      "owner": "biz_owner",
+      "grantee": "biz_owner",
+      "privilege": "USAGE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    }
+  ],
+  "tables": [
+    {
+      "schema": "biz",
+      "name": "approvals",
+      "kind": "r",
+      "owner": "biz_owner",
+      "rls": true,
+      "force_rls": true
+    },
+    {
+      "schema": "biz",
+      "name": "audit_anchors",
+      "kind": "r",
+      "owner": "biz_owner",
+      "rls": true,
+      "force_rls": true
+    },
+    {
+      "schema": "biz",
+      "name": "audit_heads",
+      "kind": "r",
+      "owner": "biz_owner",
+      "rls": true,
+      "force_rls": true
+    },
+    {
+      "schema": "biz",
+      "name": "audit_records",
+      "kind": "r",
+      "owner": "biz_owner",
+      "rls": true,
+      "force_rls": true
+    },
+    {
+      "schema": "biz",
+      "name": "idempotency_records",
+      "kind": "r",
+      "owner": "biz_owner",
+      "rls": true,
+      "force_rls": true
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "kind": "r",
+      "owner": "biz_owner",
+      "rls": true,
+      "force_rls": true
+    },
+    {
+      "schema": "biz",
+      "name": "outbox_attempts",
+      "kind": "r",
+      "owner": "biz_owner",
+      "rls": true,
+      "force_rls": true
+    },
+    {
+      "schema": "biz",
+      "name": "schema_migrations",
+      "kind": "r",
+      "owner": "biz_owner",
+      "rls": false,
+      "force_rls": false
+    },
+    {
+      "schema": "biz",
+      "name": "web_sessions",
+      "kind": "r",
+      "owner": "biz_owner",
+      "rls": true,
+      "force_rls": true
+    },
+    {
+      "schema": "demo",
+      "name": "records",
+      "kind": "r",
+      "owner": "biz_owner",
+      "rls": true,
+      "force_rls": true
+    }
+  ],
+  "tableGrants": [
+    {
+      "schema": "biz",
+      "name": "approvals",
+      "grantee": "biz_app",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "approvals",
+      "grantee": "biz_app",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "approvals",
+      "grantee": "biz_app",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "approvals",
+      "grantee": "biz_owner",
+      "privilege": "DELETE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "approvals",
+      "grantee": "biz_owner",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "approvals",
+      "grantee": "biz_owner",
+      "privilege": "MAINTAIN",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "approvals",
+      "grantee": "biz_owner",
+      "privilege": "REFERENCES",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "approvals",
+      "grantee": "biz_owner",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "approvals",
+      "grantee": "biz_owner",
+      "privilege": "TRIGGER",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "approvals",
+      "grantee": "biz_owner",
+      "privilege": "TRUNCATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "approvals",
+      "grantee": "biz_owner",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_anchors",
+      "grantee": "biz_app",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_anchors",
+      "grantee": "biz_owner",
+      "privilege": "DELETE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_anchors",
+      "grantee": "biz_owner",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_anchors",
+      "grantee": "biz_owner",
+      "privilege": "MAINTAIN",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_anchors",
+      "grantee": "biz_owner",
+      "privilege": "REFERENCES",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_anchors",
+      "grantee": "biz_owner",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_anchors",
+      "grantee": "biz_owner",
+      "privilege": "TRIGGER",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_anchors",
+      "grantee": "biz_owner",
+      "privilege": "TRUNCATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_anchors",
+      "grantee": "biz_owner",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_anchors",
+      "grantee": "biz_worker",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_anchors",
+      "grantee": "biz_worker",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_heads",
+      "grantee": "biz_app",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_heads",
+      "grantee": "biz_app",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_heads",
+      "grantee": "biz_app",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_heads",
+      "grantee": "biz_owner",
+      "privilege": "DELETE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_heads",
+      "grantee": "biz_owner",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_heads",
+      "grantee": "biz_owner",
+      "privilege": "MAINTAIN",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_heads",
+      "grantee": "biz_owner",
+      "privilege": "REFERENCES",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_heads",
+      "grantee": "biz_owner",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_heads",
+      "grantee": "biz_owner",
+      "privilege": "TRIGGER",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_heads",
+      "grantee": "biz_owner",
+      "privilege": "TRUNCATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_heads",
+      "grantee": "biz_owner",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_heads",
+      "grantee": "biz_worker",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_heads",
+      "grantee": "biz_worker",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_records",
+      "grantee": "biz_app",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_records",
+      "grantee": "biz_app",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_records",
+      "grantee": "biz_owner",
+      "privilege": "DELETE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_records",
+      "grantee": "biz_owner",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_records",
+      "grantee": "biz_owner",
+      "privilege": "MAINTAIN",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_records",
+      "grantee": "biz_owner",
+      "privilege": "REFERENCES",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_records",
+      "grantee": "biz_owner",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_records",
+      "grantee": "biz_owner",
+      "privilege": "TRIGGER",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_records",
+      "grantee": "biz_owner",
+      "privilege": "TRUNCATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_records",
+      "grantee": "biz_owner",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_records",
+      "grantee": "biz_worker",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_records",
+      "grantee": "biz_worker",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "idempotency_records",
+      "grantee": "biz_app",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "idempotency_records",
+      "grantee": "biz_app",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "idempotency_records",
+      "grantee": "biz_app",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "idempotency_records",
+      "grantee": "biz_owner",
+      "privilege": "DELETE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "idempotency_records",
+      "grantee": "biz_owner",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "idempotency_records",
+      "grantee": "biz_owner",
+      "privilege": "MAINTAIN",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "idempotency_records",
+      "grantee": "biz_owner",
+      "privilege": "REFERENCES",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "idempotency_records",
+      "grantee": "biz_owner",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "idempotency_records",
+      "grantee": "biz_owner",
+      "privilege": "TRIGGER",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "idempotency_records",
+      "grantee": "biz_owner",
+      "privilege": "TRUNCATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "idempotency_records",
+      "grantee": "biz_owner",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "grantee": "biz_app",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "grantee": "biz_app",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "grantee": "biz_app",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "grantee": "biz_owner",
+      "privilege": "DELETE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "grantee": "biz_owner",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "grantee": "biz_owner",
+      "privilege": "MAINTAIN",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "grantee": "biz_owner",
+      "privilege": "REFERENCES",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "grantee": "biz_owner",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "grantee": "biz_owner",
+      "privilege": "TRIGGER",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "grantee": "biz_owner",
+      "privilege": "TRUNCATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "grantee": "biz_owner",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "grantee": "biz_worker",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox_attempts",
+      "grantee": "biz_app",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox_attempts",
+      "grantee": "biz_app",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox_attempts",
+      "grantee": "biz_owner",
+      "privilege": "DELETE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox_attempts",
+      "grantee": "biz_owner",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox_attempts",
+      "grantee": "biz_owner",
+      "privilege": "MAINTAIN",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox_attempts",
+      "grantee": "biz_owner",
+      "privilege": "REFERENCES",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox_attempts",
+      "grantee": "biz_owner",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox_attempts",
+      "grantee": "biz_owner",
+      "privilege": "TRIGGER",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox_attempts",
+      "grantee": "biz_owner",
+      "privilege": "TRUNCATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox_attempts",
+      "grantee": "biz_owner",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox_attempts",
+      "grantee": "biz_worker",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox_attempts",
+      "grantee": "biz_worker",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "web_sessions",
+      "grantee": "biz_app",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "web_sessions",
+      "grantee": "biz_app",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "web_sessions",
+      "grantee": "biz_owner",
+      "privilege": "DELETE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "web_sessions",
+      "grantee": "biz_owner",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "web_sessions",
+      "grantee": "biz_owner",
+      "privilege": "MAINTAIN",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "web_sessions",
+      "grantee": "biz_owner",
+      "privilege": "REFERENCES",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "web_sessions",
+      "grantee": "biz_owner",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "web_sessions",
+      "grantee": "biz_owner",
+      "privilege": "TRIGGER",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "web_sessions",
+      "grantee": "biz_owner",
+      "privilege": "TRUNCATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "web_sessions",
+      "grantee": "biz_owner",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "demo",
+      "name": "records",
+      "grantee": "biz_app",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "demo",
+      "name": "records",
+      "grantee": "biz_app",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "demo",
+      "name": "records",
+      "grantee": "biz_owner",
+      "privilege": "DELETE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "demo",
+      "name": "records",
+      "grantee": "biz_owner",
+      "privilege": "INSERT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "demo",
+      "name": "records",
+      "grantee": "biz_owner",
+      "privilege": "MAINTAIN",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "demo",
+      "name": "records",
+      "grantee": "biz_owner",
+      "privilege": "REFERENCES",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "demo",
+      "name": "records",
+      "grantee": "biz_owner",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "demo",
+      "name": "records",
+      "grantee": "biz_owner",
+      "privilege": "TRIGGER",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "demo",
+      "name": "records",
+      "grantee": "biz_owner",
+      "privilege": "TRUNCATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "demo",
+      "name": "records",
+      "grantee": "biz_owner",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    }
+  ],
+  "columnGrants": [
+    {
+      "schema": "biz",
+      "name": "approvals",
+      "column": "expires_at",
+      "grantee": "biz_worker",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "approvals",
+      "column": "id",
+      "grantee": "biz_worker",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "approvals",
+      "column": "status",
+      "grantee": "biz_worker",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "approvals",
+      "column": "tenant_id",
+      "grantee": "biz_worker",
+      "privilege": "SELECT",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_heads",
+      "column": "hash",
+      "grantee": "biz_worker",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_heads",
+      "column": "seq",
+      "grantee": "biz_worker",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "column": "attempts",
+      "grantee": "biz_worker",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "column": "lease_token",
+      "grantee": "biz_worker",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "column": "lease_until",
+      "grantee": "biz_worker",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "column": "next_at",
+      "grantee": "biz_worker",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "column": "status",
+      "grantee": "biz_worker",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    },
+    {
+      "schema": "biz",
+      "name": "web_sessions",
+      "column": "revoked_at",
+      "grantee": "biz_app",
+      "privilege": "UPDATE",
+      "grantable": false,
+      "grantor": "biz_owner"
+    }
+  ],
+  "policies": [
+    {
+      "schema": "biz",
+      "name": "approvals",
+      "policy": "tenant",
+      "permissive": "PERMISSIVE",
+      "cmd": "ALL",
+      "roles": ["public"],
+      "qual": "(tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text))",
+      "with_check": "(tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text))"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_anchors",
+      "policy": "tenant",
+      "permissive": "PERMISSIVE",
+      "cmd": "ALL",
+      "roles": ["public"],
+      "qual": "(tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text))",
+      "with_check": "(tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text))"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_anchors",
+      "policy": "worker_insert",
+      "permissive": "PERMISSIVE",
+      "cmd": "INSERT",
+      "roles": ["biz_worker"],
+      "qual": null,
+      "with_check": "true"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_anchors",
+      "policy": "worker_read",
+      "permissive": "PERMISSIVE",
+      "cmd": "SELECT",
+      "roles": ["biz_worker"],
+      "qual": "true",
+      "with_check": null
+    },
+    {
+      "schema": "biz",
+      "name": "audit_heads",
+      "policy": "tenant",
+      "permissive": "PERMISSIVE",
+      "cmd": "ALL",
+      "roles": ["public"],
+      "qual": "(tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text))",
+      "with_check": "(tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text))"
+    },
+    {
+      "schema": "biz",
+      "name": "audit_heads",
+      "policy": "worker_read",
+      "permissive": "PERMISSIVE",
+      "cmd": "SELECT",
+      "roles": ["biz_worker"],
+      "qual": "true",
+      "with_check": null
+    },
+    {
+      "schema": "biz",
+      "name": "audit_records",
+      "policy": "tenant",
+      "permissive": "PERMISSIVE",
+      "cmd": "ALL",
+      "roles": ["public"],
+      "qual": "(tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text))",
+      "with_check": "(tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text))"
+    },
+    {
+      "schema": "biz",
+      "name": "idempotency_records",
+      "policy": "tenant",
+      "permissive": "PERMISSIVE",
+      "cmd": "ALL",
+      "roles": ["public"],
+      "qual": "(tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text))",
+      "with_check": "(tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text))"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "policy": "tenant",
+      "permissive": "PERMISSIVE",
+      "cmd": "ALL",
+      "roles": ["public"],
+      "qual": "(tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text))",
+      "with_check": "(tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text))"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "policy": "worker_read",
+      "permissive": "PERMISSIVE",
+      "cmd": "SELECT",
+      "roles": ["biz_worker"],
+      "qual": "true",
+      "with_check": null
+    },
+    {
+      "schema": "biz",
+      "name": "outbox",
+      "policy": "worker_update",
+      "permissive": "PERMISSIVE",
+      "cmd": "UPDATE",
+      "roles": ["biz_worker"],
+      "qual": "true",
+      "with_check": "true"
+    },
+    {
+      "schema": "biz",
+      "name": "outbox_attempts",
+      "policy": "tenant",
+      "permissive": "PERMISSIVE",
+      "cmd": "ALL",
+      "roles": ["public"],
+      "qual": "(tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text))",
+      "with_check": "(tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text))"
+    },
+    {
+      "schema": "biz",
+      "name": "web_sessions",
+      "policy": "web_sessions_app_insert",
+      "permissive": "PERMISSIVE",
+      "cmd": "INSERT",
+      "roles": ["biz_app"],
+      "qual": null,
+      "with_check": "((tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text)) AND (revoked_at IS NULL))"
+    },
+    {
+      "schema": "biz",
+      "name": "web_sessions",
+      "policy": "web_sessions_app_revoke",
+      "permissive": "PERMISSIVE",
+      "cmd": "UPDATE",
+      "roles": ["biz_app"],
+      "qual": "((tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text)) AND (revoked_at IS NULL))",
+      "with_check": "((tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text)) AND (revoked_at IS NOT NULL))"
+    },
+    {
+      "schema": "biz",
+      "name": "web_sessions",
+      "policy": "web_sessions_app_select",
+      "permissive": "PERMISSIVE",
+      "cmd": "SELECT",
+      "roles": ["biz_app"],
+      "qual": "(tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text))",
+      "with_check": null
+    },
+    {
+      "schema": "biz",
+      "name": "web_sessions",
+      "policy": "web_sessions_owner_cleanup",
+      "permissive": "PERMISSIVE",
+      "cmd": "DELETE",
+      "roles": ["biz_owner"],
+      "qual": "((tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text)) AND (expires_at <= clock_timestamp()))",
+      "with_check": null
+    },
+    {
+      "schema": "biz",
+      "name": "web_sessions",
+      "policy": "web_sessions_owner_revoke",
+      "permissive": "PERMISSIVE",
+      "cmd": "UPDATE",
+      "roles": ["biz_owner"],
+      "qual": "((tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text)) AND (revoked_at IS NULL))",
+      "with_check": "((tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text)) AND (revoked_at IS NOT NULL))"
+    },
+    {
+      "schema": "biz",
+      "name": "web_sessions",
+      "policy": "web_sessions_owner_select",
+      "permissive": "PERMISSIVE",
+      "cmd": "SELECT",
+      "roles": ["biz_owner"],
+      "qual": "(tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text))",
+      "with_check": null
+    },
+    {
+      "schema": "demo",
+      "name": "records",
+      "policy": "demo_tenant",
+      "permissive": "PERMISSIVE",
+      "cmd": "ALL",
+      "roles": ["biz_app"],
+      "qual": "(tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text))",
+      "with_check": "(tenant_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text))"
+    }
+  ],
+  "roles": [
+    {
+      "role": "biz_app",
+      "login": true,
+      "superuser": false,
+      "createdb": false,
+      "createrole": false,
+      "replication": false,
+      "bypassrls": false,
+      "inherit": true
+    },
+    {
+      "role": "biz_importer",
+      "login": true,
+      "superuser": false,
+      "createdb": false,
+      "createrole": false,
+      "replication": false,
+      "bypassrls": false,
+      "inherit": true
+    },
+    {
+      "role": "biz_owner",
+      "login": true,
+      "superuser": false,
+      "createdb": false,
+      "createrole": false,
+      "replication": false,
+      "bypassrls": false,
+      "inherit": true
+    },
+    {
+      "role": "biz_worker",
+      "login": true,
+      "superuser": false,
+      "createdb": false,
+      "createrole": false,
+      "replication": false,
+      "bypassrls": false,
+      "inherit": true
+    }
+  ],
+  "memberships": [],
+  "database": {
+    "public_temp": false
+  }
+}
