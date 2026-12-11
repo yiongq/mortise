@@ -2,7 +2,7 @@
 
 按操作分节。这里写了步骤不等于授权：部署、读写线上库这类操作，每次要 owner 在当次会话里点名。主机名、域名、IP 不写在这里。
 
-现在只有「配置和密钥」里飞书的两段和「装演示数据」。首次装机、发版和部署、回滚、备份和恢复、告警怎么处理还没写，等第一次真部署时补。
+现在只有「配置和密钥」里飞书的两段、「装演示数据」和「改名后重建库」。首次装机、发版和部署、回滚、备份和恢复、告警怎么处理还没写，等第一次真部署时补。
 
 ## 配置和密钥
 
@@ -38,7 +38,7 @@
 
 换密钥：换环境变量、重跑第 5 步、重启。换之前发出的待办和卡片在飞书里按同意会被拒，要去审批页批（只有公司账号登录的租户能，见下面「审批从哪儿批」）。
 
-回退：先从系统配置文件删掉 `feishuApproval` 再回退代码；旧代码的 `db:migrate` 会因为已执行的 `0003` 不在目录里报 `applied migration was deleted`，要跑它之前以 `biz_owner` 撤掉 `0003` 给 `biz_worker` 的四列 `SELECT` 权限、删掉 `biz.schema_migrations` 里 `0003_worker_approval_status.sql` 那一行；发件箱里没发完的 `approval_sync.` 行想干净就先标成 `failed`；飞书里留下的单子在飞书审批后台手动处理。
+回退：先从系统配置文件删掉 `feishuApproval` 再回退代码；旧代码的 `db:migrate` 会因为已执行的 `0003` 不在目录里报 `applied migration was deleted`，要跑它之前以 `mortise_owner` 撤掉 `0003` 给 `mortise_worker` 的四列 `SELECT` 权限、删掉 `mortise.schema_migrations` 里 `0003_worker_approval_status.sql` 那一行；发件箱里没发完的 `approval_sync.` 行想干净就先标成 `failed`；飞书里留下的单子在飞书审批后台手动处理。
 
 ### 审批从哪儿批
 
@@ -100,8 +100,21 @@ pnpm demo-data:feishu config --app-token <编号> --template skill-packs/manufac
 - `clean --rows skill`：只删保养工单技能真跑时写的行（出处以 `mortise/` 开头）。
 - 整个不要了：在飞书里删掉整个表格；三项权限在开发者后台去掉。脚本没有删表的权限，探针留下的 `zz_probe` 和表格自带的「Table」要手删。
 
+## 改名后重建库
+
+数据库模式、角色、令牌头、Cookie、导出格式的名字换成了 `mortise` 一族，旧名和新名的对照见 [drop-biz-prefix](../features/drop-biz-prefix/spec.md)「接口」第 1 节。新代码读不了旧库，旧库要删了重建，库里的审批单和审计记录跟着没了（演示数据能重新生成）。新的 `db:migrate` 碰到旧库或旧角色会报 `Pre-rename database or roles found` 停下，什么都不建。
+
+升级：
+1. 最省事：删掉整个 Postgres 卷重建。
+2. 不删卷：以超级用户在每个用过旧角色的库里对四个旧角色跑 `DROP OWNED BY`，删掉旧库，再 `DROP ROLE` 这四个角色；旧角色名见上面那份 spec「迁移和回退」。
+3. 用新代码跑建角色脚本（`packages/core/sql/bootstrap-roles.sql`）和 `db:migrate`；演示环境重跑演示的 setup；Casdoor 按新模板重建。
+4. 改名前发出的调用者令牌、浏览器登录不再认，要重新签、重新登录；改名前导出的审计文件，把第一行的格式名换成 `mortise-audit/1` 再校验。
+
+回退：回退代码，用同样的办法清掉 `mortise` 模式和 `mortise_*` 四个角色，再按旧代码重建。
+
 ## 修订
 - 2026-12-05 · 建立，只写了接飞书的配置 · 第一个要配外部系统的连接器 · feishu-connector
 - 2026-12-06 · 加「接飞书审批」 · feishu-approval
 - 2026-12-06 · 加「装演示数据」一节 · 演示数据装进飞书的脚本 · factory-demo-feishu-load
 - 2026-12-06 · 加「审批从哪儿批」 · 去掉决定审批的接口，令牌登录的审批页只读 · approval-decision-channel
+- 2026-12-12 · 加「改名后重建库」，角色名换成新名 · 对外名字换成 mortise 一族 · drop-biz-prefix

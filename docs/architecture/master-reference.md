@@ -74,7 +74,7 @@
 这一节不是工作队列：开工规则不从这里挑活。要做哪一条，先为它写 spec；写了 spec，就把这一行换成指向那份 spec 的链接。
 
 - `Dockerfile` 里 COPY 的 `adapters/` 仓库里没有（`LICENSE`、`NOTICE` 2026-12-04 已补），镜像应该构建不出来（没实际构建过） · agent · 要跑演示 compose 之前 · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「先记进以后再说」
-- 对外的名字去掉 `biz` 前缀：已写成 spec，见 [drop-biz-prefix](../features/drop-biz-prefix/spec.md)（换成 `mortise` 一族；上线前做，旧库删了重建）
+- 对外的名字换成 `mortise` 一族：见 [drop-biz-prefix](../features/drop-biz-prefix/spec.md)（上线前做，旧库删了重建）
 - 连接器没给前像时写操作的行检查：已写成 spec，见 [write-row-check](../features/write-row-check/spec.md)（写结果是列表也整笔拒绝；飞书新建在审批前就比行规则）
 - 有前像的更新工具核过前像后不再查改后的结果，能把调用者本人的行改到行规则之外 · agent · 做第一个更新工具时，写它的 spec 时一并处理 · write-row-check spec「代价和已知限制」、log.md「挑刺评审 · 2026-12-11 · 审过 205a38e2」的既有问题
 - 调用者能故意让飞书新建的前像返回 undefined（越权的 `asset_id` 配一个格式对、内容不对的日期），注定失败的单仍会送到审批人那里，写不进飞书 · owner 定，agent 做 · 审批人被这类单打扰成问题时 · write-row-check log.md「评审 · 2026-12-11 · 审过 665f4869」安全视角的建议
@@ -85,9 +85,9 @@
 - 核心公开函数用到的 `VerifyOptions`、`InFlightLimits` 没从 `packages/core/src/index.ts` 导出，调用方拿不到这两个类型的名字 · agent · 第一个要在 core 之外写这两个类型的 spec · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「00 改 implemented」
 - MCP 上分不出幂等冲突：已写成 spec，见 [write-entry](../features/write-entry/spec.md)「接口」第 2 节
 - 同一个防重值再调，看不到后台投递的最新状态（write-entry「给你看的一页」的「不做」里说能看到，和代码不符）：已修，见 [fix-replay-delivery-status](../features/fix-replay-delivery-status/spec.md)
-- `tests/core/replay-delivery-status.pg.test.ts` 的用例「规矩 4」断言重放只发一句碰 `biz.outbox` 的 SQL、参数里带 outboxId；以后把那句查询改成逐条查或 JOIN，它会误报成红，到时候改用例（fix-replay-delivery-status 复审建议）
+- `tests/core/replay-delivery-status.pg.test.ts` 的用例「规矩 4」断言重放只发一句碰 `mortise.outbox` 的 SQL、参数里带 outboxId；以后把那句查询改成逐条查或 JOIN，它会误报成红，到时候改用例（fix-replay-delivery-status 复审建议）
 - 给工具加 MCP 的只读、幂等标注（`annotations` 里的 `readOnlyHint`、`idempotentHint`），让客户端不用读说明也知道哪些工具能放心重试 · agent · 第一个依赖这类标注的客户端或技能包接入之前 · write-entry decisions.md
-- 从原仓库搬过来时暂时拿掉、还没补回的几项（分层守卫测试；CI 里的登录测试、浏览器测试、突变分片三个 job；Python 检查；`biz_importer` 角色；登录部分的独立评审）各自写成哪份 spec · owner 定，agent 做 · 按用到的时候；提交钩子和 CI 的主体已由 restore-hooks-ci 补回，登录和浏览器两个 job 等登录部分补评审时一起加（restore-hooks-ci 决策卡 D1） · 00-baseline spec.md「开放问题」；owner 2026-12-04「00 改 implemented」
+- 从原仓库搬过来时暂时拿掉、还没补回的几项（分层守卫测试；CI 里的登录测试、浏览器测试、突变分片三个 job；Python 检查；`mortise_importer` 角色；登录部分的独立评审）各自写成哪份 spec · owner 定，agent 做 · 按用到的时候；提交钩子和 CI 的主体已由 restore-hooks-ci 补回，登录和浏览器两个 job 等登录部分补评审时一起加（restore-hooks-ci 决策卡 D1） · 00-baseline spec.md「开放问题」；owner 2026-12-04「00 改 implemented」
 - CI 的 `spec-check` job 没有数据库，`--mutants` 在里面重放不了门禁是 `test:pg` 的突变：第一份登记这种突变的 heavy spec 会让这个 job 报环境错、PR 合不了（不会放过，只会拦住） · agent 做 · 写那份 spec 时，给 `spec-check` job 加服务容器或把突变拆成单独的 job · restore-hooks-ci 的评审（审过 a6e71e2）
 - 搬来的测试里有 545 条用例名带原仓库的 spec 编号（01、02、03、04、12 的「验收 N」），新 spec 用到这几个编号会被检查当成点名：新 spec 避开这几个编号，或先改用例名 · owner 定，agent 做 · 写第一份新 spec 之前 · 00-baseline spec.md「开放问题」；owner 2026-12-04「00 改 implemented」
 - 00「14. 命令行」写的是 `worker run | health`，但 `packages/server/src/cli/worker.ts` 的 `parseWorkerArgs` 收到 `["run"]` 会抛错，不带参数才是 run：文档和代码哪边改 · owner 定，agent 做 · 下一次改后台进程的命令行或它的文档时 · systems-config log.md「挑刺评审 · 2026-12-04 · 审过 22fa7cf」的既有问题

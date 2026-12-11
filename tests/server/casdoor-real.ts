@@ -183,7 +183,7 @@ export async function authorizationCode(options: {
       responseType: "code",
       redirectUri: options.redirectUri ?? MCP_REDIRECT,
       type: "code",
-      scope: options.scope ?? "openid biz.mcp",
+      scope: options.scope ?? "openid mortise.mcp",
       state: options.state ?? "synthetic-state",
       nonce: options.nonce ?? "synthetic-nonce",
       code_challenge_method: "S256",

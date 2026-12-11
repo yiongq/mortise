@@ -47,7 +47,7 @@ export interface DeliveryMessage {
 }
 export interface AttemptDeliveryOptions {
   pool: Pool;
-  role: "biz_app" | "biz_worker";
+  role: "mortise_app" | "mortise_worker";
   binding: SystemBinding;
   signer: AuditSigner;
   message: DeliveryMessage;
@@ -175,12 +175,12 @@ async function appendUnknownAudit(
 ): Promise<void> {
   const m = o.message;
   const previous = await client.query(
-    `SELECT sent.attempt, sent.request_hash FROM biz.outbox_attempts sent
+    `SELECT sent.attempt, sent.request_hash FROM mortise.outbox_attempts sent
          WHERE sent.tenant_id = $1 AND sent.outbox_id = $2 AND sent.attempt < $3 AND sent.phase = 'sent'
-         AND NOT EXISTS (SELECT 1 FROM biz.outbox_attempts result
+         AND NOT EXISTS (SELECT 1 FROM mortise.outbox_attempts result
            WHERE result.tenant_id = sent.tenant_id AND result.outbox_id = sent.outbox_id
            AND result.attempt = sent.attempt AND result.phase = 'result')
-         AND NOT EXISTS (SELECT 1 FROM biz.outbox_attempts later
+         AND NOT EXISTS (SELECT 1 FROM mortise.outbox_attempts later
            WHERE later.tenant_id = sent.tenant_id AND later.outbox_id = sent.outbox_id
            AND later.phase = 'sent' AND later.attempt > sent.attempt AND later.attempt < $3)`,
     [m.tenantId, m.id, beforeAttempt],
@@ -210,14 +210,14 @@ export async function attemptDelivery(o: AttemptDeliveryOptions): Promise<Attemp
   const requestHash = digest(request);
   const started = await withTenantTx(o.pool, m.tenantId, async (client) => {
     const row = await client.query(
-      `SELECT id FROM biz.outbox WHERE tenant_id = $1 AND id = $2 AND lease_token = $3
+      `SELECT id FROM mortise.outbox WHERE tenant_id = $1 AND id = $2 AND lease_token = $3
        AND status = 'pending' AND lease_until > $4 FOR UPDATE`,
       [m.tenantId, m.id, o.leaseToken, o.now()],
     );
     if (!row.rowCount) return false;
     if (o.attempt > 1) await appendUnknownAudit(client, o, o.attempt);
     await client.query(
-      `INSERT INTO biz.outbox_attempts
+      `INSERT INTO mortise.outbox_attempts
        (tenant_id, outbox_id, attempt, phase, request, request_hash, created_at)
        VALUES ($1, $2, $3, 'sent', $4::jsonb, $5, $6)`,
       [m.tenantId, m.id, o.attempt, canonicalJson(request), requestHash, o.now()],
@@ -246,14 +246,14 @@ export async function attemptDelivery(o: AttemptDeliveryOptions): Promise<Attemp
         at.getTime() + (status === "pending" ? backoffMs(o.retry, o.attempt) : 0),
       );
       const updated = await client.query(
-        `UPDATE biz.outbox SET status = $4, next_at = CASE WHEN $4 = 'pending' THEN $5 ELSE next_at END,
+        `UPDATE mortise.outbox SET status = $4, next_at = CASE WHEN $4 = 'pending' THEN $5 ELSE next_at END,
          lease_token = NULL, lease_until = NULL
          WHERE tenant_id = $1 AND id = $2 AND lease_token = $3 AND status = 'pending' AND lease_until > $6`,
         [m.tenantId, m.id, o.leaseToken, status, nextAt, at],
       );
       if (!updated.rowCount) throw new StaleLease();
       await client.query(
-        `INSERT INTO biz.outbox_attempts
+        `INSERT INTO mortise.outbox_attempts
          (tenant_id, outbox_id, attempt, phase, outcome, response, response_hash, created_at)
          VALUES ($1, $2, $3, 'result', $4, $5::jsonb, $6, $7)`,
         [m.tenantId, m.id, o.attempt, outcome.kind, canonicalJson(response), responseHash, at],
@@ -290,7 +290,7 @@ export async function failExhausted(
     await withTenantTx(o.pool, m.tenantId, async (client) => {
       const at = o.now();
       const updated = await client.query(
-        `UPDATE biz.outbox SET status = 'failed', lease_token = NULL, lease_until = NULL
+        `UPDATE mortise.outbox SET status = 'failed', lease_token = NULL, lease_until = NULL
          WHERE tenant_id = $1 AND id = $2 AND lease_token = $3 AND status = 'pending' AND lease_until > $4`,
         [m.tenantId, m.id, o.leaseToken, at],
       );
@@ -298,7 +298,7 @@ export async function failExhausted(
       // Exhausted claims do not increment attempts, so include the current counter.
       await appendUnknownAudit(client, o, o.attempt + 1);
       const sent = await client.query(
-        `SELECT request_hash FROM biz.outbox_attempts WHERE tenant_id = $1 AND outbox_id = $2
+        `SELECT request_hash FROM mortise.outbox_attempts WHERE tenant_id = $1 AND outbox_id = $2
          AND phase = 'sent' ORDER BY attempt DESC LIMIT 1`,
         [m.tenantId, m.id],
       );

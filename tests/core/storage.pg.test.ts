@@ -2,22 +2,22 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { installForTest, Pool, type PoolClient } from "../../packages/core/test/postgres.js";
 
 let installed: Awaited<ReturnType<typeof installForTest>>;
-let clients: Record<"biz_app" | "biz_worker" | "biz_owner", PoolClient>;
+let clients: Record<"mortise_app" | "mortise_worker" | "mortise_owner", PoolClient>;
 const id = "019a0000-0000-7000-8000-000000000001";
 const when = "2026-01-01T00:00:00Z";
 const inserts: Record<string, string> = {
-  approvals: `INSERT INTO biz.approvals (tenant_id,id,system,tool,args,args_hash,initiator_id,status,created_at,expires_at)
+  approvals: `INSERT INTO mortise.approvals (tenant_id,id,system,tool,args,args_hash,initiator_id,status,created_at,expires_at)
     VALUES ($1,'${id}','test','write','{}',repeat('a',64),'caller','pending','${when}','${when}')`,
-  idempotency_records: `INSERT INTO biz.idempotency_records (tenant_id,caller_id,key,tool,request_hash,created_at)
+  idempotency_records: `INSERT INTO mortise.idempotency_records (tenant_id,caller_id,key,tool,request_hash,created_at)
     VALUES ($1,'caller','key','write','hash','${when}')`,
-  outbox: `INSERT INTO biz.outbox (tenant_id,id,system,operation,payload,idempotency_key,status,next_at,created_at)
+  outbox: `INSERT INTO mortise.outbox (tenant_id,id,system,operation,payload,idempotency_key,status,next_at,created_at)
     VALUES ($1,'${id}','test','write','{}','key','pending','${when}','${when}')`,
-  outbox_attempts: `INSERT INTO biz.outbox_attempts (tenant_id,outbox_id,attempt,phase,request,request_hash,created_at)
+  outbox_attempts: `INSERT INTO mortise.outbox_attempts (tenant_id,outbox_id,attempt,phase,request,request_hash,created_at)
     VALUES ($1,'${id}',1,'sent','{}','hash','${when}')`,
   audit_records:
-    "INSERT INTO biz.audit_records VALUES ($1,1,'genesis','hash','test-key','signature','{}')",
-  audit_heads: "INSERT INTO biz.audit_heads VALUES ($1,1,'hash')",
-  audit_anchors: `INSERT INTO biz.audit_anchors VALUES ($1,1,'hash','test-authority',decode('00','hex'),'${when}','${when}')`,
+    "INSERT INTO mortise.audit_records VALUES ($1,1,'genesis','hash','test-key','signature','{}')",
+  audit_heads: "INSERT INTO mortise.audit_heads VALUES ($1,1,'hash')",
+  audit_anchors: `INSERT INTO mortise.audit_anchors VALUES ($1,1,'hash','test-authority',decode('00','hex'),'${when}','${when}')`,
 };
 const qi = (s: string) => '"' + s.replaceAll('"', '""') + '"';
 const tenant = (pool: PoolClient, value: string) =>
@@ -25,18 +25,18 @@ const tenant = (pool: PoolClient, value: string) =>
 const denied = (pool: PoolClient, sql: string, values?: unknown[]) =>
   expect(pool.query(sql, values)).rejects.toMatchObject({ code: "42501" });
 const readCount = async (pool: PoolClient, table: string) =>
-  (await pool.query(`SELECT * FROM biz.${qi(table)}`)).rowCount;
+  (await pool.query(`SELECT * FROM mortise.${qi(table)}`)).rowCount;
 
 beforeAll(async () => {
   installed = await installForTest();
   clients = {
-    biz_app: await installed.pools.biz_app.connect(),
-    biz_worker: await installed.pools.biz_worker.connect(),
-    biz_owner: await installed.pools.biz_owner.connect(),
+    mortise_app: await installed.pools.mortise_app.connect(),
+    mortise_worker: await installed.pools.mortise_worker.connect(),
+    mortise_owner: await installed.pools.mortise_owner.connect(),
   };
   for (const t of ["A", "B"]) {
-    await tenant(clients.biz_owner, t);
-    for (const sql of Object.values(inserts)) await clients.biz_owner.query(sql, [t]);
+    await tenant(clients.mortise_owner, t);
+    for (const sql of Object.values(inserts)) await clients.mortise_owner.query(sql, [t]);
   }
 });
 afterAll(async () => {
@@ -45,18 +45,18 @@ afterAll(async () => {
 });
 
 test("01 验收 11: 运行角色跨租户读写被拒、提不了权，逐表检查行级安全和键", async () => {
-  const { biz_app: app, biz_worker: worker, biz_owner: owner } = clients;
+  const { mortise_app: app, mortise_worker: worker, mortise_owner: owner } = clients;
   const tables = (
     await owner.query(`SELECT c.oid, c.relname, c.relrowsecurity, c.relforcerowsecurity,
     pg_get_userbyid(c.relowner) AS owner FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-    WHERE n.nspname='biz' AND c.relkind IN ('r','p') ORDER BY c.relname`)
+    WHERE n.nspname='mortise' AND c.relkind IN ('r','p') ORDER BY c.relname`)
   ).rows;
   expect(tables.length).toBeGreaterThanOrEqual(8);
   for (const table of tables) {
-    expect(table.owner).toBe("biz_owner");
+    expect(table.owner).toBe("mortise_owner");
     if (table.relname === "schema_migrations") {
       for (const pool of [app, worker]) {
-        await denied(pool, "SELECT * FROM biz.schema_migrations");
+        await denied(pool, "SELECT * FROM mortise.schema_migrations");
         for (const permission of [
           "SELECT",
           "INSERT",
@@ -70,7 +70,7 @@ test("01 验收 11: 运行角色跨租户读写被拒、提不了权，逐表检
           expect(
             (
               await pool.query(
-                "SELECT has_table_privilege(current_user, 'biz.schema_migrations', $1) AS allowed",
+                "SELECT has_table_privilege(current_user, 'mortise.schema_migrations', $1) AS allowed",
                 [permission],
               )
             ).rows[0].allowed,
@@ -81,7 +81,7 @@ test("01 验收 11: 运行角色跨租户读写被拒、提不了权，逐表检
           expect(
             (
               await pool.query(
-                "SELECT has_any_column_privilege(current_user, 'biz.schema_migrations', $1) AS allowed",
+                "SELECT has_any_column_privilege(current_user, 'mortise.schema_migrations', $1) AS allowed",
                 [permission],
               )
             ).rows[0].allowed,
@@ -133,27 +133,27 @@ test("01 验收 11: 运行角色跨租户读写被拒、提不了权，逐表检
   expect(
     (
       await owner.query(
-        `SELECT nspowner::regrole::text AS owner FROM pg_namespace WHERE nspname='biz'`,
+        `SELECT nspowner::regrole::text AS owner FROM pg_namespace WHERE nspname='mortise'`,
       )
     ).rows,
-  ).toEqual([{ owner: "biz_owner" }]);
+  ).toEqual([{ owner: "mortise_owner" }]);
   expect(
     (
       await owner.query(`SELECT pg_get_userbyid(relowner) AS owner FROM pg_class
-    WHERE relnamespace='biz'::regnamespace AND relkind IN ('r','p','S')
-    UNION ALL SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE pronamespace='biz'::regnamespace`)
-    ).rows.every((row) => row.owner === "biz_owner"),
+    WHERE relnamespace='mortise'::regnamespace AND relkind IN ('r','p','S')
+    UNION ALL SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE pronamespace='mortise'::regnamespace`)
+    ).rows.every((row) => row.owner === "mortise_owner"),
   ).toBe(true);
   // 安全评审 S5：spec §接口 写明三个角色都不是超级用户、没有 BYPASSRLS，属主角色也一样
   expect(
     (
       await owner.query(
-        "SELECT rolname, rolsuper, rolbypassrls, rolcreatedb, rolcreaterole, rolreplication FROM pg_roles WHERE rolname='biz_owner'",
+        "SELECT rolname, rolsuper, rolbypassrls, rolcreatedb, rolcreaterole, rolreplication FROM pg_roles WHERE rolname='mortise_owner'",
       )
     ).rows,
   ).toEqual([
     {
-      rolname: "biz_owner",
+      rolname: "mortise_owner",
       rolsuper: false,
       rolbypassrls: false,
       rolcreatedb: false,
@@ -165,8 +165,8 @@ test("01 验收 11: 运行角色跨租户读写被拒、提不了权，逐表检
     await owner.query("SELECT rolname FROM pg_roles WHERE rolsuper ORDER BY rolname LIMIT 1")
   ).rows[0].rolname;
   for (const [role, pool, other] of [
-    ["biz_app", app, "biz_worker"],
-    ["biz_worker", worker, "biz_app"],
+    ["mortise_app", app, "mortise_worker"],
+    ["mortise_worker", worker, "mortise_app"],
   ] as const) {
     const flags = (
       await pool.query(
@@ -188,19 +188,19 @@ test("01 验收 11: 运行角色跨租户读写被拒、提不了权，逐表检
     expect(
       (
         await pool.query(
-          "SELECT has_database_privilege(current_user,current_database(),'TEMP') AS temp, has_schema_privilege(current_user,'biz','CREATE') AS create, has_schema_privilege(current_user,'biz','USAGE') AS usage",
+          "SELECT has_database_privilege(current_user,current_database(),'TEMP') AS temp, has_schema_privilege(current_user,'mortise','CREATE') AS create, has_schema_privilege(current_user,'mortise','USAGE') AS usage",
         )
       ).rows[0],
     ).toEqual({ temp: false, create: false, usage: true });
-    for (const target of ["biz_owner", other, superuser])
+    for (const target of ["mortise_owner", other, superuser])
       await denied(pool, `SET ROLE ${qi(target)}`);
     await denied(pool, "CREATE TEMP TABLE shadow(id int)");
-    await denied(pool, "CREATE TABLE biz.forbidden(id int)");
+    await denied(pool, "CREATE TABLE mortise.forbidden(id int)");
   }
 });
 
 test("01 验收 11: 应用角色未设或设错租户的逐表读插改删结果符合权限", async () => {
-  const app = clients.biz_app;
+  const app = clients.mortise_app;
   for (const setting of ["", "other"]) {
     await tenant(app, setting);
     for (const [table, sql] of Object.entries(inserts)) {
@@ -208,17 +208,17 @@ test("01 验收 11: 应用角色未设或设错租户的逐表读插改删结果
       await denied(app, sql, ["C"]);
       // 对照 spec 评审 M53：策略里的 nullif 让空设置不等于任何租户，包括空串租户
       if (setting === "") await denied(app, sql, [""]);
-      await denied(app, `DELETE FROM biz.${qi(table)}`);
+      await denied(app, `DELETE FROM mortise.${qi(table)}`);
       if (["approvals", "idempotency_records", "outbox", "audit_heads"].includes(table)) {
-        expect((await app.query(`UPDATE biz.${qi(table)} SET tenant_id=tenant_id`)).rowCount).toBe(
-          0,
-        );
+        expect(
+          (await app.query(`UPDATE mortise.${qi(table)} SET tenant_id=tenant_id`)).rowCount,
+        ).toBe(0);
         // 安全复审：常量赋值不读旧列，只受 UPDATE 策略的 USING 管；别的租户的行不能被拉进来
         expect(
-          (await app.query(`UPDATE biz.${qi(table)} SET tenant_id='moved'`)).rowCount,
+          (await app.query(`UPDATE mortise.${qi(table)} SET tenant_id='moved'`)).rowCount,
           table,
         ).toBe(0);
-      } else await denied(app, `UPDATE biz.${qi(table)} SET tenant_id=tenant_id`);
+      } else await denied(app, `UPDATE mortise.${qi(table)} SET tenant_id=tenant_id`);
     }
   }
   await tenant(app, "A");
@@ -228,20 +228,20 @@ test("01 验收 11: 应用角色未设或设错租户的逐表读插改删结果
   }
   // 安全评审 S2：不读旧列值的 UPDATE 只经过 UPDATE 策略，不经过 SELECT 策略；设了租户 A 也不能把自己的行改到别的租户
   for (const table of ["approvals", "idempotency_records", "outbox", "audit_heads"])
-    await denied(app, `UPDATE biz.${qi(table)} SET tenant_id='B'`);
+    await denied(app, `UPDATE mortise.${qi(table)} SET tenant_id='B'`);
   await tenant(app, "B");
   for (const table of ["approvals", "idempotency_records", "outbox", "audit_heads"])
     expect(await readCount(app, table)).toBe(1);
 });
 
-test("01 验收 12: biz_worker 只在三张表上跨租户，审计表改删和 TRUNCATE 被拒", async () => {
-  const { biz_app: app, biz_worker: worker, biz_owner: owner } = clients;
+test("01 验收 12: mortise_worker 只在三张表上跨租户，审计表改删和 TRUNCATE 被拒", async () => {
+  const { mortise_app: app, mortise_worker: worker, mortise_owner: owner } = clients;
   await tenant(worker, "");
   for (const table of ["approvals", "idempotency_records"]) {
     for (const sql of [
-      `SELECT * FROM biz.${table}`,
-      `UPDATE biz.${table} SET tenant_id=tenant_id`,
-      `DELETE FROM biz.${table}`,
+      `SELECT * FROM mortise.${table}`,
+      `UPDATE mortise.${table} SET tenant_id=tenant_id`,
+      `DELETE FROM mortise.${table}`,
     ])
       await denied(worker, sql);
     await denied(worker, inserts[table], ["C"]);
@@ -259,65 +259,66 @@ test("01 验收 12: biz_worker 只在三张表上跨租户，审计表改删和 
   expect(
     (
       await worker.query(
-        "UPDATE biz.outbox SET status='delivered', attempts=attempts+1, next_at=$1, lease_token=uuidv7(), lease_until=$1",
+        "UPDATE mortise.outbox SET status='delivered', attempts=attempts+1, next_at=$1, lease_token=uuidv7(), lease_until=$1",
         [when],
       )
     ).rowCount,
   ).toBe(2);
-  await denied(worker, "UPDATE biz.outbox SET tenant_id='C'");
+  await denied(worker, "UPDATE mortise.outbox SET tenant_id='C'");
   await denied(worker, inserts.outbox, ["C"]);
-  await denied(worker, "DELETE FROM biz.outbox");
+  await denied(worker, "DELETE FROM mortise.outbox");
   for (const column of ["id", "system", "operation", "payload", "idempotency_key", "created_at"])
-    await denied(worker, `UPDATE biz.outbox SET ${column}=${column}`);
+    await denied(worker, `UPDATE mortise.outbox SET ${column}=${column}`);
   await denied(worker, inserts.audit_heads, ["C"]);
-  expect((await worker.query("UPDATE biz.audit_heads SET seq=2,hash='new'")).rowCount).toBe(0);
+  expect((await worker.query("UPDATE mortise.audit_heads SET seq=2,hash='new'")).rowCount).toBe(0);
   await tenant(worker, "C");
   expect((await worker.query(inserts.audit_heads, ["C"])).rowCount).toBe(1);
   await tenant(worker, "A");
   expect(
-    (await worker.query("UPDATE biz.audit_heads SET seq=2,hash='new' WHERE tenant_id='A'"))
+    (await worker.query("UPDATE mortise.audit_heads SET seq=2,hash='new' WHERE tenant_id='A'"))
       .rowCount,
   ).toBe(1);
   expect(
-    (await worker.query("UPDATE biz.audit_heads SET seq=2,hash='new' WHERE tenant_id='B'"))
+    (await worker.query("UPDATE mortise.audit_heads SET seq=2,hash='new' WHERE tenant_id='B'"))
       .rowCount,
   ).toBe(0);
-  await denied(worker, "UPDATE biz.audit_heads SET tenant_id='C'");
-  await denied(worker, "DELETE FROM biz.audit_heads");
+  await denied(worker, "UPDATE mortise.audit_heads SET tenant_id='C'");
+  await denied(worker, "DELETE FROM mortise.audit_heads");
   await denied(worker, inserts.audit_heads, ["D"]);
   await worker.query("BEGIN");
   expect(
-    (await worker.query("SELECT seq,hash FROM biz.audit_heads WHERE tenant_id='A' FOR UPDATE"))
+    (await worker.query("SELECT seq,hash FROM mortise.audit_heads WHERE tenant_id='A' FOR UPDATE"))
       .rowCount,
   ).toBe(1);
   await worker.query("ROLLBACK");
 
   // Worker inserts on the two append-only tenant tables, with both attempt phases.
   await worker.query(
-    `INSERT INTO biz.outbox_attempts (tenant_id,outbox_id,attempt,phase,outcome,created_at)
+    `INSERT INTO mortise.outbox_attempts (tenant_id,outbox_id,attempt,phase,outcome,created_at)
     VALUES ('A',$1,1,'result','delivered',$2)`,
     [id, when],
   );
   await worker.query(
-    "INSERT INTO biz.audit_records VALUES ('A',2,'hash','hash2','key','sig','{}')",
+    "INSERT INTO mortise.audit_records VALUES ('A',2,'hash','hash2','key','sig','{}')",
   );
   await tenant(worker, "");
   await worker.query(
-    `INSERT INTO biz.audit_anchors VALUES ('A',2,'hash2','test-authority',decode('00','hex'),$1,$1)`,
+    `INSERT INTO mortise.audit_anchors VALUES ('A',2,'hash2','test-authority',decode('00','hex'),$1,$1)`,
     [when],
   );
   for (const table of ["audit_records", "outbox_attempts", "audit_anchors"])
     for (const pool of [app, worker]) {
-      await denied(pool, `UPDATE biz.${table} SET tenant_id=tenant_id`);
-      await denied(pool, `DELETE FROM biz.${table}`);
+      await denied(pool, `UPDATE mortise.${table} SET tenant_id=tenant_id`);
+      await denied(pool, `DELETE FROM mortise.${table}`);
     }
-  const tables = (await owner.query("SELECT tablename FROM pg_tables WHERE schemaname='biz'")).rows;
+  const tables = (await owner.query("SELECT tablename FROM pg_tables WHERE schemaname='mortise'"))
+    .rows;
   for (const { tablename } of tables)
-    for (const pool of [app, worker]) await denied(pool, `TRUNCATE biz.${qi(tablename)}`);
+    for (const pool of [app, worker]) await denied(pool, `TRUNCATE mortise.${qi(tablename)}`);
 });
 
 test("01 验收 11: 运行权限逐列严格匹配存储表，跨租户外键被拒", async () => {
-  const { biz_app: app, biz_worker: worker, biz_owner: owner } = clients;
+  const { mortise_app: app, mortise_worker: worker, mortise_owner: owner } = clients;
   const appGrants: Record<string, string[]> = {
     approvals: ["SELECT", "INSERT", "UPDATE"],
     idempotency_records: ["SELECT", "INSERT", "UPDATE"],
@@ -354,7 +355,7 @@ test("01 验收 11: 运行权限逐列严格匹配存储表，跨租户外键被
         expect(
           (
             await pool.query("SELECT has_table_privilege(current_user,$1,$2) AS allowed", [
-              `biz.${table}`,
+              `mortise.${table}`,
               permission,
             ])
           ).rows[0].allowed,
@@ -362,7 +363,7 @@ test("01 验收 11: 运行权限逐列严格匹配存储表，跨租户外键被
         ).toBe(permissions.includes(permission));
       const columns = (
         await owner.query(
-          "SELECT column_name FROM information_schema.columns WHERE table_schema='biz' AND table_name=$1",
+          "SELECT column_name FROM information_schema.columns WHERE table_schema='mortise' AND table_name=$1",
           [table],
         )
       ).rows;
@@ -383,7 +384,7 @@ test("01 验收 11: 运行权限逐列严格匹配存储表，跨租户外键被
           expect(
             (
               await pool.query("SELECT has_column_privilege(current_user,$1,$2,$3) AS allowed", [
-                `biz.${table}`,
+                `mortise.${table}`,
                 column_name,
                 privilege,
               ])
@@ -401,7 +402,7 @@ test("01 验收 11: 运行权限逐列严格匹配存储表，跨租户外键被
   await expect(app.query(inserts.outbox_attempts, ["C"])).rejects.toMatchObject({ code: "23503" });
   await expect(
     worker.query(
-      `INSERT INTO biz.audit_anchors VALUES ('D',1,'h','test',decode('00','hex'),$1,$1)`,
+      `INSERT INTO mortise.audit_anchors VALUES ('D',1,'h','test',decode('00','hex'),$1,$1)`,
       [when],
     ),
   ).rejects.toMatchObject({ code: "23503" });
@@ -409,10 +410,10 @@ test("01 验收 11: 运行权限逐列严格匹配存储表，跨租户外键被
 
 test("01 验收 11: 从没设过租户的新连接读不到、写不进", async () => {
   // 突变评审 M2：策略里的 current_setting 要带 missing_ok；新会话里这个设置还不存在
-  const fresh = new Pool(installed.configs.biz_app);
+  const fresh = new Pool(installed.configs.mortise_app);
   try {
     for (const [table, sql] of Object.entries(inserts)) {
-      expect((await fresh.query(`SELECT * FROM biz.${qi(table)}`)).rowCount, table).toBe(0);
+      expect((await fresh.query(`SELECT * FROM mortise.${qi(table)}`)).rowCount, table).toBe(0);
       await expect(fresh.query(sql, ["A"])).rejects.toMatchObject({ code: "42501" });
     }
   } finally {

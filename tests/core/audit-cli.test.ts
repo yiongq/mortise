@@ -21,7 +21,7 @@ beforeAll(async () => {
   const keys = generateKeyPairSync("ed25519");
   await writeFile(
     file,
-    JSON.stringify({ format: "biz-audit/1", tenantId: "A", keyIds: [] }) + "\n",
+    JSON.stringify({ format: "mortise-audit/1", tenantId: "A", keyIds: [] }) + "\n",
   );
   await writeFile(pub, keys.publicKey.export({ format: "pem", type: "spki" }));
   const db = await createTestDatabase();
@@ -37,12 +37,12 @@ beforeAll(async () => {
         { tool: "relative-path" },
       );
       const receipt = tsa.stamp(record.hash);
-      await client.query("SET ROLE biz_worker");
+      await client.query("SET ROLE mortise_worker");
       await client.query(
-        "INSERT INTO biz.audit_anchors (tenant_id, seq, head_hash, authority, response, gen_time, created_at) VALUES ($1,$2,$3,$4,$5,$6,$6)",
+        "INSERT INTO mortise.audit_anchors (tenant_id, seq, head_hash, authority, response, gen_time, created_at) VALUES ($1,$2,$3,$4,$5,$6,$6)",
         ["A", record.seq, record.hash, "test-tsa", receipt.response, receipt.genTime],
       );
-      await client.query("SET ROLE biz_app");
+      await client.query("SET ROLE mortise_app");
       await client.query("COMMIT");
     } finally {
       client.release();

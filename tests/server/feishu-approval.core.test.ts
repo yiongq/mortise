@@ -178,7 +178,7 @@ async function setup(o: { pageOnly?: boolean } = {}) {
       leaseMs?: number;
     } = {},
   ) {
-    await db.pool.query("SET ROLE biz_worker");
+    await db.pool.query("SET ROLE mortise_worker");
     try {
       const worker = createOutboxWorker({
         pool: db.pool,
@@ -191,7 +191,7 @@ async function setup(o: { pageOnly?: boolean } = {}) {
       });
       return await worker.runOnce();
     } finally {
-      await db.pool.query("SET ROLE biz_app");
+      await db.pool.query("SET ROLE mortise_app");
     }
   }
   const callback = async (fields: Record<string, unknown> | Uint8Array | string) => {
@@ -236,13 +236,13 @@ async function setup(o: { pageOnly?: boolean } = {}) {
   const status = async (id: string) =>
     (
       await withTenantTx(db.pool, T, (c) =>
-        c.query("SELECT status FROM biz.approvals WHERE id = $1", [id]),
+        c.query("SELECT status FROM mortise.approvals WHERE id = $1", [id]),
       )
     ).rows[0]?.status;
   const audit = async () =>
     (
       await withTenantTx(db.pool, T, (c) =>
-        c.query("SELECT event FROM biz.audit_records ORDER BY seq"),
+        c.query("SELECT event FROM mortise.audit_records ORDER BY seq"),
       )
     ).rows.map((r) => r.event as Record<string, unknown>);
   const instanceCalls = () =>
@@ -453,7 +453,7 @@ test("feishu-approval 验收 8、27: 不合格的回调不改状态，签名验�
   expect(await s.status(other)).toBe("pending");
   // Expired.
   await withTenantTx(s.db.pool, T, (c) =>
-    c.query("UPDATE biz.approvals SET expires_at = now() - interval '1 second' WHERE id = $1", [
+    c.query("UPDATE mortise.approvals SET expires_at = now() - interval '1 second' WHERE id = $1", [
       id,
     ]),
   );
@@ -512,7 +512,7 @@ test("feishu-approval 验收 10: 决定后同步结果、过期不再同步", as
   }
   // Past expiry plus the grace period nothing more is sent, approved or denied.
   await withTenantTx(s.db.pool, T, (c) =>
-    c.query("UPDATE biz.approvals SET expires_at = now() - interval '2 minutes'"),
+    c.query("UPDATE mortise.approvals SET expires_at = now() - interval '2 minutes'"),
   );
   await s.runWorker({ at: new Date(Date.now() + 2 * 3_600_000) });
   expect(s.fake.calls()).toHaveLength(sent + 3);
@@ -523,16 +523,18 @@ test("feishu-approval 验收 11: 过期同步成已终止", async () => {
   const id = await s.pending();
   await s.runWorker();
   await withTenantTx(s.db.pool, T, (c) =>
-    c.query("UPDATE biz.approvals SET expires_at = now() - interval '30 seconds' WHERE id = $1", [
-      id,
-    ]),
+    c.query(
+      "UPDATE mortise.approvals SET expires_at = now() - interval '30 seconds' WHERE id = $1",
+      [id],
+    ),
   );
   await s.runWorker({ at: new Date(Date.now() + 2 * 3_600_000) });
   expect(s.instanceCalls().map((b) => b.status)).toEqual(["PENDING"]);
   await withTenantTx(s.db.pool, T, (c) =>
-    c.query("UPDATE biz.approvals SET expires_at = now() - interval '61 seconds' WHERE id = $1", [
-      id,
-    ]),
+    c.query(
+      "UPDATE mortise.approvals SET expires_at = now() - interval '61 seconds' WHERE id = $1",
+      [id],
+    ),
   );
   await s.runWorker({ at: new Date(Date.now() + 2 * 3_600_000) });
   const last = s.instanceCalls().at(-1);
@@ -569,7 +571,7 @@ test("feishu-approval 验收 12: 一时失败重试、明确失败进失败页",
   const rows = (
     await withTenantTx(s.db.pool, T, (c) =>
       c.query(
-        "SELECT operation, status, attempts FROM biz.outbox WHERE payload->>'approval_id' = $1 ORDER BY operation",
+        "SELECT operation, status, attempts FROM mortise.outbox WHERE payload->>'approval_id' = $1 ORDER BY operation",
         [second],
       ),
     )
@@ -658,7 +660,7 @@ test("feishu-approval 验收 26: 先决定后同步的顺序", async () => {
   const skipped = (
     await withTenantTx(s.db.pool, T, (c) =>
       c.query(
-        `SELECT o.operation, a.response FROM biz.outbox o JOIN biz.outbox_attempts a ON a.tenant_id = o.tenant_id AND a.outbox_id = o.id
+        `SELECT o.operation, a.response FROM mortise.outbox o JOIN mortise.outbox_attempts a ON a.tenant_id = o.tenant_id AND a.outbox_id = o.id
          WHERE a.phase = 'result' AND o.operation IN ('approval_sync.open', 'approval_sync.notify') ORDER BY o.operation`,
       ),
     )
@@ -756,15 +758,15 @@ test("feishu-approval 验收 17: 密钥、口令、令牌不进任何记录", as
     await s.runWorker();
     const stored = await withTenantTx(s.db.pool, T, async (c) => ({
       outbox: (
-        await c.query("SELECT payload FROM biz.outbox WHERE operation LIKE 'approval_sync.%'")
+        await c.query("SELECT payload FROM mortise.outbox WHERE operation LIKE 'approval_sync.%'")
       ).rows,
       attempts: (
         await c.query(
-          `SELECT a.request, a.response FROM biz.outbox_attempts a JOIN biz.outbox o ON o.tenant_id = a.tenant_id AND o.id = a.outbox_id WHERE o.operation LIKE 'approval_sync.%'`,
+          `SELECT a.request, a.response FROM mortise.outbox_attempts a JOIN mortise.outbox o ON o.tenant_id = a.tenant_id AND o.id = a.outbox_id WHERE o.operation LIKE 'approval_sync.%'`,
         )
       ).rows,
       deliveries: (
-        await c.query("SELECT event FROM biz.audit_records WHERE event->>'kind' = 'delivery'")
+        await c.query("SELECT event FROM mortise.audit_records WHERE event->>'kind' = 'delivery'")
       ).rows,
     }));
     const records = JSON.stringify({ stored, answers, lines });

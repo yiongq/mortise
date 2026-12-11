@@ -274,7 +274,7 @@ export function createGovernance(o: GovernanceOptions): Governance & ApprovalDes
               const {
                 rows: [row],
               } = await client.query<{ id: string }>(
-                `INSERT INTO biz.outbox
+                `INSERT INTO mortise.outbox
                  (tenant_id, system, operation, payload, idempotency_key, status, attempts,
                   next_at, lease_token, lease_until, created_at)
                  VALUES ($1,$2,$3,$4::jsonb,$5,'pending',1,$6,$7,$8,$6) RETURNING id`,
@@ -356,11 +356,11 @@ export function createGovernance(o: GovernanceOptions): Governance & ApprovalDes
           response: unknown;
         }>(
           `SELECT o.id, o.status,
-             (SELECT a.response FROM biz.outbox_attempts a
+             (SELECT a.response FROM mortise.outbox_attempts a
               WHERE a.tenant_id = o.tenant_id AND a.outbox_id = o.id
                 AND a.phase = 'result' AND a.outcome = 'delivered'
               ORDER BY a.attempt DESC LIMIT 1) AS response
-           FROM biz.outbox o WHERE o.tenant_id = $1 AND o.id = ANY($2::uuid[])`,
+           FROM mortise.outbox o WHERE o.tenant_id = $1 AND o.id = ANY($2::uuid[])`,
           [ctx.principal.tenantId, queued.map((write) => write.outboxId)],
         );
         const current = new Map(rows.map((row) => [row.id, row]));
@@ -600,7 +600,7 @@ export function createGovernance(o: GovernanceOptions): Governance & ApprovalDes
         try {
           const outcome = await attemptDelivery({
             pool: options.pool,
-            role: "biz_app",
+            role: "mortise_app",
             binding,
             signer: options.signer,
             message,
@@ -635,7 +635,7 @@ export function createGovernance(o: GovernanceOptions): Governance & ApprovalDes
             const {
               rows: [current],
             } = await client.query<{ writes: Write[] | null }>(
-              `SELECT writes FROM biz.idempotency_records
+              `SELECT writes FROM mortise.idempotency_records
                WHERE tenant_id = $1 AND caller_id = $2 AND key = $3 FOR UPDATE`,
               [ctx.principal.tenantId, ctx.principal.userId, ctx.key],
             );

@@ -191,7 +191,7 @@ describe("03 验收 4: OpenAPI 有效同源、security和头约束", () => {
       const doc = document(dialect);
       assertOperations(doc, dialect, integration);
       assertOperations(document(dialect, otherIntegration), dialect, otherIntegration);
-      const dir = mkdtempSync(join(tmpdir(), "biz-openapi-"));
+      const dir = mkdtempSync(join(tmpdir(), "mortise-openapi-"));
       try {
         const file = join(dir, "openapi.json");
         writeFileSync(file, JSON.stringify(doc));
@@ -446,7 +446,7 @@ describe("03 验收 5: 方言矩阵、mapping 与文档鉴权", () => {
         });
       for (const headers of [
         {},
-        { cookie: "__Host-biz-session=forged" },
+        { cookie: "__Host-mortise-session=forged" },
         { authorization: "Bearer bad" },
       ] as Record<string, string>[]) {
         const response = await request(headers);

@@ -17,7 +17,7 @@ afterAll(async () => {
 });
 
 test("01 验收 13: 新租户上两个实例并发写 200 条，链不分叉不缺号", async () => {
-  const pools = [new Pool(installed.configs.biz_app), new Pool(installed.configs.biz_app)];
+  const pools = [new Pool(installed.configs.mortise_app), new Pool(installed.configs.mortise_app)];
   try {
     const results = await Promise.allSettled(
       Array.from({ length: 200 }, async (_, i) => {
@@ -42,7 +42,7 @@ test("01 验收 13: 新租户上两个实例并发写 200 条，链不分叉不�
     try {
       await client.query("BEGIN");
       await client.query("SELECT set_config('app.tenant_id', 'concurrent', true)");
-      const { rows } = await client.query("SELECT * FROM biz.audit_records ORDER BY seq");
+      const { rows } = await client.query("SELECT * FROM mortise.audit_records ORDER BY seq");
       expect(rows).toHaveLength(200);
       expect(rows.map((r) => r.event.ordinal).sort((a, b) => a - b)).toEqual(
         Array.from({ length: 200 }, (_, i) => i),
@@ -66,7 +66,7 @@ test("01 验收 13: 新租户上两个实例并发写 200 条，链不分叉不�
         ).toBe(true);
         prev = row.hash;
       }
-      expect((await client.query("SELECT seq, hash FROM biz.audit_heads")).rows).toEqual([
+      expect((await client.query("SELECT seq, hash FROM mortise.audit_heads")).rows).toEqual([
         { seq: "200", hash: prev },
       ]);
       await client.query("ROLLBACK");
@@ -78,8 +78,8 @@ test("01 验收 13: 新租户上两个实例并发写 200 条，链不分叉不�
   }
 }, 30000);
 
-test("01 验收 13: biz_worker 可追加，回滚不推进链头", async () => {
-  const client = await installed.pools.biz_worker.connect();
+test("01 验收 13: mortise_worker 可追加，回滚不推进链头", async () => {
+  const client = await installed.pools.mortise_worker.connect();
   try {
     for (const ending of ["ROLLBACK", "COMMIT"] as const) {
       await client.query("BEGIN");
@@ -102,7 +102,7 @@ test("01 验收 13: biz_worker 可追加，回滚不推进链头", async () => {
 });
 
 test("01 验收 14: 分批导出不包含读取链头后新增的记录和锚定", async () => {
-  const pool = new Pool(installed.configs.biz_app);
+  const pool = new Pool(installed.configs.mortise_app);
   async function append(keyId = "test-key") {
     const client = await pool.connect();
     try {
@@ -136,8 +136,8 @@ test("01 验收 14: 分批导出不包含读取链头后新增的记录和锚定
         }
         concurrentWrite = (async () => {
           const r = await append("later-key");
-          await installed.pools.biz_worker.query(
-            "INSERT INTO biz.audit_anchors (tenant_id, seq, head_hash, authority, response, gen_time, created_at) VALUES ($1,$2,$3,$4,$5,$6,$6)",
+          await installed.pools.mortise_worker.query(
+            "INSERT INTO mortise.audit_anchors (tenant_id, seq, head_hash, authority, response, gen_time, created_at) VALUES ($1,$2,$3,$4,$5,$6,$6)",
             [
               "export-bound",
               r.seq,
@@ -151,10 +151,12 @@ test("01 验收 14: 分批导出不包含读取链头后新增的记录和锚定
         concurrentWrite.then(() => done(), done);
       },
     });
-    expect(await exportAuditInBatches(installed.pools.biz_app, "export-bound", out, 2)).toEqual({
-      records: 3,
-      anchors: 0,
-    });
+    expect(await exportAuditInBatches(installed.pools.mortise_app, "export-bound", out, 2)).toEqual(
+      {
+        records: 3,
+        anchors: 0,
+      },
+    );
     await concurrentWrite;
     const lines = output
       .trim()
@@ -168,7 +170,7 @@ test("01 验收 14: 分批导出不包含读取链头后新增的记录和锚定
 });
 
 test("01 验收 14: 文件头 keyIds 排除读链头后查钥匙前追加的新钥匙", async () => {
-  const writer = new Pool(installed.configs.biz_app);
+  const writer = new Pool(installed.configs.mortise_app);
   const laterKeys = generateKeyPairSync("ed25519");
   const laterSigner = { keyId: "later-key", privateKey: laterKeys.privateKey };
   async function append(selectedSigner = signer) {
@@ -192,7 +194,7 @@ test("01 验收 14: 文件头 keyIds 排除读链头后查钥匙前追加的新�
     const prefix = [];
     for (let i = 0; i < 3; i++) prefix.push(await append());
     // 单连接池会复用此客户端；仅控制真实查询的时序，不伪造查询结果。
-    const client = await installed.pools.biz_app.connect();
+    const client = await installed.pools.mortise_app.connect();
     const original = client.query.bind(client);
     let headReads = 0;
     let keyReads = 0;
@@ -207,7 +209,7 @@ test("01 验收 14: 文件头 keyIds 排除读链头后查钥匙前追加的新�
         keyReads++;
       }
       const result = await original(sql, values);
-      if (sql === "SELECT seq FROM biz.audit_heads WHERE tenant_id = $1") {
+      if (sql === "SELECT seq FROM mortise.audit_heads WHERE tenant_id = $1") {
         expect(result.rows).toEqual([{ seq: "3" }]);
         expect(keyReads).toBe(0);
         expect(output).toBe("");
@@ -226,7 +228,7 @@ test("01 验收 14: 文件头 keyIds 排除读链头后查钥匙前追加的新�
         },
       });
       expect(
-        await exportAuditInBatches(installed.pools.biz_app, "export-key-bound", out, 2),
+        await exportAuditInBatches(installed.pools.mortise_app, "export-key-bound", out, 2),
       ).toEqual({
         records: 3,
         anchors: 0,
@@ -238,7 +240,7 @@ test("01 验收 14: 文件头 keyIds 排除读链头后查钥匙前追加的新�
         .split("\n")
         .map((line) => JSON.parse(line));
       expect(lines[0]).toEqual({
-        format: "biz-audit/1",
+        format: "mortise-audit/1",
         tenantId: "export-key-bound",
         keyIds: [signer.keyId],
       });

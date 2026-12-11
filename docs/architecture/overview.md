@@ -24,7 +24,7 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 | 审计链 | 每租户一条链，追加、签名、导出、离线校验 | 签名密钥从哪来 | `packages/core/src/audit-chain.ts` → `appendAudit`；`packages/core/src/audit-export.ts` → `exportAudit`、`verifyAuditExport` |
 | 发件箱与投递 | 事务内入队、当场投递、后台重试 | 外部系统的协议 | `packages/core/src/delivery.ts` → `attemptDelivery`；`packages/core/src/outbox.ts` → `createOutboxWorker` |
 | 锚定 | 定期把链头摘要交给时间戳服务并保存回执 | 发网络请求 | `packages/core/src/anchor.ts` → `createAnchorer` |
-| 迁移与事务 | 数据库迁移（含运行时建的 `biz.schema_migrations`）、租户事务、限制连接器能跑的 SQL | 连接池 | `packages/core/src/migrate.ts` → `migrate`；`packages/core/src/tenant-tx.ts` → `withTenantTx`；`packages/core/src/tx.ts` → `createTx` |
+| 迁移与事务 | 数据库迁移（含运行时建的 `mortise.schema_migrations`）、租户事务、限制连接器能跑的 SQL | 连接池 | `packages/core/src/migrate.ts` → `migrate`；`packages/core/src/tenant-tx.ts` → `withTenantTx`；`packages/core/src/tx.ts` → `createTx` |
 | 网页会话存储 | 会话记录的存取 | Cookie、表单校验 | `packages/core/src/web-session.ts` → `createWebSessionStore` |
 | HTTP 与 MCP 入口 | 路由、工具注册、参数校验、OpenAPI 文档、MCP 端点（写工具可带防重值 `idempotency_key`；内置只读工具 `mortise_approval_status` 查审批单状态） | 审批和幂等的状态 | `packages/server/src/http.ts` → `createHttpApp`；`packages/server/src/openapi.ts` → `buildOpenApi` |
 | 身份与令牌 | 调用者令牌、OAuth 访问令牌的验证，映射出租户和角色 | 发放 OAuth 令牌（由 Casdoor 做） | `packages/server/src/token.ts` → `verifyActorIdentity`、`verifyOAuthAccessToken`；`packages/server/src/config.ts` → `loadRequestConfig` |

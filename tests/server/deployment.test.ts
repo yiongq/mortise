@@ -80,7 +80,7 @@ test("02 验收 14、17: 演示凭证只写仓库外 0600 文件且 compose 隔�
       }),
     );
     const project = readFileSync(join(directory, "compose.env"), "utf8").match(
-      /^COMPOSE_PROJECT_NAME=(biz02a[a-f0-9]{8})$/m,
+      /^COMPOSE_PROJECT_NAME=(mortisedemo[a-f0-9]{8})$/m,
     )?.[1];
     expect(invocation.args.slice(0, 4)).toEqual([
       "compose",
@@ -156,7 +156,7 @@ if (process.env.DEMO_FAKE_CLOCK === "slow") {
 });
 
 test("02 验收 14: 一键验收传播构建与清理失败", () => {
-  const scratch = mkdtempSync(join(tmpdir(), "biz-demo-fake-"));
+  const scratch = mkdtempSync(join(tmpdir(), "mortise-demo-fake-"));
   try {
     const docker = join(scratch, "docker");
     const openssl = join(scratch, "openssl");

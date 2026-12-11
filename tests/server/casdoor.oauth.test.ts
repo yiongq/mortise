@@ -72,8 +72,8 @@ import {
 } from "./oauth-fixture.js";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const MCP_APPS = ["biz-mcp-a", "biz-mcp-b"];
-const WEB_APPS = ["biz-web-a", "biz-web-b"];
+const MCP_APPS = ["mortise-mcp-a", "mortise-mcp-b"];
+const WEB_APPS = ["mortise-web-a", "mortise-web-b"];
 const DIGEST = "sha256:97305c39e379c9417468be1df82582bb46bff9cbaf11b8d5f5e41dc601a5f63d";
 const DATABASE_IMAGE =
   "postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42";
@@ -126,7 +126,7 @@ let server: {
 };
 /** Every request to the company-login callback, as the server received it. */
 const callbacks: { url: string; headers: IncomingHttpHeaders }[] = [];
-/** biz-web-a as registered, kept while 验收 14's temporary callback is in (afterAll's fallback). */
+/** mortise-web-a as registered, kept while 验收 14's temporary callback is in (afterAll's fallback). */
 let webAppToRestore: Record<string, any> | undefined;
 
 function docker(...args: string[]): string {
@@ -158,7 +158,7 @@ beforeAll(async () => {
   const base = `http://127.0.0.1:${port}`;
   const web = `http://localhost:${port}`;
   const core = createGovernance({
-    pool: installed.pools.biz_app,
+    pool: installed.pools.mortise_app,
     systems,
     signer: { keyId: AUDIT_KEY_ID, privateKey: auditKeys.privateKey },
     approvalBaseUrl: `${web}/approvals`,
@@ -191,8 +191,8 @@ beforeAll(async () => {
     governance: core,
     approvals: core,
     web: {
-      sessions: createWebSessionStore({ pool: installed.pools.biz_app }),
-      failedDeliveries: createFailedDeliveryReader({ pool: installed.pools.biz_app, systems }),
+      sessions: createWebSessionStore({ pool: installed.pools.mortise_app }),
+      failedDeliveries: createFailedDeliveryReader({ pool: installed.pools.mortise_app, systems }),
     },
   });
   http.on("request", (req) => {
@@ -346,7 +346,7 @@ async function setForbidden(id: string, forbidden: boolean) {
 interface CompanyLogin {
   /** Casdoor's authorization URL as Chrome opened it (our start's 303). */
   authorize: URL;
-  /** `__Host-biz-oidc` as Chrome stored it while the Casdoor page was open. */
+  /** `__Host-mortise-oidc` as Chrome stored it while the Casdoor page was open. */
   oidcCookie?: Cookie;
   /** Our cookies after the decision: the session one is there, the oidc one is gone. */
   cookies: Cookie[];
@@ -358,13 +358,13 @@ interface CompanyLogin {
  * The approver opens the approval link in system Chrome, is sent to the login page, follows
  * 「用公司账号登录」, signs in on Casdoor's own page, comes back through the callback and presses
  * 批准: 03's form POST with its CSRF field and the browser's own Origin and Sec-Fetch-Site.
- * For this login only, biz-web-a's one callback is the web callback on localhost: the approval web
+ * For this login only, mortise-web-a's one callback is the web callback on localhost: the approval web
  * is on localhost and Casdoor on 127.0.0.1, two sites, so the way back is cross-site as in a
  * deployment.
  */
 async function approveInBrowser(approvalUrl: string, user: string): Promise<CompanyLogin> {
   const casdoor = await adminSession();
-  const registered = await getApp(casdoor, "biz-web-a");
+  const registered = await getApp(casdoor, "mortise-web-a");
   const exchanges: CompanyLogin["exchanges"] = [];
   const realFetch = globalThis.fetch;
   const tokenEndpoint = server.oauth.web!.tokenEndpoint;
@@ -387,7 +387,7 @@ async function approveInBrowser(approvalUrl: string, user: string): Promise<Comp
     webAppToRestore = registered;
     expect(
       (
-        await putApp(casdoor, "biz-web-a", {
+        await putApp(casdoor, "mortise-web-a", {
           ...registered,
           redirectUris: [`${server.web}/login/oidc/callback`],
         })
@@ -411,7 +411,7 @@ async function approveInBrowser(approvalUrl: string, user: string): Promise<Comp
     const form = page.locator("form").filter({ has: page.locator("input[type=password]") });
     await form.locator("input[type=password]").waitFor();
     const oidcCookie = (await context.cookies(server.web)).find(
-      (cookie) => cookie.name === "__Host-biz-oidc",
+      (cookie) => cookie.name === "__Host-mortise-oidc",
     );
     await form
       .locator("input:not([type=password]):not([type=hidden]):not([type=checkbox])")
@@ -446,7 +446,7 @@ async function approveInBrowser(approvalUrl: string, user: string): Promise<Comp
   } finally {
     // Restore only: an expect here would replace the error that brought us here. Checked below.
     spy.mockRestore();
-    restored = await putApp(casdoor, "biz-web-a", registered).then(
+    restored = await putApp(casdoor, "mortise-web-a", registered).then(
       (reply) => reply.body.status,
       () => "unreachable",
     );
@@ -460,7 +460,7 @@ async function approveInBrowser(approvalUrl: string, user: string): Promise<Comp
 // 验收 14 past its timeout: vitest moves on while its body may still hold the temporary callback.
 afterAll(async () => {
   if (webAppToRestore)
-    expect((await putApp(await adminSession(), "biz-web-a", webAppToRestore)).body.status).toBe(
+    expect((await putApp(await adminSession(), "mortise-web-a", webAppToRestore)).body.status).toBe(
       "ok",
     );
 });
@@ -468,7 +468,7 @@ afterAll(async () => {
 // Its own timeout: past the project's 60 seconds vitest would start the next case while this one
 // still runs.
 test("12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行一次", async () => {
-  const provider = new HeadlessProvider(clients["biz-mcp-a"].clientId);
+  const provider = new HeadlessProvider(clients["mortise-mcp-a"].clientId);
   const resource = `${server.base}/mcp`;
   // Discovery: the 401 points at our PRM, the PRM at Casdoor, the SDK builds the authorization URL.
   const first = new Client(
@@ -487,7 +487,7 @@ test("12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行�
   expect(url.searchParams.get("resource")).toBe(resource);
   expect(url.searchParams.get("redirect_uri")).toBe(MCP_REDIRECT);
   // 第 3 步核对：SDK 2.4.0 见 Casdoor 发现文档列了 offline_access、客户端声明了刷新，就自动加上它。
-  expect(url.searchParams.get("scope")).toBe("biz.mcp offline_access");
+  expect(url.searchParams.get("scope")).toBe("mortise.mcp offline_access");
   const issued = await signInFor(url, "demo-org/emp-a");
   expect(issued.message).toBeUndefined();
   // Casdoor's redirect carries iss (RFC 9207, E7; the browser login below sees it); handed over here.
@@ -496,9 +496,9 @@ test("12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行�
   const access = decodeJwt(tokens.access_token).payload;
   expect(access).toMatchObject({
     aud: [resource],
-    azp: clients["biz-mcp-a"].clientId,
+    azp: clients["mortise-mcp-a"].clientId,
     owner: "demo-org",
-    scope: "biz.mcp offline_access",
+    scope: "mortise.mcp offline_access",
     tokenType: "access-token",
   });
   const employee = verifyOAuthAccessToken(server.oauth, tokens.access_token).principal;
@@ -529,7 +529,7 @@ test("12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行�
   }
   expect(approvalUrl).toBe(`${server.web}/approvals/${approvalId}`);
   const ticket = await admin.query(
-    "SELECT tenant_id, initiator_id, status FROM biz.approvals WHERE id::text = $1",
+    "SELECT tenant_id, initiator_id, status FROM mortise.approvals WHERE id::text = $1",
     [approvalId],
   );
   expect(ticket.rows).toEqual([
@@ -562,7 +562,7 @@ test("12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行�
     "navigate",
   ]);
   const sent = String(back.headers.cookie ?? "").split(/;\s*/);
-  expect(sent.some((cookie) => cookie.startsWith("__Host-biz-oidc="))).toBe(true);
+  expect(sent.some((cookie) => cookie.startsWith("__Host-mortise-oidc="))).toBe(true);
   // The token endpoint's answer to the service: JSON with a Content-Length; the ID token carries
   // azp, nonce and jti as the fake authorization server of step 4 assumed.
   expect(login.exchanges).toHaveLength(1);
@@ -580,7 +580,7 @@ test("12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行�
   ]);
   expect([answer.token_type, answer.expires_in, answer.scope]).toEqual(["Bearer", 900, "openid"]);
   const id = decodeJwt(answer.id_token as string);
-  const webClient = clients["biz-web-a"].clientId;
+  const webClient = clients["mortise-web-a"].clientId;
   expect(id.header).toEqual({ alg: "RS256", kid: "cert-demo-org", typ: "JWT" });
   expect(id.payload).toMatchObject({
     aud: [webClient],
@@ -607,7 +607,7 @@ test("12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行�
   // gone.
   const manager = verifyOAuthAccessToken(
     server.oauth,
-    (await mintTokens("biz-mcp-a", "demo-org/mgr-a", { resource })).access_token,
+    (await mintTokens("mortise-mcp-a", "demo-org/mgr-a", { resource })).access_token,
   ).principal;
   expect(manager).toEqual({
     tenantId: "tenant-casdoor-a",
@@ -617,18 +617,17 @@ test("12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行�
   });
   expect(manager.userId).not.toBe(employee.userId);
   const names = login.cookies.map((cookie) => cookie.name);
-  expect([names.includes("__Host-biz-session"), names.includes("__Host-biz-oidc")]).toEqual([
-    true,
-    false,
-  ]);
+  expect([names.includes("__Host-mortise-session"), names.includes("__Host-mortise-oidc")]).toEqual(
+    [true, false],
+  );
   const sessions = await admin.query(
-    "SELECT principal, actor_expires_at FROM biz.web_sessions WHERE tenant_id = $1",
+    "SELECT principal, actor_expires_at FROM mortise.web_sessions WHERE tenant_id = $1",
     ["tenant-casdoor-a"],
   );
   expect(sessions.rows.map((session) => session.principal)).toEqual([manager]);
   expect(sessions.rows[0].actor_expires_at.getTime()).toBe(id.payload.exp * 1000);
   const decided = await admin.query(
-    "SELECT status, initiator_id, approver_id FROM biz.approvals WHERE id::text = $1",
+    "SELECT status, initiator_id, approver_id FROM mortise.approvals WHERE id::text = $1",
     [approvalId],
   );
   expect(decided.rows).toEqual([
@@ -652,13 +651,14 @@ test("12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行�
 
   // The audit export, verified offline against the signing key and the head kept outside it.
   const head = (
-    await admin.query("SELECT seq::int AS seq, hash FROM biz.audit_heads WHERE tenant_id = $1", [
-      "tenant-casdoor-a",
-    ])
+    await admin.query(
+      "SELECT seq::int AS seq, hash FROM mortise.audit_heads WHERE tenant_id = $1",
+      ["tenant-casdoor-a"],
+    )
   ).rows[0];
   const chunks: string[] = [];
   await exportAudit(
-    installed.pools.biz_app,
+    installed.pools.mortise_app,
     "tenant-casdoor-a",
     new Writable({
       write(chunk, _encoding, callback) {
@@ -719,13 +719,13 @@ test("12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行�
     }
     // A pair the SDK never touched, so its refresh below is the first one (E6: inside vitest the
     // SDK reads Casdoor's refusal as server_error, so its own path proves only the fallback).
-    const spare = await mintTokens("biz-mcp-a", "demo-org/emp-a", { resource });
+    const spare = await mintTokens("mortise-mcp-a", "demo-org/emp-a", { resource });
     // Disabled in Casdoor: the refresh is refused, so the SDK falls back to a new sign-in, which
     // Casdoor refuses too. The access token itself lives out its 15 minutes (E15).
     await setForbidden("demo-org/emp-a", true);
     const unused = await tokenRequest({
       grant_type: "refresh_token",
-      client_id: clients["biz-mcp-a"].clientId,
+      client_id: clients["mortise-mcp-a"].clientId,
       refresh_token: spare.refresh_token,
     });
     expect([unused.status, unused.body.error]).toEqual([400, "invalid_grant"]);
@@ -733,7 +733,7 @@ test("12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行�
     expect(await auth(provider, { serverUrl: new URL(resource) })).toBe("REDIRECT");
     const refused = await tokenRequest({
       grant_type: "refresh_token",
-      client_id: clients["biz-mcp-a"].clientId,
+      client_id: clients["mortise-mcp-a"].clientId,
       refresh_token: fresh.refresh_token!,
     });
     expect([refused.status, refused.body.error]).toEqual([400, "invalid_grant"]);
@@ -745,7 +745,7 @@ test("12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行�
 }, 180_000);
 
 test("12 第 3 步: 真令牌和第 1 步仿令牌的头、声明和公钥字段形状一致", async () => {
-  const tokens = await mintTokens("biz-mcp-a", "demo-org/emp-a", {
+  const tokens = await mintTokens("mortise-mcp-a", "demo-org/emp-a", {
     resource: `${server.base}/mcp`,
   });
   const keysOf = (value: object) => Object.keys(value).sort();
@@ -779,7 +779,7 @@ test("12 第 3 步: 真令牌和第 1 步仿令牌的头、声明和公钥字段
   expect(refresh.payload.exp - refresh.payload.iat).toBe(7 * 24 * 3600);
   expect(refresh.payload.jti).toBe(access.payload.jti);
   expect(access.payload.aud).toEqual([`${server.base}/mcp`]);
-  expect(id.payload.aud).toEqual([clients["biz-mcp-a"].clientId]);
+  expect(id.payload.aud).toEqual([clients["mortise-mcp-a"].clientId]);
   const jwks = JSON.parse(readFileSync(runFile("oauth-jwks.json"), "utf8"));
   for (const key of jwks.keys) expect(keysOf(key)).toEqual(keysOf(casdoorJwk("cert-demo-org")));
   // The fixture's claims and the real ones lead to the same verdicts.
@@ -896,7 +896,7 @@ test("12 验收 16: 应用只开授权码和刷新、不开同意页，未登记
     expect(app.signinMethods.map((method: { name: string }) => method.name)).toEqual(["Password"]);
     expect(app.name).not.toContain("-org-");
     expect(app.scopes.map((scope: { name: string }) => scope.name)).toEqual(
-      mcp ? ["openid", "biz.mcp", "offline_access"] : ["openid"],
+      mcp ? ["openid", "mortise.mcp", "offline_access"] : ["openid"],
     );
   }
   for (const org of ["demo-org", "demo-org-b"]) {
@@ -915,15 +915,15 @@ test("12 验收 16: 应用只开授权码和刷新、不开同意页，未登记
   ]) {
     const reply = await tokenRequest({
       grant_type: grant,
-      client_id: clients["biz-mcp-a"].clientId,
+      client_id: clients["mortise-mcp-a"].clientId,
       username: "emp-a",
       password: "synthetic-wrong-password",
-      scope: "biz.mcp",
+      scope: "mortise.mcp",
     });
     expect([reply.status, reply.body.error], grant).toEqual([400, "unsupported_grant_type"]);
   }
   const device = await new CasdoorSession().request("POST", "/api/device-auth", {
-    form: { client_id: clients["biz-mcp-a"].clientId, scope: "biz.mcp" },
+    form: { client_id: clients["mortise-mcp-a"].clientId, scope: "mortise.mcp" },
   });
   expect(device.body.error ?? device.body.status).not.toBe("ok");
   expect(device.body.device_code).toBeUndefined();
@@ -934,7 +934,7 @@ test("12 验收 16: 应用只开授权码和刷新、不开同意页，未登记
     expect(
       (
         await authorizationCode({
-          application: "biz-mcp-a",
+          application: "mortise-mcp-a",
           user: "demo-org/emp-a",
           clientId,
           challenge,
@@ -989,14 +989,14 @@ test("12 验收 16: 应用只开授权码和刷新、不开同意页，未登记
     });
     expect([guest.status, guest.body.error], name).toEqual([400, "invalid_grant"]);
   }
-  // The web client is not for /mcp: it cannot ask for biz.mcp, and it has no refresh grant.
+  // The web client is not for /mcp: it cannot ask for mortise.mcp, and it has no refresh grant.
   expect(
     (
       await authorizationCode({
-        application: "biz-web-a",
+        application: "mortise-web-a",
         user: "demo-org/mgr-a",
         redirectUri: WEB_REDIRECT,
-        scope: "openid biz.mcp",
+        scope: "openid mortise.mcp",
         challenge,
       })
     ).code,
@@ -1006,13 +1006,13 @@ test("12 验收 16: 应用只开授权码和刷新、不开同意页，未登记
 test("12 验收 16: 同一个授权码第二次换令牌失败", async () => {
   const { verifier, challenge } = pkce();
   const issued = await authorizationCode({
-    application: "biz-mcp-b",
+    application: "mortise-mcp-b",
     user: "demo-org-b/emp-b",
     challenge,
   });
   const form = {
     grant_type: "authorization_code",
-    client_id: clients["biz-mcp-b"].clientId,
+    client_id: clients["mortise-mcp-b"].clientId,
     code: issued.code!,
     code_verifier: verifier,
     redirect_uri: MCP_REDIRECT,
@@ -1039,7 +1039,7 @@ test("12 验收 16: 四个应用的登录页 HTML、CSS 字段都为空，不开
 });
 
 test("12 验收 16: 公开客户端换码必须带 PKCE S256：不带 challenge、校验串错或缺、plain、跨应用换码、隐式都被拒", async () => {
-  const id = clients["biz-mcp-a"].clientId;
+  const id = clients["mortise-mcp-a"].clientId;
   const user = "demo-org/emp-a";
   const { verifier, challenge } = pkce();
   const exchange = (code: string | undefined, form: Record<string, string> = {}) =>
@@ -1059,11 +1059,11 @@ test("12 验收 16: 公开客户端换码必须带 PKCE S256：不带 challenge�
         responseType: "code",
         redirectUri: MCP_REDIRECT,
         type: "code",
-        scope: "openid biz.mcp",
+        scope: "openid mortise.mcp",
         state: "synthetic-state",
       },
       json: {
-        application: "biz-mcp-a",
+        application: "mortise-mcp-a",
         organization: "demo-org",
         username: "emp-a",
         password: users[user],
@@ -1079,7 +1079,7 @@ test("12 验收 16: 公开客户端换码必须带 PKCE S256：不带 challenge�
   }
   // A wrong verifier and a missing one.
   for (const form of [{ code_verifier: pkce().verifier }, {}] as Record<string, string>[]) {
-    const { code } = await authorizationCode({ application: "biz-mcp-a", user, challenge });
+    const { code } = await authorizationCode({ application: "mortise-mcp-a", user, challenge });
     const reply = await exchange(code, form);
     expect([reply.status, reply.body.error], JSON.stringify(Object.keys(form))).toEqual([
       400,
@@ -1093,13 +1093,13 @@ test("12 验收 16: 公开客户端换码必须带 PKCE S256：不带 challenge�
       responseType: "code",
       redirectUri: MCP_REDIRECT,
       type: "code",
-      scope: "openid biz.mcp",
+      scope: "openid mortise.mcp",
       state: "synthetic-state",
       code_challenge_method: "plain",
       code_challenge: verifier,
     },
     json: {
-      application: "biz-mcp-a",
+      application: "mortise-mcp-a",
       organization: "demo-org",
       username: "emp-a",
       password: users[user],
@@ -1108,9 +1108,9 @@ test("12 验收 16: 公开客户端换码必须带 PKCE S256：不带 challenge�
     },
   });
   expect([plain.body.status, plain.body.msg]).toEqual(["error", "Challenge method should be S256"]);
-  // A code of biz-mcp-a redeemed by another application, with the right verifier.
-  for (const other of ["biz-web-a", "biz-mcp-b"]) {
-    const { code } = await authorizationCode({ application: "biz-mcp-a", user, challenge });
+  // A code of mortise-mcp-a redeemed by another application, with the right verifier.
+  for (const other of ["mortise-web-a", "mortise-mcp-b"]) {
+    const { code } = await authorizationCode({ application: "mortise-mcp-a", user, challenge });
     const reply = await exchange(code, {
       client_id: clients[other].clientId,
       code_verifier: verifier,
@@ -1131,14 +1131,14 @@ test("12 验收 16: 公开客户端换码必须带 PKCE S256：不带 challenge�
         responseType,
         redirectUri: MCP_REDIRECT,
         type: responseType,
-        scope: "openid biz.mcp",
+        scope: "openid mortise.mcp",
         state: "synthetic-state",
         nonce: "synthetic-nonce",
         code_challenge_method: "S256",
         code_challenge: challenge,
       },
       json: {
-        application: "biz-mcp-a",
+        application: "mortise-mcp-a",
         organization: "demo-org",
         username: "emp-a",
         password: users[user],
@@ -1152,8 +1152,8 @@ test("12 验收 16: 公开客户端换码必须带 PKCE S256：不带 challenge�
 
 test("12 验收 16: 真实访问令牌和 ID 令牌里没有邮箱、手机号、地址、证件号", async () => {
   for (const [application, user] of [
-    ["biz-mcp-a", "demo-org/emp-a"],
-    ["biz-mcp-b", "demo-org-b/mgr-b"],
+    ["mortise-mcp-a", "demo-org/emp-a"],
+    ["mortise-mcp-b", "demo-org-b/mgr-b"],
   ]) {
     const tokens = await mintTokens(application, user, { resource: `${server.base}/mcp` });
     for (const token of [tokens.access_token, tokens.id_token]) {
@@ -1179,10 +1179,10 @@ test("12 验收 16: 公钥文件只有两个组织应用证书的 kid", () => {
 });
 
 test("12 验收 16: B 组织管理员把 A 的员工挂进 B 的角色、A 再改一次本组织角色后，令牌只剩 B 的角色、回 403", async () => {
-  const B = await userSession("biz-mcp-b", "demo-org-b/adm-b");
+  const B = await userSession("mortise-mcp-b", "demo-org-b/adm-b");
   const A = await adminSession();
   // Before: xorg-a holds A's employee role and lists tools.
-  const before = await mintTokens("biz-mcp-a", "demo-org/xorg-a", {
+  const before = await mintTokens("mortise-mcp-a", "demo-org/xorg-a", {
     resource: `${server.base}/mcp`,
   });
   expect(roleIds(before.access_token)).toEqual(["demo-org/employee"]);
@@ -1200,7 +1200,7 @@ test("12 验收 16: B 组织管理员把 A 的员工挂进 B 的角色、A 再�
     description: "edited by demo-org",
   }));
   expect(edited.body.status).toBe("ok");
-  const tokens = await mintTokens("biz-mcp-a", "demo-org/xorg-a", {
+  const tokens = await mintTokens("mortise-mcp-a", "demo-org/xorg-a", {
     resource: `${server.base}/mcp`,
   });
   const roles = roleIds(tokens.access_token);
@@ -1219,13 +1219,13 @@ test("12 验收 16: B 组织管理员把 A 的员工挂进 B 的角色、A 再�
   expect((error as IdentityFailure).status).toBe(403);
 });
 
-/** biz-mcp-b and A's approver role as registered, kept while the D19 case has them changed. */
+/** mortise-mcp-b and A's approver role as registered, kept while the D19 case has them changed. */
 let forgeryToRestore: { app: Record<string, any>; role: Record<string, any> } | undefined;
 // The D19 case past its timeout: vitest moves on while its body may still hold the changes.
 afterAll(async () => {
   if (!forgeryToRestore) return;
   const session = await adminSession();
-  expect((await putApp(session, "biz-mcp-b", forgeryToRestore.app)).body.status).toBe("ok");
+  expect((await putApp(session, "mortise-mcp-b", forgeryToRestore.app)).body.status).toBe("ok");
   const role = await session.request("POST", "/api/update-role", {
     query: { id: "demo-org/approver" },
     json: forgeryToRestore.role,
@@ -1240,16 +1240,16 @@ afterAll(async () => {
 // start on a changed app.
 test("12 验收 16: 组织管理员切到别的组织的证书并改写组织、客户端 id、用户 id 签不出能过的令牌（D19）", async () => {
   const A = await adminSession();
-  const B = await userSession("biz-mcp-b", "demo-org-b/adm-b");
+  const B = await userSession("mortise-mcp-b", "demo-org-b/adm-b");
   const resource = `${server.base}/mcp`;
-  const registered = await getApp(A, "biz-mcp-b");
+  const registered = await getApp(A, "mortise-mcp-b");
   const approver = (await A.request("GET", "/api/get-role", { query: { id: "demo-org/approver" } }))
     .body.data as Record<string, any>;
   // Whom B's admin impersonates: A's approver, and (the control) B's own.
   const subA = decodeJwt(
-    (await mintTokens("biz-mcp-a", "demo-org/mgr-a", { resource })).access_token,
+    (await mintTokens("mortise-mcp-a", "demo-org/mgr-a", { resource })).access_token,
   ).payload.sub as string;
-  const mgrB = await mintTokens("biz-mcp-b", "demo-org-b/mgr-b", { resource });
+  const mgrB = await mintTokens("mortise-mcp-b", "demo-org-b/mgr-b", { resource });
   const approverB = verifyOAuthAccessToken(server.oauth, mgrB.access_token).principal;
   const claim = (name: string, value: string) => ({
     name,
@@ -1259,17 +1259,19 @@ test("12 验收 16: 组织管理员切到别的组织的证书并改写组织、
   });
   const asA = [
     claim("owner", "demo-org"),
-    claim("azp", clients["biz-mcp-a"].clientId),
+    claim("azp", clients["mortise-mcp-a"].clientId),
     claim("sub", subA),
   ];
   /** One forgery: Casdoor stores the switch, then refuses to sign, or signs and the service answers. */
   async function forge(cert: string, user: string) {
-    const set = await putApp(B, "biz-mcp-b", { ...registered, cert, tokenAttributes: asA });
-    expect([set.body.status, (await getApp(A, "biz-mcp-b")).cert], `${cert} 照存`).toEqual([
+    const set = await putApp(B, "mortise-mcp-b", { ...registered, cert, tokenAttributes: asA });
+    expect([set.body.status, (await getApp(A, "mortise-mcp-b")).cert], `${cert} 照存`).toEqual([
       "ok",
       cert,
     ]);
-    const tokens = await mintTokens("biz-mcp-b", user, { resource }).catch((error: Error) => error);
+    const tokens = await mintTokens("mortise-mcp-b", user, { resource }).catch(
+      (error: Error) => error,
+    );
     if (tokens instanceof Error) return { refused: tokens.message };
     // Decoded: what Casdoor signed really carries A's claims, so the answer is about the key.
     const { header, payload } = decodeJwt(tokens.access_token);
@@ -1292,7 +1294,7 @@ test("12 验收 16: 组织管理员切到别的组织的证书并改写组织、
     const signedWith = (kid: string) => ({
       kid,
       owner: "demo-org",
-      azp: clients["biz-mcp-a"].clientId,
+      azp: clients["mortise-mcp-a"].clientId,
       sub: subA,
       status: 401,
     });
@@ -1313,12 +1315,12 @@ test("12 验收 16: 组织管理员切到别的组织的证书并改写组织、
       expect(await forge(cert, "demo-org-b/emp-b"), `${cert || "留空"}, emp-b`).toEqual(outcome);
     // Control: inside B nothing stops him, D17 only binds keys to organizations. On B's own
     // certificate emp-b's token carries B's approver's sub, and the service takes it as his.
-    const own = await putApp(B, "biz-mcp-b", {
+    const own = await putApp(B, "mortise-mcp-b", {
       ...registered,
       tokenAttributes: [claim("sub", decodeJwt(mgrB.access_token).payload.sub as string)],
     });
     expect(own.body.status).toBe("ok");
-    const rewritten = await mintTokens("biz-mcp-b", "demo-org-b/emp-b", { resource });
+    const rewritten = await mintTokens("mortise-mcp-b", "demo-org-b/emp-b", { resource });
     expect(decodeJwt(rewritten.access_token).header.kid).toBe("cert-demo-org-b");
     const taken = verifyOAuthAccessToken(server.oauth, rewritten.access_token).principal;
     expect([taken.tenantId, taken.userId]).toEqual([approverB.tenantId, approverB.userId]);
@@ -1329,8 +1331,8 @@ test("12 验收 16: 组织管理员切到别的组织的证书并改写组织、
       users: [...role.users, "demo-org-b/adm-b"],
     }));
     expect(attached.body.status).toBe("ok");
-    expect((await putApp(B, "biz-mcp-b", registered)).body.status).toBe("ok");
-    const honest = await mintTokens("biz-mcp-b", "demo-org-b/adm-b", { resource });
+    expect((await putApp(B, "mortise-mcp-b", registered)).body.status).toBe("ok");
+    const honest = await mintTokens("mortise-mcp-b", "demo-org-b/adm-b", { resource });
     expect(roleIds(honest.access_token)).toEqual(["demo-org/approver"]);
     const answered = await listWith(honest.access_token);
     expect(answered.status).toBe(403);
@@ -1343,7 +1345,7 @@ test("12 验收 16: 组织管理员切到别的组织的证书并改写组织、
   } finally {
     // Restore only: an expect here would replace the error that brought us here. Checked below.
     restored = [
-      await putApp(A, "biz-mcp-b", registered).then(
+      await putApp(A, "mortise-mcp-b", registered).then(
         (reply) => reply.body.status,
         () => "unreachable",
       ),
@@ -1422,11 +1424,11 @@ test("12 验收 16: 仓库、初始化脚本的输出和 Casdoor 启动日志里
 
 test("12 第 3 步核对: Casdoor 规整 scope，连续空格、制表符、首尾空白和重复的请求得到的真令牌照样过严格解析", async () => {
   for (const [requested, expected] of [
-    ["biz.mcp  offline_access", "biz.mcp offline_access"],
-    [" biz.mcp\toffline_access ", "biz.mcp offline_access"],
-    ["biz.mcp biz.mcp openid", "biz.mcp openid"],
+    ["mortise.mcp  offline_access", "mortise.mcp offline_access"],
+    [" mortise.mcp\toffline_access ", "mortise.mcp offline_access"],
+    ["mortise.mcp mortise.mcp openid", "mortise.mcp openid"],
   ]) {
-    const tokens = await mintTokens("biz-mcp-a", "demo-org/emp-a", {
+    const tokens = await mintTokens("mortise-mcp-a", "demo-org/emp-a", {
       resource: `${server.base}/mcp`,
       scope: requested,
     });
@@ -1439,7 +1441,7 @@ test("12 第 3 步核对: Casdoor 规整 scope，连续空格、制表符、首�
 
 test("12 第 3 步核对: 别的组织的管理员借子角色或组授不出本组织角色，经组能一次改掉整组人的角色", async () => {
   const A = await adminSession();
-  const B = await userSession("biz-mcp-b", "demo-org-b/adm-b");
+  const B = await userSession("mortise-mcp-b", "demo-org-b/adm-b");
   // Synthetic employees made for this check only, so the other cases keep their row order.
   const passwords: Record<string, string> = {};
   for (const name of ["sub-a", "grp-a1", "grp-a2"]) {
@@ -1453,7 +1455,7 @@ test("12 第 3 步核对: 别的组织的管理员借子角色或组授不出本
         displayName: "演示员工（核对用）",
         email: "",
         phone: "",
-        signupApplication: "biz-mcp-a",
+        signupApplication: "mortise-mcp-a",
         groups: [],
       },
     });
@@ -1467,7 +1469,7 @@ test("12 第 3 步核对: 别的组织的管理员借子角色或组授不出本
   const rolesOf = async (name: string) =>
     roleIds(
       (
-        await mintTokens("biz-mcp-a", `demo-org/${name}`, {
+        await mintTokens("mortise-mcp-a", `demo-org/${name}`, {
           resource: `${server.base}/mcp`,
           password: passwords[name],
         })
@@ -1589,7 +1591,7 @@ test("12 第 3 步核对: 别的组织的管理员借子角色或组授不出本
 });
 
 test("12 第 3 步核对: 组织管理员读得到本组织证书的私钥、读不到别的组织和全局证书的，能读本组织应用的 clientSecret，只能写过了 Casdoor 净化的登录页 HTML 和 CSS", async () => {
-  const B = await userSession("biz-mcp-b", "demo-org-b/adm-b");
+  const B = await userSession("mortise-mcp-b", "demo-org-b/adm-b");
   const A = await adminSession();
   // Each organization owns its certificate (D19): its admin reads the private key in full, not A's;
   // a global one ("admin", here cert-built-in) he sees only masked.
@@ -1613,9 +1615,9 @@ test("12 第 3 步核对: 组织管理员读得到本组织证书的私钥、读
   for (const cert of listed.body.data)
     expect(cert.privateKey === "***", cert.name).toBe(cert.owner === "admin");
   // Applications: B's admin sees B's client secret (E28: it is an admin credential), not A's.
-  const appB = await getApp(B, "biz-mcp-b");
+  const appB = await getApp(B, "mortise-mcp-b");
   expect(/^[0-9a-f]{40}$/.test(appB.clientSecret)).toBe(true);
-  const appA = await getApp(B, "biz-mcp-a");
+  const appA = await getApp(B, "mortise-mcp-a");
   expect(appA.clientSecret === "***").toBe(true);
   // Login page: scripts and event handlers are refused for an organization's admin, plain markup is not.
   try {
@@ -1633,20 +1635,20 @@ test("12 第 3 步核对: 组织管理员读得到本组织证书的私钥、读
       ["headerHtml", '<a href="https://evil.example/">synthetic</a>', true],
       ["formCss", "<style>.synthetic{color:red}</style>", true],
     ] as const) {
-      const reply = await putApp(B, "biz-mcp-b", { ...appB, [field]: value });
+      const reply = await putApp(B, "mortise-mcp-b", { ...appB, [field]: value });
       expect(reply.body.status, `${field} ${value}`).toBe(accepted ? "ok" : "error");
     }
   } finally {
-    expect((await putApp(A, "biz-mcp-b", appB)).body.status).toBe("ok");
+    expect((await putApp(A, "mortise-mcp-b", appB)).body.status).toBe("ok");
   }
 });
 
 test("12 第 3 步核对: Casdoor v4.30.0 对每个应用都放行表单填充扩展的回调地址", async () => {
   const { challenge } = pkce();
   const extension = "https://bnjbegmkpjbcpneclidlbloadenondlm.chromiumapp.org/";
-  for (const application of ["biz-mcp-a", "biz-web-a"]) {
-    const scope = application.startsWith("biz-web") ? "openid" : "biz.mcp";
-    const user = application.startsWith("biz-web") ? "demo-org/mgr-a" : "demo-org/emp-a";
+  for (const application of ["mortise-mcp-a", "mortise-web-a"]) {
+    const scope = application.startsWith("mortise-web") ? "openid" : "mortise.mcp";
+    const user = application.startsWith("mortise-web") ? "demo-org/mgr-a" : "demo-org/emp-a";
     expect(
       (await authorizationCode({ application, user, redirectUri: extension, scope, challenge }))
         .code,
@@ -1707,25 +1709,25 @@ afterAll(async () => {
 
 // Its own timeout: past 60 seconds the next case would start on a changed app.
 test("12 第 3 步核对: 本组织应用选了别的组织的证书，Casdoor 照存但签不出令牌，组织管理员建不了也改不成别的组织、全局或同名的证书（D19）", async () => {
-  const B = await userSession("biz-mcp-b", "demo-org-b/adm-b");
+  const B = await userSession("mortise-mcp-b", "demo-org-b/adm-b");
   const A = await adminSession();
-  const original = await getApp(A, "biz-mcp-b");
-  const old = await mintTokens("biz-mcp-b", "demo-org-b/emp-b", {
+  const original = await getApp(A, "mortise-mcp-b");
+  const old = await mintTokens("mortise-mcp-b", "demo-org-b/emp-b", {
     resource: `${server.base}/mcp`,
   });
   let restored: Record<string, unknown> = {};
   try {
-    certChanges.apps.set("biz-mcp-b", original);
+    certChanges.apps.set("mortise-mcp-b", original);
     // Certificates belong to their organization (D19). Naming A's is accepted and stored...
-    expect((await putApp(B, "biz-mcp-b", { ...original, cert: "cert-demo-org" })).body.status).toBe(
-      "ok",
-    );
-    expect((await getApp(A, "biz-mcp-b")).cert).toBe("cert-demo-org");
+    expect(
+      (await putApp(B, "mortise-mcp-b", { ...original, cert: "cert-demo-org" })).body.status,
+    ).toBe("ok");
+    expect((await getApp(A, "mortise-mcp-b")).cert).toBe("cert-demo-org");
     // ...but Casdoor looks it up in the application's own organization: no code, no refresh.
     // Compared as a boolean: a code Casdoor did issue stays out of the failure output.
     const { challenge } = pkce();
     const issued = await authorizationCode({
-      application: "biz-mcp-b",
+      application: "mortise-mcp-b",
       user: "demo-org-b/emp-b",
       resource: `${server.base}/mcp`,
       challenge,
@@ -1736,7 +1738,7 @@ test("12 第 3 步核对: 本组织应用选了别的组织的证书，Casdoor �
     ]);
     const refreshed = await tokenRequest({
       grant_type: "refresh_token",
-      client_id: clients["biz-mcp-b"].clientId,
+      client_id: clients["mortise-mcp-b"].clientId,
       refresh_token: old.refresh_token,
     });
     expect([refreshed.status, refreshed.body.error, refreshed.body.error_description]).toEqual([
@@ -1746,7 +1748,7 @@ test("12 第 3 步核对: 本组织应用选了别的组织的证书，Casdoor �
     ]);
     // Its own jwks falls back to every certificate, as for a misspelt name (E13); writeKeys and the
     // operator's check after a rotation see more than one key.
-    const jwks = (await (await fetch(`${ISSUER}/.well-known/biz-mcp-b/jwks`)).json()) as {
+    const jwks = (await (await fetch(`${ISSUER}/.well-known/mortise-mcp-b/jwks`)).json()) as {
       keys: { kid: string }[];
     };
     expect(jwks.keys.map((key) => key.kid)).toEqual(
@@ -1756,7 +1758,7 @@ test("12 第 3 步核对: 本组织应用选了别的组织的证书，Casdoor �
     // Restore only: an expect here would replace the error that brought us here. Checked below.
     restored = await undoCertChanges(A);
   }
-  expect(restored).toMatchObject({ "biz-mcp-b": "ok" });
+  expect(restored).toMatchObject({ "mortise-mcp-b": "ok" });
   // Nor can B's admin make a certificate of A's, a global one, or one of B's under A's name.
   for (const [owner, name, message] of [
     ["demo-org", "cert-probe-in-a", "Unauthorized operation"],
@@ -1802,7 +1804,7 @@ test("12 第 3 步核对: 本组织应用选了别的组织的证书，Casdoor �
   expect(made.body.status).toBe("ok");
   certChanges.certs.add(id);
   const jwksOfA = async () =>
-    (await (await fetch(`${ISSUER}/.well-known/biz-mcp-a/jwks`)).json()) as {
+    (await (await fetch(`${ISSUER}/.well-known/mortise-mcp-a/jwks`)).json()) as {
       keys: { kid: string }[];
     };
   try {
@@ -1843,19 +1845,19 @@ test("12 第 3 步核对: 本组织应用选了别的组织的证书，Casdoor �
 }, 180_000);
 
 test("12 第 3 步核对: 组织管理员改不了本组织应用的组织、借不来别的应用的 client id、不能往别的组织建应用", async () => {
-  const B = await userSession("biz-mcp-b", "demo-org-b/adm-b");
+  const B = await userSession("mortise-mcp-b", "demo-org-b/adm-b");
   const A = await adminSession();
-  const original = await getApp(A, "biz-mcp-b");
-  const foreign = await getApp(A, "biz-mcp-a");
-  const otherId = clients["biz-mcp-a"].clientId;
+  const original = await getApp(A, "mortise-mcp-b");
+  const foreign = await getApp(A, "mortise-mcp-a");
+  const otherId = clients["mortise-mcp-a"].clientId;
   try {
     // Not another organization's application.
-    const edited = await putApp(B, "biz-mcp-a", {
+    const edited = await putApp(B, "mortise-mcp-a", {
       ...foreign,
       redirectUris: ["http://127.0.0.1:47999/x"],
     });
     expect(edited.body.status).toBe("error");
-    expect((await getApp(A, "biz-mcp-a")).redirectUris).toEqual(MCP_REDIRECTS);
+    expect((await getApp(A, "mortise-mcp-a")).redirectUris).toEqual(MCP_REDIRECTS);
     // Moving the application into A (alone, or with A's certificate and a redirect of its own).
     for (const change of [
       { organization: "demo-org" },
@@ -1865,16 +1867,16 @@ test("12 第 3 步核对: 组织管理员改不了本组织应用的组织、借
         redirectUris: ["http://127.0.0.1:47999/x"],
       },
     ]) {
-      const reply = await putApp(B, "biz-mcp-b", { ...original, ...change });
+      const reply = await putApp(B, "mortise-mcp-b", { ...original, ...change });
       expect([reply.body.status, reply.body.msg], JSON.stringify(change)).toEqual([
         "error",
         "Unauthorized operation",
       ]);
     }
     // Taking A's client id: Casdoor answers ok but changes nothing ("Unaffected").
-    const taken = await putApp(B, "biz-mcp-b", { ...original, clientId: otherId });
+    const taken = await putApp(B, "mortise-mcp-b", { ...original, clientId: otherId });
     expect([taken.body.status, taken.body.data]).toEqual(["ok", "Unaffected"]);
-    const after = await getApp(A, "biz-mcp-b");
+    const after = await getApp(A, "mortise-mcp-b");
     expect([after.organization, after.cert, after.clientId === original.clientId]).toEqual([
       "demo-org-b",
       "cert-demo-org-b",
@@ -1903,8 +1905,8 @@ test("12 第 3 步核对: 组织管理员改不了本组织应用的组织、借
       expect((await getApp(A, name)) ?? null, name).toBeNull();
     }
   } finally {
-    expect((await putApp(A, "biz-mcp-b", original)).body.status).toBe("ok");
-    expect((await putApp(A, "biz-mcp-a", foreign)).body.status).toBe("ok");
+    expect((await putApp(A, "mortise-mcp-b", original)).body.status).toBe("ok");
+    expect((await putApp(A, "mortise-mcp-a", foreign)).body.status).toBe("ok");
   }
 });
 
@@ -1912,8 +1914,8 @@ test("12 第 3 步核对: 组织管理员改不了本组织应用的组织、借
 test("12 第 3 步核对: 两个应用切到新证书后，旧的刷新令牌被拒，新证书签的令牌在服务配上新 kid 之前回 401", async () => {
   const A = await adminSession();
   const resource = `${server.base}/mcp`;
-  const old = await mintTokens("biz-mcp-b", "demo-org-b/emp-b", { resource });
-  const mine = await Promise.all(["biz-mcp-b", "biz-web-b"].map((name) => getApp(A, name)));
+  const old = await mintTokens("mortise-mcp-b", "demo-org-b/emp-b", { resource });
+  const mine = await Promise.all(["mortise-mcp-b", "mortise-web-b"].map((name) => getApp(A, name)));
   // The new certificate is the organization's own, as in docs/ops/casdoor.md §换证书 (D19).
   const added = await A.request("POST", "/api/add-cert", {
     json: {
@@ -1937,11 +1939,11 @@ test("12 第 3 步核对: 两个应用切到新证书后，旧的刷新令牌被
     // Casdoor checks the refresh token against the application's current certificate.
     const refused = await tokenRequest({
       grant_type: "refresh_token",
-      client_id: clients["biz-mcp-b"].clientId,
+      client_id: clients["mortise-mcp-b"].clientId,
       refresh_token: old.refresh_token,
     });
     expect([refused.status, refused.body.error]).toEqual([400, "invalid_grant"]);
-    const fresh = await mintTokens("biz-mcp-b", "demo-org-b/emp-b", { resource });
+    const fresh = await mintTokens("mortise-mcp-b", "demo-org-b/emp-b", { resource });
     expect(decodeJwt(fresh.access_token).header.kid).toBe("cert-rotate-b");
     const response = await listWith(fresh.access_token);
     expect(response.status).toBe(401);
@@ -1951,15 +1953,15 @@ test("12 第 3 步核对: 两个应用切到新证书后，旧的刷新令牌被
     restored = await undoCertChanges(A);
   }
   expect(restored).toMatchObject({
-    "biz-mcp-b": "ok",
-    "biz-web-b": "ok",
+    "mortise-mcp-b": "ok",
+    "mortise-web-b": "ok",
     "demo-org-b/cert-rotate-b": "ok",
   });
 }, 180_000);
 
 /**
  * approval-decision-channel 验收 14: the company login's way in on real Casdoor. Start a login at
- * our start route, have Casdoor issue biz-web-a a code through /api/login, and hand the code to our
+ * our start route, have Casdoor issue mortise-web-a a code through /api/login, and hand the code to our
  * callback. A code an access token got (Bearer, no password, no prompt) carries no auth_time and
  * must not log in; one a password got must.
  */
@@ -1972,7 +1974,7 @@ async function companyLoginVia(signIn: { bearer?: string; password?: string }) {
   const authorize = new URL(start.headers.get("location")!);
   const oidcCookie = start.headers
     .getSetCookie()
-    .find((cookie) => cookie.startsWith("__Host-biz-oidc="))!
+    .find((cookie) => cookie.startsWith("__Host-mortise-oidc="))!
     .split(";", 1)[0];
   const query = authorize.searchParams;
   const url = new URL("/api/login", ISSUER);
@@ -1995,7 +1997,7 @@ async function companyLoginVia(signIn: { bearer?: string; password?: string }) {
     headers,
     redirect: "manual",
     body: JSON.stringify({
-      application: "biz-web-a",
+      application: "mortise-web-a",
       organization: "demo-org",
       type: "code",
       ...(signIn.password === undefined
@@ -2019,26 +2021,26 @@ async function companyLoginVia(signIn: { bearer?: string; password?: string }) {
     status: callback.status,
     session: callback.headers
       .getSetCookie()
-      .some((cookie) => cookie.startsWith("__Host-biz-session=")),
+      .some((cookie) => cookie.startsWith("__Host-mortise-session=")),
   };
 }
 
 test("approval-decision-channel 验收 14: 复现 真 Casdoor 上访问令牌走不完公司登录", async () => {
   const casdoor = await adminSession();
-  const registered = await getApp(casdoor, "biz-web-a");
+  const registered = await getApp(casdoor, "mortise-web-a");
   let restored: unknown;
   try {
-    // For this case only, biz-web-a's one callback is our web callback, as in approveInBrowser.
+    // For this case only, mortise-web-a's one callback is our web callback, as in approveInBrowser.
     webAppToRestore = registered;
     expect(
       (
-        await putApp(casdoor, "biz-web-a", {
+        await putApp(casdoor, "mortise-web-a", {
           ...registered,
           redirectUris: [`${server.web}/login/oidc/callback`],
         })
       ).body.status,
     ).toBe("ok");
-    const tokens = await mintTokens("biz-mcp-a", "demo-org/mgr-a", {
+    const tokens = await mintTokens("mortise-mcp-a", "demo-org/mgr-a", {
       resource: server.oauth.resource,
     });
     expect(await companyLoginVia({ bearer: tokens.access_token })).toEqual({
@@ -2050,7 +2052,7 @@ test("approval-decision-channel 验收 14: 复现 真 Casdoor 上访问令牌走
       session: true,
     });
   } finally {
-    restored = await putApp(casdoor, "biz-web-a", registered).then(
+    restored = await putApp(casdoor, "mortise-web-a", registered).then(
       (reply) => reply.body.status,
       () => "unreachable",
     );
@@ -2058,7 +2060,7 @@ test("approval-decision-channel 验收 14: 复现 真 Casdoor 上访问令牌走
   }
   expect(restored).toBe("ok");
   // P4's chain starts at device authorization: the demo applications refuse it as configured.
-  for (const application of ["biz-mcp-a", "biz-web-a", "biz-mcp-b", "biz-web-b"]) {
+  for (const application of ["mortise-mcp-a", "mortise-web-a", "mortise-mcp-b", "mortise-web-b"]) {
     const response = await fetch(new URL("/api/device-auth", ISSUER), {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },

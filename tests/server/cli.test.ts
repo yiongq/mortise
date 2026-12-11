@@ -35,7 +35,7 @@ function cli(command: string, args: string[], documented = false) {
   );
 }
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), "biz-server-cli-"));
+  dir = await mkdtemp(join(tmpdir(), "mortise-server-cli-"));
 });
 afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -75,7 +75,7 @@ test("02 验收 16: 文档mint-token默认900秒并通过同一配置绑定与�
         issuers: ["cli-issuer"],
       },
     ],
-    issuers: [{ issuer: "cli-issuer", audience: "biz", jwksFile: "public.json" }],
+    issuers: [{ issuer: "cli-issuer", audience: "mortise", jwksFile: "public.json" }],
     allowedHosts: ["127.0.0.1:8000"],
     allowedOrigins: [],
     approvalBaseUrl: "http://127.0.0.1:8000/approve",
@@ -85,7 +85,7 @@ test("02 验收 16: 文档mint-token默认900秒并通过同一配置绑定与�
     p.claims,
     JSON.stringify({
       iss: "cli-issuer",
-      aud: "biz",
+      aud: "mortise",
       sub: "synthetic-user",
       client_id: "cli",
       [TENANT_CLAIM]: "synthetic-tenant",

@@ -14,7 +14,7 @@ describe("03 验收 3: HTTP 幂等冲突与安全结果", () => {
     try {
       await db.pool.query("RESET ROLE");
       await db.pool.query(businessDdl);
-      await db.pool.query("SET ROLE biz_app");
+      await db.pool.query("SET ROLE mortise_app");
       const f = fixture();
       const specs = f.connector
         .tools()
@@ -117,7 +117,7 @@ describe("03 验收 3: HTTP 幂等冲突与安全结果", () => {
       const records = await withTenantTx(
         db.pool,
         "http-core",
-        async (tx) => (await tx.query("SELECT * FROM biz.idempotency_records")).rows,
+        async (tx) => (await tx.query("SELECT * FROM mortise.idempotency_records")).rows,
       );
       expect(records).toHaveLength(2);
     } finally {

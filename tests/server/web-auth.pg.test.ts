@@ -75,7 +75,7 @@ const sessionRequest = (login: Awaited<ReturnType<typeof loginWith>>) =>
   new Request(`${origin}/approvals`, { headers: { cookie: cookieValue(login.setCookies[0]) } });
 
 test("03 验收 7: 真库并发登录各建有效会话，跨实例登出只撤当前 sid", async () => {
-  const pool = new Pool({ ...installed.configs.biz_app, max: 4 });
+  const pool = new Pool({ ...installed.configs.mortise_app, max: 4 });
   try {
     const auth = instance(pool);
     const [a, b] = await Promise.all([loginWith(auth), loginWith(auth)]);
@@ -87,7 +87,7 @@ test("03 验收 7: 真库并发登录各建有效会话，跨实例登出只撤�
         async (client) =>
           (
             await client.query(
-              "SELECT sid_hash, revoked_at FROM biz.web_sessions WHERE sid_hash = ANY($1) ORDER BY sid_hash",
+              "SELECT sid_hash, revoked_at FROM mortise.web_sessions WHERE sid_hash = ANY($1) ORDER BY sid_hash",
               [[a.session.sidHash, b.session.sidHash]],
             )
           ).rows,
@@ -95,7 +95,7 @@ test("03 验收 7: 真库并发登录各建有效会话，跨实例登出只撤�
     const before = await snapshot();
     expect(before).toHaveLength(2);
     expect(before.every((row) => row.revoked_at === null)).toBe(true);
-    const other = instance(installed.pools.biz_app);
+    const other = instance(installed.pools.mortise_app);
     for (const result of [a, b])
       expect(await other.authenticate(sessionRequest(result))).toEqual(result.session);
     await other.logout(
@@ -119,7 +119,7 @@ test("03 验收 7: 真库并发登录各建有效会话，跨实例登出只撤�
 test.each(["签发方公钥", "所选集成工具集合"] as const)(
   "03 验收 7: 真库%s A→B→A 拒绝旧 Cookie，恢复仅接受未撤销会话",
   async (change) => {
-    const auth = instance(installed.pools.biz_app);
+    const auth = instance(installed.pools.mortise_app);
     const alive = await loginWith(auth);
     const revoked = await loginWith(auth);
     const newKey = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).publicKey;
@@ -142,16 +142,16 @@ test.each(["签发方公钥", "所选集成工具集合"] as const)(
               integration.id === "integration-a" ? { ...integration, tools: [] } : integration,
             ),
           };
-    const rotated = instance(installed.pools.biz_app, changed);
+    const rotated = instance(installed.pools.mortise_app, changed);
     for (const result of [alive, revoked]) {
       expect(await auth.authenticate(sessionRequest(result))).toEqual(result.session);
       expect(await rotated.authenticate(sessionRequest(result))).toBeNull();
     }
-    await createWebSessionStore({ pool: installed.pools.biz_app, now }).revoke(
+    await createWebSessionStore({ pool: installed.pools.mortise_app, now }).revoke(
       revoked.session.tenantId,
       revoked.session.sidHash,
     );
-    const restored = instance(installed.pools.biz_app, config);
+    const restored = instance(installed.pools.mortise_app, config);
     expect(await restored.authenticate(sessionRequest(alive))).toEqual(alive.session);
     expect(await restored.authenticate(sessionRequest(revoked))).toBeNull();
   },
@@ -160,7 +160,7 @@ test.each(["签发方公钥", "所选集成工具集合"] as const)(
 test.each(["登出", "换号"] as const)(
   "03 验收 7: 真库撤销 UPDATE 权限后%s失败、无成功 Cookie 且保留唯一旧会话",
   async (operation) => {
-    const { biz_app: app, biz_owner: owner } = installed.pools;
+    const { mortise_app: app, mortise_owner: owner } = installed.pools;
     const now = () => new Date(clock * 1000);
     const sessions = createWebSessionStore({ pool: app, now });
     const auth = createWebAuth({ config, sessions, now });
@@ -186,13 +186,13 @@ test.each(["登出", "换号"] as const)(
         app,
         first.session.tenantId,
         async (client) =>
-          (await client.query("SELECT * FROM biz.web_sessions ORDER BY sid_hash")).rows,
+          (await client.query("SELECT * FROM mortise.web_sessions ORDER BY sid_hash")).rows,
       );
     const before = await snapshot();
     const oldRecord = await sessions.find(first.session.tenantId, first.session.sidHash);
     expect(oldRecord).not.toBeNull();
     expect(await auth.authenticate(request)).toEqual(first.session);
-    await owner.query("REVOKE UPDATE (revoked_at) ON biz.web_sessions FROM biz_app");
+    await owner.query("REVOKE UPDATE (revoked_at) ON mortise.web_sessions FROM mortise_app");
     try {
       const attempt =
         operation === "登出"
@@ -206,7 +206,7 @@ test.each(["登出", "换号"] as const)(
       expect(await auth.authenticate(request)).toEqual(first.session);
       expect(await snapshot()).toEqual(before);
     } finally {
-      await owner.query("GRANT UPDATE (revoked_at) ON biz.web_sessions TO biz_app");
+      await owner.query("GRANT UPDATE (revoked_at) ON mortise.web_sessions TO mortise_app");
       await sessions.revoke(first.session.tenantId, first.session.sidHash);
     }
   },

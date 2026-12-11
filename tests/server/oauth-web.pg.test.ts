@@ -67,7 +67,7 @@ beforeAll(async () => {
     readFileSync(new URL("../../packages/server/demo/install.sql", import.meta.url), "utf8"),
   );
   core = createGovernance({
-    pool: installed.pools.biz_app,
+    pool: installed.pools.mortise_app,
     systems,
     signer: { keyId: "synthetic-oauth-web", privateKey: generateKeyPairSync("ed25519").privateKey },
     approvalBaseUrl: `${ORIGIN}/approvals`,
@@ -105,7 +105,7 @@ async function start(telemetry?: Telemetry) {
   });
   const hosts = [...loaded.allowedHosts];
   const config: LoadedRequestConfig = { ...loaded, allowedHosts: hosts };
-  const sessions = createWebSessionStore({ pool: installed.pools.biz_app });
+  const sessions = createWebSessionStore({ pool: installed.pools.mortise_app });
   const server = createHttpServer({
     config,
     connectors: [connector],
@@ -114,7 +114,7 @@ async function start(telemetry?: Telemetry) {
     ...(telemetry ? { telemetry } : {}),
     web: {
       sessions,
-      failedDeliveries: createFailedDeliveryReader({ pool: installed.pools.biz_app, systems }),
+      failedDeliveries: createFailedDeliveryReader({ pool: installed.pools.mortise_app, systems }),
     },
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -198,7 +198,7 @@ async function webLogin(
   keep.push({ response: done, text: await done.text(), cookie: true });
   const session = done.headers
     .getSetCookie()
-    .find((c) => c.startsWith("__Host-biz-session="))
+    .find((c) => c.startsWith("__Host-mortise-session="))
     ?.split(";", 1)[0];
   return { status: done.status, session, traceId: done.headers.get("x-trace-id")! };
 }
@@ -214,7 +214,8 @@ function decide(base: string, path: string, cookie: string, fields: Record<strin
   });
 }
 async function status(id: string): Promise<string> {
-  return (await admin.query("SELECT status FROM biz.approvals WHERE id=$1", [id])).rows[0].status;
+  return (await admin.query("SELECT status FROM mortise.approvals WHERE id=$1", [id])).rows[0]
+    .status;
 }
 
 test("12 验收 10: 组织 B 的主管经网页登录批不了租户 A 的单", async () => {
@@ -279,7 +280,7 @@ test("12 验收 10: 组织 B 的主管经网页登录批不了租户 A 的单", 
     await decided.arrayBuffer();
     expect(await status(id)).toBe("approved");
     const audit = await admin.query(
-      "SELECT event FROM biz.audit_records WHERE tenant_id=$1 AND event->>'kind'='approval_decision' AND event->>'approval_id'=$2",
+      "SELECT event FROM mortise.audit_records WHERE tenant_id=$1 AND event->>'kind'='approval_decision' AND event->>'approval_id'=$2",
       [TENANT_A, id],
     );
     expect(audit.rows.map((row) => row.event)).toMatchObject([
@@ -400,12 +401,12 @@ test("12 验收 13: 网页登录的 ID 令牌、授权码、校验串标记不�
         callback();
       },
     });
-    await exportAudit(installed.pools.biz_app, tenant, sink);
+    await exportAudit(installed.pools.mortise_app, tenant, sink);
     return chunks.join("");
   }
   const tables = (
     await admin.query(
-      "SELECT json_agg(t)::text AS rows FROM (SELECT row_to_json(o) AS t FROM biz.outbox o UNION ALL SELECT row_to_json(a) FROM biz.outbox_attempts a UNION ALL SELECT row_to_json(p) FROM biz.approvals p UNION ALL SELECT row_to_json(i) FROM biz.idempotency_records i UNION ALL SELECT row_to_json(w) FROM biz.web_sessions w) AS all_rows",
+      "SELECT json_agg(t)::text AS rows FROM (SELECT row_to_json(o) AS t FROM mortise.outbox o UNION ALL SELECT row_to_json(a) FROM mortise.outbox_attempts a UNION ALL SELECT row_to_json(p) FROM mortise.approvals p UNION ALL SELECT row_to_json(i) FROM mortise.idempotency_records i UNION ALL SELECT row_to_json(w) FROM mortise.web_sessions w) AS all_rows",
     )
   ).rows[0].rows as string;
   const responses = keep

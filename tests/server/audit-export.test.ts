@@ -6,7 +6,7 @@ import { runAuditExport } from "../../packages/server/src/cli/audit-export.js";
 
 let dir: string;
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), "biz-audit-export-"));
+  dir = await mkdtemp(join(tmpdir(), "mortise-audit-export-"));
 });
 afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -18,7 +18,12 @@ function fakePool() {
     end: vi.fn(async () => {}),
     query: vi.fn(async () => ({
       rows: [
-        { active_role: "biz_app", login_role: "biz_app", superuser: false, bypass_rls: false },
+        {
+          active_role: "mortise_app",
+          login_role: "mortise_app",
+          superuser: false,
+          bypass_rls: false,
+        },
       ],
     })),
   };
@@ -35,7 +40,7 @@ test("02 验收 16: 指定租户导出到排他0600文件且不输出正文", as
       () => pool as never,
       async (_pool, tenant, out) => {
         expect(tenant).toBe("synthetic-tenant");
-        out.write('{"format":"biz-audit/1","secret":"synthetic-secret"}\n');
+        out.write('{"format":"mortise-audit/1","secret":"synthetic-secret"}\n');
         return { records: 0, anchors: 0 };
       },
     );

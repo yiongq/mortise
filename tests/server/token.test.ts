@@ -94,7 +94,8 @@ test("02 验收 2: 必填声明及类型严格，角色表不得默默回落", (
       clock,
     ).rolesBySystem,
   ).toEqual({ synthetic: "reviewer" });
-  for (const value of ["", ["biz"], 1]) expect(status(signed(claims({ aud: value })))).toBe(401);
+  for (const value of ["", ["mortise"], 1])
+    expect(status(signed(claims({ aud: value })))).toBe(401);
 });
 
 test("02 验收 2: 临界秒、未来宽限和一小时上限不被放宽", () => {
@@ -210,7 +211,7 @@ test("02 验收 2: 非规范段重新真实签名仍拒绝，非法UTF8不能替
     );
     return changed;
   };
-  const headerJson = JSON.stringify({ alg: "ES256", typ: "biz-actor+jwt", kid: "ES256" });
+  const headerJson = JSON.stringify({ alg: "ES256", typ: "mortise-actor+jwt", kid: "ES256" });
   expect(status(independentSign(withUnusedBit(headerJson), p))).toBe(401);
   const nonCanonicalPayload = withUnusedBit(JSON.stringify(claims()));
   expect(status(independentSign(h, nonCanonicalPayload))).toBe(401);
@@ -231,7 +232,7 @@ test("02 验收 2: 非规范段重新真实签名仍拒绝，非法UTF8不能替
         invalidUtf8(
           JSON.stringify({
             alg: "ES256",
-            typ: "biz-actor+jwt",
+            typ: "mortise-actor+jwt",
             kid: "ES256",
             extra: "MALFORMED_UTF8",
           }),
@@ -246,7 +247,12 @@ test("02 验收 2: 8192字节合法签名令牌可用，8193字节合法签名�
   function tokenAtBytes(target: number) {
     for (let pad = 0; pad < 3; pad++) {
       for (let length = Math.floor(target * 0.75) - 600; length < target * 0.75; length++) {
-        const header = { alg: "ES256", typ: "biz-actor+jwt", kid: "ES256", pad: "x".repeat(pad) };
+        const header = {
+          alg: "ES256",
+          typ: "mortise-actor+jwt",
+          kid: "ES256",
+          pad: "x".repeat(pad),
+        };
         const payload = claims({ jti: "x".repeat(length) });
         const estimated =
           Buffer.from(JSON.stringify(header)).toString("base64url").length +

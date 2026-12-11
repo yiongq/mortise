@@ -44,7 +44,7 @@ const APPROVER = "00000000-0000-4000-8000-0000000000aa";
 const EMPLOYEE = "00000000-0000-4000-8000-0000000000ab";
 const READ_ONLY_NOTICE =
   "用令牌登录只能查看，不能批准或拒绝。请用公司账号登录审批页，或在飞书审批里处理。";
-const CLEAR = "__Host-biz-oidc=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax";
+const CLEAR = "__Host-mortise-oidc=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax";
 const fixture = oauthFixture();
 writeFileSync(join(fixture.dir, "csrf.key"), Buffer.alloc(32, 9), { mode: 0o600 });
 chmodSync(join(fixture.dir, "csrf.key"), 0o600);
@@ -146,14 +146,16 @@ async function state(tenantId: string, id: string) {
   return withTenantTx(db.pool, tenantId, async (client) => {
     const row = (
       await client.query(
-        "SELECT status, approver_id, decided_at FROM biz.approvals WHERE id = $1",
+        "SELECT status, approver_id, decided_at FROM mortise.approvals WHERE id = $1",
         [id],
       )
     ).rows[0];
-    const audit = (await client.query("SELECT event FROM biz.audit_records ORDER BY seq")).rows.map(
-      (r) => r.event as Record<string, unknown>,
+    const audit = (
+      await client.query("SELECT event FROM mortise.audit_records ORDER BY seq")
+    ).rows.map((r) => r.event as Record<string, unknown>);
+    const outbox = Number(
+      (await client.query("SELECT count(*) AS n FROM mortise.outbox")).rows[0].n,
     );
-    const outbox = Number((await client.query("SELECT count(*) AS n FROM biz.outbox")).rows[0].n);
     return {
       row,
       audit: audit.length,
@@ -298,7 +300,7 @@ async function tokenLogin(sub: string, role: string) {
     }),
   });
   expect(result.status).toBe(303);
-  return cookieOf(result, "__Host-biz-session");
+  return cookieOf(result, "__Host-mortise-session");
 }
 /** A company login; `claims` replaces ID token claims, `undefined` deletes one. */
 async function companyCallback(grant: Partial<GrantOptions> = {}, skew = 0) {
@@ -306,7 +308,7 @@ async function companyCallback(grant: Partial<GrantOptions> = {}, skew = 0) {
     `/login/oidc/start?${new URLSearchParams({ org: ORG_A, returnTo: "/approvals" })}`,
   );
   expect(started.status).toBe(303);
-  const cookie = cookieOf(started, "__Host-biz-oidc");
+  const cookie = cookieOf(started, "__Host-mortise-oidc");
   const { callback } = as.authorize(started.headers.get("location")!, {
     organization: ORG_A,
     sub: APPROVER,
@@ -324,7 +326,7 @@ async function companyCallback(grant: Partial<GrantOptions> = {}, skew = 0) {
 async function companyLogin(grant: Partial<GrantOptions> = {}) {
   const response = await companyCallback(grant);
   expect(response.status).toBe(303);
-  return cookieOf(response, "__Host-biz-session");
+  return cookieOf(response, "__Host-mortise-session");
 }
 async function page(cookie: string, path: string) {
   const response = await request(path, { headers: { cookie } });
@@ -458,7 +460,7 @@ describe("approval-decision-channel 接口第 2 节: 令牌登录的会话只看
 
 async function sessionRows(): Promise<number> {
   return withTenantTx(db.pool, "tenant-casdoor-a", async (client) =>
-    Number((await client.query("SELECT count(*) AS n FROM biz.web_sessions")).rows[0].n),
+    Number((await client.query("SELECT count(*) AS n FROM mortise.web_sessions")).rows[0].n),
   );
 }
 
@@ -484,7 +486,7 @@ describe("approval-decision-channel 接口第 3 节: 公司账号登录要输过
     for (const value of [start - 30, start + 30]) {
       const response = await companyCallback({ claims: { auth_time: value } });
       expect(response.status, String(value - start)).toBe(303);
-      expect(cookieOf(response, "__Host-biz-session")).toMatch(/^__Host-biz-session=/);
+      expect(cookieOf(response, "__Host-mortise-session")).toMatch(/^__Host-mortise-session=/);
     }
     // The login started 5 minutes before the callback: still in range when auth_time is its start.
     const late = await companyCallback({ claims: { auth_time: start } }, 300);

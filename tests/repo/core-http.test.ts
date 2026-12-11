@@ -27,7 +27,7 @@ const modules = [
   "got",
 ];
 async function fixture(run: (cwd: string) => Promise<void>) {
-  const cwd = await realpath(await mkdtemp(join(tmpdir(), "biz-core-http-")));
+  const cwd = await realpath(await mkdtemp(join(tmpdir(), "mortise-core-http-")));
   try {
     for (const dir of [
       "packages/core/src",

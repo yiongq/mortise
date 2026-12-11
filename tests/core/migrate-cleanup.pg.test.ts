@@ -8,8 +8,8 @@ import { installForTest, Pool } from "../../packages/core/test/postgres.js";
 
 test("01 验收 26: 真库迁移提交和回滚后同一连接的租户设置清空", async () => {
   const installed = await installForTest();
-  const directory = await mkdtemp(join(tmpdir(), "biz-migrate-reset-pg-"));
-  const pool = installed.pools.biz_owner; // installForTest configures max: 1.
+  const directory = await mkdtemp(join(tmpdir(), "mortise-migrate-reset-pg-"));
+  const pool = installed.pools.mortise_owner; // installForTest configures max: 1.
   try {
     await cp(
       fileURLToPath(new URL("../../packages/core/migrations/", import.meta.url)),
@@ -47,8 +47,8 @@ test("01 验收 26: 真库迁移提交和回滚后同一连接的租户设置清
 
 test("01 验收 26: 真库迁移等锁失败后同一连接的租户和等锁设置清空", async () => {
   const installed = await installForTest();
-  const pool = installed.pools.biz_owner; // max: 1 ensures the next borrower gets the same connection.
-  const blocker = new Pool(installed.configs.biz_owner);
+  const pool = installed.pools.mortise_owner; // max: 1 ensures the next borrower gets the same connection.
+  const blocker = new Pool(installed.configs.mortise_owner);
   try {
     await blocker.query("SELECT pg_advisory_lock($1::bigint)", [MIGRATION_LOCK]);
     const before = (

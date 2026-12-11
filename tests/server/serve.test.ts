@@ -10,7 +10,7 @@ import { parseServeRuntimeConfig } from "../../packages/server/src/runtime-confi
 
 let dir: string;
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), "biz-server-serve-"));
+  dir = await mkdtemp(join(tmpdir(), "mortise-server-serve-"));
 });
 afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -65,11 +65,18 @@ test("02 验收 14: serve live/ready 在断连或错角色时失败，停机立�
     end: vi.fn(async () => {}),
     query: vi.fn(async () => ({
       rows: good
-        ? [{ active_role: "biz_app", login_role: "biz_app", superuser: false, bypass_rls: false }]
+        ? [
+            {
+              active_role: "mortise_app",
+              login_role: "mortise_app",
+              superuser: false,
+              bypass_rls: false,
+            },
+          ]
         : [
             {
-              active_role: "biz_worker",
-              login_role: "biz_worker",
+              active_role: "mortise_worker",
+              login_role: "mortise_worker",
               superuser: false,
               bypass_rls: false,
             },

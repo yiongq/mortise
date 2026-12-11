@@ -42,7 +42,7 @@ async function setup(tenant: string) {
   const options: AttemptDeliveryOptions = {
     ...seeded,
     pool: db.pool,
-    role: "biz_app",
+    role: "mortise_app",
     binding: f.binding,
     signer,
     via: "inline",
@@ -163,7 +163,7 @@ test("01 验收 10: 假密钥不进 outbox_attempts、audit_records、idempotenc
     await withTenantTx(db.pool, tenant, async (client) => {
       for (const table of ["outbox", "outbox_attempts", "audit_records", "idempotency_records"]) {
         const result = await client.query(
-          `SELECT row_to_json(t) AS row FROM biz.${table} t WHERE tenant_id=$1`,
+          `SELECT row_to_json(t) AS row FROM mortise.${table} t WHERE tenant_id=$1`,
           [tenant],
         );
         expect(JSON.stringify(result.rows)).not.toContain(FAKE_SECRET);
@@ -283,7 +283,7 @@ test("01 验收 25: 投递的三种结果和结果不明各留一条审计，带
   // Last attempt crashed: recover its missing outcome before the terminal exhausted audit.
   await withTenantTx(db.pool, "unit-audit", async (client) => {
     await client.query(
-      `INSERT INTO biz.outbox_attempts (tenant_id,outbox_id,attempt,phase,request,request_hash,created_at)
+      `INSERT INTO mortise.outbox_attempts (tenant_id,outbox_id,attempt,phase,request,request_hash,created_at)
       VALUES ($1,$2,1,'sent',$3::jsonb,$4,$5)`,
       [
         "unit-audit",
@@ -383,7 +383,7 @@ test("01 验收 9: 租约过期且令牌未被接手时记账作废，后台同�
   const s = await setup("unit-expired-owner");
   s.deliver.mockImplementation(async () => {
     await withTenantTx(db.pool, "unit-expired-owner", async (client) => {
-      await client.query("UPDATE biz.outbox SET lease_until=$2 WHERE tenant_id=$1", [
+      await client.query("UPDATE mortise.outbox SET lease_until=$2 WHERE tenant_id=$1", [
         "unit-expired-owner",
         now,
       ]);
@@ -398,7 +398,7 @@ test("01 验收 9: 租约过期且令牌未被接手时记账作废，后台同�
   ]);
   expect(await rows("unit-expired-owner", "audit_records")).toEqual([]);
   s.deliver.mockResolvedValue({ kind: "delivered", response: null });
-  await db.pool.query("SET ROLE biz_worker");
+  await db.pool.query("SET ROLE mortise_worker");
   try {
     expect(
       await createOutboxWorker({
@@ -409,7 +409,7 @@ test("01 验收 9: 租约过期且令牌未被接手时记账作废，后台同�
       }).runOnce(),
     ).toEqual({ delivered: 1, retried: 0, failed: 0 });
   } finally {
-    await db.pool.query("SET ROLE biz_app");
+    await db.pool.query("SET ROLE mortise_app");
   }
   expect(s.deliver.mock.calls.map(([m]) => m.idempotencyKey)).toEqual([
     s.options.message.idempotencyKey,
@@ -454,9 +454,9 @@ test.each([
           .query(`CREATE FUNCTION public.outbox_test_fail_sent() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
             IF NEW.tenant_id = '${tenant}' AND NEW.attempt = 2 AND NEW.phase = 'sent' THEN RAISE EXCEPTION 'synthetic-sent-refused'; END IF;
             RETURN NEW; END $$;
-            CREATE TRIGGER outbox_test_fail_sent BEFORE INSERT ON biz.outbox_attempts FOR EACH ROW EXECUTE FUNCTION public.outbox_test_fail_sent()`);
+            CREATE TRIGGER outbox_test_fail_sent BEFORE INSERT ON mortise.outbox_attempts FOR EACH ROW EXECUTE FUNCTION public.outbox_test_fail_sent()`);
       } finally {
-        await db.pool.query("SET ROLE biz_app");
+        await db.pool.query("SET ROLE mortise_app");
       }
       try {
         await expect(s.run({ attempt: 2, leaseToken })).rejects.toThrow("synthetic-sent-refused");
@@ -465,7 +465,7 @@ test.each([
         try {
           await db.pool.query("DROP FUNCTION public.outbox_test_fail_sent() CASCADE");
         } finally {
-          await db.pool.query("SET ROLE biz_app");
+          await db.pool.query("SET ROLE mortise_app");
         }
       }
       expect(await rows(tenant, "audit_records")).toEqual([]);
@@ -518,7 +518,7 @@ test("01 验收 10: 请求留痕和三项摘要按字面量及独立 SHA-256 校
     await attemptDelivery({
       ...seeded,
       pool: db.pool,
-      role: "biz_app",
+      role: "mortise_app",
       binding: f.binding,
       signer,
       via: "inline",
@@ -568,7 +568,7 @@ test("01 验收 25: 同一 UTF-8 幂等键的调用审计和投递审计使用�
       await attemptDelivery({
         ...seeded,
         pool: db.pool,
-        role: "biz_app",
+        role: "mortise_app",
         binding: f.binding,
         signer,
         via: "inline",
@@ -603,7 +603,7 @@ test("01 验收 10: 后台默认第九次仍重排、第十次失败，第七次
     leaseToken: null,
     leaseUntil: null,
   });
-  await db.pool.query("SET ROLE biz_worker");
+  await db.pool.query("SET ROLE mortise_worker");
   try {
     const worker = createOutboxWorker({
       pool: db.pool,
@@ -641,7 +641,7 @@ test("01 验收 10: 后台默认第九次仍重排、第十次失败，第七次
       status_after: "failed",
     });
   } finally {
-    await db.pool.query("SET ROLE biz_app");
+    await db.pool.query("SET ROLE mortise_app");
   }
 });
 
@@ -740,7 +740,7 @@ test("01 验收 25: 组合字符幂等键按原始 UTF-8 字节求摘要且不�
   const s = await setup(tenant);
   s.options.message.idempotencyKey = key;
   await withTenantTx(db.pool, tenant, async (client) => {
-    await client.query("UPDATE biz.outbox SET idempotency_key=$2 WHERE tenant_id=$1", [
+    await client.query("UPDATE mortise.outbox SET idempotency_key=$2 WHERE tenant_id=$1", [
       tenant,
       key,
     ]);

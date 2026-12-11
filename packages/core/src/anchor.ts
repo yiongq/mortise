@@ -79,9 +79,9 @@ export function createAnchorer(o: {
               await client.query<Head>(
                 `SELECT h.tenant_id, h.seq::text, h.hash,
             COALESCE(a.last_seq, 0)::text AS last_seq, a.last_at
-           FROM biz.audit_heads h LEFT JOIN (
+           FROM mortise.audit_heads h LEFT JOIN (
              SELECT tenant_id, max(seq) AS last_seq, max(created_at) AS last_at
-             FROM biz.audit_anchors GROUP BY tenant_id
+             FROM mortise.audit_anchors GROUP BY tenant_id
            ) a USING (tenant_id) ORDER BY h.tenant_id`,
               )
             ).rows,
@@ -121,7 +121,7 @@ export function createAnchorer(o: {
               if (connectionError) throw connectionError;
               await transaction(client, false, () =>
                 client.query(
-                  `INSERT INTO biz.audit_anchors
+                  `INSERT INTO mortise.audit_anchors
                   (tenant_id, seq, head_hash, authority, response, gen_time, created_at)
                  VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,
                   [

@@ -13,7 +13,7 @@ let installed: Awaited<ReturnType<typeof installForTest>>;
 let pool: Pool;
 beforeAll(async () => {
   installed = await installForTest();
-  pool = new Pool({ ...installed.configs.biz_app, max: 10 });
+  pool = new Pool({ ...installed.configs.mortise_app, max: 10 });
 });
 afterAll(async () => {
   await pool?.end();
@@ -65,15 +65,15 @@ test("01 验收 2: 同参同时首调十次只开一张待批单", async () => {
   const restore = await synchronizeReads(
     pool,
     10,
-    (sql) => sql.startsWith("SELECT * FROM biz.approvals") && sql.includes("LIMIT 1"),
+    (sql) => sql.startsWith("SELECT * FROM mortise.approvals") && sql.includes("LIMIT 1"),
   );
   try {
     const results = await Promise.all(Array.from({ length: 10 }, () => gate(g)));
     expect(results.map((r) => r.kind)).toEqual(Array(10).fill("pending"));
     expect(new Set(results.map((r) => r.approval.id)).size).toBe(1);
     await withTenantTx(pool, g.tenantId, async (c) => {
-      expect((await c.query("SELECT * FROM biz.approvals")).rows).toHaveLength(1);
-      expect((await c.query("SELECT * FROM biz.idempotency_records")).rows).toEqual([]);
+      expect((await c.query("SELECT * FROM mortise.approvals")).rows).toHaveLength(1);
+      expect((await c.query("SELECT * FROM mortise.idempotency_records")).rows).toEqual([]);
     });
   } finally {
     restore();
@@ -88,9 +88,10 @@ test("01 验收 2: 过期待批变 expired 后开新单且不占幂等键", asyn
   expect(next.approval.id).not.toBe(first.approval.id);
   await withTenantTx(pool, g.tenantId, async (c) => {
     expect(
-      (await c.query("SELECT status FROM biz.approvals WHERE id = $1", [first.approval.id])).rows,
+      (await c.query("SELECT status FROM mortise.approvals WHERE id = $1", [first.approval.id]))
+        .rows,
     ).toEqual([{ status: "expired" }]);
-    expect((await c.query("SELECT * FROM biz.idempotency_records")).rows).toEqual([]);
+    expect((await c.query("SELECT * FROM mortise.idempotency_records")).rows).toEqual([]);
   });
 });
 
@@ -106,23 +107,23 @@ test("01 验收 3: 自批、越权、跨租户、过期、重复批都被拒，�
     approvalId = id,
     at = now,
   ) {
-    const before = await installed.pools.biz_owner.query(
-      "SELECT * FROM biz.approvals WHERE tenant_id = $1 AND id = $2",
+    const before = await installed.pools.mortise_owner.query(
+      "SELECT * FROM mortise.approvals WHERE tenant_id = $1 AND id = $2",
       [g.tenantId, id],
     );
-    // biz_owner is subject to FORCE RLS too; compare through the tenant transaction below.
+    // mortise_owner is subject to FORCE RLS too; compare through the tenant transaction below.
     expect(before.rows).toEqual([]);
     const snapshot = await withTenantTx(
       pool,
       g.tenantId,
-      async (c) => (await c.query("SELECT * FROM biz.approvals WHERE id=$1", [id])).rows,
+      async (c) => (await c.query("SELECT * FROM mortise.approvals WHERE id=$1", [id])).rows,
     );
     expect(await desk(at).decide(p, approvalId, "approved")).toEqual({ kind: "refusal", reason });
     expect(
       await withTenantTx(
         pool,
         g.tenantId,
-        async (c) => (await c.query("SELECT * FROM biz.approvals WHERE id=$1", [id])).rows,
+        async (c) => (await c.query("SELECT * FROM mortise.approvals WHERE id=$1", [id])).rows,
       ),
     ).toEqual(snapshot);
   }
@@ -136,12 +137,12 @@ test("01 验收 3: 自批、越权、跨租户、过期、重复批都被拒，�
     await withTenantTx(
       pool,
       g.tenantId,
-      async (c) => (await c.query("SELECT * FROM biz.audit_records")).rows,
+      async (c) => (await c.query("SELECT * FROM mortise.audit_records")).rows,
     ),
   ).toEqual([]);
-  const racePool = new Pool({ ...installed.configs.biz_app, max: 2 });
+  const racePool = new Pool({ ...installed.configs.mortise_app, max: 2 });
   const restore = await synchronizeReads(racePool, 2, (sql) =>
-    sql.startsWith("SELECT * FROM biz.approvals WHERE tenant_id = $1 AND id = $2"),
+    sql.startsWith("SELECT * FROM mortise.approvals WHERE tenant_id = $1 AND id = $2"),
   );
   try {
     const raceDesk = desk(now, racePool);
@@ -161,7 +162,7 @@ test("01 验收 3: 自批、越权、跨租户、过期、重复批都被拒，�
     const events = await withTenantTx(
       pool,
       g.tenantId,
-      async (c) => (await c.query("SELECT event FROM biz.audit_records")).rows,
+      async (c) => (await c.query("SELECT event FROM mortise.audit_records")).rows,
     );
     expect(events).toEqual([
       {
@@ -284,11 +285,11 @@ test("01 验收 4: 并发重试驳回单只拒一次，输家重查开新单", a
   const g = gateInput("denied-race");
   const first = await gate(g);
   await desk().decide(principal(g.tenantId, "boss", "boss"), first.approval.id, "denied");
-  const racePool = new Pool({ ...installed.configs.biz_app, max: 2 });
+  const racePool = new Pool({ ...installed.configs.mortise_app, max: 2 });
   const restore = await synchronizeReads(
     racePool,
     2,
-    (sql) => sql.startsWith("SELECT * FROM biz.approvals") && sql.includes("LIMIT 1"),
+    (sql) => sql.startsWith("SELECT * FROM mortise.approvals") && sql.includes("LIMIT 1"),
   );
   try {
     const results = await Promise.all(
@@ -305,7 +306,7 @@ test("01 验收 4: 并发重试驳回单只拒一次，输家重查开新单", a
 });
 
 test("01 验收 26: 真库事务显式隔离级别、清理租户，超时回滚且连接可重用", async () => {
-  const single = new Pool({ ...installed.configs.biz_app, max: 1 });
+  const single = new Pool({ ...installed.configs.mortise_app, max: 1 });
   let locker: PoolClient | undefined;
   try {
     await single.query("SET default_transaction_isolation = 'serializable'");
@@ -321,12 +322,14 @@ test("01 验收 26: 真库事务显式隔离级别、清理租户，超时回滚
     const g = gateInput("tx-pg");
     const first = await gate(g);
     await single.query("BEGIN");
-    expect((await single.query("SELECT * FROM biz.approvals")).rows).toEqual([]);
+    expect((await single.query("SELECT * FROM mortise.approvals")).rows).toEqual([]);
     await single.query("ROLLBACK");
     locker = await pool.connect();
     await locker.query("BEGIN");
     await locker.query("SELECT set_config('app.tenant_id', $1, true)", [g.tenantId]);
-    await locker.query("SELECT * FROM biz.approvals WHERE id=$1 FOR UPDATE", [first.approval.id]);
+    await locker.query("SELECT * FROM mortise.approvals WHERE id=$1 FOR UPDATE", [
+      first.approval.id,
+    ]);
     const timedDesk = createApprovalDesk({
       pool: single,
       systems: systems(),
