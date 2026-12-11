@@ -1438,3 +1438,64 @@ describe("feishu-connector 验收 17: 等令牌的时候也受 deadline 管", ()
     expect(creates(feishu)).toHaveLength(0);
   });
 });
+
+describe("write-row-check 验收 10: 飞书新建的前像和写结果、发件箱内容一致", () => {
+  /** A transaction that records every call made on it and keeps what was put in the outbox. */
+  function spyTx() {
+    const enqueued: { payload: { fields: Record<string, unknown> } }[] = [];
+    const query = vi.fn(async () => ({ rows: [], rowCount: 0 }));
+    const enqueue = vi.fn(async (item: (typeof enqueued)[number]) => {
+      enqueued.push(item);
+      return { outboxId: "outbox-1" };
+    });
+    const tx = { tenantId: "t1", readOnly: false, query, enqueue } as unknown as Tx;
+    return { tx, enqueued, query, enqueue };
+  }
+  const columns = ["asset_id", "summary", "due"];
+  const call = (args: Record<string, unknown>, tool = "feishu_work_orders_create") => ({
+    tool,
+    args,
+    traceId: "trace",
+  });
+
+  test.each([
+    { asset_id: "BG-01", summary: "更换劈刀", due: "2026-12-11T08:00:00.000Z" },
+    { asset_id: "BG-01", summary: "更换劈刀" },
+  ])("输入合法时三者相同，前像不碰 tx：%j", async (args) => {
+    const { feishu, connector } = setup();
+    const before = spyTx();
+    const image = await connector.preimage!(call(args), caller, before.tx);
+    expect(before.query).not.toHaveBeenCalled();
+    expect(before.enqueue).not.toHaveBeenCalled();
+
+    const after = spyTx();
+    const { data } = await connector.execute(call(args), caller, after.tx);
+    expect(after.enqueued).toHaveLength(1);
+    const fields = after.enqueued[0]!.payload.fields;
+    const padded = Object.fromEntries(
+      columns.map((name) => [name, Object.hasOwn(fields, name) ? fields[name] : null]),
+    );
+    expect(image).toEqual(data);
+    expect(image).toEqual(padded);
+    expect(feishu.requests).toHaveLength(0);
+  });
+
+  test("输入不合法、租户不对、查询工具：前像是 undefined", async () => {
+    const { feishu, connector } = setup();
+    const { tx, query, enqueue } = spyTx();
+    const cases: [Record<string, unknown>, Principal, string?][] = [
+      [{ asset_id: "BG-01" }, caller],
+      [{ asset_id: "BG-01", summary: "更换劈刀", due: "2026-13-45T00:00:00.000Z" }, caller],
+      [
+        { asset_id: "BG-01", summary: "更换劈刀" },
+        { ...caller, tenantId: "t2" },
+      ],
+      [{}, caller, "feishu_downtime_search"],
+    ];
+    for (const [args, who, tool] of cases)
+      expect(await connector.preimage!(call(args, tool), who, tx)).toBeUndefined();
+    expect(query).not.toHaveBeenCalled();
+    expect(enqueue).not.toHaveBeenCalled();
+    expect(feishu.requests).toHaveLength(0);
+  });
+});
