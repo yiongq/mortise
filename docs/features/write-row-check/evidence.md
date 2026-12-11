@@ -30,6 +30,12 @@
 结果是被拒就改什么：只剩审批顺序和缺测试两件事。
 实际结果：返回 `{"kind":"ok","data":[],...,"writes":[{"system":"feishu","status":"delivered",...}]}`，新增 1 次：越权的那条写进了飞书。原因是 `packages/core/src/guard.ts` → `applyRowRules` 对列表是滤掉比不上的行，不是拒绝。进了范围，见 spec 验收 1、2。
 
+### P5 · 输入不合法、又越权的飞书新建，现在报什么
+做什么：同 P1，不要审批，新建 `{ asset_id: "DA-02" }`（缺必填的 `summary`），直接经核心调（不过 HTTP、MCP 的输入格式校验）。
+结果是 `error` 就改什么：不改，保留 spec 验收 8。
+结果是 `row_denied` 或别的就改什么：验收 8 照实际改写，或删掉。
+实际结果：2026-12-11，返回 `{"kind":"error","message":"执行失败","traceId":"probe"}`，假飞书 0 次请求。保留验收 8。另核了 `packages/server/src/tool-schema.ts` → `compileToolInput`：HTTP、MCP 进来的参数先按飞书新建工具的输入格式（`packages/connectors/src/feishu.ts` → `createTool` 生成的严格对象）校验，缺必填列、类型不对、多了列在核心之前就被挡下。
+
 ## 核过的代码事实（不是第三方行为，不编 E 号）
 - 仓库里的写工具都返回单个对象：`packages/connectors/src/demo.ts` → `createDemoConnector` 的 `demo_write` 返回插入的那一行（`owner` 是调用者），`packages/connectors/src/feishu.ts` → `createFeishuConnector` 的新建返回按表列铺开的要写内容。两个都没实现 `preimage`。
 - `skill-packs/manufacturing/examples/systems.json` 里飞书的角色都没配 `rows`；配了 `rows` 又能写的只有演示系统的 `requester`（systems-config spec 的样例）。

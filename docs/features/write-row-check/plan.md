@@ -7,7 +7,7 @@
 ## 步骤
 - [x] 1. 核实前提，跑探针 P1 到 P4（evidence.md）
 - [ ] 2. owner 定 D1；挑刺评审和可测性试译，处置记进 log.md；请 owner 批 ready
-- [ ] 3. 核心：写验收 1 到 5 的测试（`tests/core/`，用例名带「write-row-check 验收 N」，验收 1 带「复现」），确认 1、2 是红的；改 `packages/core/src/guard.ts` → `filterResult` 和 `packages/core/src/governance.ts` → `executeWriteTransaction`，全绿
+- [ ] 3. 核心：写验收 1 到 5 和 9 的测试（`tests/core/`，用例名带「write-row-check 验收 N」，验收 1 带「复现」），确认 1、2 是红的；改 `packages/core/src/guard.ts` → `filterResult` 和 `packages/core/src/governance.ts` → `executeWriteTransaction`，全绿
 - [ ] 4. 飞书：在 `tests/connectors/feishu.core.test.ts` 写验收 6 到 8 和规矩 3 的测试，确认 6 是红的；`packages/connectors/src/feishu.ts` → `createFeishuConnector` 实现 `preimage`，全绿；同一个 PR 改 `docs/architecture/overview.md` 里写连接器约定的地方（如有）
 - [ ] 5. 跑 `pnpm check`、`pnpm test:pg` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审，带证据的问题按细则分类处置
 - [ ] 6. 准备走查：带 owner 看两个场景（越权的飞书新建第一次就被拒、审批人那边没有单；本人范围的新建照常审批写入），都有自动测试守着，agent 先自己走通一遍
@@ -32,3 +32,4 @@
 | 6 | 集成 | write-row-check 验收 6: 飞书越权新建第一次就拒且不建审批单 | test | — |
 | 7 | 集成 | write-row-check 验收 7: 飞书本人范围新建照常审批写入 | test | — |
 | 8 | 集成 | write-row-check 验收 8: 飞书输入不合法时报输入错不报越权 | test | — |
+| 9 | 集成 | write-row-check 验收 9: 读工具的行过滤不变 | test | — |
