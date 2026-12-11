@@ -2,7 +2,7 @@
 
 ## 当前 / 需要你
 当前：已完成。owner 2026-12-11 走查验收通过，Status 改为 implemented（log.md「验收 · 2026-12-11」）。
-需要你：无。
+需要你：收尾评审有一条交 owner：走查时两个场景共用了一句「write-row-check 改 implemented」，规矩要按场景说对或不对。请 owner 回一句，比如「场景 1 对，场景 2 对」。
 
 ## 步骤
 - [x] 1. 核实前提，跑探针 P1 到 P5（evidence.md）
