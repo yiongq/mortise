@@ -1,8 +1,8 @@
 # mcp-consent · plan
 
 ## 当前 / 需要你
-当前：6 张卡已定（2026-12-12）；补了 `Changes:` 页头和两份的 `Changed by`；挑刺评审和可测性试译做完、处置完，记在 log.md。
-需要你：批 ready（说一句「mcp-consent 改 ready」）；P2 到时要用你装的客户端。
+当前：spec 已批 ready（2026-12-12）。6 张卡已定（2026-12-12）；补了 `Changes:` 页头和两份的 `Changed by`；挑刺评审和可测性试译做完、处置完，记在 log.md。
+需要你：P2 到时要用你装的客户端。
 
 ## 步骤
 - [x] 1. 卡定完后：补 `Changes:` 页头和对方的 `Changed by`；挑刺评审、可测性试译，修进 spec
@@ -19,7 +19,7 @@
 - [ ] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-12：owner 定了 6 张卡（都按推荐）；起草会话补了页头，做完挑刺评审和可测性试译。没有代码改动。下一步等 owner 批 ready。
+2026-12-12：owner 批了 ready（「mcp-consent 改 ready」），spec PR 推上去等合。没有代码改动。下一步：spec PR 和 drop-biz-prefix 都合进 main 后，从 main 起实现分支，做 plan 里下一个没勾的步骤。
 
 ## Open
 - 依赖：feishu-login 的登录配置；真跑要 deploy-tunnel 上线。

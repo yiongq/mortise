@@ -1,6 +1,7 @@
 # mcp-consent（客户端接入和授权确认页）
 
-Status: draft
+Status: ready
+Approved: ready · 2026-12-12 · 「mcp-consent 改 ready」 · 对话（owner 在主会话对话里说，由主会话转达）
 Tier: heavy — Mortise 开始自己发令牌，决定哪个客户端能以员工本人的身份调用
 Phase: 1
 Changes: 00-baseline §6. HTTP 接口（增补）；00-baseline §9. OAuth 令牌（增补）；00-baseline §10. 服务的配置文件（增补）；morning-brief §2. 取数脚本（增补）；morning-brief §3. `.mcp.json`（增补）
