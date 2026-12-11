@@ -61,6 +61,7 @@
 | `features/approval-decision-channel` | feishu-approval（已合进 main，c5f23aa9） |
 | `features/skill-output-alignment` | morning-brief、maintenance-workorder（两份的实现都合进 main 之后） |
 | `features/write-row-check` | feishu-connector |
+| `features/drop-biz-prefix` | 无；部署上线要等它合进 `main` |
 
 ## 以后再说
 这一节记说好以后回来做的事，每条一行，格式是：什么事 · 谁做 · 什么时候做或挡着什么 · 出处。挡着上线的事，第三栏写「挡上线」，`--status` 会单独列出来。
@@ -68,7 +69,7 @@
 这一节不是工作队列：开工规则不从这里挑活。要做哪一条，先为它写 spec；写了 spec，就把这一行换成指向那份 spec 的链接。
 
 - `Dockerfile` 里 COPY 的 `adapters/` 仓库里没有（`LICENSE`、`NOTICE` 2026-12-04 已补），镜像应该构建不出来（没实际构建过） · agent · 要跑演示 compose 之前 · 00-baseline log.md「盘点时发现、这份不处理的问题」；owner 2026-12-04「先记进以后再说」
-- 对外的名字还带原仓库的 `biz` 前缀（令牌头 `biz-actor+jwt`、三个 Cookie 名、导出格式 `biz-audit/1`、数据库模式和四个角色名），要不要改名 · owner 定，agent 做 · 第一次对外发布之前，之后改就是破坏性变更 · 00-baseline log.md 同一节；owner 2026-12-04「先记进以后再说」
+- 对外的名字去掉 `biz` 前缀：已写成 spec，见 [drop-biz-prefix](../features/drop-biz-prefix/spec.md)（换成 `mortise` 一族；上线前做，旧库删了重建）
 - 连接器没给前像时写操作的行检查：已写成 spec，见 [write-row-check](../features/write-row-check/spec.md)（写结果是列表也整笔拒绝；飞书新建在审批前就比行规则）
 - 有前像的更新工具核过前像后不再查改后的结果，能把调用者本人的行改到行规则之外 · agent · 做第一个更新工具时，写它的 spec 时一并处理 · write-row-check spec「代价和已知限制」、log.md「挑刺评审 · 2026-12-11 · 审过 205a38e2」的既有问题
 - 调用者能故意让飞书新建的前像返回 undefined（越权的 `asset_id` 配一个格式对、内容不对的日期），注定失败的单仍会送到审批人那里，写不进飞书 · owner 定，agent 做 · 审批人被这类单打扰成问题时 · write-row-check log.md「评审 · 2026-12-11 · 审过 665f4869」安全视角的建议
