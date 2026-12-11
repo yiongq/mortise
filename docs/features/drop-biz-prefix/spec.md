@@ -22,6 +22,7 @@ Changes: 00-baseline（§接口）
 - 改名之前发出的调用者令牌、浏览器里的登录、导出的审计文件都不再认（要不要兼容旧名，要你定）：令牌最长 1 小时本来就会过期，重新签；浏览器要重新登录；旧的导出文件要用旧版本的代码去校验。
 - 演示的 Casdoor 要按新模板重建一次；你本机 AI 客户端里要是按 `biz-mcp-a` 这类编号配过 OAuth，要按新编号重配。
 - 已冻结的 00 里写的「实现位置」还是旧名，`spec-check` 在这份的 PR 里会报几条「找不到」的警告，不拦；读的时候按「接口」第 1 节的对照表换名。
+- feishu-approval 的 log.md 里登记过几条突变，原文带 `biz` 旧名，改名后对不上。突变只在它所属的 spec 是 PR 的主角时重放，那份已冻结，不会再跑；收尾评审时在那份 log 末尾追加「撤销突变」行说明原因。
 - 这份要在部署上线之前合进 `main`；部署那几份里写到 `biz` 模式、`biz-web-*` 的地方，要按对照表跟着改（mcp-consent 新加的表会建在 `mortise` 模式下）。
 要你定的：5 张卡，都标了推荐；D1、D3 选错难退（上线后再改就是破坏性变更），其余不难退。另有 6 项 agent 自定，列在 decisions.md。
 怎么算做完：
@@ -69,7 +70,7 @@ Changes: 00-baseline（§接口）
 - 生成的 `docs/README.md`：收尾时用 `python3 .sdd/spec-check.py --index` 重新生成，里面摘自冻结 spec 的旧名留着。
 - 迁移锁号 `MIGRATION_LOCK`、表名、列名、策略名、审计事件的内容。
 
-白名单（规矩和验收 10 用）：`biz-agent-kit` 这个词；飞书的 `biz_name`、`biz_type` 两个字段名；`.sdd/` 下 sdd skill 管的文件；`docs/features/**`、`docs/architecture/00-baseline/**`、`docs/architecture/master-reference.md`、生成的 `docs/README.md`。其余 git 跟踪的文件里不许有 `biz`。
+白名单（规矩和验收 10 用）：`biz-agent-kit` 这个词；飞书审批定义里的 `biz_name`、`biz_type` 两个字段名和多语言键 `@i18n@biz`（改它要在飞书里重建审批定义）；`pnpm-lock.yaml`（完整性哈希里会碰巧出现这三个字母）；`.sdd/` 下 sdd skill 管的文件；`docs/features/**`、`docs/architecture/00-baseline/**`、`docs/architecture/master-reference.md`、生成的 `docs/README.md`。其余 git 跟踪的文件里不许有 `biz`。
 
 ### 3. 怎么改
 - 0001 到 0003 三份迁移、建角色脚本、演示的 `install.sql` 原地改名（D3）。迁移运行器的校验和随之变化，旧库不能接着用。

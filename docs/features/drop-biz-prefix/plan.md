@@ -10,13 +10,13 @@
 - [ ] 3. owner 批 ready；只含文档的 spec PR 先合进 `main`，实现另开分支
 - [ ] 4. 改名之前：用旧代码在全新库上生成权限快照（授权、列授权、行级策略），名字照对照表换好，提交到测试旁边；记下验收 7 用的固定事件的哈希和签名
 - [ ] 5. 先写验收 1 到 8、10 的测试（用例名带「drop-biz-prefix 验收 N」），确认是红的
-- [ ] 6. 改名：迁移、建角色脚本、`migrate.ts`、`database-role.ts`、`token.ts`、`web-security.ts`、`audit-export.ts`，再改演示目录、`compose.demo.yaml`、`.env.example`、测试；00 页头加 `Changed by`；同一个 PR 改 `docs/architecture/overview.md`、`docs/ops/runbook.md`（加改名后重建库的步骤）
-- [ ] 7. 跑 `pnpm check`、`pnpm test:pg`、`python3 .sdd/spec-check.py`；收尾时用 `--index` 重新生成 `docs/README.md`；新上下文里按 heavy 多视角评审
+- [ ] 6. 改名：迁移、建角色脚本、`migrate.ts`、`database-role.ts`、`token.ts`、`web-security.ts`、`audit-export.ts`，再改演示目录、`compose.demo.yaml`、`.env.example`、测试（00 页头的 `Changed by` 起草时已加）；同一个 PR 改 `docs/architecture/overview.md`、`docs/ops/runbook.md`（加改名后重建库的步骤）
+- [ ] 7. 跑 `pnpm check`、`pnpm test:pg`、`python3 .sdd/spec-check.py`；收尾时用 `--index` 重新生成 `docs/README.md`；新上下文里按 heavy 多视角评审；在 feishu-approval 的 log.md 末尾追加撤销那几条带旧名的突变
 - [ ] 8. 准备走查：带 owner 看全新演示环境的一键闭环（验收 9，要起 Docker 和 Casdoor，先问 owner），和浏览器里的新 Cookie 名；其余场景都有自动测试守着，agent 先自己走通一遍
 - [ ] 9. owner 验收 → 改 Status
 
 ## 交接
-2026-12-12：起草完 spec.md、decisions.md、evidence.md 和这份 plan，停在决策卡，等 owner 定档位和 D1 到 D5。同一分支上另有两笔只改文档的提交（README 中英文对齐、来源说法），和这份无关。半成品：无。下一步：owner 回卡后按步骤 1 改 spec，再做步骤 2。
+2026-12-12：起草完 spec.md、decisions.md、evidence.md 和这份 plan，停在决策卡，等 owner 定档位和 D1 到 D5。同一分支上另有三笔只改文档的提交（README 中英文对齐、来源说法、README 一处小修），和这份无关；推送时建议分成两个 PR，因为 NOTICE 不是 .md，和这份放在一个 PR 里 spec-check 会按「不是只改文档」要评审记录。半成品：无。下一步：owner 回卡后按步骤 1 改 spec，再做步骤 2。
 
 ## Open
 （无）
