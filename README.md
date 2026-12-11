@@ -149,4 +149,6 @@ Please report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE). Code brought in from other repositories is listed in [NOTICE](NOTICE).
+Apache License 2.0. See [LICENSE](LICENSE).
+
+Mortise grew out of two earlier projects by the same author, biz-agent-kit and mcp-foundry. Code carried over from them, and files adapted from Anthropic's Claude for Manufacturing, are listed file by file in [NOTICE](NOTICE).
