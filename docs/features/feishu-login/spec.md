@@ -50,10 +50,11 @@ Changes: approval-decision-channel §3. 公司账号登录要输过密码（增�
 
 ### 1. 上线用的 Casdoor 初始化模板
 deploy-tunnel 的 setup 按本机配置生成 Casdoor 的初始化文件；这份 spec 定它的内容，模板放 `packages/server/deploy/casdoor/init-data.template.json`：
-- 一个组织 `<组织名>`：`dcrPolicy` 是 `disabled`；关掉密码登录。
+- 模板里只有一个组织 `<组织名>` 和它的一个应用（下一条）；内置组织和内置应用是 Casdoor 自己建的，不在模板里，照旧供管理员在本机用密码登录（它们的 IP 白名单由 deploy-tunnel 设）。
+- 组织 `<组织名>`：`dcrPolicy` 明写 `disabled`（Casdoor 的客户端元数据网址也跟着它关，mcp-consent evidence E4）；关掉密码登录。
 - 审批页的网页客户端（审批页登录和 mcp-consent 的上游登录都用它，Casdoor 按它的 `client_id` 决定登录页长什么样）：第三方登录只有飞书；不开验证码登录、密码登录（Casdoor 允不允许一个登录方式都不开、只留第三方登录，探针 P5 看；不允许就只开「验证码」但不配任何发信方式）；`grantTypes` 是 `authorization_code`、`refresh_token`（mcp-consent 续期要用），`refreshExpireInHours` 不少于 720；不开设备码、设备登录；`enableSignUp` 开着（第一次用飞书登录自动建账号要它，evidence E8），但注册方式只有飞书、注册表单不显示，隧道也不放行 `/api/signup`（deploy-tunnel）；回调地址是 `https://<服务域名>/login/oidc/callback`（`packages/server/src/web-oidc.ts` → `OIDC_CALLBACK_PATH`）。这个组织下没有别的应用。
 - 令牌格式 `JWT-Custom`，`tokenFields` 只有 `Owner`、`Roles`。
-- 飞书登录方式：类型 `Lark`，`clientId` 是登录专用飞书应用的 App ID，`clientSecret` 由 setup 从本机环境变量 `FEISHU_LOGIN_APP_SECRET` 填进生成的文件，模板里只有占位；开着「能用它注册」（D2）。
+- 飞书登录方式：类型 `Lark`，`clientId` 是登录专用飞书应用的 App ID，`clientSecret` 由 setup 从本机环境变量 `FEISHU_LOGIN_APP_SECRET` 填进生成的文件，模板里只有占位 `${FEISHU_LOGIN_APP_SECRET}`，变量没设时 setup 报错退出、不写文件；开着「能用它注册」（D2）。
 
 实现位置：`packages/server/deploy/casdoor/init-data.template.json`
 
@@ -72,7 +73,7 @@ deploy-tunnel 的 setup 按本机配置生成 Casdoor 的初始化文件；这�
 - 现有代码已经只存编号（`packages/server/src/token.ts` 只取 `iss`、`sub`、组织、角色等），这一节加测试守住，不改代码。
 
 ### 4. 登录页
-在默认应用上配：隐藏用户名框、密码框、注册链接、忘记密码；显示飞书按钮（放大成主按钮）；换 Mortise 标志和主题色；整页样式用 `formCss` 收拾成单列居中。具体的 `formCss` 在实现时按探针 P5 的截图调，验收靠人看。
+在审批页的网页客户端上配：隐藏用户名框、密码框、注册链接、忘记密码、Casdoor 自带的页脚和语言切换；显示飞书按钮（放大成主按钮）；换 Mortise 标志和主题色；整页样式用 `formCss` 收拾成单列居中。具体的 `formCss` 在实现时按探针 P5 的截图调，验收靠人看。
 
 ### 5. 迁移和回退
 - 只改上线用的 Casdoor 初始化模板和本机配置，Mortise 代码只改第 2 节那一处提示；演示模板不动。
@@ -102,19 +103,19 @@ deploy-tunnel 的 setup 按本机配置生成 Casdoor 的初始化文件；这�
   - 建议：登录页样子不够干净但能用；手册写得不清楚但照着能做。
 
 ## 验收标准
-1. （人工）登录页在电脑和手机宽度上都只有 Mortise 品牌字样和「用飞书登录」主按钮，没有用户名密码框、注册链接、验证码入口；上线模板里这些开关是这样配的有测试守着。
-2. （live）你企业里、在飞书应用可用范围内的人点「用飞书登录」，在飞书里同意后回到原来的页面，已登录。
-3. （live）不在你企业的飞书账号、在企业里但不在应用可用范围里的账号，登录都失败，页面上有一句看得懂的说明，Casdoor 里没有多出账号。
-4. 第一次用飞书登录的人有了账号但没有角色：他的令牌调 Mortise 任何工具都被拒；他登录审批页时看到「你的账号还没有权限，请找管理员」，不是「登录没有完成」，也没有建出会话。
-5. 管理员在 Casdoor 里给他加上角色后，他重新登录拿到的令牌按这个角色生效。
-6. 用一个额外带姓名、邮箱、手机号字段的令牌登录审批页、发起一张单、批掉它之后，Mortise 库里所有表和导出的审计里都找不到这三个值。
-7. （live）审批人用飞书登录审批页能批单。
-8. 按上线模板起的 Casdoor 上，拿审批页网页客户端发的访问令牌走设备码授权、设备登录，都换不出带新鲜登录时间的身份令牌（approval-decision-channel 设备码那条真 Casdoor 测试在上线模板上跑）；Mortise 自己签的令牌那一半见 mcp-consent 验收 10。
-9. 上线用的 Casdoor 初始化模板里，组织不开动态注册；模板里每个应用都不开设备码授权、设备登录、密码登录，注册方式只有飞书，令牌格式是 `JWT-Custom` 且字段只有 `Owner`、`Roles`；按模板起的 Casdoor 上用接口读回这几项，也是这样；外网 `POST /api/signup` 建不出账号见 deploy-tunnel 验收 11。
-10. 模板和仓库里没有飞书 App Secret，只有占位；setup 生成的文件里有真值、权限 0600、在仓库外。
-11. Casdoor 内置管理员照旧能用密码登录后台（只在 Mac 本机，deploy-tunnel 守着外网）。
-12. （人工）运维手册写清：登录专用飞书应用怎么建、要加的重定向地址、要开的权限（只开登录要的）、可用范围；怎么给新同事加角色、抄编号进飞书审批名单、怎么停用一个人；飞书登录坏了怎么临时开密码登录、怎么关回去。
-13. （live）用飞书登录建出的 Casdoor 账号上，邮箱、手机号是空的。
+1. （人工）登录页在 1280 像素和 390 像素宽度上都只有 Mortise 品牌字样和「用飞书登录」主按钮，没有用户名密码框、注册链接、验证码入口、Casdoor 的页脚和语言切换；模板里网页客户端的 `signinItems`、`signinMethods`、`enablePassword` 是这样配的有测试守着。
+2. （live）你企业里、在飞书应用可用范围内的人打开审批页、点登录、点「用飞书登录」，在飞书里同意后回到审批页，看得到待批列表，不再被要求登录。
+3. （live）不在你企业的飞书账号、在企业里但不在应用可用范围里的账号，登录都失败，飞书或 Casdoor 的页面上有一句说明没有权限的话；登录前后 Casdoor 后台的用户数一样。
+4. 一个令牌签名、组织都对，但角色为空或角色都对不上映射：拿它调 Mortise 的 `/mcp` 和 HTTP 工具接口都回 403；它换回的身份令牌登录审批页，页面是「你的账号还没有权限，请找管理员」（不是「登录没有完成」），库里没有新的会话行、响应里没有会话 Cookie。用构造的令牌测；第一次登录建账号由验收 2 实测。
+5. 真 Casdoor 上给一个没角色的账号加上一个映射到 Mortise 「申请人」的角色，他重新登录拿到的令牌里有这个角色，能调申请人能调的一个读工具。
+6. 发起人和审批人两个令牌各带一组互不相同的随机值当 `name`、`displayName`、`email`、`phone_number`：发起人发起一张单、审批人在审批页批掉之后，Mortise 库的整库数据导出和 `audit-export` 导出里都找不到这八个值。
+7. （live）审批人用飞书登录审批页，批一张演示单，审批页上它变成已批。
+8. 按上线模板起的 Casdoor 上，照 approval-decision-channel 探针 P4 的做法（发起设备码授权，用审批页网页客户端的访问令牌去完成它），设备码授权一开始就被拒，换不出身份令牌；Mortise 自己签的令牌那一半见 mcp-consent 验收 10。
+9. 上线模板里的组织 `dcrPolicy` 是 `disabled`；模板里的应用不开设备码授权、设备登录、密码登录，注册方式只有飞书，令牌格式是 `JWT-Custom` 且字段只有 `Owner`、`Roles`；按模板起的 Casdoor 上用 `/api/get-application`、`/api/get-organization` 读回这几项，也是这样。外网 `POST /api/signup` 建不出账号见 deploy-tunnel 验收 11。
+10. 模板和仓库里没有飞书 App Secret，模板里是占位 `${FEISHU_LOGIN_APP_SECRET}`；setup 生成的文件里是真值、权限 0600、在仓库外；变量没设时 setup 退出码非 0、不写文件。
+11. 按上线模板起的 Casdoor 上，从本机端口 `POST /api/login`（`application` 是 `app-built-in`）用内置管理员的密码能登录。
+12. （人工）运维手册写清：登录专用飞书应用怎么建、要加的重定向地址、要开的权限（只开读用户基本信息、读 `user_id` 两项，按 P1 实际要的定）、可用范围；怎么给新同事加角色、抄编号进飞书审批名单、怎么停用一个人；飞书登录坏了怎么临时开密码登录、怎么关回去。你照手册在本机把飞书登录方式停掉、走一遍应急步骤能登进审批页，算通过。
+13. （live）用飞书登录建出的 Casdoor 账号，在后台账号页上邮箱、手机号是空的。
 
 ## 开放问题
 - 飞书现在还认不认 Casdoor 用的旧版登录接口：探针 P1 跑完就能定；不认就出新卡（改用 Casdoor 的通用 OIDC 方式接飞书，或升级 Casdoor）。
