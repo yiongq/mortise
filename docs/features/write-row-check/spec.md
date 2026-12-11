@@ -1,9 +1,10 @@
 # write-row-check
 
-Status: ready
+Status: implemented
 Tier: heavy — 碰权限：写操作的行规则有一处会放行，另一处让越权的单先送到审批人手里
 Changes: 00 §接口（增补）；feishu-connector §5. 写怎么执行（增补）；feishu-connector §一直要成立的规矩（增补）
 Approved: ready · 2026-12-11 · 「write-row-check 改 ready」 · 对话
+Approved: implemented · 2026-12-11 · 「write-row-check 改 implemented」 · 对话
 
 ## 给你看的一页
 做什么：权限配置里的行规则（`rows`）规定一个角色只能碰哪些行。写操作现在有两处没守好，这次补上。第一处：连接器没提供「写之前的那一行」（前像）时，核心拿写完返回的结果去比行规则；结果是单个对象、比不上，就整笔回滚；但结果是一个列表时，比不上的行只被滤掉，写照样提交。第二处：飞书的新建工具要审批时，越权的单先送到审批人那里，批完才被拒。这次让列表形状的结果一律被拒；飞书新建在审批之前就拿要写的内容比行规则；再补上测试，并把这条约定写进连接器的接口说明。
