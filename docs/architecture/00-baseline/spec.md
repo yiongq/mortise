@@ -10,6 +10,7 @@ Changed by: write-entry（§接口）
 Changed by: fix-replay-delivery-status（§接口）
 Changed by: systems-config（§11. 环境变量和后台进程的配置）；systems-config（§14. 命令行）；systems-config（§15. 连接器包）
 Changed by: approval-decision-channel（§接口）
+Changed by: write-row-check（§接口）
 
 ## 给你看的一页
 做什么：记下这个项目现在的样子，和已经被别处依赖的格式；不提新设计
