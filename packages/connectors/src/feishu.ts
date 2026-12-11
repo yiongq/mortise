@@ -421,6 +421,16 @@ function parseRecord(table: Table, value: unknown): Record<string, unknown> {
   return value;
 }
 
+/** The row a create writes: every configured column, null where nothing was given. */
+function newRow(table: Table, given: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    table.fields.map((field) => [
+      field.name,
+      Object.hasOwn(given, field.name) ? given[field.name] : null,
+    ]),
+  );
+}
+
 /** One cell as Feishu sends it, turned into the value of the configured type. */
 function cell(field: Field, value: unknown): unknown {
   const bad = (): never => {
@@ -772,14 +782,21 @@ export function createFeishuConnector(options: {
         operation: "bitable.create",
         payload: { table: table.name, fields: { ...given }, enqueued_at: now() },
       });
-      return {
-        data: Object.fromEntries(
-          table.fields.map((field) => [
-            field.name,
-            Object.hasOwn(given, field.name) ? given[field.name] : null,
-          ]),
-        ),
-      };
+      return { data: newRow(table, given) };
+    },
+    /**
+     * For a create, the row it will write, so the core checks the row rules before approval.
+     * Anything `execute` would refuse gives undefined, and `execute` refuses it as before.
+     */
+    async preimage(toolCall, principal) {
+      const table = creates.get(toolCall.tool);
+      if (!table || principal.tenantId !== settings.tenantId) return undefined;
+      try {
+        return newRow(table, parseRecord(table, toolCall.args));
+      } catch (error) {
+        if (error instanceof FeishuError) return undefined;
+        throw error;
+      }
     },
     deliver,
   };
