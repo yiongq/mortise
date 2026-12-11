@@ -6,6 +6,7 @@ Phase: 0
 Approved: ready · 2026-12-04 · 「00 改 ready」· 对话
 Approved: implemented · 2026-12-04 · 「00 改 implemented」 · 对话
 Changed by: fix-rbac-rows（§接口）
+Changed by: mcp-consent（§6. HTTP 接口）；mcp-consent（§9. OAuth 令牌）；mcp-consent（§10. 服务的配置文件）
 Changed by: write-entry（§接口）
 Changed by: fix-replay-delivery-status（§接口）
 Changed by: systems-config（§11. 环境变量和后台进程的配置）；systems-config（§14. 命令行）；systems-config（§15. 连接器包）
