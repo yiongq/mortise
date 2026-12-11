@@ -149,4 +149,6 @@ pnpm test:pg                 # 真库测试，要先用 scripts/pg-test-up.sh �
 
 ## 许可证
 
-Apache License 2.0，全文见 [LICENSE](LICENSE)。从其他仓库搬入的代码登记在 [NOTICE](NOTICE)。
+Apache License 2.0，全文见 [LICENSE](LICENSE)。
+
+Mortise 由作者本人的早期项目 biz-agent-kit、mcp-foundry 演进而来。从这两个项目带过来的代码，以及改编自 Anthropic Claude for Manufacturing 的文件，逐条登记在 [NOTICE](NOTICE)。
