@@ -1,6 +1,7 @@
 # drop-biz-prefix（对外名字去掉 biz 前缀）
 
-Status: draft
+Status: ready
+Approved: ready · 2026-12-12 · 「drop-biz-prefix 改 ready」 · 对话
 Tier: heavy — 碰权限和凭据：要改数据库角色的授权和行级策略、调用者令牌头的校验、登录 Cookie 名，改漏或改错一处就可能让权限变宽或登录失效
 Phase: 1
 Changes: 00-baseline §接口（增补）
