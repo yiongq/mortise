@@ -224,10 +224,11 @@ if (!table) return undefined;
 ## 验收 · 2026-12-11
 走查：主会话当着 owner 跑，owner 本机，提交 9df4049d（PR yiongq/mortise#36 的 head）；没有界面，用命令走：
 `pnpm exec vitest run --project unit tests/connectors/feishu.core.test.ts -t 'write-row-check 验收 (6|7)' --reporter=verbose`
-结果：3 passed、6 skipped（`-t` 的正则同时选中了验收 6、7、8 三条，其余用例跳过）。主会话逐条向 owner 讲了断言：
+结果：3 passed、6 skipped（`-t` 匹配到的是 describe 名「write-row-check 验收 6 到 8」，所以验收 6、7、8 三条都跑了，其余用例跳过）。主会话逐条向 owner 讲了断言：
 - 场景 1（验收 6）：只能碰 BG-01 的 `requester` 新建 DA-02 的工单，第一次调用就是 `row_denied`；`reviewer` 的待审批条数不变；`approvalSync.onPending` 没被调用；假飞书零请求。
 - 场景 2（验收 7）：同一个角色新建 BG-01 的工单，先 `pending`；批准后再调写入成功；假飞书正好收到一次新建请求，字段是 设备编号 BG-01、工单内容 更换劈刀。
 owner 原话：主会话问「write-row-check 这两个场景对吗？」，owner 答「write-row-check 改 implemented」（主会话对话）。
 不对之处：无；没有重放。
 真飞书：没走（要调真接口，owner 没要求）。
+spec「你会看到」第三条（没配行规则的角色，写操作和现在一样）没单独走：spec 里没有（人工）条目，这条由验收 5、9 的自动测试守着。
 录制：命令和原始输出留在主会话的对话里，没有另存到 `.sdd/local/walkthrough/write-row-check/`。
