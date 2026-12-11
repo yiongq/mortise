@@ -46,7 +46,7 @@ Changes: 00-baseline §接口（增补）
 | 东西 | 旧名 | 新名 |
 |---|---|---|
 | 数据库模式 | `biz` | `mortise` |
-| 表（9 张，表名不变） | `biz.approvals` 等，含运行时建的 `biz.schema_migrations` | `mortise.approvals` 等，`mortise.schema_migrations` |
+| 表（9 张，表名不变：`approvals`、`idempotency_records`、`outbox`、`outbox_attempts`、`audit_records`、`audit_heads`、`audit_anchors`、`web_sessions`，加运行时建的 `schema_migrations`） | `biz.<表名>` | `mortise.<表名>` |
 | 数据库角色 | `biz_owner`、`biz_app`、`biz_worker`、`biz_importer` | `mortise_owner`、`mortise_app`、`mortise_worker`、`mortise_importer` |
 | 调用者令牌头 `typ` | `biz-actor+jwt` | `mortise-actor+jwt` |
 | 网页 Cookie | `__Host-biz-session`、`__Host-biz-login`、`__Host-biz-oidc` | `__Host-mortise-session`、`__Host-mortise-login`、`__Host-mortise-oidc` |
@@ -76,17 +76,17 @@ Changes: 00-baseline §接口（增补）
 - 迁移锁号 `MIGRATION_LOCK`、表名、列名、策略名、审计事件的内容。
 
 ### 3. 旧名只写在一处，守卫怎么判
-改名前的名字（模式名、四个角色名、令牌头、三个 Cookie 名、导出格式名）只写在 `packages/core/src/legacy-names.ts` 一个文件里。迁移运行器的旧库检查、测试辅助的清理、点名本 spec 验收的测试都从这里取，别处不直接写旧名。现有测试里的旧名一律换成新名（比如 `tests/server/oauth-token.test.ts` 里「typ 是调用者令牌的」那条用 `mortise-actor+jwt`）。
+改名前的名字只写在 `packages/core/src/legacy-names.ts` 一个文件里，导出五个常量：`LEGACY_SCHEMA`（模式名）、`LEGACY_ROLES`（四个角色名的数组）、`LEGACY_ACTOR_TYP`（令牌头）、`LEGACY_COOKIES`（三个 Cookie 名的数组）、`LEGACY_AUDIT_FORMAT`（导出格式名）。迁移运行器的旧库检查、测试辅助的清理、点名本 spec 验收的测试都从这里取，别处不直接写旧名。现有测试里的旧名一律换成新名（比如 `tests/server/oauth-token.test.ts` 里「typ 是调用者令牌的」那条用 `mortise-actor+jwt`）。
 
-守卫（规矩和验收 10 用）对每个 git 跟踪的文本文件这样判：路径在「整份放过」里就跳过；其余文件先删掉它允许的字面量，再不分大小写搜 `biz`，搜到就算违规。
-- 整份放过：`NOTICE`、`README.md`、`README.zh-CN.md`、`pnpm-lock.yaml`（完整性哈希里会碰巧出现这三个字母）、`.sdd/**`、`packages/core/src/legacy-names.ts`、`tests/fixtures/drop-biz-prefix/**`（改名前的原样快照）、`docs/architecture/00-baseline/**`、生成的 `docs/README.md`、本 spec 的整个目录；`docs/features/**` 下的 log.md、evidence.md、decisions.md、plan.md、`research/**` 和其余附件，以及 `Status` 是 implemented 或 superseded 的 spec.md。
+守卫（规矩和验收 10 用）对每个 git 跟踪、git 认作文本的文件这样判：路径在「整份放过」里就跳过；其余文件先把它允许的字面量（区分大小写、逐字匹配）换成一个空格，再不分大小写搜 `biz`，搜到就算一条违规（路径加行号）。判断写成纯函数：输入是一组「路径 + 内容」，输出是违规清单；读 git 文件列表的那一层另写。
+- 整份放过：`NOTICE`、`README.md`、`README.zh-CN.md`、`pnpm-lock.yaml`（完整性哈希里会碰巧出现这三个字母）、`.sdd/**`、`packages/core/src/legacy-names.ts`、`tests/fixtures/drop-biz-prefix/**`（改名前的原样快照）、`docs/architecture/00-baseline/**`、生成的 `docs/README.md`、本 spec 的整个目录；`docs/features/**` 下除 spec.md 以外的所有文件，以及页头 `Status:` 行是 implemented 或以 superseded 开头的 spec.md（没有这一行、draft、ready 的都不放过）。
 - 所有文件都允许的字面量：`biz-agent-kit`。
-- 只在 `packages/connectors/src/feishu-approval.ts` 和测它的测试文件里允许：`biz_name`、`biz_type`、`@i18n@biz`。
+- 只在 `packages/connectors/src/feishu-approval.ts` 和路径匹配 `tests/**/feishu-approval*` 的测试文件里允许：`biz_name`、`biz_type`、`@i18n@biz`。
 - `docs/architecture/master-reference.md` 不整份放过：收尾 PR 里改掉「以后再说」里写旧名的条目。
 
 ### 4. 怎么改
 - 0001 到 0003 三份迁移、建角色脚本、演示的 `install.sql` 原地改名。迁移运行器的校验和随之变化，旧库不能接着用。
-- `packages/core/src/migrate.ts` → `migrate`：连上库以后、查当前角色之前，先查旧库：当前库里有 `biz` 模式，或者实例里有对照表左列的任一个角色，就报「这是改名前的库或实例，按运维手册清掉旧模式和旧角色再重建」并退出，什么都不建。之后只认 `mortise_owner`，只读写 `mortise.schema_migrations`。
+- `packages/core/src/migrate.ts` → `migrate`：连上库以后、查当前角色之前，先查旧库：当前库里有 `biz` 模式，或者实例里有对照表左列的任一个角色，就抛 `MigrationError`，文字以 `Pre-rename database or roles found` 开头、提示按运维手册清掉旧模式和旧角色再重建，什么都不建；命令行照现在的做法原样打印、退出码非 0。之后只认 `mortise_owner`（别的角色照现在报 `Migrations require current_user mortise_owner`），只读写 `mortise.schema_migrations`。
 - `packages/server/src/database-role.ts` → `assertDatabaseRole`：期望的角色、模式和策略里的角色名换成新名，查的内容不变。
 - `packages/server/src/token.ts`：校验和签发都只用 `mortise-actor+jwt`。
 - `packages/server/src/web-security.ts`：三个 Cookie 常量换名，`__Host-` 前缀和属性不变。
@@ -111,7 +111,7 @@ Changes: 00-baseline §接口（增补）
 - 迁移运行器碰到当前库有 `biz` 模式、或实例里有旧角色，在查当前角色之前就停下，不建任何东西。
 - 调用者令牌的 `typ` 只认 `mortise-actor+jwt`，别的值（含 `biz-actor+jwt`）一律按令牌无效拒绝，错误和别的错 `typ` 一样。
 - 三个 Cookie 都带 `__Host-` 前缀，属性串和改名前一样（`Path=/; Secure; HttpOnly; SameSite=Lax`，没有 `Domain`）；只认新名。
-- 审计导出头写 `mortise-audit/1`；校验只认这一个格式名。
+- 审计导出头写 `mortise-audit/1`；校验只认这一个格式名，别的值和缺这个键都按格式错误拒。
 - 改名前导出的审计文件，只把第一行的格式名换成新名，新代码校验通过。
 - 旧名只出现在第 3 节守卫允许的地方。
 
@@ -127,16 +127,16 @@ Changes: 00-baseline §接口（增补）
   - 建议：文档、注释漏改（守卫管不到的地方）。
 
 ## 验收标准
-1. 在一个全新的 Postgres 实例上跑建角色脚本和 `db:migrate`：有 `mortise` 模式和 9 张表，有 `mortise_owner`、`mortise_app`、`mortise_worker`、`mortise_importer`；查不到 `biz` 模式，实例里也查不到 `biz_` 开头的角色。
-2. 权限快照：在跑完建角色脚本、迁移和演示 `install.sql` 的库上读出下面各项，和 `tests/fixtures/drop-biz-prefix/` 里改名前的原样快照照对照表换名后逐条相同，不多不少：表和列的授权（含给 PUBLIC 的）；模式的授权；每张表的属主、行级安全开没开、是否强制；每条行级策略的名字、命令、适用角色、`USING`、`WITH CHECK`；四个角色的 `LOGIN`、`SUPERUSER`、`CREATEDB`、`CREATEROLE`、`REPLICATION`、`BYPASSRLS`；库上 PUBLIC 有没有 `TEMP`。原样快照在改名之前用旧代码拍，名字不换，单独一笔提交；评审在那笔提交上重拍一次，要一致。
-3. 服务用 `mortise_app` 连库能起来；换成 `mortise_worker` 或 `mortise_owner` 连库起不来，报错说角色不对。后台进程同理只认 `mortise_worker`。
-4. 用 `mortise-actor+jwt` 签的调用者令牌能通过；同样内容、头是 `biz-actor+jwt` 的令牌被拒，返回的错误和头是随便一个错值时一样。
-5. 网页登录后，响应里设的 Cookie 名是 `__Host-mortise-session`、`__Host-mortise-login`（配了公司账号登录时还有 `__Host-mortise-oidc`），每条除名字和值以外的属性串都和改名前一样：`Path=/; Secure; HttpOnly; SameSite=Lax`，没有 `Domain`；只带旧名 `__Host-biz-session` 的请求按没登录处理，跳到登录页。
-6. `audit-export` 导出的第一行 `format` 是 `mortise-audit/1`，用 `audit-verify` 校验通过；把这一行改成 `biz-audit/1` 的文件校验失败，报格式不对。
-7. 一份改名前用旧代码导出的审计文件（原样提交在 `tests/fixtures/drop-biz-prefix/`，带记录和时间戳回执）：只把第一行的格式名换成 `mortise-audit/1`，新代码的 `audit-verify` 校验通过；不换头的原样文件校验失败。
-8. 新的 `db:migrate` 碰到下面三种情形，都在查当前角色之前停下，退出码非 0，报错说是改名前的库或实例、要按运维手册清掉重建；迁移运行器不建记录表、不跑任何迁移：（a）当前库里有 `biz` 模式；（b）库里没有 `biz` 模式，但实例里还有旧角色；（c）用旧角色 `biz_owner` 连库。
-9. 演示的一键闭环（建环境、起服务、签令牌、读、写、批准、导出、校验）在全新的演示环境里跑通，用的是 `mortise_demo`、`mortise-demo`、`mortise-*` 的 Casdoor 应用和 `mortise.mcp` 范围；要起 Docker 和演示的 Casdoor。（live）
-10. 仓库守卫：按「接口」第 3 节的判法，当前仓库没有违规；守卫的判断写成纯函数，用合成的输入测：白名单外的文件里加一个 `biz_app` 报违规；同一行里既有允许的 `biz_type` 又有 `biz_app` 也报违规；`feishu-approval.ts` 以外的文件里出现 `biz_type` 报违规。
+1. 用真库测试辅助（`packages/core/test/postgres.ts`）在本机一次性 Postgres 上跑建角色脚本和 `db:migrate`：有 `mortise` 模式和 9 张表，有 `mortise_owner`、`mortise_app`、`mortise_worker`、`mortise_importer`；查不到 `biz` 模式，实例里也查不到 `biz_` 开头的角色（按字面前缀查，`rolname LIKE 'biz\_%'`）。
+2. 权限快照：在同一个测试库上跑完建角色脚本、迁移和演示 `install.sql`，用 `pg_catalog`（不用按当前角色过滤的 `information_schema`）读出下面各项，排序后当集合，和 `tests/fixtures/drop-biz-prefix/` 里改名前的原样快照（JSON）逐条相同，不多不少；比较前只把快照里的名字照对照表换掉（模式名、角色名、表达式里的 `biz.` 前缀），别的字一个不动。各项是：表和列的授权（含给 PUBLIC 的）；模式的授权；每张表的属主、行级安全开没开、是否强制；每条行级策略的名字、命令、适用角色、`USING`、`WITH CHECK`；四个角色的 `LOGIN`、`SUPERUSER`、`CREATEDB`、`CREATEROLE`、`REPLICATION`、`BYPASSRLS`；这个库上 PUBLIC 有没有 `TEMP`。`schema_migrations` 的授权和属主也算。原样快照在改名之前用旧代码拍，名字不换，单独一笔提交（怎么核对它真是改名前拍的，见 plan 步骤 4）。
+3. 照现有 `database-role` 测试的判法（直接调 `assertDatabaseRole`）：服务要的角色只有 `mortise_app` 通过，后台进程只有 `mortise_worker` 通过；另外三个新角色和旧角色一律报角色不对。
+4. 照现有调用者令牌测试的签法：`typ` 是 `mortise-actor+jwt` 的令牌通过；其余内容不变，`typ` 换成 `biz-actor+jwt`、`MORTISE-ACTOR+JWT`、`x` 或者不带 `typ`，都被拒，HTTP 状态和错误码彼此相同。
+5. 照现有网页路由测试的做法（令牌登录、假的公司账号登录提供方，不用真 Casdoor）：登录页、登录、公司账号登录开始、登出几个响应里设的 Cookie 名是 `__Host-mortise-session`、`__Host-mortise-login`、`__Host-mortise-oidc`，每条名值之后逐字是 `Max-Age=<秒数>; Path=/; Secure; HttpOnly; SameSite=Lax`（和改名前一样，没有 `Domain`）；请求 `/approvals` 时只带三个旧名的 Cookie（值是合法的），按没登录处理，303 跳到 `/login?returnTo=…`。
+6. 照现有导出测试的做法：`audit-export` 导出的第一行 `format` 是 `mortise-audit/1`，`audit-verify` 校验通过；只把这个值换成 `biz-audit/1`、`mortise-audit/2`、或去掉这个键，其余字节不动，三种都校验失败，失败的种类和别的格式错误一样。
+7. 一份改名前用旧代码导出的审计文件（原样提交在 `tests/fixtures/drop-biz-prefix/`，带记录和时间戳回执，连同当时的审计公钥和时间戳根证书；证书里的旧名不换）：用这份公钥和根证书，只把第一行的格式名换成 `mortise-audit/1`，新代码的 `audit-verify` 校验通过；不换头的原样文件校验失败。
+8. 测试以本机测试管理员建场景，新的 `db:migrate` 碰到下面三种情形，报错文字都以 `Pre-rename database or roles found` 开头（不是角色不对的那句），退出码非 0；前后比对这个库 `pg_class` 里的对象清单，迁移运行器没建任何东西：（a）当前库里有 `biz` 模式，用 `mortise_owner` 连；（b）库里没有 `biz` 模式，实例里只剩一个能登录的旧角色 `biz_app`，用 `mortise_owner` 连；（c）库里没有 `biz` 模式，实例里只剩能登录的 `biz_owner`，用它连。另外没有旧库时用 `mortise_app` 连，报的是角色不对。
+9. 演示的一键闭环（`packages/server/demo/` 的 setup 建环境，verify 跑起服务、签令牌、读、写、批准、导出、校验）在全新的演示环境里跑通，verify 退出码 0；签出的令牌 `aud` 是 `mortise-demo`，库名是 `mortise_demo`；Casdoor 演示（`test:oauth`）拿到的令牌范围是 `mortise.mcp`、客户端是 `mortise-*` 应用。要起 Docker 和演示的 Casdoor。（live）
+10. 仓库守卫：按「接口」第 3 节的判法，当前仓库没有违规；纯函数用合成输入测：白名单外的文件里加一个 `biz_app` 报违规；同一行里既有允许的 `biz_type` 又有 `biz_app` 报违规；`feishu-approval.ts` 以外的文件里出现 `biz_type` 报违规；`Status: ready` 的 spec.md 里有 `biz` 报违规；`BIZ` 大写也报违规。
 
 ## 开放问题
 （无）
