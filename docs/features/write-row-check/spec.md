@@ -51,6 +51,14 @@ interface Connector {
 
 本节说的「拒绝」，都是指 `invoke` 返回 `{ kind: "refusal", reason: "row_denied", rule }`，`rule` 是这个角色的各条行规则写成 `字段==值`、用 ` && ` 连起来（值是配置里的原文，比如 `$self.userId`），和现在一样；同时这次调用的事务回滚：业务写入、发件箱消息、幂等记录都不留下，审计追加一条 `DENY`、原因 `row_denied`。
 
+「比得上行规则」沿用现在的判法（`packages/core/src/guard.ts` → `matchesRow`，这次不改）：角色的每一条行规则都满足才算；一条规则满足，指这一行自己有这个字段、值是字符串或数字，转成字符串后等于规则的值（`$self.userId` 这类引用先换成调用者的值）；行里多出的别的字段不管。读的结果也照这个判：列表滤掉比不上的行，全都比不上就是空列表、照样 `ok`；单个对象或 `null` 比不上就拒绝。
+
+验收里用到的几样东西：
+- 权限配置的写法见 00「接口」一节「2. 权限配置」：角色写成 `{ tools: [工具名], rows: [{ field, equals }], approval: [要审批的工具名], approver: 布尔 }`，`approval` 不写就是不要审批。
+- 核心测试用 `packages/core/test/pglite.ts` 的库和 `createGovernance`；写工具的防重值放在 `ToolCall.idempotencyKey`。发件箱消息是连接器在 `execute` 里调 `tx.enqueue` 入的，存在 `biz.outbox`；幂等记录在 `biz.idempotency_records`；审计在 `biz.audit_records`，按 `seq` 排，每条的 `event.decision`、`event.reason` 就是验收里说的 `DENY`、原因。
+- 写提交以后，核心当场投递一次发件箱消息（`packages/core/src/governance.ts` → `afterWriteCommit`，现在就是这样），所以飞书的验收看假飞书收到的请求就行，不用另跑后台进程。
+- 审批人批准是调 `createGovernance` 返回值上的 `decide(审批人, 审批单编号, "approved")`；待审批的单用同一个返回值上的 `listPending(审批人)` 取。`approvalSync` 是 `createGovernance` 的选项，要实现 `onPending`、`onDecided` 两个方法，验收里只数 `onPending` 被调了几次。
+
 ### 迁移和回退
 只收紧，不改格式，不改配置。没有行规则的角色不受影响。有行规则、写结果又是列表的写，以前会提交，现在被拒；仓库里的写工具（演示、飞书）都返回单个对象，碰不到。回退就是撤掉这次提交，没有存盘数据要迁移。上线不算这份 spec 的完成条件。
 
@@ -73,10 +81,10 @@ feishu-connector「接口」一节「5. 写怎么执行」只写了 `execute`。
 
 ## 一直要成立的规矩
 - 角色有行规则、写没经过前像核对时，`execute` 返回的 `data` 不是一个比得上行规则的对象，这次写就不留下任何东西：没有业务写入、没有发件箱消息、没有幂等记录，结果是 `row_denied`。
-- 审批前那次前像核对拒掉的写，不产生审批单，也不调用 `approvalSync.onPending`。
+- 审批前那次前像核对拒掉的写（前像是 `null`、比不上的对象、含比不上行的列表、空列表，都算），不产生审批单，也不调用 `approvalSync.onPending`。工具不要审批时，这次核对照样做，拒掉的结果相同。
 - 飞书新建工具输入合法、租户对时，同一次调用里 `preimage` 的返回值、`execute` 返回的 `data`、发件箱消息里 `payload.fields` 按表的列补齐（没给的为 `null`）之后，三者深度相等（验收 10）。
-- 角色没有行规则时，写操作的结果和改动前相同。
-- 读工具的行过滤和改动前相同：结果是列表时滤掉比不上的行，是单个对象时比不上就拒绝。
+- 角色没有行规则时，写操作的结果和改动前相同：`execute` 返回的 `data` 不管是 `null`、对象还是列表，都原样 `ok`；前像返回 `null` 照样拒绝，`rule` 是空串。
+- 读工具的行过滤和改动前相同：结果是列表时滤掉比不上的行（全都比不上就是空列表、`ok`），是单个对象或 `null` 时比不上就拒绝。
 
 ## 防谁和怎么定级
 - 保护什么：行规则划定的范围，也就是一个角色经这里能写进、改到哪些行；其次是审批人的注意力，不该拿注定被拒的单去打扰他。
@@ -91,15 +99,15 @@ feishu-connector「接口」一节「5. 写怎么执行」只写了 `execute`。
 
 ## 验收标准
 1. （复现）一个不提供 `preimage`、实现了 `deliver`（核心要求入发件箱的连接器有它）的连接器，写工具 `write` 在事务里插一行业务数据、入一条发件箱消息，然后返回 `{ data: [{ owner: "someone-else" }] }`。角色 `member` 能用 `write`，行规则是 `owner` 等于 `$self.userId`，不要审批。`member` 调 `write`：结果是 `{ kind: "refusal", reason: "row_denied", rule: "owner==$self.userId" }`；业务表没有新行，发件箱没有消息，幂等记录表没有记录；审计最后一条是 `DENY`、原因 `row_denied`。
-2. 同验收 1 的设置，`write` 依次返回 `{ data: [{ owner: <调用者的 userId> }] }`（每行都比得上）和 `{ data: [] }`，各调一次（防重值不同）：两次的结果、业务表、发件箱、幂等记录都和验收 1 一样。
-3. 同验收 1 的设置，`write` 依次返回 `{ data: { owner: "someone-else" } }` 和 `{ data: null }`，各调一次：两次都和验收 1 一样。
+2. 同验收 1 的设置，`write` 依次返回 `{ data: [{ owner: <调用者的 userId> }] }`（每行都比得上）和 `{ data: [] }`，各调一次（防重值不同）：两次的结果、业务表、发件箱、幂等记录、审计最后一条，都和验收 1 写的一样。
+3. 同验收 1 的设置，`write` 依次返回 `{ data: { owner: "someone-else" } }` 和 `{ data: null }`，各调一次（防重值不同）：两次的结果、业务表、发件箱、幂等记录、审计最后一条，都和验收 1 写的一样。
 4. 同验收 1 的设置，`write` 返回 `{ data: { owner: <调用者的 userId>, value: "v" } }`：结果是 `ok`，`data` 等于返回的那个对象；业务表多一行，发件箱多一条消息。
 5. 下面两种情况，`write` 都返回 `{ data: [{ owner: "someone-else" }] }`，结果都是 `ok`、`data` 原样，业务表多一行：（甲）角色不配行规则；（乙）角色配了验收 1 的行规则，连接器的 `preimage` 返回 `{ owner: <调用者的 userId> }`。
-6. 飞书连接器接真的核心（`packages/core/test/pglite.ts` 的做法），用 feishu-connector 验收 18 的表 `work_orders`。角色 `requester` 能用 `feishu_work_orders_create`，这个工具要审批，行规则是 `asset_id` 等于 `BG-01`；角色 `reviewer` 是审批人；核心配一个记录调用的 `approvalSync`。`requester` 新建 `{ asset_id: "DA-02", summary: "更换劈刀" }`：第一次调用的结果就是 `{ kind: "refusal", reason: "row_denied", rule: "asset_id==BG-01" }`；`reviewer` 的 `listPending` 在这次调用前后条数相同，里面没有参数是这张 DA-02 单的；`approvalSync.onPending` 没被调用；假飞书没收到任何请求。
+6. 飞书连接器接真的核心（`packages/core/test/pglite.ts` 的做法）和一个假飞书（只记下收到的请求，新增请求回成功）。连接器设置：租户 `t1`，一张可写的表 `work_orders`，三列 `asset_id`（飞书列名「设备编号」，文本，必填）、`summary`（「工单内容」，文本，必填）、`due`（「计划日期」，日期，选填）。调用者的租户是 `t1`。角色 `requester` 能用 `feishu_work_orders_create`，这个工具要审批，行规则是 `asset_id` 等于 `BG-01`；角色 `reviewer` 是审批人；核心配一个记录调用的 `approvalSync`。`requester` 新建 `{ asset_id: "DA-02", summary: "更换劈刀" }`：第一次调用的结果就是 `{ kind: "refusal", reason: "row_denied", rule: "asset_id==BG-01" }`；`reviewer` 的 `listPending` 在这次调用前后条数相同；`approvalSync.onPending` 没被调用；假飞书没收到任何请求。
 7. 同验收 6 的设置，`requester` 新建 `{ asset_id: "BG-01", summary: "更换劈刀" }`：第一次是 `pending`；`reviewer` 批准后，同样的参数和防重值再调，结果是 `ok`，`data` 是 `{ asset_id: "BG-01", summary: "更换劈刀", due: null }`；假飞书正好收到一个新增请求，请求体是 `{ fields: { 设备编号: "BG-01", 工单内容: "更换劈刀" } }`。
 8. 同验收 6 的设置，但这个工具不要审批。`requester` 依次新建 `{ asset_id: "DA-02" }`（缺必填的 `summary`）和 `{ asset_id: "DA-02", summary: "更换劈刀", due: "2026-13-45T00:00:00.000Z" }`（日期长度对、内容不对），各调一次（防重值不同）：两次结果的 `kind` 都是 `error`，不是 `refusal`；假飞书没收到任何请求。
-9. 角色配了验收 1 的行规则，读工具返回 `[{ owner: <调用者的 userId> }, { owner: "someone-else" }]`：结果是 `ok`，`data` 只有第一行；读工具返回单个对象 `{ owner: "someone-else" }`：结果是 `row_denied`。
-10. 飞书连接器单独调（不经核心），给一个记录调用的假 `tx`，表 `work_orders`，租户对：输入 `{ asset_id: "BG-01", summary: "更换劈刀", due: "2026-12-11T08:00:00.000Z" }` 和 `{ asset_id: "BG-01", summary: "更换劈刀" }` 各一次，`preimage` 的返回值、`execute` 返回的 `data`、`execute` 入的那条发件箱消息里 `payload.fields` 按表的列补齐（没给的为 `null`）之后，三者深度相等；`preimage` 没调用 `tx` 的任何方法。输入不合法（缺 `summary`、日期内容不对）、租户不对、工具是查询工具时，`preimage` 返回 `undefined`。
+9. 角色配了验收 1 的行规则，读工具返回 `[{ owner: <调用者的 userId> }, { owner: "someone-else" }]`：结果是 `ok`，`data` 只有第一行；读工具返回单个对象 `{ owner: "someone-else" }`：结果是 `{ kind: "refusal", reason: "row_denied", rule: "owner==$self.userId" }`。
+10. 飞书连接器单独调（不经核心），设置同验收 6，给一个假 `tx`：它的 `query`、`enqueue` 都只记下被调了、`enqueue` 收到的消息存下来，`enqueue` 回一个随便的 `outboxId`；表 `work_orders`，租户对：输入 `{ asset_id: "BG-01", summary: "更换劈刀", due: "2026-12-11T08:00:00.000Z" }` 和 `{ asset_id: "BG-01", summary: "更换劈刀" }` 各一次，`preimage` 的返回值、`execute` 返回的 `data`、`execute` 入的那条发件箱消息里的 `payload.fields` 三样比：只把 `payload.fields` 按表的列补齐（键是配置里的列名 `asset_id`、`summary`、`due`，没给的补 `null`），补完三者深度相等；`preimage` 没调用 `tx` 的任何方法。输入不合法（缺 `summary`、日期内容不对）、租户不对、工具是查询工具时，`preimage` 返回 `undefined`。
 
 ## 开放问题
 （无）
