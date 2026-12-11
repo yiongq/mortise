@@ -46,10 +46,20 @@
 核查：核实（源码），起草会话 2026-12-12。
 什么时候重核：升级 Casdoor 时。
 
+### E8 · 飞书登录建出的账号上，除了名字还存什么；验证码登录要账号上存邮箱
+结论：
+- 换令牌：`idp/lark.go` → `GetToken` 用 App ID 和 App Secret 换的是应用令牌（`tenant_access_token`），返回给调用方的就是它；`GetUserInfo` 再拿授权码换用户令牌，只取用户信息，用户令牌不往外交。`controllers/auth.go` 登录回调把 `GetToken` 的返回值交给 `object/user_util.go` → `SetUserOAuthProperties`，后者把它存进账号的 `OriginalToken` 和属性 `oauth_Lark_accessToken`。所以账号上存的是这个飞书应用的应用令牌。
+- 新建账号时（`controllers/auth.go` 新建用户那段）存 `DisplayName`、`Avatar`、`Email`、`Phone`；`SetUserOAuthProperties` 另把飞书编号、名字、邮箱、头像写进属性。邮箱、手机号来自飞书的返回（`GetUserInfo` 读 `email`，没有就用 `enterprise_email`；`mobile`），飞书应用没开对应权限时飞书不返回，按源码推就不存（没实测）。头像链接、几个编号没有开关。
+- 令牌格式：应用的 `tokenFormat` 是 `JWT` 时，令牌里带账号的全部属性（`object/token_jwt.go` → `getUserWithoutThirdIdp` 带 `Properties`），会把上面那个应用令牌带出去；`JWT-Custom` 只带 `tokenFields` 列的字段（演示模板用的是它，只列 `Owner`、`Roles`）。
+- 验证码登录：`controllers/auth.go` 登录的验证码分支先按输入找账号（`object/user_util.go` → `GetUserByFields`：先按用户名，带 `@` 的再按 `email` 字段），再要求输入的邮箱等于账号上存的邮箱（`object/verification.go` → `IsUserVerifyDest`：`user.Email` 为空直接不通过）。账号上不存邮箱，验证码登录对谁都不通。
+一手来源：上面列的文件和函数（v4.30.0）。
+核查：核实（源码），起草会话 2026-12-12；飞书不开权限时邮箱、手机号是否真的不返回、头像是否默认返回，未实测，见 P1。
+什么时候重核：P1 跑的时候；升级 Casdoor 时。
+
 ## 探针
 
 ### P1 · 用复用的飞书应用在 Casdoor 里登录
-做什么：在飞书开发者后台给现有的「Mortise」应用加重定向地址 `https://<登录域名>/callback`（本机先试可以用 `http://127.0.0.1:<登录端口>/callback`），按 Casdoor 要求开通读用户信息的权限并发版；在本机部署的 Casdoor 里加飞书登录方式，用 owner 自己的飞书账号登录一次，看 Casdoor 里建出的用户名、存了哪些字段。要改 owner 的飞书应用、真调飞书，起草会话没跑。
+做什么：在飞书开发者后台给现有的「Mortise」应用加重定向地址 `https://<登录域名>/callback`（本机先试可以用 `http://127.0.0.1:<登录端口>/callback`），按 Casdoor 要求开通读用户信息的权限并发版；在本机部署的 Casdoor 里加飞书登录方式，用 owner 自己的飞书账号登录一次，看 Casdoor 里建出的用户名、存了哪些字段（邮箱、手机号应当是空的；头像、应用令牌按 E8 会有）。D6 选 A 时用新建的登录专用应用跑，并核同一企业里它看到的 `user_id` 和「Mortise」应用看到的是不是同一个。要改 owner 的飞书应用、真调飞书，起草会话没跑。
 结果是 X 就改什么：能登录、用户名是 `user_id` → spec 不改；旧接口已下线登不进 → 「代价和已知限制」改写，选项换成「Casdoor 用通用 OIDC 方式接飞书」或「升级 Casdoor」，出新卡；拿不到 `user_id` → 改第 2 节的账号对应办法。
 实际结果：（没跑，待 owner 同意。）
 
@@ -63,7 +73,7 @@
 结果是 X 就改什么：能批 → 验收 7 照写；批不了（没有新鲜登录时间）→ 推翻 E6，D1 的选项要重写；飞书不再弹授权页、直接回来 → 「代价和已知限制」加一条「电脑上飞书网页登录着的，点一下就能登录、批单」，请 owner 在 D1 上再确认一次。
 实际结果：（没跑，依赖 P1。）
 
-### P4 · 免费邮箱发验证码
+### P4 · 免费邮箱发验证码（D5 选 A 时不跑）
 做什么：用 D3 定的发信邮箱在 Casdoor 里配邮件登录方式，给一个已有账号的邮箱发验证码登录；再给一个没有账号的邮箱发。
 结果是 X 就改什么：已有账号收到码能登录、没账号的不发码 → spec 不改；没账号的也能注册进来 → 第 2 节改配置，验收 6 加这一情形；发信被邮箱服务拒 → 换 D3 的另一项。
 实际结果：（没跑，待 owner 给发信邮箱和授权码。）

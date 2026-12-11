@@ -3,6 +3,7 @@
 Status: draft
 Tier: heavy — Mortise 开始自己发令牌，决定哪个客户端能以员工本人的身份调用
 Phase: 1
+Changes: 00-baseline §6. HTTP 接口（增补）；00-baseline §9. OAuth 令牌（增补）；00-baseline §10. 服务的配置文件（增补）；morning-brief §2. 取数脚本（增补）；morning-brief §3. `.mcp.json`（增补）
 
 ## 给你看的一页
 做什么：让任何 MCP 客户端（Claude Code、Codex、Cursor…）只填一个地址就能用员工本人的身份接 Mortise：第一次连时跳浏览器用飞书登录，看到一页授权确认，点允许后客户端拿到令牌。技能包的取数脚本也有凭据可用。
@@ -24,8 +25,9 @@ Phase: 1
 - 按推荐，库里会加密存每条授权对应的 Casdoor 续期令牌，多一把加密钥匙要保管。
 - 个人取数令牌放在客户端的环境变量里，能读这台机器环境变量的 AI 拿得到；它只能读、不能写、不能批。
 - 访问令牌被偷，最多用 15 分钟；续期令牌被偷，到你撤销或 30 天不用为止。
-- 改了已合入的令牌、服务配置、HTTP 接口和技能包的取数做法（00-baseline、morning-brief 定的），定卡后要另加页头把几份连起来。
-要你定的：6 张卡，都标了推荐：确认页和发令牌放在哪（D1，选错难退）、用现成库还是自己写（D2）、什么算「已核实」（D3）、取数脚本拿什么凭据（D4）、令牌多久有效和怎么撤销（D5）、续期时角色以哪儿为准（D6）。另有 3 项 agent 自定，列在 decisions.md。待实测 4 项，列在 evidence.md 的探针里，其中两项要用你装的客户端和账号。
+- 改了已合入的令牌、服务配置、HTTP 接口和技能包的取数做法（00-baseline、morning-brief 定的），都是只加不改，见文末两节增补。
+- Mortise 只记员工的编号（feishu-login 定的）：确认页和「已授权的客户端」页不显示员工名字。
+要你定的：6 张卡已定（2026-12-12），都按推荐；D1 选错难退，批 ready 时请补一句「D1=A」。3 项 agent 自定你没推翻。待实测 4 项，列在 evidence.md 的探针里，其中两项要用你装的客户端和账号。
 怎么算做完：
 1. 客户端只填地址就能发现怎么授权、自己注册，乱填的跳回地址被拒（验收 1、2）
 2. 没登录先登录；确认页写清谁、跳回哪、能做什么；空、错两种情况有说明（验收 3、4、5、6）
@@ -43,7 +45,7 @@ Phase: 1
 - 库能不能用、各家客户端怎么注册、上游登录、沙箱里取数，写成探针 P1 到 P4，起草会话没跑。
 
 ## 接口
-这一节按 D1、D2、D4、D5、D6 的推荐写。D1 不选 A，这一节整节重写；定卡后补 `Changes:` 页头（见「开放问题」）。
+这一节按 D1 到 D6 定的结果写（2026-12-12 都按推荐）。
 
 ### 1. 发现
 - `/.well-known/oauth-protected-resource/mcp` 的 `authorization_servers` 改成 `["https://<服务域名>"]`。
@@ -80,10 +82,11 @@ Phase: 1
 
 ### 6. 服务配置和库
 - 服务配置的 `oauth` 下新增 `authorizationServer`：`signingKeyFile`（签名私钥，在仓库外）、`grantKeyFile`（加密 Casdoor 续期令牌的钥匙）、`accessTokenSeconds`（默认 900）、`refreshTokenDays`（默认 30）、`personalTokenDays`（默认 30）、`readTools`（个人取数令牌能调的工具）。原来的 `organizations.<组织>.clients` 只留给还在用 Casdoor 令牌的旧接入。
-- 新增四张表：客户端、授权、授权码、续期令牌（另加个人取数令牌一张），都在现有的 `biz` 模式下，按现有迁移规则只加不改。
+- 新增四张表：客户端、授权、授权码、续期令牌（另加个人取数令牌一张），都在现有的数据库模式下（`biz` 前缀改名那份合进 `main` 后用改名后的名字），按现有迁移规则只加不改。
+- 这些表和审计里，人只以编号出现（`actorUserId(issuer, sub)`），不存姓名、邮箱（feishu-login「3. Mortise 只存编号」）；客户端的名字是客户端自报的软件名，照存。
 
 ### 7. 技能包
-- `skill-packs/manufacturing/.mcp.json` 只写 `url`，不再带两个令牌头；README 改成「填地址，第一次连会打开浏览器授权」。
+- 只加不改：`skill-packs/manufacturing/.mcp.json` 照旧（演示还在用两个令牌头）；README 加一种接法「只填地址，第一次连会打开浏览器授权」，各家客户端怎么只填地址、和插件自带的 `.mcp.json` 会不会撞名，探针 P2 定。
 - 取数脚本读新的环境变量 `MORTISE_PERSONAL_TOKEN`，有它就只带它；没有就照旧读平台凭证加调用者令牌（演示还在用）。
 
 ### 8. 迁移和回退
@@ -101,6 +104,7 @@ Phase: 1
 - 个人取数令牌只能调 `readTools` 里的工具。
 - 撤销以后，这条授权的访问令牌下一次调用就被拒。
 - 上线的 Casdoor 不开动态注册、客户端元数据网址、设备码。
+- 新表和审计里没有员工的姓名、邮箱、手机号。
 
 ## 防谁和怎么定级
 - 保护什么：员工本人的身份（怕被别的程序冒用）；Mortise 的签名钥匙和库里的续期令牌（怕泄漏）；审批权（怕被令牌绕过）。
@@ -130,8 +134,18 @@ Phase: 1
 14. 技能包只填 Mortise 地址（和个人取数令牌）就能装进 Claude Code、Codex；不设个人取数令牌时，取数脚本照旧用平台凭证加调用者令牌。
 15. （live）在 owner 的 Mac 上，Claude Code 和 Codex 各从零连一次 `https://<服务域名>/mcp`：走完飞书登录和确认页，调一个读工具成功；在「已授权的客户端」页撤销后，它再调就要重新授权。
 
+## 对 00-baseline 的增补
+都是只加不改，旧的接法照旧能用：
+- 「6. HTTP 接口」：加 `/.well-known/oauth-authorization-server`、`/oauth/register`、`/oauth/authorize`、`/oauth/token`、`/oauth/grants`、`/oauth/personal-token`（本份「接口」第 1 到 5 节）；`POST /api/v1/tools/{tool}` 另认 Mortise 签的访问令牌和个人取数令牌（第 4、5 节）；`/.well-known/oauth-protected-resource/mcp` 在配了 `authorizationServer` 时指向 Mortise 自己（第 1 节）。
+- 「9. OAuth 令牌」：加一种 Mortise 自己签的访问令牌、续期令牌、个人取数令牌（第 4、5 节）；Casdoor 签的令牌照旧认。
+- 「10. 服务的配置文件」：`oauth` 下加 `authorizationServer`（第 6 节）；不配它时行为和现在一样。
+
+## 对 morning-brief 的增补
+- 「2. 取数脚本」：加读环境变量 `MORTISE_PERSONAL_TOKEN`，有它就只带它；没有就照旧（本份「接口」第 7 节）。
+- 「3. `.mcp.json`」：文件照旧；README 加一种只填地址的接法（第 7 节）。
+
 ## 开放问题
-- 定卡后要补的页头：D1 选 A，就加 `Changes:` 连到 00-baseline 的「9. OAuth 令牌」「10. 服务的配置文件」「6. HTTP 接口」，D4 选 A 再连到 morning-brief 的取数脚本那一节，同时在那两份页头加 `Changed by`；批 ready 前补。
+- 先后：`biz` 前缀改名那份 spec 合进 `main` 之后才开工（deploy-tunnel D5）。
 - 现在 `mortise_approval_status` 不看连接上配的工具清单（「以后再说」里有这一条，写的是「第一个只想开放读工具的 OAuth 接入之前」）：个人取数令牌就是这种接入，这份实现前定要不要一起管；挑刺评审时一并看。
 - `test:oauth` 不在 CI 里：这份加了真 Casdoor 的上游登录测试，要不要把它接进 CI，实现第 1 步前定。
 
