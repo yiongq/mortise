@@ -5,6 +5,8 @@ Tier: heavy — 碰凭据（飞书应用的密钥和访问令牌），并且要�
 Phase: 1
 Approved: ready · 2026-12-05 · 「connector-settings 改 ready，feishu-connector 改 ready」 · 对话
 Approved: implemented · 2026-12-05 · 「feishu-connector 改 implemented」 · 对话
+Changed by: write-row-check（§5. 写怎么执行）
+Changed by: write-row-check（§一直要成立的规矩）
 
 ## 给你看的一页
 做什么：加第一个真连企业系统的连接器，接飞书多维表格。在系统配置文件里写明接哪几张表、每张表有哪些列，Mortise 就为每张表生成一个「查这张表」的工具；标了可写的表再多一个「往这张表加一条」的工具。读和写都先过 Mortise 自己的权限判定；写操作照旧先审批，批了以后由后台用「Mortise」这个飞书应用的身份写进表格，重试不会写出两条。

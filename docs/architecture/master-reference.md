@@ -60,6 +60,7 @@
 | `features/factory-demo-feishu-load` | feishu-connector、factory-demo-data；实现要用 morning-brief 的配置样例 |
 | `features/approval-decision-channel` | feishu-approval（已合进 main，c5f23aa9） |
 | `features/skill-output-alignment` | morning-brief、maintenance-workorder（两份的实现都合进 main 之后） |
+| `features/write-row-check` | feishu-connector |
 
 ## 以后再说
 这一节记说好以后回来做的事，每条一行，格式是：什么事 · 谁做 · 什么时候做或挡着什么 · 出处。挡着上线的事，第三栏写「挡上线」，`--status` 会单独列出来。
