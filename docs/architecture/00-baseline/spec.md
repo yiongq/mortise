@@ -11,6 +11,7 @@ Changed by: write-entry（§接口）
 Changed by: fix-replay-delivery-status（§接口）
 Changed by: systems-config（§11. 环境变量和后台进程的配置）；systems-config（§14. 命令行）；systems-config（§15. 连接器包）
 Changed by: approval-decision-channel（§接口）
+Changed by: drop-biz-prefix（§接口）
 Changed by: write-row-check（§接口）
 
 ## 给你看的一页

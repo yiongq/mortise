@@ -3,8 +3,8 @@ Copyright 2026 yiongq
 
 本项目按 Apache License 2.0 授权，全文见 LICENSE。
 
-从其他仓库搬入的代码（逐条登记：本仓库的文件 ← 来源仓库 · 原路径 · 提交号 · 原许可证）：
-- 整个底座（packages/core、packages/server、packages/connectors 和对应的测试）← biz-agent-kit · 提交 e8dfa4b · Apache-2.0（同一位版权人）
+Mortise 由作者本人（yiongq）的早期项目 biz-agent-kit、mcp-foundry 演进而来。从这两个项目带过来的代码逐条登记如下（本仓库的文件 ← 来源仓库 · 原路径 · 提交号 · 原许可证）：
+- 整个底座（packages/core、packages/server、packages/connectors 和对应的测试）← biz-agent-kit · 提交 e8dfa4b · Apache-2.0（作者本人的项目）
 - packages/core/src/approvals.ts ← mcp-foundry · packages/core/src/approvals.ts · 5a53f06 · MIT
 - packages/core/src/audit-chain.ts ← mcp-foundry · packages/core/src/audit-chain.ts · 5a53f06 · MIT
 - packages/core/src/audit-export.ts ← mcp-foundry · packages/core/src/audit-chain.ts · 5a53f06（摘要与签名校验） · MIT
@@ -18,7 +18,7 @@ Copyright 2026 yiongq
 - tests/core/guard.test.ts ← mcp-foundry · packages/core/src/guard.test.ts · 5a53f06 · MIT
 - tests/core/roles.test.ts ← mcp-foundry · packages/core/src/roles.test.ts · 5a53f06 · MIT
 
-上面来自 mcp-foundry 的文件按下面的 MIT 许可证取得（同一位版权人），在本仓库里改写过；每个文件的第一行写着它的来源。
+mcp-foundry 也是作者本人的项目，上面来自它的文件按下面的 MIT 许可证取得，在本仓库里改写过；每个文件的第一行写着它的来源。
 
 MIT License
 

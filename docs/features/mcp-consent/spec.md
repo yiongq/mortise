@@ -156,9 +156,10 @@ Changes: 00-baseline §6. HTTP 接口（增补）；00-baseline §9. OAuth 令�
 - 「3. `.mcp.json`」：文件照旧；README 加一种只填地址的接法（第 7 节）。
 
 ## 开放问题
-- 先后：依赖 drop-biz-prefix（分支 `claude/biz-rename-87545d`，`docs/features/drop-biz-prefix/`）先合进 `main`才开工（deploy-tunnel D5）。
+- 先后：依赖 drop-biz-prefix（`docs/features/drop-biz-prefix/`，spec 已 ready、已合进 `main`，PR #39）的实现先合进 `main` 才开工（deploy-tunnel D5）。
 - 现在 `mortise_approval_status` 不看连接上配的工具清单（「以后再说」里有这一条，写的是「第一个只想开放读工具的 OAuth 接入之前」）：个人取数令牌就是这种接入，这份实现前定要不要一起管；挑刺评审时一并看。
 - `test:oauth` 不在 CI 里：这份加了真 Casdoor 的上游登录测试，要不要把它接进 CI，实现第 1 步前定。
 
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
+2026-12-12 · 「开放问题」先后 · 依赖的 drop-biz-prefix 已批 ready、spec 已合进 `main`（PR #39），把「分支上」改成「等它的实现合进 `main`」，只是澄清 · PR #37

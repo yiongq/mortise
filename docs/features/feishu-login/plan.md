@@ -1,7 +1,7 @@
 # feishu-login · plan
 
 ## 当前 / 需要你
-当前：spec 已批 ready（2026-12-12）。6 张卡都定了（2026-12-12），挑刺评审和可测性试译做完、处置完，记在 log.md。实现要等 drop-biz-prefix（分支 `claude/biz-rename-87545d`，`docs/features/drop-biz-prefix/`）先合进 `main`，再等 deploy-tunnel 的 setup。
+当前：spec 已批 ready（2026-12-12）。6 张卡都定了（2026-12-12），挑刺评审和可测性试译做完、处置完，记在 log.md。实现要等 drop-biz-prefix（`docs/features/drop-biz-prefix/`，spec 已 ready、已合进 `main`，PR #39）的实现先合进 `main`，再等 deploy-tunnel 的 setup。
 需要你：告诉主会话 P1、P2、P3、P5 能不能跑（要在飞书后台新建登录专用应用、加重定向地址、开权限、发版）。
 
 ## 步骤
@@ -17,7 +17,7 @@
 - [ ] 10. owner 验收 → 改 Status
 
 ## 交接
-2026-12-12：owner 批了 ready（「feishu-login 改 ready」），spec PR 推上去等合。没有代码改动。下一步：spec PR 和 drop-biz-prefix 都合进 main 后，从 main 起实现分支，做 plan 里下一个没勾的步骤。
+2026-12-12：owner 批了 ready（「feishu-login 改 ready」），spec PR #37 推上去等合；drop-biz-prefix 的 spec 已合进 main（PR #39）。没有代码改动。下一步：spec PR #37 和 drop-biz-prefix 的实现都合进 main 后，从 main 起实现分支，做 plan 里下一个没勾的步骤。
 
 ## Open
 - 依赖：真跑要 deploy-tunnel 的登录域名和上线 compose；本机先用 `127.0.0.1` 端口试也行（飞书的重定向地址允许本机地址，要 P1 实测）。
