@@ -146,7 +146,7 @@ const approvals = async (): Promise<number> =>
   await withTenantTx(
     db.pool,
     "t1",
-    async (tx) => (await tx.query("SELECT 1 FROM biz.approvals")).rows.length,
+    async (tx) => (await tx.query("SELECT 1 FROM mortise.approvals")).rows.length,
   );
 
 describe("breakdown-diagnosis 经 Mortise 读写", () => {

@@ -70,7 +70,7 @@ export async function startWorker(o: WorkerOptions): Promise<{
   const deliveryIntervalMs = validInterval(o.deliveryIntervalMs ?? 1000);
   const anchorIntervalMs = validInterval(o.anchorIntervalMs ?? 1000);
   assertAuthorities(o.authorities);
-  await assertDatabaseRole(o.pool, "biz_worker");
+  await assertDatabaseRole(o.pool, "mortise_worker");
   const delivery = createOutboxWorker({
     pool: o.pool,
     systems: o.systems,

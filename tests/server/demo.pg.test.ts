@@ -15,7 +15,7 @@ import { ROLE_CLAIM, TENANT_CLAIM } from "../../packages/server/src/token.js";
 import { claims, identityFixture, signed } from "./identity-fixture.js";
 
 const fixture = identityFixture();
-const scratch = mkdtempSync(join(tmpdir(), "biz-demo-e2e-"));
+const scratch = mkdtempSync(join(tmpdir(), "mortise-demo-e2e-"));
 const keys = generateKeyPairSync("ed25519");
 const signer = { keyId: "synthetic-demo-audit-key", privateKey: keys.privateKey };
 const systems = createRuntimeSystems({ demoEnabled: true });
@@ -100,10 +100,10 @@ async function counts() {
   const result = await admin.query(`
     SELECT
       (SELECT count(*)::int FROM demo.records) AS business,
-      (SELECT count(*)::int FROM biz.approvals) AS approvals,
-      (SELECT count(*)::int FROM biz.idempotency_records) AS idempotency,
-      (SELECT count(*)::int FROM biz.outbox) AS outbox,
-      (SELECT count(*)::int FROM biz.audit_records) AS audit
+      (SELECT count(*)::int FROM mortise.approvals) AS approvals,
+      (SELECT count(*)::int FROM mortise.idempotency_records) AS idempotency,
+      (SELECT count(*)::int FROM mortise.outbox) AS outbox,
+      (SELECT count(*)::int FROM mortise.audit_records) AS audit
   `);
   return result.rows[0] as Record<string, number>;
 }
@@ -115,7 +115,7 @@ beforeAll(async () => {
     readFileSync(new URL("../../packages/server/demo/install.sql", import.meta.url), "utf8"),
   );
   const governance = createGovernance({
-    pool: installed.pools.biz_app,
+    pool: installed.pools.mortise_app,
     systems,
     signer,
     approvalBaseUrl: "http://127.0.0.1:8000/approve",
@@ -210,7 +210,7 @@ test("02 验收 4、6、7、8、9、12、15 真客户端闭环; approval-decisio
         cwd: new URL("../../packages/server/", import.meta.url),
         env: {
           PATH: process.env.PATH,
-          DATABASE_URL: installed.configs.biz_app.connectionString,
+          DATABASE_URL: installed.configs.mortise_app.connectionString,
           SERVER_CONFIG_FILE: operatorConfig,
           SERVER_DEMO_ENABLED: "true",
           AUDIT_SIGNING_KEY_FILE: auditKey,
@@ -222,7 +222,7 @@ test("02 验收 4、6、7、8、9、12、15 真客户端闭环; approval-decisio
     );
     expect(approve.status, approve.stderr).toBe(0);
     const decided = await admin.query(
-      "SELECT event->>'approver_id' AS approver FROM biz.audit_records WHERE tenant_id=$1 AND event->>'kind'='approval_decision' AND event->>'approval_id'=$2",
+      "SELECT event->>'approver_id' AS approver FROM mortise.audit_records WHERE tenant_id=$1 AND event->>'kind'='approval_decision' AND event->>'approval_id'=$2",
       ["tenant-a", approvalId],
     );
     expect(decided.rows).toHaveLength(1);
@@ -256,13 +256,13 @@ test("02 验收 4、6、7、8、9、12、15 真客户端闭环; approval-decisio
     });
     expect(wrongTenant.structuredContent).toMatchObject({ kind: "refusal", reason: "row_denied" });
     const audit = await admin.query(
-      "SELECT event->>'decision' AS decision FROM biz.audit_records WHERE tenant_id=$1 ORDER BY seq",
+      "SELECT event->>'decision' AS decision FROM mortise.audit_records WHERE tenant_id=$1 ORDER BY seq",
       ["tenant-a"],
     );
     expect(audit.rows.some((row) => row.decision === "DENY")).toBe(true);
     expect((await counts()).business - before.business).toBe(1);
 
-    const rls = await installed.pools.biz_app.query(
+    const rls = await installed.pools.mortise_app.query(
       "SELECT count(*)::int AS count FROM demo.records",
     );
     expect(rls.rows[0].count).toBe(0);
@@ -278,7 +278,7 @@ test("02 验收 4、6、7、8、9、12、15 真客户端闭环; approval-decisio
 
 test("02 验收 10、16: 真实导出命令以独立公钥和库外链头校验", async () => {
   const baselineRow = (
-    await admin.query("SELECT seq::int AS seq, hash FROM biz.audit_heads WHERE tenant_id=$1", [
+    await admin.query("SELECT seq::int AS seq, hash FROM mortise.audit_heads WHERE tenant_id=$1", [
       "tenant-a",
     ])
   ).rows[0];
@@ -289,7 +289,7 @@ test("02 验收 10、16: 真实导出命令以独立公钥和库外链头校验"
     ["--import", "tsx", "src/cli/audit-export.ts", "--tenant", "tenant-a", "--output", output],
     {
       cwd: new URL("../../packages/server/", import.meta.url),
-      env: { ...process.env, DATABASE_URL: installed.configs.biz_app.connectionString },
+      env: { ...process.env, DATABASE_URL: installed.configs.mortise_app.connectionString },
       encoding: "utf8",
       timeout: 15_000,
     },

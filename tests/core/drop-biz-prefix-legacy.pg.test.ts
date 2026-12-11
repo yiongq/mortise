@@ -21,8 +21,8 @@ const objects = async () =>
   ).rows.map((r) => r.name as string);
 /** 回到「刚跑完建角色脚本、还没迁移」的样子：mortise 模式在、是空的，授权照建角色脚本。 */
 async function emptySchema() {
-  await pool("mortise_owner").query(
-    "DROP SCHEMA mortise CASCADE; CREATE SCHEMA mortise; GRANT USAGE ON SCHEMA mortise TO mortise_app, mortise_worker, mortise_importer",
+  await admin.query(
+    "DROP SCHEMA mortise CASCADE; CREATE SCHEMA mortise AUTHORIZATION mortise_owner; GRANT USAGE ON SCHEMA mortise TO mortise_app, mortise_worker, mortise_importer",
   );
 }
 async function expectRefused(run: () => Promise<unknown>) {

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Pool } from "pg";
+import { LEGACY_ROLES, LEGACY_SCHEMA } from "./legacy-names.js";
 import { lexSql } from "./sql-lexer.js";
 
 /** 迁移运行器自己判出的错误：报错带文件名和原因，不含连接信息，命令行可以原样打印。 */
@@ -35,8 +36,18 @@ export async function migrate(
   try {
     await client.query("SELECT pg_advisory_lock($1::bigint)", [MIGRATION_LOCK]);
     locked = true;
-    if ((await client.query("SELECT current_user AS role")).rows[0].role !== "biz_owner")
-      throw new MigrationError("Migrations require current_user biz_owner");
+    // 改名前的库和角色在查当前角色之前就拦下，什么都不建（drop-biz-prefix「接口」第 4 节）。
+    const legacy = await client.query(
+      `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1)
+          OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = ANY($2)) AS found`,
+      [LEGACY_SCHEMA, LEGACY_ROLES],
+    );
+    if (legacy.rows[0].found)
+      throw new MigrationError(
+        "Pre-rename database or roles found: drop the old schema and roles as the runbook says, then rebuild",
+      );
+    if ((await client.query("SELECT current_user AS role")).rows[0].role !== "mortise_owner")
+      throw new MigrationError("Migrations require current_user mortise_owner");
     if (
       (await client.query("SHOW standard_conforming_strings")).rows[0]
         .standard_conforming_strings !== "on"
@@ -56,10 +67,12 @@ export async function migrate(
         };
       }),
     );
-    const exists = (await client.query("SELECT to_regclass('biz.schema_migrations') AS table_name"))
-      .rows[0].table_name;
+    const exists = (
+      await client.query("SELECT to_regclass('mortise.schema_migrations') AS table_name")
+    ).rows[0].table_name;
     const applied: { name: string; sha256: string }[] = exists
-      ? (await client.query("SELECT name, sha256 FROM biz.schema_migrations ORDER BY name")).rows
+      ? (await client.query("SELECT name, sha256 FROM mortise.schema_migrations ORDER BY name"))
+          .rows
       : [];
     const byName = new Map(files.map((file) => [file.name, file]));
     for (const old of applied) {
@@ -86,7 +99,7 @@ export async function migrate(
         throw new MigrationError(`${file.name}: ${(error as Error).message}`, { cause: error });
       }
     }
-    await client.query(`CREATE TABLE IF NOT EXISTS biz.schema_migrations (
+    await client.query(`CREATE TABLE IF NOT EXISTS mortise.schema_migrations (
       name text PRIMARY KEY, sha256 text NOT NULL, executed_at timestamptz NOT NULL
     )`);
     for (const file of pending) {
@@ -99,7 +112,7 @@ export async function migrate(
         await client.query("SET LOCAL client_encoding = 'UTF8'");
         await client.query(file.sql);
         await client.query(
-          "INSERT INTO biz.schema_migrations (name, sha256, executed_at) VALUES ($1, $2, clock_timestamp())",
+          "INSERT INTO mortise.schema_migrations (name, sha256, executed_at) VALUES ($1, $2, clock_timestamp())",
           [file.name, file.sha256],
         );
         await client.query("COMMIT");

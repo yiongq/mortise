@@ -47,7 +47,7 @@ test("01 验收 4: 驳回的单消费后返回 approval_denied 且不执行", as
     await withTenantTx(
       db.pool,
       g.tenantId,
-      async (c) => (await c.query("SELECT * FROM biz.idempotency_records")).rows,
+      async (c) => (await c.query("SELECT * FROM mortise.idempotency_records")).rows,
     ),
   ).toEqual([]);
   const again = await gate(g);
@@ -86,7 +86,7 @@ test("01 验收 23: 闸门与消费都核对参数原文，碰撞不借用批准
   await desk().decide(principal(g.tenantId, "boss", "boss"), first.approval.id, "approved");
   const different = { amount: 100000 };
   await withTenantTx(db.pool, g.tenantId, (c) =>
-    c.query("UPDATE biz.approvals SET args_hash = $1 WHERE id = $2", [
+    c.query("UPDATE mortise.approvals SET args_hash = $1 WHERE id = $2", [
       argsHash(different),
       first.approval.id,
     ]),
@@ -108,7 +108,7 @@ test("01 验收 2: 已决优先于较新的待批单，同类选择较新的未�
   const ids = await withTenantTx(db.pool, g.tenantId, async (c) => {
     const insert = (status: string, offset: number) =>
       c.query(
-        "INSERT INTO biz.approvals (tenant_id,system,tool,args,args_hash,initiator_id,status,created_at,expires_at) SELECT tenant_id,system,tool,args,args_hash,initiator_id,$2,$3,expires_at FROM biz.approvals WHERE id=$1 RETURNING id",
+        "INSERT INTO mortise.approvals (tenant_id,system,tool,args,args_hash,initiator_id,status,created_at,expires_at) SELECT tenant_id,system,tool,args,args_hash,initiator_id,$2,$3,expires_at FROM mortise.approvals WHERE id=$1 RETURNING id",
         [older.approval.id, status, new Date(now.getTime() + offset)],
       );
     return [(await insert("denied", 1)).rows[0].id, (await insert("pending", 2)).rows[0].id];
@@ -136,7 +136,7 @@ test("01 验收 3: 过期待批只显示 expired，不改库且列表不列；�
     await withTenantTx(
       db.pool,
       g.tenantId,
-      async (c) => (await c.query("SELECT status FROM biz.approvals")).rows,
+      async (c) => (await c.query("SELECT status FROM mortise.approvals")).rows,
     ),
   ).toEqual([{ status: "pending" }]);
   expect(await consume(g.tenantId, first.approval.id, g.args)).toBe(false);
@@ -171,8 +171,8 @@ test("01 验收 3: 审计写失败回滚决定和链头，拒绝不写审计", a
     reason: "not_approver",
   });
   await withTenantTx(db.pool, g.tenantId, async (c) => {
-    expect((await c.query("SELECT * FROM biz.audit_records")).rows).toEqual([]);
-    expect((await c.query("SELECT * FROM biz.audit_heads")).rows).toEqual([]);
+    expect((await c.query("SELECT * FROM mortise.audit_records")).rows).toEqual([]);
+    expect((await c.query("SELECT * FROM mortise.audit_heads")).rows).toEqual([]);
   });
 });
 
@@ -185,7 +185,7 @@ test("01 验收 3: 审计插入失败撤销决定和已创建的链头", async (
     sql: string,
     params?: unknown[],
   ) => {
-    if (sql.startsWith("INSERT INTO biz.audit_records")) {
+    if (sql.startsWith("INSERT INTO mortise.audit_records")) {
       await query(sql, params);
       throw new Error("synthetic audit failure");
     }
@@ -203,8 +203,8 @@ test("01 验收 3: 审计插入失败撤销决定和已创建的链头", async (
     first.approval,
   );
   await withTenantTx(db.pool, g.tenantId, async (c) => {
-    expect((await c.query("SELECT * FROM biz.audit_records")).rows).toEqual([]);
-    expect((await c.query("SELECT * FROM biz.audit_heads")).rows).toEqual([]);
+    expect((await c.query("SELECT * FROM mortise.audit_records")).rows).toEqual([]);
+    expect((await c.query("SELECT * FROM mortise.audit_heads")).rows).toEqual([]);
   });
   expect(
     await desk().decide(principal(g.tenantId, "boss", "boss"), first.approval.id, "approved"),
@@ -225,7 +225,7 @@ test("01 验收 26: 租户事务清除会话设置、保持角色、回滚失败
         "SELECT current_setting('app.tenant_id', true) AS tenant, current_user AS role, current_setting('application_name') AS app",
       )
     ).rows,
-  ).toEqual([{ tenant: "", role: "biz_app", app: "" }]);
+  ).toEqual([{ tenant: "", role: "mortise_app", app: "" }]);
   await expect(
     withTenantTx(db.pool, g.tenantId, async (c) => {
       await approvalGate(c, g);
@@ -359,7 +359,7 @@ test.each(["approved", "denied"] as const)(
         db.pool,
         g.tenantId,
         async (c) =>
-          (await c.query("SELECT status FROM biz.approvals WHERE id = $1", [first.approval.id]))
+          (await c.query("SELECT status FROM mortise.approvals WHERE id = $1", [first.approval.id]))
             .rows,
       ),
     ).toEqual([{ status: decision }]);
@@ -381,7 +381,8 @@ test("01 验收 2: 时钟回拨也不复用已标记 expired 的单", async () =
       db.pool,
       g.tenantId,
       async (c) =>
-        (await c.query("SELECT status FROM biz.approvals WHERE id = $1", [first.approval.id])).rows,
+        (await c.query("SELECT status FROM mortise.approvals WHERE id = $1", [first.approval.id]))
+          .rows,
     ),
   ).toEqual([{ status: "expired" }]);
   expect(
@@ -417,7 +418,7 @@ test.each(["approved", "denied"] as const)(
     const events = await withTenantTx(
       db.pool,
       g.tenantId,
-      async (c) => (await c.query("SELECT event FROM biz.audit_records")).rows,
+      async (c) => (await c.query("SELECT event FROM mortise.audit_records")).rows,
     );
     expect(events).toEqual([
       {

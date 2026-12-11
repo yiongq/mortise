@@ -120,7 +120,7 @@ test("01 验收 19: 真库测试只连本机的一次性测试库", () => {
     // 安全复审：pg 认查询参数里的 host，会盖掉 URL 里的回环地址
     "postgresql://postgres@127.0.0.1/postgres?host=db.invalid",
     "postgresql://postgres@127.0.0.1/postgres?hostaddr=10.0.0.5",
-    "postgresql://postgres@127.0.0.1/postgres?options=-csearch_path%3Dbiz",
+    "postgresql://postgres@127.0.0.1/postgres?options=-csearch_path%3Dmortise",
     undefined,
   ])
     expect(() => assertDisposableTestDatabase(url), String(url)).toThrow();

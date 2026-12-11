@@ -17,9 +17,9 @@ export async function createTestDatabase(directory = migrationsDirectory) {
   const pool = new Pool({ ...createPgConfig(db), max: 1, connectionTimeoutMillis: 5000 });
   try {
     await pool.query(await bootstrapSql());
-    await pool.query("SET ROLE biz_owner");
+    await pool.query("SET ROLE mortise_owner");
     await migrate(pool, directory);
-    await pool.query("SET ROLE biz_app");
+    await pool.query("SET ROLE mortise_app");
     return {
       pool,
       async close() {

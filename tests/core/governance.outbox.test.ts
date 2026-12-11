@@ -22,7 +22,7 @@ beforeAll(async () => {
   db = await createTestDatabase();
   await db.pool.query("RESET ROLE");
   await db.pool.query(outboxBusinessDdl);
-  await db.pool.query("SET ROLE biz_app");
+  await db.pool.query("SET ROLE mortise_app");
 });
 afterAll(async () => {
   await db?.close();
@@ -60,7 +60,7 @@ async function admin(fn: () => Promise<void>) {
   try {
     await fn();
   } finally {
-    await db.pool.query("SET ROLE biz_app");
+    await db.pool.query("SET ROLE mortise_app");
   }
 }
 
@@ -118,10 +118,10 @@ test("01 验收 8: 当场投递成功时 writes 是 delivered 加回执，幂等
         ).rows,
       ).toHaveLength(1);
       expect(
-        (await client.query("SELECT * FROM biz.outbox WHERE tenant_id=$1", [tenant])).rows,
+        (await client.query("SELECT * FROM mortise.outbox WHERE tenant_id=$1", [tenant])).rows,
       ).toHaveLength(1);
     } finally {
-      await client.query("SET ROLE biz_app");
+      await client.query("SET ROLE mortise_app");
       client.release();
     }
     expect(m.payload).toEqual({ a: { nested: "synthetic-original" }, b: 2 });
@@ -265,10 +265,10 @@ test("01 验收 8: 提交之后的投递出任何错都不改变 ok，重放照�
           mode === "attempt-insert"
             ? `CREATE FUNCTION public.gov_test_postcommit_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
         IF NEW.tenant_id = '${tenant}' THEN RAISE EXCEPTION 'synthetic-attempt-failure'; END IF; RETURN NEW; END $$;
-        CREATE TRIGGER gov_test_postcommit_fail BEFORE INSERT ON biz.outbox_attempts FOR EACH ROW EXECUTE FUNCTION public.gov_test_postcommit_fail();`
+        CREATE TRIGGER gov_test_postcommit_fail BEFORE INSERT ON mortise.outbox_attempts FOR EACH ROW EXECUTE FUNCTION public.gov_test_postcommit_fail();`
             : `CREATE FUNCTION public.gov_test_postcommit_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
         IF NEW.tenant_id = '${tenant}' AND NEW.writes @> '[{"status":"delivered"}]'::jsonb THEN RAISE EXCEPTION 'synthetic-writes-failure'; END IF; RETURN NEW; END $$;
-        CREATE TRIGGER gov_test_postcommit_fail BEFORE UPDATE ON biz.idempotency_records FOR EACH ROW EXECUTE FUNCTION public.gov_test_postcommit_fail();`,
+        CREATE TRIGGER gov_test_postcommit_fail BEFORE UPDATE ON mortise.idempotency_records FOR EACH ROW EXECUTE FUNCTION public.gov_test_postcommit_fail();`,
         );
       });
     try {
@@ -315,7 +315,7 @@ test("01 验收 8: failed 写回失败时首次返回已存的 queued，重放�
       IF NEW.tenant_id = 'inline-failed-writes-update' AND NEW.writes @> '[{"status":"failed"}]'::jsonb THEN
         RAISE EXCEPTION 'synthetic-failed-writes-failure';
       END IF; RETURN NEW; END $$;
-      CREATE TRIGGER gov_test_failed_writes_update BEFORE UPDATE ON biz.idempotency_records
+      CREATE TRIGGER gov_test_failed_writes_update BEFORE UPDATE ON mortise.idempotency_records
       FOR EACH ROW EXECUTE FUNCTION public.gov_test_failed_writes_update();`);
   });
   try {

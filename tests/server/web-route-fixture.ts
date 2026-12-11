@@ -130,7 +130,7 @@ export function webFixture(pool: Pool, company?: { tokenEndpoint: string }) {
     expect(result.status).toBe(303);
     const cookie = result.headers
       .getSetCookie()
-      .find((c) => c.startsWith("__Host-biz-session="))!
+      .find((c) => c.startsWith("__Host-mortise-session="))!
       .split(";", 1)[0];
     return { cookie, result };
   }
@@ -221,10 +221,10 @@ export async function companyWebFixture(pool: Pool) {
     });
     const url = new URL(callback, origin);
     const result = await f.request(`${url.pathname}${url.search}`, {
-      headers: { cookie: cookieOf(started, "__Host-biz-oidc") },
+      headers: { cookie: cookieOf(started, "__Host-mortise-oidc") },
     });
     expect(result.status).toBe(303);
-    return { cookie: cookieOf(result, "__Host-biz-session"), result };
+    return { cookie: cookieOf(result, "__Host-mortise-session"), result };
   }
   return {
     ...f,

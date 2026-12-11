@@ -58,7 +58,7 @@ function sql(query) {
     "-U",
     "postgres",
     "-d",
-    "biz_demo",
+    "mortise_demo",
     "-Atc",
     query,
   ).trim();
@@ -126,7 +126,7 @@ async function health() {
 async function anchor() {
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
-    if (Number(sql("SELECT count(*) FROM biz.audit_anchors WHERE tenant_id='demo-tenant'")) > 0)
+    if (Number(sql("SELECT count(*) FROM mortise.audit_anchors WHERE tenant_id='demo-tenant'")) > 0)
       return;
     await new Promise((done) => setTimeout(done, 500));
   }
@@ -181,7 +181,7 @@ function cleanup() {
       const root = realpathSync(tmpdir());
       if (
         directory.startsWith(`${root}${sep}`) &&
-        /^biz-02a-demo-[A-Za-z0-9]+$/.test(basename(directory))
+        /^mortise-demo-[A-Za-z0-9]+$/.test(basename(directory))
       )
         rmSync(directory, { recursive: true, force: true });
       else cleaned = false;
@@ -217,7 +217,7 @@ try {
   stage = "audit export";
   await anchor();
   const baseline = sql(
-    "SELECT seq::text || ':' || hash FROM biz.audit_heads WHERE tenant_id='demo-tenant'",
+    "SELECT seq::text || ':' || hash FROM mortise.audit_heads WHERE tenant_id='demo-tenant'",
   );
   if (!/^[1-9][0-9]*:[a-f0-9]{64}$/.test(baseline)) throw new Error("synthetic baseline missing");
   save(directory, "baseline", `${baseline}\n`);

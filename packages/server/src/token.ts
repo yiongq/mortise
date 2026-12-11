@@ -152,7 +152,7 @@ export function verifyActorIdentity(
     const payloadBytes = decodeBase64url(payloadPart);
     const signature = decodeBase64url(signaturePart);
     if (
-      header.typ !== "biz-actor+jwt" ||
+      header.typ !== "mortise-actor+jwt" ||
       !identifier(header.kid) ||
       Object.hasOwn(header, "crit") ||
       Object.hasOwn(header, "zip") ||
@@ -453,7 +453,7 @@ export function mintIdentityTokenEs256(
     )
       throw new IdentityFailure();
     const header = Buffer.from(
-      JSON.stringify({ alg: "ES256", typ: "biz-actor+jwt", kid }),
+      JSON.stringify({ alg: "ES256", typ: "mortise-actor+jwt", kid }),
     ).toString("base64url");
     const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
     const signingInput = `${header}.${payload}`;

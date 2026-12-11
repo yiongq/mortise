@@ -35,7 +35,7 @@ const insert = (
   sql(
     pool,
     tenant,
-    `INSERT INTO biz.web_sessions
+    `INSERT INTO mortise.web_sessions
     (tenant_id, sid_hash, principal, trust_digest, created_at, actor_expires_at, expires_at, revoked_at)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
     [
@@ -52,51 +52,53 @@ const insert = (
 
 describe("03 验收 7: 会话生命周期与伪造拒绝", () => {
   test("app 不能改身份、延期、删除或恢复，worker 无任何会话权限", async () => {
-    const { biz_app: app, biz_worker: worker } = installed.pools;
+    const { mortise_app: app, mortise_worker: worker } = installed.pools;
     const store = createWebSessionStore({ pool: app, now: () => at });
     const r = record("permissions", "live");
     await store.create(r);
     for (const statement of [
-      "UPDATE biz.web_sessions SET principal = '{}'::jsonb",
-      "UPDATE biz.web_sessions SET tenant_id = 'other'",
-      "UPDATE biz.web_sessions SET sid_hash = repeat('a', 64)",
-      "UPDATE biz.web_sessions SET trust_digest = repeat('a', 64)",
-      "UPDATE biz.web_sessions SET created_at = created_at - interval '1 second'",
-      "UPDATE biz.web_sessions SET expires_at = expires_at + interval '1 minute'",
-      "UPDATE biz.web_sessions SET actor_expires_at = actor_expires_at + interval '1 minute'",
-      "DELETE FROM biz.web_sessions",
-      "TRUNCATE biz.web_sessions",
-      "ALTER TABLE biz.web_sessions ADD COLUMN forbidden text",
+      "UPDATE mortise.web_sessions SET principal = '{}'::jsonb",
+      "UPDATE mortise.web_sessions SET tenant_id = 'other'",
+      "UPDATE mortise.web_sessions SET sid_hash = repeat('a', 64)",
+      "UPDATE mortise.web_sessions SET trust_digest = repeat('a', 64)",
+      "UPDATE mortise.web_sessions SET created_at = created_at - interval '1 second'",
+      "UPDATE mortise.web_sessions SET expires_at = expires_at + interval '1 minute'",
+      "UPDATE mortise.web_sessions SET actor_expires_at = actor_expires_at + interval '1 minute'",
+      "DELETE FROM mortise.web_sessions",
+      "TRUNCATE mortise.web_sessions",
+      "ALTER TABLE mortise.web_sessions ADD COLUMN forbidden text",
     ])
       await expect(sql(app, r.tenantId, statement)).rejects.toMatchObject({ code: "42501" });
     await expect(
-      sql(app, r.tenantId, "UPDATE biz.web_sessions SET revoked_at = NULL"),
+      sql(app, r.tenantId, "UPDATE mortise.web_sessions SET revoked_at = NULL"),
     ).rejects.toMatchObject({ code: "42501" });
     await expect(
       insert(app, r.tenantId, record(r.tenantId, "pre-revoked"), r.principal, at),
     ).rejects.toMatchObject({ code: "42501" });
     for (const statement of [
-      "SELECT * FROM biz.web_sessions",
-      "INSERT INTO biz.web_sessions (tenant_id) VALUES ('A')",
-      "UPDATE biz.web_sessions SET revoked_at = now()",
-      "DELETE FROM biz.web_sessions",
-      "TRUNCATE biz.web_sessions",
+      "SELECT * FROM mortise.web_sessions",
+      "INSERT INTO mortise.web_sessions (tenant_id) VALUES ('A')",
+      "UPDATE mortise.web_sessions SET revoked_at = now()",
+      "DELETE FROM mortise.web_sessions",
+      "TRUNCATE mortise.web_sessions",
     ])
       await expect(sql(worker, r.tenantId, statement)).rejects.toMatchObject({ code: "42501" });
     await store.revoke(r.tenantId, r.sidHash);
-    const snapshot = (await sql(app, r.tenantId, "SELECT * FROM biz.web_sessions")).rows;
+    const snapshot = (await sql(app, r.tenantId, "SELECT * FROM mortise.web_sessions")).rows;
     await store.revoke(r.tenantId, r.sidHash);
     await store.revoke(r.tenantId, hash("missing"));
     for (const value of [null, new Date(at.getTime() + 1)])
       expect(
-        await sql(app, r.tenantId, "UPDATE biz.web_sessions SET revoked_at = $1", [value]),
+        await sql(app, r.tenantId, "UPDATE mortise.web_sessions SET revoked_at = $1", [value]),
       ).toMatchObject({ rowCount: 0 });
-    expect((await sql(app, r.tenantId, "SELECT * FROM biz.web_sessions")).rows).toEqual(snapshot);
+    expect((await sql(app, r.tenantId, "SELECT * FROM mortise.web_sessions")).rows).toEqual(
+      snapshot,
+    );
     expect(await store.find(r.tenantId, r.sidHash)).toBeNull();
   });
 
   test("CHECK、复合键及租户 RLS 拒绝伪造，缺少租户 GUC 看不到数据", async () => {
-    const app = installed.pools.biz_app;
+    const app = installed.pools.mortise_app;
     const store = createWebSessionStore({ pool: app, now: () => at });
     const r = record("isolation-a", "shared");
     const b = record("isolation-b", "shared");
@@ -124,18 +126,18 @@ describe("03 验收 7: 会话生命周期与伪造拒绝", () => {
     await expect(insert(app, r.tenantId, record(b.tenantId, "cross-write"))).rejects.toMatchObject({
       code: "42501",
     });
-    expect((await sql(app, r.tenantId, "SELECT tenant_id FROM biz.web_sessions")).rows).toEqual([
-      { tenant_id: r.tenantId },
-    ]);
+    expect((await sql(app, r.tenantId, "SELECT tenant_id FROM mortise.web_sessions")).rows).toEqual(
+      [{ tenant_id: r.tenantId }],
+    );
     expect(
       await sql(
         app,
         r.tenantId,
-        "UPDATE biz.web_sessions SET revoked_at = now() WHERE tenant_id = $1",
+        "UPDATE mortise.web_sessions SET revoked_at = now() WHERE tenant_id = $1",
         [b.tenantId],
       ),
     ).toMatchObject({ rowCount: 0 });
-    expect((await app.query("SELECT * FROM biz.web_sessions")).rows).toEqual([]);
+    expect((await app.query("SELECT * FROM mortise.web_sessions")).rows).toEqual([]);
     expect(await store.find("isolation-other", r.sidHash)).toBeNull();
     await store.revoke(r.tenantId, r.sidHash);
     expect(await store.find(b.tenantId, b.sidHash)).toEqual(b);
@@ -150,7 +152,7 @@ describe("03 验收 7: 会话生命周期与伪造拒绝", () => {
   });
 
   test("同租户多个会话精确按哈希读取和撤销，错误哈希不得选中任一身份", async () => {
-    const app = installed.pools.biz_app;
+    const app = installed.pools.mortise_app;
     const store = createWebSessionStore({ pool: app, now: () => at });
     const a = record("same-tenant", "alice");
     const b = record("same-tenant", "bob");
@@ -169,8 +171,8 @@ describe("03 验收 7: 会话生命周期与伪造拒绝", () => {
   });
 
   test("只读查询与撤销提交屏障：此前已读身份可完成，此后读取失败", async () => {
-    const app = installed.pools.biz_app;
-    const second = new Pool(installed.configs.biz_app);
+    const app = installed.pools.mortise_app;
+    const second = new Pool(installed.configs.mortise_app);
     const firstStore = createWebSessionStore({ pool: app, now: () => at });
     const secondStore = createWebSessionStore({ pool: second, now: () => at });
     const r = record("logout-barrier", "session");
@@ -190,7 +192,7 @@ describe("03 验收 7: 会话生命周期与伪造拒绝", () => {
       values?: unknown[],
     ) => {
       const result = await query(statement, values);
-      if (statement.includes("FROM biz.web_sessions")) {
+      if (statement.includes("FROM mortise.web_sessions")) {
         expect((await query("SHOW transaction_read_only")).rows[0].transaction_read_only).toBe(
           "on",
         );
@@ -226,16 +228,16 @@ describe("03 验收 7: 会话生命周期与伪造拒绝", () => {
   });
 
   test("真库查询失败向上传播，不伪装成未登录且连接恢复可用", async () => {
-    const app = installed.pools.biz_app;
-    const owner = installed.pools.biz_owner;
+    const app = installed.pools.mortise_app;
+    const owner = installed.pools.mortise_owner;
     const store = createWebSessionStore({ pool: app, now: () => at });
     const r = record("database-failure", "session");
     await store.create(r);
-    await owner.query("REVOKE SELECT ON biz.web_sessions FROM biz_app");
+    await owner.query("REVOKE SELECT ON mortise.web_sessions FROM mortise_app");
     try {
       await expect(store.find(r.tenantId, r.sidHash)).rejects.toMatchObject({ code: "42501" });
     } finally {
-      await owner.query("GRANT SELECT ON biz.web_sessions TO biz_app");
+      await owner.query("GRANT SELECT ON mortise.web_sessions TO mortise_app");
     }
     expect(await store.find(r.tenantId, r.sidHash)).toEqual(r);
   });
@@ -243,70 +245,70 @@ describe("03 验收 7: 会话生命周期与伪造拒绝", () => {
 
 describe("03 验收 13: 迁移回退兼容与浏览器门禁（核心数据库部分）", () => {
   test("FORCE RLS 下 owner 只能清本租户到期行、单向撤销；策略和索引范围明确", async () => {
-    const { biz_app: app, biz_owner: owner } = installed.pools;
+    const { mortise_app: app, mortise_owner: owner } = installed.pools;
     const store = createWebSessionStore({ pool: app, now: () => at });
     const expired = record("cleanup-a", "expired", new Date(at.getTime() + 1000));
     const live = record("cleanup-a", "live");
     const other = record("cleanup-b", "expired", new Date(at.getTime() + 1000));
     for (const r of [expired, live, other]) await store.create(r);
-    expect((await owner.query("SELECT * FROM biz.web_sessions")).rows).toEqual([]);
+    expect((await owner.query("SELECT * FROM mortise.web_sessions")).rows).toEqual([]);
     expect(
-      (await sql(owner, live.tenantId, "SELECT tenant_id FROM biz.web_sessions")).rows,
+      (await sql(owner, live.tenantId, "SELECT tenant_id FROM mortise.web_sessions")).rows,
     ).toEqual([{ tenant_id: live.tenantId }, { tenant_id: live.tenantId }]);
-    expect(await sql(owner, live.tenantId, "DELETE FROM biz.web_sessions")).toMatchObject({
+    expect(await sql(owner, live.tenantId, "DELETE FROM mortise.web_sessions")).toMatchObject({
       rowCount: 1,
     });
-    expect((await sql(owner, live.tenantId, "SELECT sid_hash FROM biz.web_sessions")).rows).toEqual(
-      [{ sid_hash: live.sidHash }],
-    );
     expect(
-      (await sql(owner, other.tenantId, "SELECT sid_hash FROM biz.web_sessions")).rows,
+      (await sql(owner, live.tenantId, "SELECT sid_hash FROM mortise.web_sessions")).rows,
+    ).toEqual([{ sid_hash: live.sidHash }]);
+    expect(
+      (await sql(owner, other.tenantId, "SELECT sid_hash FROM mortise.web_sessions")).rows,
     ).toEqual([{ sid_hash: other.sidHash }]);
-    expect(await sql(owner, live.tenantId, "DELETE FROM biz.web_sessions")).toMatchObject({
+    expect(await sql(owner, live.tenantId, "DELETE FROM mortise.web_sessions")).toMatchObject({
       rowCount: 0,
     });
     await expect(
-      sql(owner, live.tenantId, "UPDATE biz.web_sessions SET revoked_at = NULL"),
+      sql(owner, live.tenantId, "UPDATE mortise.web_sessions SET revoked_at = NULL"),
     ).rejects.toMatchObject({ code: "42501" });
     expect(
-      await sql(owner, live.tenantId, "UPDATE biz.web_sessions SET revoked_at = now()"),
+      await sql(owner, live.tenantId, "UPDATE mortise.web_sessions SET revoked_at = now()"),
     ).toMatchObject({ rowCount: 1 });
     expect(
-      await sql(owner, live.tenantId, "UPDATE biz.web_sessions SET revoked_at = NULL"),
+      await sql(owner, live.tenantId, "UPDATE mortise.web_sessions SET revoked_at = NULL"),
     ).toMatchObject({ rowCount: 0 });
     expect(
-      await sql(owner, live.tenantId, "UPDATE biz.web_sessions SET revoked_at = now()"),
+      await sql(owner, live.tenantId, "UPDATE mortise.web_sessions SET revoked_at = now()"),
     ).toMatchObject({ rowCount: 0 });
     expect(await store.find(live.tenantId, live.sidHash)).toBeNull();
-    expect(await sql(owner, other.tenantId, "DELETE FROM biz.web_sessions")).toMatchObject({
+    expect(await sql(owner, other.tenantId, "DELETE FROM mortise.web_sessions")).toMatchObject({
       rowCount: 1,
     });
     expect(
       (
         await owner.query(`SELECT relrowsecurity, relforcerowsecurity, pg_get_userbyid(relowner) AS owner
-      FROM pg_class WHERE oid = 'biz.web_sessions'::regclass`)
+      FROM pg_class WHERE oid = 'mortise.web_sessions'::regclass`)
       ).rows,
-    ).toEqual([{ relrowsecurity: true, relforcerowsecurity: true, owner: "biz_owner" }]);
+    ).toEqual([{ relrowsecurity: true, relforcerowsecurity: true, owner: "mortise_owner" }]);
     const policies = (
       await owner.query(
-        "SELECT roles, cmd FROM pg_policies WHERE schemaname='biz' AND tablename='web_sessions'",
+        "SELECT roles, cmd FROM pg_policies WHERE schemaname='mortise' AND tablename='web_sessions'",
       )
     ).rows;
     expect(policies).toHaveLength(6);
     expect(
       policies.every(
         (p) =>
-          ["{biz_app}", "{biz_owner}"].includes(String(p.roles)) ||
+          ["{mortise_app}", "{mortise_owner}"].includes(String(p.roles)) ||
           (Array.isArray(p.roles) &&
             p.roles.length === 1 &&
-            ["biz_app", "biz_owner"].includes(p.roles[0])),
+            ["mortise_app", "mortise_owner"].includes(p.roles[0])),
       ),
     ).toBe(true);
     expect(policies.some((p) => p.cmd === "ALL")).toBe(false);
     expect(
       (
         await owner.query(
-          "SELECT indexname FROM pg_indexes WHERE schemaname='biz' AND tablename='web_sessions' ORDER BY indexname",
+          "SELECT indexname FROM pg_indexes WHERE schemaname='mortise' AND tablename='web_sessions' ORDER BY indexname",
         )
       ).rows,
     ).toEqual([{ indexname: "web_sessions_expiry" }, { indexname: "web_sessions_pkey" }]);

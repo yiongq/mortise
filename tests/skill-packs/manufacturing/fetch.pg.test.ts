@@ -125,7 +125,7 @@ beforeAll(async () => {
     allowedHosts: [] as string[],
   };
   const governance = createGovernance({
-    pool: installed.pools.biz_app,
+    pool: installed.pools.mortise_app,
     systems,
     signer: {
       keyId: "synthetic-morning-brief-audit-key",
@@ -268,7 +268,7 @@ test("morning-brief 验收 10: 每张表的读取记在发起人名下", async (
   const seq = async (): Promise<number> =>
     (
       await admin.query(
-        "SELECT coalesce(max(seq), 0)::int AS seq FROM biz.audit_records WHERE tenant_id = $1",
+        "SELECT coalesce(max(seq), 0)::int AS seq FROM mortise.audit_records WHERE tenant_id = $1",
         [tenant],
       )
     ).rows[0].seq as number;
@@ -278,7 +278,7 @@ test("morning-brief 验收 10: 每张表的读取记在发起人名下", async (
   expect(result.code, result.stderr).toBe(0);
 
   const { rows } = await admin.query(
-    "SELECT event FROM biz.audit_records WHERE tenant_id = $1 AND seq > $2 ORDER BY seq",
+    "SELECT event FROM mortise.audit_records WHERE tenant_id = $1 AND seq > $2 ORDER BY seq",
     [tenant, before],
   );
   const events = rows.map((row) => row.event as Record<string, unknown>);

@@ -31,7 +31,7 @@ function signedExport() {
   const hash = auditHash(event, 1, GENESIS);
   const receipt = trusted.stamp(hash);
   const text = [
-    { format: "biz-audit/1", tenantId: "root-test", keyIds: ["k"] },
+    { format: "mortise-audit/1", tenantId: "root-test", keyIds: ["k"] },
     {
       type: "record",
       seq: 1,

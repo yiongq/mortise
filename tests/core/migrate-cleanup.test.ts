@@ -8,10 +8,10 @@ import { createTestDatabase, migrationsDirectory } from "../../packages/core/tes
 let db: Awaited<ReturnType<typeof createTestDatabase>>;
 let directory: string;
 beforeAll(async () => {
-  directory = await mkdtemp(join(tmpdir(), "biz-migrate-cleanup-"));
+  directory = await mkdtemp(join(tmpdir(), "mortise-migrate-cleanup-"));
   await copyFile(join(migrationsDirectory, "0001_init.sql"), join(directory, "0001_init.sql"));
   db = await createTestDatabase(directory);
-  await db.pool.query("SET ROLE biz_owner");
+  await db.pool.query("SET ROLE mortise_owner");
 });
 afterAll(async () => {
   await db?.close();

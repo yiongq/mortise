@@ -104,7 +104,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 async function getRow(client: Client, tenantId: string, id: string) {
   return (
     await client.query<ApprovalRow>(
-      "SELECT * FROM biz.approvals WHERE tenant_id = $1 AND id = $2",
+      "SELECT * FROM mortise.approvals WHERE tenant_id = $1 AND id = $2",
       [tenantId, id],
     )
   ).rows[0];
@@ -137,7 +137,7 @@ export async function insertApprovalSync(
       data: m.payload,
     });
     await client.query(
-      `INSERT INTO biz.outbox
+      `INSERT INTO mortise.outbox
        (tenant_id, system, operation, payload, idempotency_key, status, attempts, next_at, created_at)
        VALUES ($1,$2,$3,$4::jsonb,$5,'pending',0,$6,$7)
        ON CONFLICT (tenant_id, idempotency_key) DO NOTHING`,
@@ -204,7 +204,7 @@ export function createApprovalDesk(o: {
         async (client) => {
           const now = clock();
           const { rows } = await client.query<ApprovalRow>(
-            "SELECT * FROM biz.approvals WHERE tenant_id = $1 AND status = 'pending' AND expires_at > $2 ORDER BY created_at, id",
+            "SELECT * FROM mortise.approvals WHERE tenant_id = $1 AND status = 'pending' AND expires_at > $2 ORDER BY created_at, id",
             [p.tenantId, now],
           );
           return rows
@@ -228,7 +228,7 @@ export function createApprovalDesk(o: {
           const {
             rows: [row],
           } = await client.query<ApprovalRow>(
-            "UPDATE biz.approvals SET status = $3, approver_id = $4, decided_at = $5 WHERE tenant_id = $1 AND id = $2 AND status = 'pending' AND expires_at > $5 RETURNING *",
+            "UPDATE mortise.approvals SET status = $3, approver_id = $4, decided_at = $5 WHERE tenant_id = $1 AND id = $2 AND status = 'pending' AND expires_at > $5 RETURNING *",
             [p.tenantId, id, decision, p.userId, now],
           );
           if (!row) {
@@ -291,13 +291,13 @@ export async function approvalGate(
   const hash = argsHash(g.args);
   const key = [g.tenantId, g.initiatorId, g.system, g.tool, hash, g.now];
   await client.query(
-    "UPDATE biz.approvals SET status = 'expired' WHERE tenant_id = $1 AND initiator_id = $2 AND system = $3 AND tool = $4 AND args_hash = $5 AND status = 'pending' AND expires_at <= $6",
+    "UPDATE mortise.approvals SET status = 'expired' WHERE tenant_id = $1 AND initiator_id = $2 AND system = $3 AND tool = $4 AND args_hash = $5 AND status = 'pending' AND expires_at <= $6",
     key,
   );
   async function find() {
     return (
       await client.query<ApprovalRow>(
-        "SELECT * FROM biz.approvals WHERE tenant_id = $1 AND initiator_id = $2 AND system = $3 AND tool = $4 AND args_hash = $5 AND expires_at > $6 AND consumed_at IS NULL AND args = $7::jsonb AND status IN ('approved', 'denied', 'pending') ORDER BY (status <> 'pending') DESC, created_at DESC, id DESC LIMIT 1",
+        "SELECT * FROM mortise.approvals WHERE tenant_id = $1 AND initiator_id = $2 AND system = $3 AND tool = $4 AND args_hash = $5 AND expires_at > $6 AND consumed_at IS NULL AND args = $7::jsonb AND status IN ('approved', 'denied', 'pending') ORDER BY (status <> 'pending') DESC, created_at DESC, id DESC LIMIT 1",
         [...key, json],
       )
     ).rows[0];
@@ -308,7 +308,7 @@ export async function approvalGate(
     const {
       rows: [created],
     } = await client.query<ApprovalRow>(
-      "INSERT INTO biz.approvals (tenant_id, initiator_id, system, tool, args_hash, created_at, args, expires_at, status) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,'pending') ON CONFLICT DO NOTHING RETURNING *",
+      "INSERT INTO mortise.approvals (tenant_id, initiator_id, system, tool, args_hash, created_at, args, expires_at, status) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,'pending') ON CONFLICT DO NOTHING RETURNING *",
       [...key, json, new Date(g.now.getTime() + g.ttlMs)],
     );
     const row = created ?? (await find());
@@ -344,7 +344,7 @@ export async function consumeApproval(
   },
 ): Promise<boolean> {
   const result = await client.query(
-    "UPDATE biz.approvals SET consumed_at = $3 WHERE tenant_id = $1 AND id = $2 AND status IN ('approved', 'denied') AND consumed_at IS NULL AND expires_at > $3 AND args = $4::jsonb",
+    "UPDATE mortise.approvals SET consumed_at = $3 WHERE tenant_id = $1 AND id = $2 AND status IN ('approved', 'denied') AND consumed_at IS NULL AND expires_at > $3 AND args = $4::jsonb",
     [o.tenantId, o.id, o.now, canonicalJson(o.args)],
   );
   return result.rowCount === 1;

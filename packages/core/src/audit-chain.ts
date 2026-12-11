@@ -58,14 +58,15 @@ export async function appendAudit(
     throw new TypeError("audit event tenant_id or v mismatch");
   const storedEvent = { ...event, tenant_id: tenantId, v: 1 };
   await client.query(
-    "INSERT INTO biz.audit_heads (tenant_id, seq, hash) VALUES ($1, 0, $2) ON CONFLICT DO NOTHING",
+    "INSERT INTO mortise.audit_heads (tenant_id, seq, hash) VALUES ($1, 0, $2) ON CONFLICT DO NOTHING",
     [tenantId, GENESIS],
   );
   const {
     rows: [head],
-  } = await client.query("SELECT seq, hash FROM biz.audit_heads WHERE tenant_id = $1 FOR UPDATE", [
-    tenantId,
-  ]);
+  } = await client.query(
+    "SELECT seq, hash FROM mortise.audit_heads WHERE tenant_id = $1 FOR UPDATE",
+    [tenantId],
+  );
   if (!head) throw new Error("audit head unavailable");
   const seq = auditSequence(auditSequence(head.seq) + 1);
   const hash = auditHash(storedEvent, seq, head.hash);
@@ -79,10 +80,10 @@ export async function appendAudit(
     event: storedEvent,
   };
   await client.query(
-    "INSERT INTO biz.audit_records (tenant_id, seq, prev_hash, hash, key_id, sig, event) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)",
+    "INSERT INTO mortise.audit_records (tenant_id, seq, prev_hash, hash, key_id, sig, event) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)",
     [tenantId, seq, record.prev_hash, hash, signer.keyId, sig, canonicalJson(storedEvent)],
   );
-  await client.query("UPDATE biz.audit_heads SET seq = $2, hash = $3 WHERE tenant_id = $1", [
+  await client.query("UPDATE mortise.audit_heads SET seq = $2, hash = $3 WHERE tenant_id = $1", [
     tenantId,
     seq,
     hash,

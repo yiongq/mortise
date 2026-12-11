@@ -80,7 +80,7 @@
   "applications": [
     {
       "owner": "admin",
-      "name": "biz-mcp-a",
+      "name": "mortise-mcp-a",
       "displayName": "mortise",
       "title": "mortise 登录",
       "logo": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 32' style='font:20px Arial'><rect width='32' height='32' fill='%231f5fbf'/><text x='40' y='23'>mortise</text></svg>",
@@ -97,8 +97,8 @@
       "category": "Default",
       "type": "",
       "cert": "cert-demo-org",
-      "clientId": "{{clientId:biz-mcp-a}}",
-      "clientSecret": "{{clientSecret:biz-mcp-a}}",
+      "clientId": "{{clientId:mortise-mcp-a}}",
+      "clientSecret": "{{clientSecret:mortise-mcp-a}}",
       "enablePassword": true,
       "enableSignUp": false,
       "disableSignin": false,
@@ -135,8 +135,8 @@
           "tools": []
         },
         {
-          "name": "biz.mcp",
-          "displayName": "biz.mcp",
+          "name": "mortise.mcp",
+          "displayName": "mortise.mcp",
           "description": "",
           "tools": []
         },
@@ -153,7 +153,7 @@
     },
     {
       "owner": "admin",
-      "name": "biz-web-a",
+      "name": "mortise-web-a",
       "displayName": "mortise",
       "title": "mortise 登录",
       "logo": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 32' style='font:20px Arial'><rect width='32' height='32' fill='%231f5fbf'/><text x='40' y='23'>mortise</text></svg>",
@@ -170,8 +170,8 @@
       "category": "Default",
       "type": "",
       "cert": "cert-demo-org",
-      "clientId": "{{clientId:biz-web-a}}",
-      "clientSecret": "{{clientSecret:biz-web-a}}",
+      "clientId": "{{clientId:mortise-web-a}}",
+      "clientSecret": "{{clientSecret:mortise-web-a}}",
       "enablePassword": true,
       "enableSignUp": false,
       "disableSignin": false,
@@ -210,7 +210,7 @@
     },
     {
       "owner": "admin",
-      "name": "biz-mcp-b",
+      "name": "mortise-mcp-b",
       "displayName": "mortise",
       "title": "mortise 登录",
       "logo": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 32' style='font:20px Arial'><rect width='32' height='32' fill='%231f5fbf'/><text x='40' y='23'>mortise</text></svg>",
@@ -227,8 +227,8 @@
       "category": "Default",
       "type": "",
       "cert": "cert-demo-org-b",
-      "clientId": "{{clientId:biz-mcp-b}}",
-      "clientSecret": "{{clientSecret:biz-mcp-b}}",
+      "clientId": "{{clientId:mortise-mcp-b}}",
+      "clientSecret": "{{clientSecret:mortise-mcp-b}}",
       "enablePassword": true,
       "enableSignUp": false,
       "disableSignin": false,
@@ -265,8 +265,8 @@
           "tools": []
         },
         {
-          "name": "biz.mcp",
-          "displayName": "biz.mcp",
+          "name": "mortise.mcp",
+          "displayName": "mortise.mcp",
           "description": "",
           "tools": []
         },
@@ -283,7 +283,7 @@
     },
     {
       "owner": "admin",
-      "name": "biz-web-b",
+      "name": "mortise-web-b",
       "displayName": "mortise",
       "title": "mortise 登录",
       "logo": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 32' style='font:20px Arial'><rect width='32' height='32' fill='%231f5fbf'/><text x='40' y='23'>mortise</text></svg>",
@@ -300,8 +300,8 @@
       "category": "Default",
       "type": "",
       "cert": "cert-demo-org-b",
-      "clientId": "{{clientId:biz-web-b}}",
-      "clientSecret": "{{clientSecret:biz-web-b}}",
+      "clientId": "{{clientId:mortise-web-b}}",
+      "clientSecret": "{{clientSecret:mortise-web-b}}",
       "enablePassword": true,
       "enableSignUp": false,
       "disableSignin": false,
@@ -356,7 +356,7 @@
       "isAdmin": false,
       "isForbidden": false,
       "isDeleted": false,
-      "signupApplication": "biz-mcp-a",
+      "signupApplication": "mortise-mcp-a",
       "groups": []
     },
     {
@@ -375,7 +375,7 @@
       "isAdmin": false,
       "isForbidden": false,
       "isDeleted": false,
-      "signupApplication": "biz-mcp-a",
+      "signupApplication": "mortise-mcp-a",
       "groups": []
     },
     {
@@ -394,7 +394,7 @@
       "isAdmin": false,
       "isForbidden": false,
       "isDeleted": false,
-      "signupApplication": "biz-mcp-a",
+      "signupApplication": "mortise-mcp-a",
       "groups": []
     },
     {
@@ -413,7 +413,7 @@
       "isAdmin": false,
       "isForbidden": false,
       "isDeleted": false,
-      "signupApplication": "biz-mcp-b",
+      "signupApplication": "mortise-mcp-b",
       "groups": []
     },
     {
@@ -432,7 +432,7 @@
       "isAdmin": false,
       "isForbidden": false,
       "isDeleted": false,
-      "signupApplication": "biz-mcp-b",
+      "signupApplication": "mortise-mcp-b",
       "groups": []
     },
     {
@@ -451,7 +451,7 @@
       "isAdmin": true,
       "isForbidden": false,
       "isDeleted": false,
-      "signupApplication": "biz-mcp-b",
+      "signupApplication": "mortise-mcp-b",
       "groups": []
     }
   ],

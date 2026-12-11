@@ -39,7 +39,7 @@ test("03 验收 11: 失败列表按权限及时间/id降序取100条，只返回
   await withTenantTx(db.pool, tenantId, async (client) => {
     for (let i = 0; i < 105; i++) {
       await client.query(
-        `INSERT INTO biz.outbox
+        `INSERT INTO mortise.outbox
          (tenant_id, system, operation, payload, idempotency_key, status, attempts, next_at, created_at)
          VALUES ($1, $2, 'synthetic-write', '{"secret":"hidden"}'::jsonb, $3, 'failed', 2, $4, $4)`,
         [
@@ -51,7 +51,7 @@ test("03 验收 11: 失败列表按权限及时间/id降序取100条，只返回
       );
     }
     await client.query(
-      `INSERT INTO biz.outbox
+      `INSERT INTO mortise.outbox
        (tenant_id, system, operation, payload, idempotency_key, status, next_at, created_at)
        VALUES ($1, 'crm', 'pending', '{}'::jsonb, 'pending', 'pending', $2, $2)`,
       [tenantId, now],

@@ -43,7 +43,7 @@ test("03 验收 7: 会话只按租户和哈希查询，过期或撤销后失效"
   expect(await store.find(b.tenantId, b.sidHash)).toMatchObject(b);
   clock = new Date(at.getTime() + 900_000);
   expect(await store.find(b.tenantId, b.sidHash)).toBeNull();
-  await expect(db.pool.query("SELECT * FROM biz.web_sessions")).resolves.toBeDefined();
+  await expect(db.pool.query("SELECT * FROM mortise.web_sessions")).resolves.toBeDefined();
 });
 
 test("03 验收 7: 创建拒绝不完整身份和超期，数据库故障不伪装缺失", async () => {
@@ -74,13 +74,15 @@ test("03 验收 7: app 只能单向撤销，不能改身份、延期或删除", 
   await store.create(record);
   const sql = async (statement: string, params: unknown[] = []) =>
     withTenantTx(db.pool, record.tenantId, (client) => client.query(statement, params));
-  await expect(sql("UPDATE biz.web_sessions SET principal = '{}'::jsonb")).rejects.toThrow();
+  await expect(sql("UPDATE mortise.web_sessions SET principal = '{}'::jsonb")).rejects.toThrow();
   await expect(
-    sql("UPDATE biz.web_sessions SET expires_at = expires_at + interval '1 minute'"),
+    sql("UPDATE mortise.web_sessions SET expires_at = expires_at + interval '1 minute'"),
   ).rejects.toThrow();
-  await expect(sql("DELETE FROM biz.web_sessions")).rejects.toThrow();
+  await expect(sql("DELETE FROM mortise.web_sessions")).rejects.toThrow();
   await store.revoke(record.tenantId, record.sidHash);
-  expect(await sql("UPDATE biz.web_sessions SET revoked_at = NULL")).toMatchObject({ rowCount: 0 });
+  expect(await sql("UPDATE mortise.web_sessions SET revoked_at = NULL")).toMatchObject({
+    rowCount: 0,
+  });
   expect(await store.find(record.tenantId, record.sidHash)).toBeNull();
 });
 
@@ -89,7 +91,7 @@ test("03 验收 7: 复现数据库 CHECK 不得放过缺失或 null 的 tenantId
     await expect(
       withTenantTx(db.pool, "check-tenant", (client) =>
         client.query(
-          `INSERT INTO biz.web_sessions
+          `INSERT INTO mortise.web_sessions
            (tenant_id, sid_hash, principal, trust_digest, created_at, actor_expires_at, expires_at)
            VALUES ($1, $2, $3, $4, $5, $6, $6)`,
           [
@@ -116,7 +118,7 @@ test("03 验收 7: 复现会话在插入后到期必须回滚，不能成功提�
     values?: unknown[],
   ) => {
     const result = await query(sql, values);
-    if (sql.includes("INSERT INTO biz.web_sessions")) clock = new Date(record.expiresAt);
+    if (sql.includes("INSERT INTO mortise.web_sessions")) clock = new Date(record.expiresAt);
     return result;
   }) as typeof client.query);
   client.release();
@@ -130,7 +132,7 @@ test("03 验收 7: 复现会话在插入后到期必须回滚，不能成功提�
     await withTenantTx(
       db.pool,
       record.tenantId,
-      async (c) => (await c.query("SELECT * FROM biz.web_sessions")).rows,
+      async (c) => (await c.query("SELECT * FROM mortise.web_sessions")).rows,
     ),
   ).toEqual([]);
 });

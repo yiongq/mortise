@@ -13,7 +13,7 @@ beforeAll(async () => {
   db = await createTestDatabase();
   await db.pool.query("RESET ROLE");
   await db.pool.query(businessDdl);
-  await db.pool.query("SET ROLE biz_app");
+  await db.pool.query("SET ROLE mortise_app");
 });
 afterAll(async () => {
   await db?.close();
@@ -95,13 +95,13 @@ function setup(tenant: string, data: unknown, options: Options = {}) {
         [tenant],
       )
     ).rows[0].n as number,
-    outbox: (await select("SELECT count(*)::int AS n FROM biz.outbox"))[0].n as number,
-    idempotency: (await select("SELECT count(*)::int AS n FROM biz.idempotency_records"))[0]
+    outbox: (await select("SELECT count(*)::int AS n FROM mortise.outbox"))[0].n as number,
+    idempotency: (await select("SELECT count(*)::int AS n FROM mortise.idempotency_records"))[0]
       .n as number,
-    approvals: (await select("SELECT count(*)::int AS n FROM biz.approvals"))[0].n as number,
+    approvals: (await select("SELECT count(*)::int AS n FROM mortise.approvals"))[0].n as number,
   });
   const lastAudit = async () => {
-    const audits = await select("SELECT event FROM biz.audit_records ORDER BY seq");
+    const audits = await select("SELECT event FROM mortise.audit_records ORDER BY seq");
     return audits.at(-1)?.event as { decision: string; reason?: string } | undefined;
   };
   return { invoke, state, lastAudit, sync, connector };

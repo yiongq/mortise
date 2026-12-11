@@ -47,7 +47,7 @@ const TENANT_B = "tenant-casdoor-b";
 const APPROVER_A = "00000000-0000-4000-8000-0000000000aa";
 const APPROVER_B = "00000000-0000-4000-8000-0000000000bb";
 const MISSING =
-  'Bearer resource_metadata="http://127.0.0.1:18080/.well-known/oauth-protected-resource/mcp", scope="biz.mcp"';
+  'Bearer resource_metadata="http://127.0.0.1:18080/.well-known/oauth-protected-resource/mcp", scope="mortise.mcp"';
 const INVALID = `${MISSING}, error="invalid_token"`;
 
 const signerKey = generateKeyPairSync("ed25519");
@@ -83,7 +83,7 @@ beforeAll(async () => {
     [TENANT_A, TENANT_B, actorUserId(ISSUER, SUB_A), actorUserId(ISSUER, SUB_B)],
   );
   core = createGovernance({
-    pool: installed.pools.biz_app,
+    pool: installed.pools.mortise_app,
     systems,
     signer: { keyId: "synthetic-oauth-audit", privateKey: signerKey.privateKey },
     approvalBaseUrl: "http://127.0.0.1:18080/approvals",
@@ -273,7 +273,7 @@ test("12 验收 4: 合法令牌的工具交集、Principal 和日志 integration
     }
     expect(principals).toHaveLength(calls);
     const audit = await admin.query(
-      "SELECT event FROM biz.audit_records WHERE tenant_id=$1 AND event->>'kind'='tool_call' ORDER BY seq DESC LIMIT 1",
+      "SELECT event FROM mortise.audit_records WHERE tenant_id=$1 AND event->>'kind'='tool_call' ORDER BY seq DESC LIMIT 1",
       [TENANT_A],
     );
     expect(audit.rows[0].event).toMatchObject({
@@ -535,12 +535,12 @@ test("12 验收 13: 访问令牌标记不进日志追踪错误审计发件箱连
         callback();
       },
     });
-    await exportAudit(installed.pools.biz_app, tenant, sink);
+    await exportAudit(installed.pools.mortise_app, tenant, sink);
     return chunks.join("");
   }
   const tables = (
     await admin.query(
-      "SELECT json_agg(t)::text AS rows FROM (SELECT row_to_json(o) AS t FROM biz.outbox o UNION ALL SELECT row_to_json(a) FROM biz.outbox_attempts a UNION ALL SELECT row_to_json(p) FROM biz.approvals p UNION ALL SELECT row_to_json(i) FROM biz.idempotency_records i) AS all_rows",
+      "SELECT json_agg(t)::text AS rows FROM (SELECT row_to_json(o) AS t FROM mortise.outbox o UNION ALL SELECT row_to_json(a) FROM mortise.outbox_attempts a UNION ALL SELECT row_to_json(p) FROM mortise.approvals p UNION ALL SELECT row_to_json(i) FROM mortise.idempotency_records i) AS all_rows",
     )
   ).rows[0].rows as string;
   const otlp = Buffer.concat(packets);

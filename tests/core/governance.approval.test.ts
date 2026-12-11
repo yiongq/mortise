@@ -20,12 +20,12 @@ beforeAll(async () => {
   await db.pool.query(businessDdl);
   await db.pool
     .query(`CREATE TABLE public.gov_test_fail_approval_audit (tenant text, decision text);
-    GRANT SELECT, INSERT, DELETE ON public.gov_test_fail_approval_audit TO biz_app;
+    GRANT SELECT, INSERT, DELETE ON public.gov_test_fail_approval_audit TO mortise_app;
     CREATE FUNCTION public.gov_test_fail_approval_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
       IF EXISTS (SELECT 1 FROM public.gov_test_fail_approval_audit WHERE tenant=NEW.tenant_id AND decision=NEW.event->>'decision') THEN
         RAISE EXCEPTION 'synthetic-private-audit-error'; END IF; RETURN NEW; END $$;
-    CREATE TRIGGER gov_test_fail_approval_audit BEFORE INSERT ON biz.audit_records FOR EACH ROW EXECUTE FUNCTION public.gov_test_fail_approval_audit();`);
-  await db.pool.query("SET ROLE biz_app");
+    CREATE TRIGGER gov_test_fail_approval_audit BEFORE INSERT ON mortise.audit_records FOR EACH ROW EXECUTE FUNCTION public.gov_test_fail_approval_audit();`);
+  await db.pool.query("SET ROLE mortise_app");
 });
 afterAll(async () => {
   await db?.close();
@@ -60,7 +60,7 @@ const rows = (tenant: string, table: "approvals" | "idempotency_records" | "audi
     async (c) =>
       (
         await c.query(
-          `SELECT * FROM biz.${table} ORDER BY ${table === "audit_records" ? "seq" : "created_at"}`,
+          `SELECT * FROM mortise.${table} ORDER BY ${table === "audit_records" ? "seq" : "created_at"}`,
         )
       ).rows,
   );
@@ -89,7 +89,7 @@ test("01 验收 23: 参数摘要碰撞时不消费别人批的单", async () => 
   const first = pending(await s.invoke({ amount: 100 }));
   await s.decide(first.approvalId);
   await withTenantTx(db.pool, s.p.tenantId, (c) =>
-    c.query("UPDATE biz.approvals SET args_hash=$2 WHERE id=$1", [
+    c.query("UPDATE mortise.approvals SET args_hash=$2 WHERE id=$1", [
       first.approvalId,
       argsHash({ amount: 200 }),
     ]),
@@ -271,11 +271,11 @@ test("01 验收 23: 闸门之后参数原文被改时消费失败，回闸门开
     if (
       !changed &&
       typeof sql === "string" &&
-      sql.startsWith("SELECT * FROM biz.approvals") &&
+      sql.startsWith("SELECT * FROM mortise.approvals") &&
       result.rows[0]?.status === "approved"
     ) {
       changed = true;
-      await query("UPDATE biz.approvals SET args=$2::jsonb WHERE id=$1", [
+      await query("UPDATE mortise.approvals SET args=$2::jsonb WHERE id=$1", [
         first.approvalId,
         JSON.stringify({ amount: 200 }),
       ]);
@@ -332,7 +332,7 @@ test("01 验收 1: 连续两次消费竞争失败后停止回闸门并返回固�
     sql: string,
     values?: unknown[],
   ) => {
-    if (typeof sql === "string" && sql.startsWith("UPDATE biz.approvals SET consumed_at")) {
+    if (typeof sql === "string" && sql.startsWith("UPDATE mortise.approvals SET consumed_at")) {
       attempts++;
       return query(sql + " AND false", values);
     }
@@ -366,19 +366,19 @@ test("01 验收 1: 占键竞争与消费竞争各回一次，两类重试互不�
     if (typeof sql === "string" && sql.startsWith("SELECT request_hash")) lookups++;
     if (
       typeof sql === "string" &&
-      sql.startsWith("INSERT INTO biz.idempotency_records") &&
+      sql.startsWith("INSERT INTO mortise.idempotency_records") &&
       ++claims === 1
     ) {
       // Arrange a genuine unique-key loser. The transaction rollback removes
       // this stand-in winner so the following lookup can proceed to the gate.
       await query(
-        "INSERT INTO biz.idempotency_records (tenant_id,caller_id,key,tool,request_hash,created_at) VALUES ($1,$2,$3,$4,$5,$6)",
+        "INSERT INTO mortise.idempotency_records (tenant_id,caller_id,key,tool,request_hash,created_at) VALUES ($1,$2,$3,$4,$5,$6)",
         values?.slice(0, 6),
       );
     }
     if (
       typeof sql === "string" &&
-      sql.startsWith("UPDATE biz.approvals SET consumed_at") &&
+      sql.startsWith("UPDATE mortise.approvals SET consumed_at") &&
       ++consumptions === 1
     )
       return query(sql + " AND false", values);
@@ -454,7 +454,7 @@ test("01 验收 7: 执行事务开始前批准单已过期时重新待批而不�
       const result = await query(sql, values);
       if (
         typeof sql === "string" &&
-        sql.startsWith("SELECT * FROM biz.approvals") &&
+        sql.startsWith("SELECT * FROM mortise.approvals") &&
         result.rows[0]?.status === "approved"
       )
         approvedRead = true;
@@ -695,7 +695,10 @@ test("01 验收 26: 自定义lockTimeoutMs用于读工具、预检、闸门和�
     sql: string,
     values?: unknown[],
   ) => {
-    if (typeof sql === "string" && sql.startsWith("UPDATE biz.approvals SET status = 'expired'")) {
+    if (
+      typeof sql === "string" &&
+      sql.startsWith("UPDATE mortise.approvals SET status = 'expired'")
+    ) {
       const {
         rows: [setting],
       } = await query("SELECT current_setting('lock_timeout') AS timeout");
@@ -849,7 +852,7 @@ test("01 验收 23: execute 改参数时业务写入和发件箱随审批消费�
     await withTenantTx(
       db.pool,
       s.p.tenantId,
-      async (c) => (await c.query("SELECT * FROM biz.outbox")).rows,
+      async (c) => (await c.query("SELECT * FROM mortise.outbox")).rows,
     ),
   ).toEqual([]);
   expect(s.connector.deliver).not.toHaveBeenCalled();

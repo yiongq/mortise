@@ -59,14 +59,14 @@ export async function exportAuditInBatches(
     // READ COMMITTED 下先固定链头上界。记录只增不改，上界内的前缀不会再变化。
     const {
       rows: [head],
-    } = await client.query("SELECT seq FROM biz.audit_heads WHERE tenant_id = $1", [tenantId]);
+    } = await client.query("SELECT seq FROM mortise.audit_heads WHERE tenant_id = $1", [tenantId]);
     const upper = auditSequence(head?.seq ?? 0);
     const { rows: keys } = await client.query(
-      "SELECT DISTINCT key_id FROM biz.audit_records WHERE tenant_id = $1 AND seq <= $2",
+      "SELECT DISTINCT key_id FROM mortise.audit_records WHERE tenant_id = $1 AND seq <= $2",
       [tenantId, upper],
     );
     await line({
-      format: "biz-audit/1",
+      format: "mortise-audit/1",
       tenantId,
       keyIds: keys.map((r) => r.key_id as string).sort(),
     });
@@ -75,7 +75,7 @@ export async function exportAuditInBatches(
     let after = 0;
     while (after < upper) {
       const { rows } = await client.query(
-        "SELECT seq::text, prev_hash, hash, key_id, sig, event FROM biz.audit_records WHERE tenant_id = $1 AND seq > $2 AND seq <= $3 ORDER BY seq::bigint LIMIT $4",
+        "SELECT seq::text, prev_hash, hash, key_id, sig, event FROM mortise.audit_records WHERE tenant_id = $1 AND seq > $2 AND seq <= $3 ORDER BY seq::bigint LIMIT $4",
         [tenantId, after, upper, batchSize],
       );
       if (!rows.length) break;
@@ -89,7 +89,7 @@ export async function exportAuditInBatches(
     let authority = "";
     for (;;) {
       const { rows } = await client.query(
-        "SELECT seq::text, head_hash, authority, gen_time, encode(response, 'base64') AS response FROM biz.audit_anchors WHERE tenant_id = $1 AND seq <= $2 AND (seq, authority) > ($3::bigint, $4::text) ORDER BY seq::bigint, authority LIMIT $5",
+        "SELECT seq::text, head_hash, authority, gen_time, encode(response, 'base64') AS response FROM mortise.audit_anchors WHERE tenant_id = $1 AND seq <= $2 AND (seq, authority) > ($3::bigint, $4::text) ORDER BY seq::bigint, authority LIMIT $5",
         [tenantId, upper, anchorSeq, authority, batchSize],
       );
       if (!rows.length) break;
@@ -149,7 +149,7 @@ const base64 = z
   .min(1);
 const headerSchema = z
   .object({
-    format: z.literal("biz-audit/1"),
+    format: z.literal("mortise-audit/1"),
     tenantId: z.string().min(1),
     keyIds: z.array(z.string().min(1)),
   })
@@ -255,7 +255,7 @@ export async function verifyAuditExport(text: string, o: VerifyOptions): Promise
   for (const a of anchors) {
     if (records[a.seq - 1]?.hash !== a.head_hash) return fail(a.seq, "anchor head != record hash");
     if (!o.tsaCaFiles.length) return fail(a.seq, "no TSA root certificates (supply --tsa-ca)");
-    const dir = await mkdtemp(join(tmpdir(), "biz-audit-verify-"));
+    const dir = await mkdtemp(join(tmpdir(), "mortise-audit-verify-"));
     try {
       await assertOpenSsl3(o.opensslBin);
       await writeFile(join(dir, "receipt.der"), Buffer.from(a.response, "base64"));

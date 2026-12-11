@@ -142,7 +142,7 @@ beforeAll(async () => {
     readFileSync(new URL("../../packages/server/demo/install.sql", import.meta.url), "utf8"),
   );
   const governance = createGovernance({
-    pool: installed.pools.biz_app,
+    pool: installed.pools.mortise_app,
     systems,
     signer,
     approvalBaseUrl: "http://127.0.0.1:8000/approve",
@@ -295,22 +295,24 @@ test("02 验收 10: 响应、白名单日志、ToolCall 和核心审计共享 tr
     }),
   ).toBe(true);
   const audit = await admin.query(
-    "SELECT event->>'trace_id' AS trace_id FROM biz.audit_records WHERE tenant_id=$1 AND event->>'kind'='tool_call' ORDER BY seq DESC LIMIT 1",
+    "SELECT event->>'trace_id' AS trace_id FROM mortise.audit_records WHERE tenant_id=$1 AND event->>'kind'='tool_call' ORDER BY seq DESC LIMIT 1",
     ["tenant-a"],
   );
   expect(audit.rows[0].trace_id).toBe(traceId);
 });
 
 test("02 验收 12: 真库登录角色及超权角色被启动门禁拒绝", async () => {
-  await expect(assertDatabaseRole(installed.pools.biz_app, "biz_app")).resolves.toBeUndefined();
   await expect(
-    assertDatabaseRole(installed.pools.biz_worker, "biz_worker"),
+    assertDatabaseRole(installed.pools.mortise_app, "mortise_app"),
   ).resolves.toBeUndefined();
-  await expect(assertDatabaseRole(installed.pools.biz_worker, "biz_app")).rejects.toThrow();
-  await expect(assertDatabaseRole(installed.pools.biz_owner, "biz_app")).rejects.toThrow();
-  await expect(assertDatabaseRole(admin, "biz_app")).rejects.toThrow();
+  await expect(
+    assertDatabaseRole(installed.pools.mortise_worker, "mortise_worker"),
+  ).resolves.toBeUndefined();
+  await expect(assertDatabaseRole(installed.pools.mortise_worker, "mortise_app")).rejects.toThrow();
+  await expect(assertDatabaseRole(installed.pools.mortise_owner, "mortise_app")).rejects.toThrow();
+  await expect(assertDatabaseRole(admin, "mortise_app")).rejects.toThrow();
   const worker = await startWorker({
-    pool: installed.pools.biz_worker,
+    pool: installed.pools.mortise_worker,
     systems: [],
     signer,
     authorities: [],
@@ -322,24 +324,26 @@ test("02 验收 12: 真库登录角色及超权角色被启动门禁拒绝", asy
   writeFileSync(configFile, JSON.stringify(fixture.raw));
   const env = {
     SERVER_CONFIG_FILE: configFile,
-    DATABASE_URL: installed.configs.biz_app.connectionString,
+    DATABASE_URL: installed.configs.mortise_app.connectionString,
     AUDIT_SIGNING_KEY_FILE: keyFile,
     AUDIT_SIGNING_KEY_ID: signer.keyId,
     SERVER_DEMO_ENABLED: "true",
     SERVER_PORT: "0",
   };
-  await expect(startServe(env, () => new Pool(installed.configs.biz_worker))).rejects.toThrow();
+  await expect(startServe(env, () => new Pool(installed.configs.mortise_worker))).rejects.toThrow();
   try {
-    await admin.query("ALTER ROLE biz_app SUPERUSER");
-    await expect(assertDatabaseRole(installed.pools.biz_app, "biz_app")).rejects.toThrow();
-    await expect(startServe(env, () => new Pool(installed.configs.biz_app))).rejects.toThrow();
+    await admin.query("ALTER ROLE mortise_app SUPERUSER");
+    await expect(assertDatabaseRole(installed.pools.mortise_app, "mortise_app")).rejects.toThrow();
+    await expect(startServe(env, () => new Pool(installed.configs.mortise_app))).rejects.toThrow();
   } finally {
-    await admin.query("ALTER ROLE biz_app NOSUPERUSER");
+    await admin.query("ALTER ROLE mortise_app NOSUPERUSER");
   }
   try {
-    await admin.query("ALTER ROLE biz_worker BYPASSRLS");
-    await expect(assertDatabaseRole(installed.pools.biz_worker, "biz_worker")).rejects.toThrow();
-    const overpowered = new Pool(installed.configs.biz_worker);
+    await admin.query("ALTER ROLE mortise_worker BYPASSRLS");
+    await expect(
+      assertDatabaseRole(installed.pools.mortise_worker, "mortise_worker"),
+    ).rejects.toThrow();
+    const overpowered = new Pool(installed.configs.mortise_worker);
     try {
       await expect(
         startWorker({ pool: overpowered, systems: [], signer, authorities: [] }),
@@ -348,6 +352,6 @@ test("02 验收 12: 真库登录角色及超权角色被启动门禁拒绝", asy
       await overpowered.end();
     }
   } finally {
-    await admin.query("ALTER ROLE biz_worker NOBYPASSRLS");
+    await admin.query("ALTER ROLE mortise_worker NOBYPASSRLS");
   }
 });

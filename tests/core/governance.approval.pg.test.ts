@@ -10,7 +10,7 @@ let pool: Pool;
 let admin: Pool;
 beforeAll(async () => {
   installed = await installForTest();
-  pool = new Pool({ ...installed.configs.biz_app, max: 12 });
+  pool = new Pool({ ...installed.configs.mortise_app, max: 12 });
   admin = createAdminPool();
   await admin.query(businessDdl);
 });
@@ -47,7 +47,7 @@ function pending(result: ToolResult) {
   return result;
 }
 const rows = async (tenant: string, table: "approvals" | "idempotency_records" | "audit_records") =>
-  (await admin.query(`SELECT * FROM biz.${table} WHERE tenant_id=$1`, [tenant])).rows;
+  (await admin.query(`SELECT * FROM mortise.${table} WHERE tenant_id=$1`, [tenant])).rows;
 const business = async (tenant: string) =>
   (await admin.query("SELECT * FROM public.gov_test_business WHERE tenant_id=$1", [tenant])).rows;
 const noKey = (args: Record<string, unknown> = {}): ToolCall => ({
@@ -86,7 +86,7 @@ async function synchronizeApprovedGateReads() {
       if (
         !held &&
         typeof sql === "string" &&
-        sql.startsWith("SELECT * FROM biz.approvals") &&
+        sql.startsWith("SELECT * FROM mortise.approvals") &&
         result.rows[0]?.status === "approved"
       ) {
         held = true;
@@ -153,7 +153,7 @@ test("01 验收 1: 不同幂等键争同一张批准单，输家重新待批", a
       }),
     ]);
     try {
-      await lockWait("UPDATE biz.approvals SET consumed_at");
+      await lockWait("UPDATE mortise.approvals SET consumed_at");
     } finally {
       release.resolve();
     }
