@@ -25,7 +25,7 @@ The name comes from the mortise-and-tenon joint (榫卯). Skill packs for each i
 | | Guarantee | How |
 |---|---|---|
 | 🔐 | **The caller's own permissions** | Each request carries the identity of the person behind it. Roles, a tool allowlist, row filters and field masking decide what that person may see and do. |
-| ✋ | **Writes wait for approval** | A write that needs sign-off returns an approval link instead of running. It runs only after someone approves it in the approval page. |
+| ✋ | **Writes wait for approval** | A write that needs sign-off returns an approval link instead of running. It runs only after someone with approval rights approves it, in the approval web page or in Feishu (Lark) Approval. |
 | ♻️ | **The same request runs once** | Requests carry an idempotency key. A replay returns the stored result; a different request reusing the key is rejected as a conflict. |
 | 🧾 | **Everything is on the record** | Each tenant has a hash-chained audit log signed with Ed25519, periodically anchored to an RFC 3161 timestamp authority, and verifiable offline. |
 
@@ -58,7 +58,7 @@ sequenceDiagram
     else new request
         Core->>Core: role → allowlist → ownership check
         Core-->>Skill: approval required + link
-        Approver->>Server: approve in the web page
+        Approver->>Server: approve in the web page or in Feishu
         Skill->>Server: same call, same key
         rect rgba(124, 58, 237, 0.08)
             Note over Core,DB: one transaction
@@ -79,7 +79,8 @@ Reads take a shorter path: identity, role and allowlist, then the connector runs
 |---|---|
 | `packages/core` | Permissions and row filters, approvals, idempotency, the signed audit chain, outbox and delivery, timestamp anchoring, database migrations |
 | `packages/server` | HTTP and MCP endpoints, identity and tokens, OAuth sign-in (Casdoor), the approval web page, the background worker, command-line tools |
-| `packages/connectors` | RFC 3161 timestamp client and a synthetic demo connector |
+| `packages/connectors` | Feishu Bitable connector, Feishu Approval client, RFC 3161 timestamp client and a synthetic demo connector |
+| `skill-packs/manufacturing` | Manufacturing skill pack: the morning brief and breakdown diagnosis |
 | `tests` | Unit tests, real-database tests, browser tests and repository-level guards for the three packages |
 
 ### Interfaces
@@ -91,6 +92,8 @@ Reads take a shorter path: identity, role and allowlist, then the connector runs
 | OpenAPI documents | `/api/openapi-3.1.json`, `/api/openapi-3.0.json` |
 | Approval status (read-only) | `GET /api/v1/approvals/{id}` |
 | Approval web page (approve or deny only after a company login) | `/approvals`, `/login` |
+| Feishu Approval callback (only when Feishu Approval is configured) | `POST /feishu/approval/callback` |
+| OAuth metadata for MCP clients (only when OAuth is configured) | `/.well-known/oauth-protected-resource` |
 | Health checks | `/health/live`, `/health/ready` |
 
 MCP and OpenAPI are both first-class, so AI clients and orchestration platforms can connect without Mortise being tied to any one of them.
@@ -112,7 +115,7 @@ An exported audit file can be checked without access to the running system: Node
 
 ## Not there yet
 
-- More industry skills. The manufacturing pack, adapted from Anthropic's open-source skill packs, has one read-only skill so far: the morning brief.
+- More industry skills. The manufacturing pack, adapted from Anthropic's open-source Claude for Manufacturing for Chinese factories, has two skills so far: the morning brief (read-only) and breakdown diagnosis, which drafts a maintenance work order and writes it to Feishu only after approval.
 - Connectors beyond Feishu (Lark). The Feishu Bitable connector can query and add records; there is no update or delete, and no other business system is connected yet.
 - Installation and deployment docs.
 
