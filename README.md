@@ -81,7 +81,7 @@ Reads take a shorter path: identity, role and allowlist, then the connector runs
 | `packages/server` | HTTP and MCP endpoints, identity and tokens, OAuth sign-in (Casdoor), the approval web page, the background worker, command-line tools |
 | `packages/connectors` | Feishu Bitable connector, Feishu Approval client, RFC 3161 timestamp client and a synthetic demo connector |
 | `skill-packs/manufacturing` | Manufacturing skill pack: the morning brief and breakdown diagnosis |
-| `tests` | Unit tests, real-database tests, browser tests and repository-level guards for the three packages |
+| `tests` | Unit tests, real-database tests, browser tests and repository-level guards for the three packages and the skill pack |
 
 ### Interfaces
 

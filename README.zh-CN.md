@@ -81,7 +81,7 @@ sequenceDiagram
 | `packages/server` | HTTP 与 MCP 入口、身份与令牌、OAuth 登录（Casdoor）、审批网页、后台进程、命令行工具 |
 | `packages/connectors` | 飞书多维表格连接器、飞书审批客户端、RFC 3161 时间戳客户端、合成的演示连接器 |
 | `skill-packs/manufacturing` | 制造业技能包：晨报、故障诊断 |
-| `tests` | 上面三个包的单元测试、真库测试、浏览器测试和仓库级守卫 |
+| `tests` | 上面三个包和技能包的单元测试、真库测试、浏览器测试和仓库级守卫 |
 
 ### 对外的入口
 
