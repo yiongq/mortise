@@ -1,8 +1,8 @@
 # restore-hooks-ci · plan
 
 ## 当前 / 需要你
-当前：八步全部完成，owner 2026-12-04 验收，spec 已是 implemented，正文冻结。
-需要你：合 PR yiongq/mortise#2（改了门禁文件，不开自动合并）；临时分支 `tmp-ci-red-check` 删不删由你定。
+当前：八步全部完成，owner 2026-12-04 验收，spec 已是 implemented，正文冻结。`ci.yml`、`lefthook.yml` 已在 `main` 上；原来待合的 PR 是仓库重建前的编号，已打不开。
+需要你：本地临时分支 `tmp-ci-red-check` 删不删由你定。
 
 ## 步骤
 - [x] 1. 查 GitHub 官方计费文档里私有仓库免费套餐的 CI 额度，记进 log.md；`pnpm add -D lefthook`
