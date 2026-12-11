@@ -1,0 +1,34 @@
+# write-row-check · plan
+
+## 当前 / 需要你
+当前：spec 是 draft，有 1 张卡等 owner 定；卡定了再做挑刺评审和可测性试译，然后请 owner 批。
+需要你：回 D1 选哪个（推荐 A：沿用前像）。
+
+## 步骤
+- [x] 1. 核实前提，跑探针 P1 到 P4（evidence.md）
+- [ ] 2. owner 定 D1；挑刺评审和可测性试译，处置记进 log.md；请 owner 批 ready
+- [ ] 3. 核心：写验收 1 到 5 的测试（`tests/core/`，用例名带「write-row-check 验收 N」，验收 1 带「复现」），确认 1、2 是红的；改 `packages/core/src/guard.ts` → `filterResult` 和 `packages/core/src/governance.ts` → `executeWriteTransaction`，全绿
+- [ ] 4. 飞书：在 `tests/connectors/feishu.core.test.ts` 写验收 6 到 8 和规矩 3 的测试，确认 6 是红的；`packages/connectors/src/feishu.ts` → `createFeishuConnector` 实现 `preimage`，全绿；同一个 PR 改 `docs/architecture/overview.md` 里写连接器约定的地方（如有）
+- [ ] 5. 跑 `pnpm check`、`pnpm test:pg` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审，带证据的问题按细则分类处置
+- [ ] 6. 准备走查：带 owner 看两个场景（越权的飞书新建第一次就被拒、审批人那边没有单；本人范围的新建照常审批写入），都有自动测试守着，agent 先自己走通一遍
+- [ ] 7. owner 验收 → 改 Status
+
+## 交接
+2026-12-11：已完成：探针 P1 到 P4，spec、决策卡、evidence 的草稿，00 和 feishu-connector 页头加了 `Changed by`。半成品：无代码改动。下一步：等 owner 定 D1，再派挑刺评审和可测性试译。收尾的 PR 里要把总参考「以后再说」里「连接器没给前像时…」那一行换成指向这份的链接，并改准措辞（单个对象比不上会整笔回滚，不是「直接执行」）；实现过程中不动它。
+
+## Open
+（无）
+
+## 验收矩阵
+每行一条验收，说明这条验收最低要在哪一层测、由哪个门禁拦、被哪个突变盯着。门禁是必须通过的检查，用 `.sdd/config.json` 的 gates 里的通用名写，比如 test、test:e2e。突变是故意改坏一处生产代码、看测试会不会变红；这一列写 log.md 里评审登记的突变编号，评审还没出时先空着，写 `—`。层从下到上是：单元、集成、e2e、live。
+
+| 验收号 | 层 | 测试用例名 | 门禁命令 | 突变 |
+|---|---|---|---|---|
+| 1 | 集成 | write-row-check 验收 1: 复现 没前像的写返回列表时必须整笔拒绝 | test | — |
+| 2 | 集成 | write-row-check 验收 2: 没前像的写返回全匹配列表或空列表也拒绝 | test | — |
+| 3 | 集成 | write-row-check 验收 3: 没前像的写返回不匹配的对象或 null 整笔回滚 | test | — |
+| 4 | 集成 | write-row-check 验收 4: 没前像的写返回匹配的对象照常提交 | test | — |
+| 5 | 集成 | write-row-check 验收 5: 无行规则或前像已核过时列表结果照常 | test | — |
+| 6 | 集成 | write-row-check 验收 6: 飞书越权新建第一次就拒且不建审批单 | test | — |
+| 7 | 集成 | write-row-check 验收 7: 飞书本人范围新建照常审批写入 | test | — |
+| 8 | 集成 | write-row-check 验收 8: 飞书输入不合法时报输入错不报越权 | test | — |
