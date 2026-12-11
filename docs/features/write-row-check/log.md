@@ -220,3 +220,14 @@ if (!table) return undefined;
 - [major] 上一轮第 1 条：规矩 1 和「对 00 的增补」第 4 条写明 `preimage` 返回 `undefined` 不算做过事前检查，写结果照样要过行规则检查，这一支没有测试守着（存活突变 M8） · 证据：复审重跑 M8（`packages/core/src/governance.ts` → `executeWriteTransaction`，`ownershipPreVerified = checked.ownershipPreVerified;` 改成 `ownershipPreVerified = true;`）：665f4869 上全绿，2942ba4e 上打突变后新用例红，`× write-row-check 验收 1: 前像返回 undefined 也算没核过，列表和比不上的对象都整笔拒绝`，`Tests 1 failed | 11 passed (12)`；去掉突变后 12 条全绿 · 已修 aa4baa28（只补了测试，没有新增状态、机制、接口或配置项，不需要问 owner；没有生产代码改动，所以没有新风险清单可核）
 - [建议] 上一轮第二条建议（调用者能故意绕过飞书新建在审批前的行检查） · 无新证据 · 不修：只算建议；作者已记进总参考「以后再说」，复审核对过那一行在
 - [建议] 上一轮第三条建议（验收 4、7 用 `toMatchObject`） · 无证据 · 不修：只算建议；作者在 aa4baa28 里顺手收紧成 `toEqual` 比 `data`，复审核对属实，这条不再算数
+
+## 验收 · 2026-12-11
+走查：主会话当着 owner 跑，owner 本机，提交 9df4049d（PR yiongq/mortise#36 的 head）；没有界面，用命令走：
+`pnpm exec vitest run --project unit tests/connectors/feishu.core.test.ts -t 'write-row-check 验收 (6|7)' --reporter=verbose`
+结果：3 passed、6 skipped（`-t` 的正则同时选中了验收 6、7、8 三条，其余用例跳过）。主会话逐条向 owner 讲了断言：
+- 场景 1（验收 6）：只能碰 BG-01 的 `requester` 新建 DA-02 的工单，第一次调用就是 `row_denied`；`reviewer` 的待审批条数不变；`approvalSync.onPending` 没被调用；假飞书零请求。
+- 场景 2（验收 7）：同一个角色新建 BG-01 的工单，先 `pending`；批准后再调写入成功；假飞书正好收到一次新建请求，字段是 设备编号 BG-01、工单内容 更换劈刀。
+owner 原话：主会话问「write-row-check 这两个场景对吗？」，owner 答「write-row-check 改 implemented」（主会话对话）。
+不对之处：无；没有重放。
+真飞书：没走（要调真接口，owner 没要求）。
+录制：命令和原始输出留在主会话的对话里，没有另存到 `.sdd/local/walkthrough/write-row-check/`。
