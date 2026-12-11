@@ -22,10 +22,10 @@
 核查：核实（源码），起草会话 2026-12-12。
 什么时候重核：升级 Casdoor 时。
 
-### E4 · Casdoor 支持客户端元数据网址，但建在内置组织里
-结论：Casdoor 认 https 开头、带路径的 client_id 当元数据网址，去取说明文件（16 KiB、5 秒超时），显示名写成「名字（域名）」；但这要求内置组织 `built-in` 开着动态注册，建出的应用也挂在内置组织下（`cimdOrganization = "built-in"`）。内置组织的用户是 Casdoor 的全局管理员。
-一手来源：`object/oauth_cimd.go` → `IsClientIdMetadataUrl`、`IsClientIdMetadataDocumentSupported`、`GetApplicationByClientIdMetadata`；内置组织的含义见 `object/user.go` 里给内置组织加用户时的报错文案。
-核查：核实（源码），起草会话 2026-12-12；开了它对内置管理员登录有什么影响没实测。
+### E4 · Casdoor 支持客户端元数据网址，开关就是组织的动态注册
+结论：Casdoor 认 https 开头、带路径的 client_id 当元数据网址，去取说明文件（16 KiB、5 秒超时），显示名写成「名字（域名）」，跳回地址和授权方式取说明文件里写的。认不认看的是这次授权请求所在组织的 `dcrPolicy`（没给组织时才看内置组织 `built-in`）；也就是说，要用它就得把那个组织的动态注册打开，E2 那些问题跟着来。建出的应用存在内置组织下、标成共享，用到某个组织时再套上那个组织默认应用的登录方式和样式。
+一手来源：`object/oauth_cimd.go` → `IsClientIdMetadataUrl`、`IsClientIdMetadataDocumentSupported`、`GetApplicationByClientIdMetadata`、`getCimdApplicationOfOrganization`；调用处 `object/token_oauth_util.go`。
+核查：核实（源码），起草会话 2026-12-12 读完这几个函数；说明文件里的授权方式有没有被筛掉（比如设备码）没读到筛选的代码，未核实。
 什么时候重核：升级 Casdoor 时。
 
 ### E5 · Mortise 现在只认事先登记的客户端，取数脚本只认平台凭证加调用者令牌
@@ -34,11 +34,17 @@
 核查：核实，起草会话 2026-12-12 读代码。
 什么时候重核：这份 spec 开工前。
 
+### E6 · 开源库 `oidc-provider` 的现状
+结论：MIT 许可证，当前 9.16.1，依赖 Koa 3；作者一人维护，通过了 OpenID 认证。实现了动态注册（RFC 7591）、PKCE（RFC 7636）、资源指示（RFC 8707）和 JWT 格式的访问令牌；客户端元数据网址（CIMD 草案 03）是实验功能，小版本就可能有不兼容的改动。官方说能挂进 connect、express、fastify、hapi、koa，没提 Hono。
+一手来源：https://github.com/panva/node-oidc-provider 的 `LICENSE.md`、`README.md`、`package.json`（main 分支）。
+核查：核实，起草会话 2026-12-12 读这三个文件原文；确认页能不能完全自己渲染、续期令牌轮换的细节、挂进 Hono 都没核，见 P1。
+什么时候重核：D2 定了、开工前。
+
 ## 探针
 
 ### P1 · 授权服务用现成库能不能接进 Mortise
-做什么：读 `oidc-provider`（panva/node-oidc-provider）的文档和源码，确认四件事：许可证；能不能只当 OAuth 授权服务器用、发给资源地址的 JWT 访问令牌；动态注册、PKCE、续期令牌轮换、客户端元数据网址各支持到什么程度；确认页能不能完全由我们自己渲染。再写一个小程序把它挂进 Hono 的同一个 Node 服务，过 Mortise 的主机白名单。只读和本机实验，不动 owner 账号，起草会话因用量没跑。
-结果是 X 就改什么：四件都行 → D2 照推荐；不支持客户端元数据网址 → D3 改成在它外面自己取说明文件，或 D2 改推荐手写；挂不进 Hono → D2 改推荐手写最小子集。
+做什么：读 `oidc-provider` 的文档（`docs/README.md` 的挂载、交互、续期令牌几节），确认确认页能不能完全由我们自己渲染、续期令牌能不能每次换新并在复用时撤掉整条授权；再写一个小程序把它挂进 Hono 所在的同一个 Node 服务，过 Mortise 的主机白名单。只读和本机实验，不动 owner 账号，起草会话因用量没跑。
+结果是 X 就改什么：都行 → D2 照推荐，客户端元数据网址用它的实验功能并钉死小版本；挂不进或确认页不能自己做 → D2 改推荐手写最小子集。
 实际结果：（没跑。）
 
 ### P2 · 各家客户端实际怎么注册、跳回到哪
@@ -48,7 +54,7 @@
 
 ### P3 · 从 Mortise 的授权入口跳 Casdoor 登录再回来
 做什么：feishu-login 配好后，在本机用审批页已有的公司账号登录（`packages/server/src/web-oidc.ts`）当上游登录：未登录访问 `/oauth/authorize` → Casdoor 飞书登录 → 回到确认页；同时看 Casdoor 给审批页客户端发的续期令牌多久有效。
-结果是 X 就改什么：回得来、续期令牌够长 → spec 不改；Casdoor 续期令牌太短 → 「接口」第 4 节续期时找 Casdoor 换角色的做法改成「续期不找 Casdoor，角色在授权时定、改角色要重新授权」，出新卡。
+结果是 X 就改什么：回得来、续期令牌够长 → spec 不改；Casdoor 续期令牌太短 → 决策卡 D6 的 A 做不成，改推荐 B 或 C，请 owner 重新定。
 实际结果：（没跑，依赖 feishu-login 的 P1。）
 
 ### P4 · 开着沙箱的 Claude Code 里，取数脚本能不能用个人取数令牌
