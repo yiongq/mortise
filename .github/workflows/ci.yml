@@ -1,5 +1,6 @@
-# 四个 job：checks（格式、lint、类型检查、单元测试）、pg（真库测试）、spec-check（sdd 的检查）、
-# ci-ok（汇总）。结构被 tests/repo/pg-gate.test.ts 钉住，改这里要同时改那条测试。
+# 五个 job：checks（格式、lint、类型检查、单元测试）、pg（真库测试）、image（构建镜像）、
+# spec-check（sdd 的检查）、ci-ok（汇总）。结构被 tests/repo/pg-gate.test.ts 和
+# tests/repo/ci-workflow.test.ts 钉住，改这里要同时改那两处测试。
 # 不在这个工作流上按路径跳过：整个工作流被跳过时，汇总检查不会出结果。
 name: ci
 
@@ -71,6 +72,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # 镜像门禁：用干净的检出真构建一次，只看构建得出来，不推送到任何镜像仓库。
+  image:
+    name: image
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --file Dockerfile .
+
   # sdd 的检查：不带模式的那一步，pull_request 和 push 事件都跑；--red-on-base 和 --mutants
   # 只在 pull_request 事件里跑，这个 PR 所属的 spec 不是 heavy 时直接通过。
   # 要拉全部历史，否则算不出这个分支和目标分支的分叉点；装依赖是因为这两步要跑测试。
@@ -104,7 +113,7 @@ jobs:
   # 仓库能设必需检查之后，只把这一个设成必需；名字不要改。
   ci-ok:
     name: ci-ok
-    needs: [checks, pg, spec-check]
+    needs: [checks, pg, image, spec-check]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
