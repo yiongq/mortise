@@ -13,7 +13,7 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 
 还没有的：这两个以外的行业技能、飞书以外的国内系统的连接器、Mortise 本身的安装文档。
 
-运行在哪：还没有线上部署；要人动手配的步骤见 `docs/ops/runbook.md`。
+运行在哪：设计成在 owner 的 Mac 上用 `compose.deploy.yaml` 常驻，外网只经 Cloudflare 隧道进来，数据库不出本机；文件和脚本已有，还没真部署。步骤见 `docs/ops/runbook.md`「首次装机」。
 
 ## 模块和边界
 | 模块 | 管什么 | 不管什么 | 代码在哪 |
@@ -101,6 +101,7 @@ PostgreSQL：每租户一条审计链 ──► 锚定 ──► connectors ─�
 | vitest | 5.1.0 | 单元测试和真库测试 | 沿用原仓库 |
 | Playwright | 1.65.0 | 浏览器测试 | 沿用原仓库 |
 | lefthook | 2.2.4 | 提交钩子：格式、lint、类型检查、spec-check 的暂存检查、提交信息格式 | restore-hooks-ci |
+| SDD | 2.10.0 | 本机默认拦截整批重放。CI 保留旧代码全量基线，定向验证证据不足时回退全量。超时或门禁异常不计作检出 | ci-replay 的本机保护和测试报告校验需要此版本 |
 | GitHub Actions | `.github/workflows/ci.yml` | CI：`checks`、`pg`、`image`（构建镜像）、`spec-check`、`red-on-base`、`mutants`（分三组），汇总成 `ci-ok` | restore-hooks-ci、deploy-tunnel、ci-replay |
 | oxlint / oxfmt | 1.93.0 / 0.78.0 | 代码检查和格式 | 沿用原仓库 |
 | dependency-cruiser | 18.7.2 | 依赖方向检查 | 沿用原仓库 |

@@ -73,9 +73,12 @@ afterEach(async () => {
   closers = [];
 });
 
+// 只复用迁移后的空库快照，每个场景独立加载和关闭，不共享连接或业务数据。
+let emptyDatabase: Blob | undefined;
 async function setup(o: { pageOnly?: boolean } = {}) {
-  const db = await createTestDatabase();
+  const db = await createTestDatabase(emptyDatabase);
   closers.push(() => db.close());
+  emptyDatabase ??= await db.snapshot();
   const execute = vi.fn<Connector["execute"]>(async () => ({ data: { done: true } }));
   const connector: Connector = {
     system: "S",
