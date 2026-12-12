@@ -1,0 +1,14 @@
+# 隧道转发规则的模板，setup.mjs 换掉尖括号里的占位，写到本机配置目录的 cloudflared/config.yml。
+# 只有这两个主机名，别的一律 404。改这里之前先看 docs/features/deploy-tunnel/spec.md「隧道配置」。
+tunnel: <隧道编号>
+credentials-file: /etc/cloudflared/<隧道编号>.json
+protocol: http2
+ingress:
+  - hostname: <服务域名>
+    service: http://serve:8000
+  # path 还是占位时 setup 不写这一条，外网打不开登录页。等 feishu-login 的登录配置落地、探针 P3 记下
+  # 登录要用的路径，再换成一行单引号括起来的正则，整个包在 ^(?:…)$ 里。
+  - hostname: <登录域名>
+    path: <登录要用的路径的正则，等探针 P3>
+    service: http://casdoor:8000
+  - service: http_status:404
