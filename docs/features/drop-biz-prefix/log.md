@@ -846,3 +846,8 @@ CREATE POLICY demo_tenant ON demo.records
 - owner 的原话：主会话贴了三项的关键输出，问「这三项都对、批 implemented 吗？」，owner 答「补验 1、2、3 都对，批」（2026-12-13 主会话对话，经主会话转达）。「批」没点名这份 spec，Status 先不改，主会话在请 owner 补一句点名的。
 - 到这里，验收 1 到 10 都走过了。
 - 录制：`.sdd/local/walkthrough/drop-biz-prefix/recheck/` 下的 `recheck-9.log`、`recheck-9b.log`、`recheck-5.log`、`recheck-4.log`、`recheck-4-5-all.log`，只在本机，不进仓库。
+
+## 验收 · 2026-12-13 · 改 Status
+- owner 补了点名的原话「drop-biz-prefix 改 implemented，推到 #41」（2026-12-13 主会话对话，经主会话转达）。Status 改成 implemented，页头加了 Approved。
+- 收尾分支先合进了最新的 `main`（77581e5c，sdd 升到 2.9.0），没有冲突。这个 PR 只改文档，按 owner 的要求本机不重跑测试套件和历史突变，看推上去后当前提交的 CI。
+- 跟进事项：spec「开放问题」和 plan「Open」都是（无）；评审留下的三条建议已在总参考「以后再说」。
