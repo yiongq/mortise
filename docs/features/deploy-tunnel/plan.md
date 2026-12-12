@@ -2,7 +2,7 @@
 
 ## 当前 / 需要你
 当前：在步骤 2，第一个 PR「镜像和 CI」（分支 `claude/impl-deploy-image`）。drop-biz-prefix 的实现已合进 `main`（PR #40），owner 2026-12-12 说「部署开始实现」。
-需要你：合这个 PR（改了 `.github/workflows/ci.yml`，是门禁文件）；告诉主会话 P1、P4、P5 能不能跑（要动你的 Cloudflare 和飞书账号、真调时间戳服务）。
+需要你：定 decisions.md 的 D7（加 `image` job 和 restore-hooks-ci 怎么连，推荐增补）；合这个 PR（改了 `.github/workflows/ci.yml`，是门禁文件）；告诉主会话 P1、P4、P5 能不能跑（要动你的 Cloudflare 和飞书账号、真调时间戳服务）。
 
 ## 步骤
 - [x] 1. 卡定完后：挑刺评审、可测性试译，修进 spec
@@ -17,9 +17,11 @@
 - [ ] 9. owner 验收 → 改 Status
 
 ## 交接
-2026-12-12：owner 批了 ready（「deploy-tunnel 改 ready」），spec PR #37 推上去等合；drop-biz-prefix 的 spec 已合进 main（PR #39）。没有代码改动。下一步：spec PR #37 和 drop-biz-prefix 的实现都合进 main 后，从 main 起实现分支，做 plan 里下一个没勾的步骤。
+2026-12-12：步骤 2 的代码和测试做完（`Dockerfile`、`image` job、三条测试），本机干净检出能构建，演示 `verify.mjs` 不改工作区跑通。没推、没开 PR。半成品：无。下一步：owner 定 D7，开草稿 PR，看 GitHub 上 `image` job 真跑的结果（amd64 还没构建过），绿了勾掉步骤 2，等 owner 合；再从 `main` 起做步骤 3。
 
 ## Open
+- 既有问题（评审 2026-12-12，`main` 上就有）：`ci.yml` 的 `permissions: contents: read` 没有测试守，多加一行 `packages: write` 测试照样绿。restore-hooks-ci 只写了这条，没有验收管它；收尾时挪进「以后再说」，或 owner 说现在补就加一条断言。
+- 收尾的 PR 里删掉「以后再说」里 `Dockerfile` COPY `adapters/` 那一条，已经修了。
 - 第 3 步的登录域名规则和第 6 步的验收 4、11 要等 feishu-login 的登录配置落地，两份交替做，先后写在 D1 里。
 - 「以后再说」里两条到这时该处理：飞书回调要不要只收飞书出口 IP（那条写的时间是「回调地址上线到固定域名之前」）；`biz` 前缀改名已定上线前做（D5，drop-biz-prefix）。前者第 6 步上线前定：要么写 spec，要么请 owner 认可先不做。
 
@@ -28,8 +30,8 @@
 
 | 验收号 | 层 | 测试用例名 | 门禁命令 | 突变 |
 |---|---|---|---|---|
-| 1 | 集成 | CI 的 `image` job 用干净检出真构建；起服务那一半本机跑 `packages/server/demo/verify.mjs`；单元测试「deploy-tunnel 验收 1: 复现镜像构建不出来，Dockerfile 里 COPY 的每个来源都在 git 里」先拦 | ci、test | — |
-| 2 | 集成 | deploy-tunnel 验收 2: image job 真构建根目录的 Dockerfile、不推送，ci-ok 等它 | test | — |
+| 1 | 集成 | CI 的 `image` job 用干净检出真构建；起服务那一半本机跑 `packages/server/demo/verify.mjs`；单元测试「deploy-tunnel 验收 1: 复现镜像构建不出来，Dockerfile 里 COPY 的每个来源都在 git 里」「deploy-tunnel 验收 1: 镜像最后的工作目录下有默认命令和演示 compose 里 serve、worker 要起的文件」先拦 | ci、test；起服务那一半人工跑 | M1、M2、M3、M12、M13 |
+| 2 | 集成 | deploy-tunnel 验收 2: image job 真构建根目录的 Dockerfile、不推送，ci-ok 等它 | test | M4–M11 |
 | 3 | 单元 | deploy-tunnel 验收 3: 上线 compose 的端口和网络 | test | — |
 | 4 | 单元 | deploy-tunnel 验收 4: 隧道配置模板只转发两个主机名、兜底 404 | test | — |
 | 5 | 单元 | deploy-tunnel 验收 5: setup 的目录权限和不覆盖密钥 | test | — |
