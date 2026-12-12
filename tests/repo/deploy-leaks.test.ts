@@ -1,5 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, expect, test } from "vitest";
@@ -158,16 +166,24 @@ test("deploy-tunnel 验收 6: 暂存的文件里有本机记着的真实域名�
     ["b.json", '{"h":"LOGIN.Private.test"}\n'],
     ["c.bin", Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from("login.private.test")])],
     ["app.private.test.yml", "x: 1\n"],
+    ["App.Private.test.txt", "x: 1\n"],
     ["中文 名.txt", "app.private.test\n"],
   ];
   for (const [name, content] of cases) {
     const blocked = commit(name, content);
     expect(blocked.status, name).not.toBe(0);
     expect(blocked.output.toLowerCase(), name).not.toContain("private.test");
-    if (name !== "app.private.test.yml") expect(blocked.output).toContain(name);
+    if (!name.toLowerCase().includes("private.test")) expect(blocked.output).toContain(name);
     expect(git("rm", "-q", "--cached", name).status).toBe(0);
     rmSync(join(repo, name));
   }
+  // 符号链接指向的地方也是提交进去的内容。
+  symlinkSync("../app.private.test/x", join(repo, "link"));
+  git("add", "link");
+  const link = git("commit", "-q", "-m", "x");
+  expect(link.status).not.toBe(0);
+  expect(git("rm", "-q", "--cached", "link").status).toBe(0);
+  rmSync(join(repo, "link"));
   // 看的是暂存区：先暂存、再把工作区改干净，照样拦。
   writeFileSync(join(repo, "d.txt"), "app.private.test\n");
   git("add", "d.txt");

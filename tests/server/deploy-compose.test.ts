@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
@@ -7,6 +7,7 @@ import { parse } from "yaml";
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 interface Service {
   image: string;
+  command?: string[];
   networks: string[];
   ports?: string[];
   volumes?: string[];
@@ -121,4 +122,30 @@ test("deploy-tunnel 验收 3: 沿用演示 compose 的加固，外来镜像按�
   expect(bases).toHaveLength(2);
   for (const base of bases) expect(base).toMatch(/@sha256:[0-9a-f]{64}$/);
   expect(bases).toContain(services.db!.image);
+});
+
+test("deploy-tunnel 验收 3: compose 里用业务镜像起的脚本都在镜像里", () => {
+  const scripts = Object.entries(load().services)
+    .filter(([, service]) => service.image === "mortise:current")
+    .map(([name, { command = [] }]) => [name, command.find((part) => /\.(?:mjs|ts)$/.test(part))]);
+  expect(scripts.map(([name]) => name).sort()).toEqual(["migrate", "serve", "worker"]);
+  // 镜像的工作目录是 /app/packages/server（验收 1 守着）。
+  for (const [name, script] of scripts)
+    expect(existsSync(join(repository, "packages/server", script ?? "missing")), name).toBe(true);
+});
+
+test("deploy-tunnel 验收 9: 备份镜像里有备份和恢复脚本，连同它们引用的文件", () => {
+  const directory = join(repository, "packages/server/deploy");
+  const dockerfile = readFileSync(join(directory, "backup.Dockerfile"), "utf8");
+  const copied = /^COPY (packages.+) \/app\/$/m.exec(dockerfile)![1]!.split(" ");
+  expect(dockerfile).toMatch(/^WORKDIR \/app$/m);
+  expect(dockerfile).toMatch(/^CMD \["node", "backup\.mjs"\]$/m);
+  const needed = new Set(["backup.mjs", "restore.mjs"]);
+  for (const file of needed)
+    for (const [, name] of readFileSync(join(directory, file), "utf8").matchAll(
+      /from "\.\/([^"]+)"/g,
+    ))
+      needed.add(name!);
+  expect(needed.size).toBeGreaterThan(2);
+  expect(copied.sort()).toEqual([...needed].map((f) => `packages/server/deploy/${f}`).sort());
 });

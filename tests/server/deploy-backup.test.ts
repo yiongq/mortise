@@ -1,4 +1,5 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
   chmodSync,
   existsSync,
@@ -13,6 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
@@ -104,6 +106,51 @@ test("deploy-tunnel 验收 8: 每小时看一次，超过 24 小时才备份，�
   expect(await run()).toEqual([`backup_ok db=casdoor file=${name("casdoor", NOW)}`]);
 });
 
+test("deploy-tunnel 验收 8: 常驻时起来先看一轮，之后每隔一小时再看，失败了也接着看", async () => {
+  const { watchBackups } = await import(pathToFileURL(deploy("backup.mjs")).href);
+  const waits: number[] = [];
+  const lines: string[] = [];
+  const stop = new Error("stop");
+  await expect(
+    watchBackups({
+      targets,
+      directory,
+      log: (line: string) => lines.push(line),
+      env: { ...env, FAIL: "pg_dump:db" },
+      sleep: async (ms: number) => {
+        if (waits.push(ms) === 3) throw stop;
+      },
+    }),
+  ).rejects.toBe(stop);
+  expect(waits).toEqual([HOUR, HOUR, HOUR]);
+  expect(lines.filter((line) => line === "backup_failed db=mortise")).toHaveLength(3);
+  expect(lines.filter((line) => line.startsWith("backup_ok db=casdoor"))).toHaveLength(1);
+});
+
+test("deploy-tunnel 验收 8: 容器里的默认命令备份完不退出，等下一轮", async () => {
+  const child = spawn(process.execPath, [deploy("backup.mjs")], {
+    env: {
+      ...env,
+      BACKUP_DIR: directory,
+      BACKUP_MORTISE_URL: targets[0]!.url,
+      BACKUP_CASDOOR_URL: targets[1]!.url,
+    },
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  try {
+    let output = "";
+    for await (const chunk of child.stdout) {
+      output += String(chunk);
+      if (output.includes("backup_ok db=casdoor")) break;
+    }
+    expect(output).toMatch(/^backup_ok db=mortise .+\nbackup_ok db=casdoor .+\n$/);
+    const ended = once(child, "exit").then(() => "exited");
+    expect(await Promise.race([ended, sleep(300, "running")])).toBe("running");
+  } finally {
+    child.kill();
+  }
+});
+
 test("deploy-tunnel 验收 8: 写了一半的、时间在将来的不算备份，--now 不管有没有新的都跑", async () => {
   place(`.${name("mortise", ago(1))}.partial`);
   place(name("mortise", ago(-48)));
@@ -119,6 +166,10 @@ test("deploy-tunnel 验收 8: 只删这两个库里早于 14 天的备份，备�
       place(name("other", ago(30 * 24))),
       place("note.txt"),
     ];
+    // 碰巧叫这个名字的目录不是备份，别让它把一轮弄崩。
+    const folder = name("mortise", ago(40 * 24));
+    mkdirSync(join(directory, folder), { recursive: true });
+    kept.push(folder);
     place(name("mortise", ago(14 * 24 + 1)));
     place(name("casdoor", ago(15 * 24)));
     place(`.${name("casdoor", ago(30))}.partial`);
