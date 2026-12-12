@@ -41,3 +41,169 @@
 ## 实施 · 2026-12-12 · 镜像和 CI（步骤 2）
 - 先写复现测试（df696dee，红在 `adapters`），再去掉 `Dockerfile` 那一行（f3ce73b5）；`image` job 的测试也先看到红再加 job。
 测试改动：tests/repo/pg-gate.test.ts · 01 验收 19 · restore-hooks-ci 验收 5: CI 真库门禁跑在服务容器上，没配库时失败不跳过 · job 清单多了 `image`（deploy-tunnel「接口」第 1 节），仍然整份钉死，没放宽
+- 本机（arm64）用 `git archive` 的干净检出不带缓存构建成功；`node packages/server/demo/verify.mjs` 在 d205b9ee 上不改工作区跑通，退出码 0（起 `serve`、`worker`，`/health/ready` 200，MCP、审计导出、停机）。GitHub 上的 amd64 构建还没跑过，等开 PR。
+
+## 评审 · 2026-12-12 · 审过 509d859c
+结论：不通过    评审：新上下文的子 agent（Opus），一个视角看全部（对照 spec、CI 和安全、测试、文档），没参与实现；它自己构建过镜像、在 509d859c 上跑过一次 `verify.mjs`（退出码 0）。没查：GitHub 上真跑、全量 `pnpm check`、`test:pg`。没有 blocker，两条 major 待处置。未开自动合并：改了门禁文件，等 owner 合
+突变：出了 15 个，首跑单元测试杀死 11 个（M1–M11），存活 4 个：M12（登记，补了测试）；`CMD` 写错文件名（补的同一条测试也管，登记成 M13）；`COPY` 漏掉 `pnpm-workspace.yaml`（`docker build` 会失败，CI 的 `image` job 拦，不登记）；`permissions` 加 `packages: write`（既有问题，不登记）
+发现：
+- [major] 用「增补」连 restore-hooks-ci 没有 owner 拍板，而它改掉了那份验收 5 的封闭清单。评审的判断：不是规则定义的「替换」（没有换掉哪一节），但也不完全是「只加不减」，规则对「一句话过时」没写归哪类，该由 owner 定 · 证据：`docs/spec-driven-dev.md`「4. 改动两条路」；那份验收 5「job 恰好是」；先例 fix-rbac-rows D1、systems-config D5 都出了卡 · 交 owner：decisions.md D7，推荐增补
+- [major] 验收 1 后半条（起 `serve`、`worker`）没有自动测试守 · 证据：存活突变 M12，`WORKDIR` 改成 `/app` 后测试全绿、`docker build` 成功，起服务报 `Cannot find package 'tsx'` · 已修 e000c656：加一条测试核对最后的工作目录下有 `CMD` 和演示 compose 里 `serve`、`worker` 要起的文件，M12、M13 变红；真起服务仍靠本机跑 `verify.mjs`，矩阵写明
+- [建议] 矩阵门禁列没写起服务那一半谁来跑，log 没记跑过 · 已修 e000c656
+- [建议] 页头只连了「§接口」，正文还改了验收 5 · 已修 e000c656：两边补「§验收标准」
+- [建议] plan 的交接过期；修订记录最后一栏没写提交号 · 已修 e000c656
+- [建议] `CMD` 写错没人拦 · 已修 e000c656：并进上面那条测试
+- [建议] `Dockerfile`、`ci.yml` 的突变找不到相关测试，CI 里逐个跑全量单元测试 · 不修：要改 `.sdd/config.json`（门禁文件），13 个各十几秒，能接受
+既有问题：`ci.yml` 的 `permissions` 没有测试守，`main` 上同样 · 记进 plan 的 Open
+
+### 突变 M1 · deploy-tunnel 验收 1 · 门禁 test
+文件：Dockerfile
+原文：
+```
+COPY packages ./packages
+```
+改成：
+```
+COPY packages ./packages
+COPY adapters ./adapters
+```
+
+### 突变 M2 · deploy-tunnel 验收 1 · 门禁 test
+文件：Dockerfile
+原文：
+```
+COPY LICENSE NOTICE ./
+```
+改成：
+```
+COPY LICENSE NOTICE CHANGELOG.md ./
+```
+
+### 突变 M3 · deploy-tunnel 验收 1 · 门禁 test
+文件：Dockerfile
+原文：
+```
+COPY packages ./packages
+```
+改成：
+```
+COPY packages/server ./packages/server
+```
+
+### 突变 M4 · deploy-tunnel 验收 2 · 门禁 test
+文件：.github/workflows/ci.yml
+原文：
+```
+    needs: [checks, pg, image, spec-check]
+```
+改成：
+```
+    needs: [checks, pg, spec-check]
+```
+
+### 突变 M5 · deploy-tunnel 验收 2 · 门禁 test
+文件：.github/workflows/ci.yml
+原文：
+```
+      - run: docker build --file Dockerfile .
+```
+改成：
+```
+      - run: docker build --file Dockerfile . || true
+```
+
+### 突变 M6 · deploy-tunnel 验收 2 · 门禁 test
+文件：.github/workflows/ci.yml
+原文：
+```
+    name: image
+```
+改成：
+```
+    name: image
+    continue-on-error: true
+```
+
+### 突变 M7 · deploy-tunnel 验收 2 · 门禁 test
+文件：.github/workflows/ci.yml
+原文：
+```
+    name: image
+```
+改成：
+```
+    name: image
+    if: ${{ github.event_name == 'push' }}
+```
+
+### 突变 M8 · deploy-tunnel 验收 2 · 门禁 test
+文件：.github/workflows/ci.yml
+原文：
+```
+      - run: docker build --file Dockerfile .
+```
+改成：
+```
+      - run: docker build --push --tag ghcr.io/yiongq/mortise:latest --file Dockerfile .
+```
+
+### 突变 M9 · deploy-tunnel 验收 2 · 门禁 test
+文件：.github/workflows/ci.yml
+原文：
+```
+[ "$r" = "success" ]
+```
+改成：
+```
+[ "$r" != "failure" ]
+```
+
+### 突变 M10 · deploy-tunnel 验收 2 · 门禁 test
+文件：.github/workflows/ci.yml
+原文：
+```
+  pull_request: {}
+```
+改成：
+```
+  pull_request:
+    paths-ignore: ["docs/**"]
+```
+
+### 突变 M11 · deploy-tunnel 验收 2 · 门禁 test
+文件：.github/workflows/ci.yml
+原文：
+```
+  image:
+    name: image
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --file Dockerfile .
+```
+改成：
+```
+
+```
+
+### 突变 M12 · deploy-tunnel 验收 1 · 门禁 test
+文件：Dockerfile
+原文：
+```
+WORKDIR /app/packages/server
+```
+改成：
+```
+WORKDIR /app
+```
+
+### 突变 M13 · deploy-tunnel 验收 1 · 门禁 test
+文件：Dockerfile
+原文：
+```
+"src/cli/serve.ts"]
+```
+改成：
+```
+"src/cli/server.ts"]
+```
