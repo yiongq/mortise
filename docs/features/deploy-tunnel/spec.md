@@ -4,7 +4,7 @@ Status: ready
 Approved: ready · 2026-12-12 · 「deploy-tunnel 改 ready」 · 对话（owner 在主会话对话里说，由主会话转达）
 Tier: heavy — 把服务对外暴露，碰隧道凭证、Casdoor 管理员密码和含个人信息的数据库备份
 Phase: 1
-Changes: restore-hooks-ci §接口（增补）
+Changes: restore-hooks-ci §接口（增补）；restore-hooks-ci §验收标准（增补）
 
 ## 给你看的一页
 做什么：让 Mortise 在你的 Mac 上用 docker compose 常驻，经 Cloudflare 固定隧道用两个固定子域名对外：服务域名给技能包、审批网页、飞书回调，登录域名给 Casdoor 登录页。不花钱。
@@ -171,4 +171,4 @@ ingress:
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
 2026-12-12 · 「接口」先后 · 依赖的 drop-biz-prefix 已批 ready、spec 已合进 `main`（PR #39），把「分支上」改成「等它的实现合进 `main`」，只是澄清 · PR #37
 2026-12-12 · 「给你看的一页」 · drop-biz-prefix 的仓库守卫不许 ready 的 spec 写旧前缀，两句里的旧前缀改成「旧前缀」「名字前缀」，意思不变，只是澄清 · drop-biz-prefix 实现分支
-2026-12-12 · 页头、「对 restore-hooks-ci 的增补」 · 「接口」第 1 节的 `image` job 会改那份写死的 job 清单，补上页头连接和增补一节；要求没变，只是澄清 · 镜像和 CI 的实现分支
+2026-12-12 · 页头、「对 restore-hooks-ci 的增补」 · 「接口」第 1 节的 `image` job 会改那份写死的 job 清单，补上页头连接和增补一节；要求没变；那份验收 5 的封闭清单因此多一个，用「增补」连要 owner 定（decisions.md D7） · d205b9ee、509d859c
