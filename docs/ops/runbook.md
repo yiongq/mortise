@@ -84,7 +84,7 @@ dc up -d --wait
 
 ## 备份和恢复
 
-`backup` 容器每小时看一次，哪个库的最新备份超过 24 小时就备份哪个，文件在 `~/.mortise/deploy/backups/`，名字是库名加 UTC 时间，留 14 天，更早的自动删。备份一直失败也照删，所以 14 天内要发现并修好。备份和库在同一块硬盘上，硬盘坏了一起没；里面有员工信息和 Casdoor 里的密钥，和密钥一样保管。要马上备份一次：`dc exec backup node backup.mjs --now`。
+`backup` 容器每小时看一次，哪个库的最新备份超过 24 小时就备份哪个，文件在 `~/.mortise/deploy/backups/`，名字是库名加 UTC 时间，留 14 天，更早的自动删。备份失败的库先不删旧的，下次成功再清；所以看到有超过 14 天的文件，就是这个库一直没备份成功，用 `du -sh ~/.mortise/deploy/backups` 看占了多少。备份和库在同一块硬盘上，硬盘坏了一起没；里面有员工信息和 Casdoor 里的密钥，和密钥一样保管。要马上备份一次：`dc exec backup node backup.mjs --now`。
 
 恢复总是先恢复到一个新库，再切过去：
 
