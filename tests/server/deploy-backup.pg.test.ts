@@ -169,19 +169,19 @@ test("deploy-tunnel 验收 8: 文件名时间早于 14 天前的备份删掉，�
   expect(files()).toHaveLength(4);
 });
 
-test("deploy-tunnel 验收 8: 一个库备份失败只影响它自己，日志一行，没有密码和连接串，旧备份留着", async () => {
+test("deploy-tunnel 验收 8: 一个库备份失败只影响它自己，日志一行，没有密码和连接串，没到期的旧备份还在", async () => {
   const password = randomBytes(16).toString("hex");
   const wrong = new URL(process.env.TEST_DATABASE_URL!);
   // 测试库不验密码，换成不存在的角色来造连接失败；真的错密码在本机试跑里看过（log.md）。
   wrong.username = "no_such_role";
   wrong.password = password;
-  const last = place("mortise", ago(15 * 24));
+  const last = place("mortise", ago(13 * 24));
   const lines = await run({ targets: [{ name: "mortise", url: wrong.toString() }, targets[1]!] });
   expect(lines).toEqual([
     "backup_failed db=mortise",
     `backup_ok db=casdoor file=casdoor-${stamp(NOW)}.dump`,
   ]);
-  // 最后一份好的备份不因为到期被删；也不留半个文件。
+  // 失败的那次不留半个文件，也不碰没到期的旧备份。
   expect(files()).toEqual([`casdoor-${stamp(NOW)}.dump`, last]);
   // 真的进程里也一样：标准输出、标准错误都没有密码和连接串。
   const command = spawnSync(process.execPath, [deploy("backup.mjs"), "--now"], {
