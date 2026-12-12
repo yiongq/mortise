@@ -100,7 +100,120 @@ test("ci-replay 验收 3、4: 三组覆盖全部有效编号，指定测试先�
     expect(replay("--shard", "0/3").code).toBe(2);
     expect(replay("--shard", "1/3", "--base", "missing").code).toBe(2);
     const config = JSON.parse(readFileSync(".sdd/config.json", "utf8"));
-    expect(config.related_gates.test.by_test).toBe("pnpm exec vitest run --project unit {test}");
+    const unit =
+      "pnpm exec vitest run --project unit --reporter=default --reporter=json --outputFile.json=reports/vitest.json";
+    expect(config.related_gates.test.by_test).toBe(unit + " {test}");
+    for (const { cmd } of config.related_gates.test.rules)
+      expect(cmd.startsWith(unit + " ")).toBe(true);
+    expect(config.related_gates.test.default).toContain("--outputFile.json=reports/vitest.json");
+    expect(config.related_gates["test:pg"]).toContain("--outputFile.json=reports/vitest-pg.json");
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}, 30000);
+
+test("ci-replay 验收 7、8、9: 本地保护、旧代码定向证据和异常拦截", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "ci-guard-"));
+  const calls = join(cwd, "calls");
+  const env = { PATH: process.env.PATH, HOME: cwd, CALLS: calls };
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim();
+  const write = (name: string, data: string) => writeFileSync(join(cwd, name), data);
+  const config = JSON.parse(readFileSync(".sdd/config.json", "utf8"));
+  try {
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "tests@example.invalid");
+    git("config", "user.name", "Test");
+    mkdirSync(join(cwd, ".sdd"));
+    mkdirSync(join(cwd, "docs/features/demo"), { recursive: true });
+    write("AGENTS.md", readFileSync("AGENTS.md", "utf8"));
+    write(
+      ".sdd/config.json",
+      JSON.stringify({
+        ci_only_replay: true,
+        gates: { install: 'echo install >> "$CALLS"', test: "python3 run.py" },
+        test_reports: { test: "unit.json" },
+        red_on_base_by_test: { test: "python3 run.py {tests}" },
+      }),
+    );
+    write(
+      "run.py",
+      `import json, os, sys
+from pathlib import Path
+with open(os.environ["CALLS"], "a") as log:
+    print(" ".join(sys.argv[1:]) or "all", file=log)
+if Path("app.txt").read_text() == "broken":
+    sys.exit(127)
+if sys.argv[1:] and os.getenv("NO_REPORT"):
+    sys.exit(1)
+failed = False
+try:
+    exec(Path("test_demo.py").read_text())
+except AssertionError:
+    failed = True
+case = {"title":"demo", "status":"failed" if failed else "passed",
+        "failureMessages":["AssertionError: old"] if failed else []}
+Path("unit.json").write_text(json.dumps({"testResults":[{"name":"test_demo.py","assertionResults":[case]}]}))
+sys.exit(int(failed))
+`,
+    );
+    write("test_demo.py", "assert Path('app.txt').exists()");
+    write("app.txt", "intact");
+    git("add", ".");
+    git("commit", "-qm", "base");
+    const base = git("rev-parse", "HEAD");
+    write("docs/features/demo/spec.md", "# demo\n\nStatus: draft\nTier: heavy — fixture\n");
+    write("test_demo.py", "assert Path('app.txt').read_text() == 'fixed'");
+    write("app.txt", "fixed");
+    git("add", ".");
+    git("commit", "-qm", "new test");
+    const ci = { GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "pull_request" };
+    const run = (args: string[], extra = {}) => {
+      write("calls", "");
+      const result = spawnSync(
+        "python3",
+        [resolve(".sdd/spec-check.py"), ...args, "--base", base],
+        { cwd, env: { ...env, ...extra }, encoding: "utf8" },
+      );
+      return {
+        code: result.status,
+        calls: readFileSync(calls, "utf8").trim(),
+        out: result.stdout + result.stderr,
+      };
+    };
+    const red = ["--red-on-base"];
+    for (const args of [red, ["--mutants"], ["--mutants", "--shard", "1/3"]]) {
+      expect(run(args, { CI: "1" })).toMatchObject({
+        code: 2,
+        calls: "",
+        out: expect.stringContaining("--allow-local-replay"),
+      });
+    }
+    for (const result of [run(red, ci), run([...red, "--allow-local-replay"])]) {
+      expect(result, result.out).toMatchObject({
+        code: 0,
+        calls: "install\nall\ntest_demo.py",
+        out: expect.stringContaining("断言失败的用例 1 条"),
+      });
+    }
+    expect(run(red, { ...ci, NO_REPORT: "1" })).toMatchObject({
+      code: 0,
+      calls: "install\nall\ntest_demo.py\nall",
+    });
+    write(
+      "docs/features/demo/log.md",
+      "### 突变 M1 · demo 验收 1 · 门禁 test\n文件：app.txt\n原文：\n~~~\nfixed\n~~~\n改成：\n~~~\nbroken\n~~~\n",
+    );
+    git("add", "test_demo.py", "docs");
+    git("commit", "-qm", "unavailable runner");
+    const abnormal = run(["--mutants"], ci);
+    expect(abnormal.calls, abnormal.out).toBe("install\nall\nall");
+    expect(abnormal.code, abnormal.out).toBeGreaterThan(0);
+    expect(abnormal.out).not.toContain("变红（杀死）1");
+    expect(config.ci_only_replay).toBe(true);
+    expect(config.red_on_base_by_test.test).toBe(
+      config.related_gates.test.by_test.replace("{test}", "{tests}"),
+    );
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
