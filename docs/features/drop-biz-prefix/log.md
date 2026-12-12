@@ -818,3 +818,11 @@ CREATE POLICY demo_tenant ON demo.records
         "Pre-rename database or roles found: drop the old schema and roles as the runbook says, then rebuild",
       );
 ```
+
+## 实施 · 2026-12-12 · test:oauth、test:browser、本机演示库
+- owner 同意（2026-12-12，主会话对话）：主会话列了「1. 跑 test:oauth、test:browser（本机临时起 Casdoor 和浏览器，不碰外网，跑完就删）2. 重建本机演示库（旧库演示审批单和审计记录会没）3. 推上去开草稿 PR」，问「三件都同意吗？」，owner 答「三件都同意」。
+- `pnpm test:oauth`（一次性 postgres:18.6 当业务库，脚本自己起停 Casdoor）：20 条 19 过。挂的是「12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行一次」，`tools/list` 多出 `mortise_approval_status`；总参考「以后再说」早记了这一条（write-entry 之后一直红，`test:oauth` 不在 CI），和改名无关。拿 `mortise.mcp` 范围、`mortise-*` 客户端的用例都过。Casdoor 的容器、卷、演示目录脚本已删干净。
+- `pnpm test:browser`：9 条全过。
+- 本机演示库：按运维手册「改名后重建库」先查要删什么。没有在跑或停着的 Mortise 演示 compose 项目、卷或网络；`mortise-learn-pg`、`mortise-feishu-load-pg` 两个容器里没有 `biz_*`、`mortise_*` 角色，不是演示库，没动；临时目录里只剩一个 11 月 26 日的空目录 `biz-02a-demo-*`（没有 `.env`、子目录是空的、没有对应的容器和卷），分不清是本仓库还是 biz-agent-kit 留下的，没动。所以没有要删的旧演示库。
+- 用新代码重建一遍演示环境（验收 9 的闭环，`node packages/server/demo/verify.mjs`）：在 `build` 一步失败，根目录 `Dockerfile` 的 `COPY adapters ./adapters` 找不到目录；`main` 上一样（`adapters` 不在仓库里），deploy-tunnel 的「接口」已写明去掉这一行（它的验收 1）。只在工作区临时删掉这一行再跑 verify：镜像、MCP、审计、停机检查全过，退出码 0；跑完 `Dockerfile` 还原（没提交），verify 自己删了容器、卷和演示目录，留下的一个 `mortise-demo:mortisedemo…` 镜像也删了。验收 9 要等 deploy-tunnel 修好镜像构建后，在走查里再走一遍。
+
