@@ -62,20 +62,36 @@ beforeAll(async () => {
 });
 afterAll(() => tsa?.close());
 function cli(args: string[], env: NodeJS.ProcessEnv = {}) {
-  return spawnSync("pnpm", ["--filter", "@mortise/core", "run", "audit:verify", "--", ...args], {
-    encoding: "utf8",
-    env: { ...process.env, OPENSSL_BIN: tsa.opensslBin, ...env },
-    timeout: 15000,
-  });
+  // 参数错误场景仍逐次启动真实 CLI，跳过重复的 workspace 解析。
+  return spawnSync(
+    process.execPath,
+    ["--import", "tsx", "src/cli/audit-verify.ts", "--", ...args],
+    {
+      cwd: "packages/core",
+      encoding: "utf8",
+      env: { ...process.env, OPENSSL_BIN: tsa.opensslBin, ...env },
+      timeout: 15000,
+    },
+  );
 }
 test("01 验收 14: audit:verify 相对路径以调用命令的目录为准", () => {
-  const result = cli([
-    relative(process.cwd(), anchoredFile),
-    "--pubkey",
-    `k1=${relative(process.cwd(), pub)}`,
-    "--tsa-ca",
-    relative(process.cwd(), tsa.caFile),
-  ]);
+  // 保留 pnpm 入口，验证跨工作目录时调用者的相对路径语义。
+  const result = spawnSync(
+    "pnpm",
+    [
+      "--filter",
+      "@mortise/core",
+      "run",
+      "audit:verify",
+      "--",
+      relative(process.cwd(), anchoredFile),
+      "--pubkey",
+      `k1=${relative(process.cwd(), pub)}`,
+      "--tsa-ca",
+      relative(process.cwd(), tsa.caFile),
+    ],
+    { encoding: "utf8", env: { ...process.env, OPENSSL_BIN: tsa.opensslBin }, timeout: 15000 },
+  );
   expect(result.status, result.stdout + result.stderr).toBe(0);
   expect(result.stdout).toContain("通过：1 条记录，1 个锚定");
 }, 20000);
