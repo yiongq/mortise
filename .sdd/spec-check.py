@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# sdd:spec-check v=2.10.0 hash=e8c5c08a3809
+# sdd:spec-check v=2.10.0 hash=ec2b4cfa007b
 """sdd spec-check：规格驱动开发（sdd）的检查脚本。
 
 单文件，只用 Python 标准库（兼容 3.9），调子进程和 git，不联网。
@@ -2474,7 +2474,8 @@ def _vitest_status(s):
     return "passed" if s == "passed" else ("failed" if s == "failed" else "skipped")
 
 
-def parse_report_data(data):
+def parse_report_data(data, replay=False):
+    """重放时在归一化之前排除执行异常，避免把中断、超时和夹具失败统一折成 failed。"""
     cases = []
     if not isinstance(data, dict):
         raise ValueError("报告顶层不是对象")
@@ -2499,6 +2500,8 @@ def parse_report_data(data):
                 msg = ""
                 for t in sp.get("tests") or []:
                     res = t.get("results") or []
+                    if replay and any(r.get("status") in ("timedOut", "interrupted") for r in [t] + res):
+                        raise ValueError
                     st = res[-1].get("status") if res else t.get("status")
                     if t.get("status") == "skipped" or st == "skipped":
                         sts.append("skipped")
@@ -2523,6 +2526,9 @@ def parse_report_data(data):
         for t in data["tests"]:
             node = t.get("nodeid") or ""
             oc = t.get("outcome")
+            if replay and (oc == "error" or any((t.get(ph) or {}).get("outcome") in ("failed", "error")
+                                                for ph in ("setup", "teardown"))):
+                raise ValueError
             st = "passed" if oc in ("passed", "xpassed") else ("skipped" if oc in ("skipped", "xfailed") else "failed")
             msg = ""
             for ph in ("call", "setup", "teardown"):
@@ -4135,10 +4141,12 @@ def report_path(ctx, gate, root):
 
 
 ASSERTION_RE = re.compile(r"\bAssertionError\b|\bassert(?:ion failed| )|\bexpect\(.*\)\.|\bExpected:", re.I)
-RUNNER_ERROR_RE = re.compile(r"Startup Error|Unhandled (?:Error|Rejection|Exception)|worker (?:exited|crashed)|"
-                             r"worker process|before(?:All|Each)|after(?:All|Each)|hook (?:failed|timed out)|"
-                             r"command not found|segmentation fault|heap out of memory|timed? out|\bTimeoutError\b|"
-                             r"timeout of \d+ms exceeded", re.I)
+RUNNER_ERROR_RE = re.compile(
+    r"^\s*at (?:async )?runHook\s*\(|"
+    r"^\s*(?:Error:\s*|thrown:\s*[\"']?)?(?:Startup Error|Unhandled (?:Error|Rejection|Exception)|"
+    r"worker (?:exited|crashed|process)|(?:before|after)(?:All|Each) (?:hook|failed)|hook (?:failed|timed out)|"
+    r"command not found|segmentation fault|heap out of memory|(?:test|hook) timed? out|TimeoutError\b|"
+    r"timeout of \d+\s*ms exceeded|Exceeded timeout of \d+\s*ms)", re.I | re.M)
 # 有报告时只查控制台上运行器自己的错误标题，普通用例可能正在验证同样的报错文字。
 RUNNER_HEADER_RE = re.compile(r"^\s*(?:[─⎯-]+\s*)?(?:Startup Error|Unhandled (?:Errors?|Rejection)|"
                               r"Vitest caught \d+ unhandled errors?|FATAL ERROR)\b", re.I | re.M)
@@ -4185,16 +4193,21 @@ def replay_gate(ctx, gate, root, cmd, timeout, timing=None, full=False, red_chec
         return rc, secs, [Case("(输出)", "", "failed", out)], None
     try:
         data = json.loads(read_file(report_path(ctx, gate, root), limit=64 * 1024 * 1024) or "")
-        cases = parse_report_data(data)
-        if not all(isinstance(v, str) for c in cases for v in (c.file, c.name, c.message)):
+        cases = parse_report_data(data, replay=True)
+        if not all(isinstance(v, str) for c in cases for v in (c.file, c.name, c.title, c.message)):
             raise ValueError
         if any("\x00" in c.file or (c.level == "case" and (not c.file or not c.name)) for c in cases):
             raise ValueError
         if "success" in data and data["success"] is not (rc == 0):
             raise ValueError
         if "testResults" in data:
-            if "numFailedTests" in data and data["numFailedTests"] != sum(
-                    c.level == "case" and c.status == "failed" for c in cases):
+            tests = [c for c in cases if c.level == "case"]  # 包含 skipped 和 todo，不含文件级导入错误
+            if "numTotalTests" in data and data["numTotalTests"] != len(tests):
+                raise ValueError
+            if "numFailedTests" in data and data["numFailedTests"] != sum(c.status == "failed" for c in tests):
+                raise ValueError
+            # Vitest 的嵌套 describe 也计入套件数，不能拿文件数校验套件数。
+            if "numFailedTestSuites" in data and (data["numFailedTestSuites"] > 0) != bool(rc):
                 raise ValueError
             for tr in data["testResults"]:
                 if tr.get("assertionResults"):
@@ -4204,7 +4217,7 @@ def replay_gate(ctx, gate, root, cmd, timeout, timing=None, full=False, red_chec
                     if tr.get("message") and RUNNER_ERROR_RE.search(tr["message"]):
                         raise ValueError  # 套件钩子错误，不能归到用例上
     except (OSError, ValueError, TypeError, AttributeError, KeyError, EnvError):
-        return rc, secs, [], "缺少本次有效测试报告"
+        return rc, secs, [], "本次报告缺失、矛盾或指示执行异常"
     failed = [c for c in cases if c.status == "failed"]
     if not any(c.status in ("passed", "failed") for c in cases):
         return rc, secs, [], "未找到测试"
@@ -4239,11 +4252,17 @@ def red_selection(ctx, gates, tests, root):
     return template.replace("{tests}", " ".join(shlex.quote(p) for p in tests))
 
 
+def matches_repro(c, path, name):
+    if c.file != path or c.level != "case":
+        return False
+    return c.title == name or (path.endswith(".py") and c.title.startswith(name + "[") and c.title.endswith("]"))
+
+
 def red_evidence(cases, tests, repros):
     ran = {c.file for c in cases if c.level == "case" and c.name and c.status in ("passed", "failed")}
     return (set(tests) <= ran and any(c.file in tests and is_assertion(c) for c in cases)
             and all(is_assertion(c) for c in cases if c.status == "failed")
-            and all(any(c.file == p and name in c.name and c.status in ("passed", "failed") for c in cases)
+            and all(any(matches_repro(c, p, name) and c.status in ("passed", "failed") for c in cases)
                     for p, name in repros))
 
 
@@ -4326,7 +4345,7 @@ def mode_red_on_base(ctx, args):
     imp = [c for c in failing if c.level == "file" or IMPORT_FAIL_RE.search(c.message or "")]
     red = [c for c in failing if c not in imp and (not c.file or is_assertion(c))]
     for p, name in repros:
-        hit = [c for c in own if c.file == p and name in c.name]
+        hit = [c for c in own if matches_repro(c, p, name)]
         ok = False
         if hit:
             c = hit[0]
