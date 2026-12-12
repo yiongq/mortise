@@ -234,3 +234,343 @@ COPY packages ./apps
 补记：第二轮复审另判了第一轮的 M12 那条 major 和其余建议都已修好，或不修的理由属实，上面第二轮记录漏写
 
 owner 回复：用「增补」连 restore-hooks-ci · 「D7 选 A，推上去开 PR」（2026-12-12，主会话对话，由主会话转达）
+
+## 实施 · 2026-12-13 · 步骤 3、4、5（第二个 PR）
+- 先写测试（db36341e），实现前跑红：compose 3 条、防漏和钩子 3 条、`commit-hook.test.ts` 1 条、setup 12 条。setup「参数不对时什么都不写」那条当时是绿的，因为脚本还不存在，它由 M28 守。
+- 测试改动：tests/repo/commit-hook.test.ts · 提交钩子的内容和测试里写的一份完全相等 · 钩子多了 `hosts` 一步（spec「对 restore-hooks-ci 的增补」），清单跟着加，断言没放宽。
+- 测试改动：tests/server/deploy-backup.pg.test.ts · 删角色前先删恢复出来的库 · 那个库还依赖这些角色，原来的清理会失败；断言没变。
+- 真库测试用的 Postgres 不查密码，所以「密码错」那一支在测试里用不存在的角色代替；真的密码错在下面的试跑里验过。
+- 本机一次性试跑（compose 项目名另取，假域名，不起 cloudflared，时间戳地址指向本机不通的端口；用完连卷、镜像、目录全删）：
+  - 两个镜像构建成功；`migrate` 第一次跑 3 条，重跑 0 条；服务都 healthy。`/health/ready` 对 `127.0.0.1:8000` 和服务域名回 200，对别的主机名回 403。
+  - Casdoor 两个应用的公钥和 setup 离线生成的一致。没有白名单文件时 `--casdoor-hardening` 拒绝；白名单填别的地址后管理员登不进（evidence E7）。
+  - 备份文件 0600；一个库密码真写错时只它报 `backup_failed db=mortise`，另一个照常，退出码 1。
+  - 两个库都恢复到新库；目标库已存在、拿错库的备份、备份目录以外的文件都拒绝。Casdoor 的用户编号在恢复后和改名切换后都不变，切换后服务 ready。
+  - 从 `edge` 网络解析不到 `db`、`casdoor-db`；`edge` 加 `egress` 直连数据库地址没有响应。全部容器日志里查不到任何一个密码。
+  - 生成的两份隧道配置过 `cloudflared ingress validate`；没有登录域名那一条时登录域名一律 404。
+- 没做：P1 到 P5、Cloudflare、飞书、真时间戳、真密钥、Mac 重启后自己起来。
+
+### 突变 M15 · deploy-tunnel 验收 3 · 门禁 test
+文件：compose.deploy.yaml
+原文：
+```
+    networks: [casdoor-data]
+    stop_grace_period: 60s
+```
+改成：
+```
+    networks: [casdoor-data, edge]
+    stop_grace_period: 60s
+```
+
+### 突变 M16 · deploy-tunnel 验收 3 · 门禁 test
+文件：compose.deploy.yaml
+原文：
+```
+"127.0.0.1:${SERVE_PORT:?}:8000"
+```
+改成：
+```
+"${SERVE_PORT:?}:8000"
+```
+
+### 突变 M17 · deploy-tunnel 验收 3 · 门禁 test
+文件：compose.deploy.yaml
+原文：
+```
+  data:
+    internal: true
+  casdoor-data:
+```
+改成：
+```
+  data:
+  casdoor-data:
+```
+
+### 突变 M18 · deploy-tunnel 验收 3 · 门禁 test
+文件：compose.deploy.yaml
+原文：
+```
+${DEPLOY_DIR:?}/cloudflared:/etc/cloudflared:ro
+```
+改成：
+```
+~/.cloudflared:/etc/cloudflared:ro
+```
+
+### 突变 M19 · deploy-tunnel 验收 4 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+原文：
+```
+!path.endsWith(")$") || 
+```
+改成：
+```
+
+```
+
+### 突变 M20 · deploy-tunnel 验收 4 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+原文：
+```
+--depth === 0 && i !== path.length - 2
+```
+改成：
+```
+--depth < 0
+```
+
+### 突变 M21 · deploy-tunnel 验收 4 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+原文：
+```
+  "/api/signup",
+```
+改成：
+```
+
+```
+
+### 突变 M22 · deploy-tunnel 验收 4 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+原文：
+```
+path === undefined || localLogin ?
+```
+改成：
+```
+path === undefined ?
+```
+
+### 突变 M23 · deploy-tunnel 验收 4 · 门禁 test
+文件：packages/server/deploy/cloudflared/config.template.yml
+原文：
+```
+protocol: http2
+```
+改成：
+```
+protocol: quic
+```
+
+### 突变 M24 · deploy-tunnel 验收 5 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+原文：
+```
+  tighten(dir);
+  for (const [name, content] of made)
+```
+改成：
+```
+  for (const [name, content] of made)
+```
+
+### 突变 M25 · deploy-tunnel 验收 5 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+原文：
+```
+.filter(([name]) => !Object.hasOwn(existing, name))
+```
+改成：
+```
+.filter(() => true)
+```
+
+### 突变 M26 · deploy-tunnel 验收 5 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+原文：
+```
+  assertOutsideRepository(dir);
+  const existing
+```
+改成：
+```
+  const existing
+```
+
+### 突变 M27 · deploy-tunnel 验收 5 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+原文：
+```
+"casdoor-admin-password": [hex, isHex]
+```
+改成：
+```
+"casdoor-admin-password": [() => "123\n", () => true]
+```
+
+### 突变 M28 · deploy-tunnel 验收 5 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+原文：
+```
+    if (!HOSTNAME.test(options[name] ?? ""))
+```
+改成：
+```
+    if (options[name] === undefined)
+```
+
+### 突变 M29 · deploy-tunnel 验收 6 · 门禁 test
+文件：packages/server/deploy/check-hosts.mjs
+原文：
+```
+"-l", "-i", "-F"
+```
+改成：
+```
+"-l", "-F"
+```
+
+### 突变 M30 · deploy-tunnel 验收 6 · 门禁 test
+文件：packages/server/deploy/check-hosts.mjs
+原文：
+```
+if (found.length + named.length > 0)
+```
+改成：
+```
+if (found.length > 0)
+```
+
+### 突变 M31 · deploy-tunnel 验收 6 · 门禁 test
+文件：lefthook.yml
+原文：
+```
+      run: node packages/server/deploy/check-hosts.mjs
+```
+改成：
+```
+      run: node packages/server/deploy/check-hosts.mjs || true
+```
+
+### 突变 M32 · deploy-tunnel 验收 7 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+原文：
+```
+allowedHosts: [options.serviceHost, "127.0.0.1:8000"]
+```
+改成：
+```
+allowedHosts: [options.loginHost, "127.0.0.1:8000"]
+```
+
+### 突变 M33 · deploy-tunnel 验收 7 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+原文：
+```
+const login = options.localLogin ? LOCAL_LOGIN :
+```
+改成：
+```
+const login = !options.localLogin ? LOCAL_LOGIN :
+```
+
+### 突变 M34 · deploy-tunnel 验收 7 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+原文：
+```
+tools: systems.tools,
+```
+改成：
+```
+tools: [],
+```
+
+### 突变 M35 · deploy-tunnel 验收 8 · 门禁 test
+文件：packages/server/deploy/backup.mjs
+原文：
+```
+age >= 0 && age <= DAY_MS
+```
+改成：
+```
+age <= DAY_MS
+```
+
+### 突变 M36 · deploy-tunnel 验收 8 · 门禁 test
+文件：packages/server/deploy/backup.mjs
+原文：
+```
+const KEEP_MS = 14 * DAY_MS
+```
+改成：
+```
+const KEEP_MS = 16 * DAY_MS
+```
+
+### 突变 M37 · deploy-tunnel 验收 8 · 门禁 test
+文件：packages/server/deploy/backup.mjs
+原文：
+```
+stdio: ["ignore", output, "ignore"]
+```
+改成：
+```
+stdio: ["ignore", output, "inherit"]
+```
+
+### 突变 M38 · deploy-tunnel 验收 8 · 门禁 test
+文件：packages/server/deploy/backup.mjs
+原文：
+```
+openSync(file, "wx", 0o600)
+```
+改成：
+```
+openSync(file, "wx", 0o644)
+```
+
+### 突变 M39 · deploy-tunnel 验收 8 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+原文：
+```
+BACKUP_MORTISE_URL: url("postgres", "db-password"
+```
+改成：
+```
+BACKUP_MORTISE_URL: url("mortise_owner", "db-owner-password"
+```
+
+### 突变 M40 · deploy-tunnel 验收 9 · 门禁 test
+文件：packages/server/deploy/restore.mjs
+原文：
+```
+      run("dropdb", [into]);
+```
+改成：
+```
+
+```
+
+### 突变 M41 · deploy-tunnel 验收 9 · 门禁 test
+文件：packages/server/deploy/restore.mjs
+原文：
+```
+ || backup.db !== db
+```
+改成：
+```
+
+```
+
+### 突变 M42 · deploy-tunnel 验收 9 · 门禁 test
+文件：packages/server/deploy/restore.mjs
+原文：
+```
+REVOKE TEMP ON DATABASE ${into} FROM PUBLIC
+```
+改成：
+```
+SELECT 1
+```
+
+### 突变 M43 · deploy-tunnel 验收 11 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+原文：
+```
+{ ...organization, ipWhitelist }
+```
+改成：
+```
+{ ...organization }
+```
