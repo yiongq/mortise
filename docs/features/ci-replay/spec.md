@@ -1,6 +1,7 @@
 # ci-replay
 
-Status: draft
+Status: ready
+Approved: ready · 2026-12-13 · 「ci-replay D1=A，改 ready，授权推送和开草稿 PR」 · 对话
 Tier: standard — 改动多个检查共用的 CI 工作流，保留原有验收和合并条件
 Changes: restore-hooks-ci §接口（增补）；restore-hooks-ci §验收标准（增补）
 
