@@ -100,9 +100,14 @@ test("restore-hooks-ci 验收 7 · ci-replay 验收 5: 汇总检查在任何一�
       .status;
   const results = Array<string>(6).fill("success");
   expect(exit(results.join(" "))).toBe(0);
+  expect(exit("")).toBe(1);
+  expect(exit(results.slice(1).join(" "))).toBe(1);
   for (const bad of ["failure", "skipped", "cancelled"]) {
-    expect(exit(`success ${bad} success`), bad).toBe(1);
-    expect(exit(`success success ${bad}`), bad).toBe(1);
+    for (const i of results.keys()) {
+      const values = [...results];
+      values[i] = bad;
+      expect(exit(values.join(" ")), `${bad} at ${i}`).toBe(1);
+    }
   }
 });
 

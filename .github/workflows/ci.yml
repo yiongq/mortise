@@ -141,6 +141,8 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "needs: $RESULTS"
-          for r in $RESULTS; do
+          read -ra results <<< "$RESULTS"
+          [ "${#results[@]}" -eq 6 ] || { echo "依赖结果数量不符"; exit 1; }
+          for r in "${results[@]}"; do
             [ "$r" = "success" ] || { echo "有 job 没成功（含被跳过）"; exit 1; }
           done
