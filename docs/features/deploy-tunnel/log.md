@@ -229,3 +229,8 @@ COPY packages ./packages
 ```
 COPY packages ./apps
 ```
+
+单点核对：eb7fc9c7 · c8ad5d11 之后只改 log.md（第二轮记录、M14）、plan.md、decisions.md 的 D7 结果和 owner 原话、spec.md 修订记录一行；和主会话转达的原话「D7 选 A，推上去开 PR」一致，三处互相对得上，没写超出原话的批准 · 通过
+补记：第二轮复审另判了第一轮的 M12 那条 major 和其余建议都已修好，或不修的理由属实，上面第二轮记录漏写
+
+owner 回复：用「增补」连 restore-hooks-ci · 「D7 选 A，推上去开 PR」（2026-12-12，主会话对话，由主会话转达）
