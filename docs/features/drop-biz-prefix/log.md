@@ -587,6 +587,7 @@ CREATE POLICY demo_tenant ON demo.records
 - [major] 验收 8 的 `db:migrate` 报错文字只测了 `migrate()` 函数（底线：让一条验收不成立） · 证据：M28 原来存活，现在重跑变红；新加的子进程在 finally 删旧模式之前跑完，前后 `pg_class` 清单相同的断言在 M28 之外也照常通过 · 已修 bc2dbeeb
 - [major] 守卫读 git 文件列表那一层空心（定级表 major「守卫漏拦」，问题 B） · 证据：M16 原来存活，现在重跑变红 · 已修 bc2dbeeb
 - [建议] 修复没有改生产代码，只加断言；改动的两个测试文件没有调用方，全量测试全绿，没看到退化。上一轮三条建议已记进总参考「以后再说」（e6d34f6d） · 无证据 · 不修：只算建议
+单点核对：59a10cb7 · e6d34f6d 之后的改动：spec「接口」第 3 节只加了字面量 `drop-biz-prefix`，修订记录引了 owner 原话「照推荐定」，没夹带别的放宽（上一条交 owner 的 major 落地）；新加 tests/core/drop-biz-prefix-pglite.test.ts，快照换名挪到 tests/support/rename-map.ts；撤销的 15 块和重登的 M66–M80 原文、改成逐字相同，只换了门禁；在 59a10cb7 的临时 worktree 里 M66–M80 在 pglite 单元测试下逐个变红（M75 在建库那一步失败），未打时 4 条全绿，全量单元测试全绿；中间的 15463073、cf94598c、49579e6d、338792cd 只动 log、plan、README · 通过
 
 ## 实施 · 2026-12-12 · test:pg 的突变改由 pglite 单元测试守
 - owner 定（2026-12-12，主会话对话）：主会话提议「drop-biz-prefix 放过 drop-biz-prefix 这个词；pg 突变先试 pglite，不行再加 CI 数据库」，问「照推荐定吗？」，owner 答「照推荐定」。
