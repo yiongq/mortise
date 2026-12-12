@@ -260,3 +260,520 @@ owner 回复：用「增补」连 restore-hooks-ci · 「D7 选 A，推上去开
 ```
     needs: [checks, pg, spec-check, red-on-base, mutants]
 ```
+
+## 实施 · 2026-12-13 · 步骤 3、4、5（第二个 PR）
+- 先写测试（db36341e），实现前跑红：compose 3 条、防漏和钩子 3 条、`commit-hook.test.ts` 1 条、setup 12 条。setup「参数不对时什么都不写」那条当时是绿的，因为脚本还不存在，它由 M28 守。
+- 测试改动：tests/repo/commit-hook.test.ts · 提交钩子的内容和测试里写的一份完全相等 · 钩子多了 `hosts` 一步（spec「对 restore-hooks-ci 的增补」），清单跟着加，断言没放宽。
+- 测试改动：tests/server/deploy-backup.pg.test.ts · 删角色前先删恢复出来的库 · 那个库还依赖这些角色，原来的清理会失败；断言没变。
+- 真库测试用的 Postgres 不查密码，所以「密码错」那一支在测试里用不存在的角色代替；真的密码错在下面的试跑里验过。
+- 本机一次性试跑（compose 项目名另取，假域名，不起 cloudflared，时间戳地址指向本机不通的端口；用完连卷、镜像、目录全删）：
+  - 两个镜像构建成功；`migrate` 第一次跑 3 条，重跑 0 条；服务都 healthy。`/health/ready` 对 `127.0.0.1:8000` 和服务域名回 200，对别的主机名回 403。
+  - Casdoor 两个应用的公钥和 setup 离线生成的一致。没有白名单文件时 `--casdoor-hardening` 拒绝；白名单填别的地址后管理员登不进（evidence E7）。
+  - 备份文件 0600；一个库密码真写错时只它报 `backup_failed db=mortise`，另一个照常，退出码 1。
+  - 两个库都恢复到新库；目标库已存在、拿错库的备份、备份目录以外的文件都拒绝。Casdoor 的用户编号在恢复后和改名切换后都不变，切换后服务 ready。
+  - 从 `edge` 网络解析不到 `db`、`casdoor-db`；`edge` 加 `egress` 直连数据库地址没有响应。全部容器日志里查不到任何一个密码。
+  - 生成的两份隧道配置过 `cloudflared ingress validate`；没有登录域名那一条时登录域名一律 404。
+- 实现时取的值（不改 spec 的要求）：
+  - Casdoor 里的组织和 Mortise 租户 · 过渡期都叫 `company`，两个应用 `mortise-web`（审批页）、`mortise-mcp`（配置校验要求至少有一个），从演示模板搬来，开着密码登录、不开注册、没有任何人 · 先让服务起得来；最后长什么样由 feishu-login 定，它会换掉 `packages/server/deploy/casdoor/init-data.template.json`。
+  - 公司账号能用哪些工具、Casdoor 角色怎么对应 · 都从 `systems.json` 推：能用的工具是它登记的全部工具（还要过它自己的权限表），Casdoor 角色和它的角色同名对应 · 不用在两处各写一遍；没有同名角色的人什么都做不了。
+  - 备份镜像 · 在 Postgres 镜像里放一个 node，单独一个 `backup.Dockerfile`，本机构建 · 上线镜像里没有 18 版的 `pg_dump`；CI 不构建它，靠本机试跑和测试。
+  - 本机端口 · 服务 18090，登录 18091 · 和演示的 18080、18081 错开。
+  - 两份 compose 不抽公共部分 · 重复的是几段健康检查，网络、密钥来源、重启方式都不同 · 抽出来要动已经合进去的演示 compose，spec 说演示那份不动。
+- 更正：一开始写成「备份失败时不删 14 天以前的旧备份」，并把新增的 `migrate` 记成「agent 自定」。spec 已经 ready，前者放宽了保留期、后者是新增，都要 owner 点名；前者改回 spec 原文，后者写成 D9 等 owner。
+- 突变验到哪：M15–M43 登记前在本机逐个打上、只跑相关测试，都变红（M20 第一次存活，给验收 4 的测试补了一个例子后变红）。那一轮在 e330b3f1 改 `backup.mjs` 之前，之后没再打过。`spec-check.py --mutants` 跑到一半按 owner 的话停掉（「停掉，留给 CI」，2026-12-13，主会话对话，由主会话转达），没有结果：M1–M43 在最终代码上的重放，本机没做，交给 CI。
+- 没做：P1 到 P5、Cloudflare、飞书、真时间戳、真密钥、Mac 重启后自己起来。
+
+### 突变 M15 · deploy-tunnel 验收 3 · 门禁 test
+文件：compose.deploy.yaml
+测试：tests/server/deploy-compose.test.ts
+原文：
+```
+    networks: [casdoor-data]
+    stop_grace_period: 60s
+```
+改成：
+```
+    networks: [casdoor-data, edge]
+    stop_grace_period: 60s
+```
+
+### 突变 M16 · deploy-tunnel 验收 3 · 门禁 test
+文件：compose.deploy.yaml
+测试：tests/server/deploy-compose.test.ts
+原文：
+```
+"127.0.0.1:${SERVE_PORT:?}:8000"
+```
+改成：
+```
+"${SERVE_PORT:?}:8000"
+```
+
+### 突变 M17 · deploy-tunnel 验收 3 · 门禁 test
+文件：compose.deploy.yaml
+测试：tests/server/deploy-compose.test.ts
+原文：
+```
+  data:
+    internal: true
+  casdoor-data:
+```
+改成：
+```
+  data:
+  casdoor-data:
+```
+
+### 突变 M18 · deploy-tunnel 验收 3 · 门禁 test
+文件：compose.deploy.yaml
+测试：tests/server/deploy-compose.test.ts
+原文：
+```
+${DEPLOY_DIR:?}/cloudflared:/etc/cloudflared:ro
+```
+改成：
+```
+~/.cloudflared:/etc/cloudflared:ro
+```
+
+### 突变 M19 · deploy-tunnel 验收 4 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+!path.endsWith(")$") || 
+```
+改成：
+```
+
+```
+
+### 突变 M20 · deploy-tunnel 验收 4 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+--depth === 0 && i !== path.length - 2
+```
+改成：
+```
+--depth < 0
+```
+
+### 突变 M21 · deploy-tunnel 验收 4 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+  "/api/signup",
+```
+改成：
+```
+
+```
+
+### 突变 M22 · deploy-tunnel 验收 4 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+path === undefined || localLogin ?
+```
+改成：
+```
+path === undefined ?
+```
+
+### 突变 M23 · deploy-tunnel 验收 4 · 门禁 test
+文件：packages/server/deploy/cloudflared/config.template.yml
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+protocol: http2
+```
+改成：
+```
+protocol: quic
+```
+
+### 突变 M24 · deploy-tunnel 验收 5 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+  tighten(dir);
+  for (const [name, content] of made)
+```
+改成：
+```
+  for (const [name, content] of made)
+```
+
+### 突变 M25 · deploy-tunnel 验收 5 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+.filter(([name]) => !Object.hasOwn(existing, name))
+```
+改成：
+```
+.filter(() => true)
+```
+
+### 突变 M26 · deploy-tunnel 验收 5 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+  assertOutsideRepository(dir);
+  const existing
+```
+改成：
+```
+  const existing
+```
+
+### 突变 M27 · deploy-tunnel 验收 5 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+"casdoor-admin-password": [hex, isHex]
+```
+改成：
+```
+"casdoor-admin-password": [() => "123\n", () => true]
+```
+
+### 突变 M28 · deploy-tunnel 验收 5 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+    if (!HOSTNAME.test(options[name] ?? ""))
+```
+改成：
+```
+    if (options[name] === undefined)
+```
+
+### 突变 M29 · deploy-tunnel 验收 6 · 门禁 test
+文件：packages/server/deploy/check-hosts.mjs
+测试：tests/repo/deploy-leaks.test.ts
+原文：
+```
+"-l", "-i", "-F"
+```
+改成：
+```
+"-l", "-F"
+```
+
+### 突变 M30 · deploy-tunnel 验收 6 · 门禁 test
+文件：packages/server/deploy/check-hosts.mjs
+测试：tests/repo/deploy-leaks.test.ts
+原文：
+```
+if (found.length + named.length > 0)
+```
+改成：
+```
+if (found.length > 0)
+```
+
+### 突变 M31 · deploy-tunnel 验收 6 · 门禁 test
+文件：lefthook.yml
+测试：tests/repo/commit-hook.test.ts
+原文：
+```
+      run: node packages/server/deploy/check-hosts.mjs
+```
+改成：
+```
+      run: node packages/server/deploy/check-hosts.mjs || true
+```
+
+### 突变 M32 · deploy-tunnel 验收 7 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+allowedHosts: [options.serviceHost, "127.0.0.1:8000"]
+```
+改成：
+```
+allowedHosts: [options.loginHost, "127.0.0.1:8000"]
+```
+
+### 突变 M33 · deploy-tunnel 验收 7 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+const login = options.localLogin ? LOCAL_LOGIN :
+```
+改成：
+```
+const login = !options.localLogin ? LOCAL_LOGIN :
+```
+
+### 突变 M34 · deploy-tunnel 验收 7 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+tools: systems.tools,
+```
+改成：
+```
+tools: [],
+```
+
+### 突变 M35 · deploy-tunnel 验收 8 · 门禁 test
+文件：packages/server/deploy/backup.mjs
+测试：tests/server/deploy-backup.test.ts
+原文：
+```
+age >= 0 && age <= DAY_MS
+```
+改成：
+```
+age <= DAY_MS
+```
+
+### 突变 M36 · deploy-tunnel 验收 8 · 门禁 test
+文件：packages/server/deploy/backup.mjs
+测试：tests/server/deploy-backup.test.ts
+原文：
+```
+const KEEP_MS = 14 * DAY_MS
+```
+改成：
+```
+const KEEP_MS = 16 * DAY_MS
+```
+
+### 突变 M37 · deploy-tunnel 验收 8 · 门禁 test
+文件：packages/server/deploy/backup.mjs
+测试：tests/server/deploy-backup.test.ts
+原文：
+```
+stdio: ["ignore", output, "ignore"]
+```
+改成：
+```
+stdio: ["ignore", output, "inherit"]
+```
+
+### 突变 M38 · deploy-tunnel 验收 8 · 门禁 test
+文件：packages/server/deploy/backup.mjs
+测试：tests/server/deploy-backup.test.ts
+原文：
+```
+openSync(file, "wx", 0o600)
+```
+改成：
+```
+openSync(file, "wx", 0o644)
+```
+
+### 突变 M39 · deploy-tunnel 验收 8 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+BACKUP_MORTISE_URL: url("postgres", "db-password"
+```
+改成：
+```
+BACKUP_MORTISE_URL: url("mortise_owner", "db-owner-password"
+```
+
+### 突变 M40 · deploy-tunnel 验收 9 · 门禁 test
+文件：packages/server/deploy/restore.mjs
+测试：tests/server/deploy-backup.test.ts
+原文：
+```
+      run("dropdb", [into]);
+```
+改成：
+```
+
+```
+
+### 突变 M41 · deploy-tunnel 验收 9 · 门禁 test
+文件：packages/server/deploy/restore.mjs
+测试：tests/server/deploy-backup.test.ts
+原文：
+```
+ || backup.db !== db
+```
+改成：
+```
+
+```
+
+### 突变 M42 · deploy-tunnel 验收 9 · 门禁 test
+文件：packages/server/deploy/restore.mjs
+测试：tests/server/deploy-backup.test.ts
+原文：
+```
+REVOKE TEMP ON DATABASE ${into} FROM PUBLIC
+```
+改成：
+```
+SELECT 1
+```
+
+### 突变 M43 · deploy-tunnel 验收 11 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+{ ...organization, ipWhitelist }
+```
+改成：
+```
+{ ...organization }
+```
+
+## 评审 · 2026-12-13 · 审过 48c28d04
+结论：不通过    评审：第二个 PR 第一轮，新上下文的 Opus 子 agent，单个全面评审，没看作者对话；读评审包、spec 文件夹和代码，在自己的克隆里试，真起过 `casdoor` 和它的库，用完删了。没查：M15–M43 没重放，`pnpm check`、`--red-on-base` 没跑，两个镜像没构建，P1 到 P5 和验收 10 到 15 没碰。未开自动合并：改了门禁文件，等 owner 合
+突变：评审出了 6 个（M44–M49）。M44 到 M47 在审过的代码上存活，M48、M49 评审没跑；修完后本机逐个只跑守它的测试文件，M44 到 M47、M49 变红。M48（去掉 `pg_dump` 的超时）没登记，见下面的不修。M50 是作者给放行正则的修复补的，本机变红
+发现：
+- [major] 照手册开放登录域名，先设白名单再清库，做完时管理员的 IP 白名单是空的 · 证据：真跑 `down -v` 加重跑后 `ip_whitelist` 为空，带外网来源头的管理员登录成功 · 已修 5b7652ff：手册第 7 步改成先清库、起除 cloudflared 以外的、设白名单、最后起 cloudflared；恢复 Casdoor 备份那一段也补上重设
+- [major] 放行正则用 JavaScript 检查，cloudflared 用 Go，`[[:alpha:]]`、`\pL` 这类写法能过检查却放行 `/login`、`/api/signup` · 证据：用 Go 的 `regexp` 实跑三条 · 已修 a610d3da：两边认得不一样的写法一律拒绝，登记 M50
+- [major] 备份的常驻循环没有测试 · 证据：M44 存活 · 已修 a610d3da：循环抽成 `watchBackups` 并测间隔，另测默认命令不退出
+- [major] 备份镜像漏拷脚本、`migrate` 的脚本路径写错，测试都发现不了 · 证据：M45、M47 存活 · 已修 a610d3da
+- [建议] 禁止清单没有 `/login/built-in` · 已修 a610d3da
+- [建议] 提交钩子漏拦符号链接的目标 · 已修 a610d3da
+- [建议] 提交钩子漏拦提交说明、`git merge`、只写根域名、没设自定义 `DEPLOY_DIR` 的情况 · 不修：超出 spec 现在的要求，拦提交说明要在钩子里新增一步；写进 plan 的 Open
+- [建议] 文件名不分大小写没有测试（M46 存活） · 已修 a610d3da
+- [建议] 备份目录里有叫过期备份名的子目录时整个进程退出 · 已修 a610d3da
+- [建议] 手册：新机器上 `docker compose` 要加 `cliPluginsExtraDirs`；换服务域名后 Casdoor 里的回调地址还是旧的 · 已修 5b7652ff
+- [建议] 飞书密钥写不写文件，手册和 AGENTS.md 说法不一 · 交 owner：decisions.md D10
+- [建议] `backup.mjs --now` 没写进 spec，也不在 D9；D8 的 A 少一条代价；修订记录漏写工具和角色的推法 · 已修 5b7652ff
+- [建议] `DEPLOY_DIR` 指错会把那个目录里的文件都改成 0600 · 不修：只在本机自己指错时发生，不碰密钥；要认出「不是部署目录」得加一套规则
+- [建议] 去掉 `pg_dump` 的 30 分钟超时测试发现不了（M48） · 不修：只在数据库卡死时有区别，测它要真等或再开一个只给测试用的参数
+
+### 突变 M51 · deploy-tunnel 验收 8 · 门禁 test
+文件：packages/server/deploy/backup.mjs
+测试：tests/server/deploy-backup.test.ts
+原文：
+```
+await sleep(CHECK_INTERVAL_MS);
+```
+改成：
+```
+await sleep(DAY_MS);
+```
+
+### 突变 M45 · deploy-tunnel 验收 9 · 门禁 test
+文件：packages/server/deploy/backup.Dockerfile
+测试：tests/server/deploy-compose.test.ts
+原文：
+```
+packages/server/deploy/directory.mjs packages/server/deploy/backup.mjs
+```
+改成：
+```
+packages/server/deploy/backup.mjs
+```
+
+### 突变 M46 · deploy-tunnel 验收 6 · 门禁 test
+文件：packages/server/deploy/check-hosts.mjs
+测试：tests/repo/deploy-leaks.test.ts
+原文：
+```
+file.toLowerCase().includes(
+```
+改成：
+```
+file.includes(
+```
+
+### 突变 M47 · deploy-tunnel 验收 3 · 门禁 test
+文件：compose.deploy.yaml
+测试：tests/server/deploy-compose.test.ts
+原文：
+```
+"deploy/migrate.mjs"
+```
+改成：
+```
+"src/deploy/migrate.mjs"
+```
+
+### 突变 M49 · deploy-tunnel 验收 11 · 门禁 test
+文件：packages/server/deploy/casdoor/init-data.template.json
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+"grantTypes": ["refresh_token"],
+```
+改成：
+```
+"grantTypes": ["password", "refresh_token"],
+```
+
+### 突变 M50 · deploy-tunnel 验收 4 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+      if (path[i] === "[") refuse();
+```
+改成：
+```
+
+```
+
+## 评审 · 2026-12-13 · 审过 0cccbb99
+结论：通过    评审：第二个 PR 第二轮复审，第一轮的同一个评审子 agent（Opus）；只判第一轮每条发现修没修好、修复有没有改坏东西。按新顺序真起过 Casdoor 和它的库。没查：`migrate`、`serve`、`worker`、`backup`、`cloudflared` 没起，两个镜像没构建，P1 到 P5 和验收 10 到 15 没碰，`pnpm check`、`test:pg` 没重跑。未开自动合并：改了门禁文件，D9 还没批，等 owner 合
+突变：评审逐个重打 M44 到 M47，都变红；M49、M50 只有作者在本机打过，变红；M1 到 M43 在最终代码上没重放，交给 CI
+发现：第一轮四条 major 都修好了，没有改坏别的；「不修」「交 owner」的理由都属实。放行正则另用约 19 万条随机正则对过 Go 和 JavaScript，没有一条放行结果不同
+- [建议] 手册没写换登录域名会让所有人的用户编号变 · 已修 1a7c968f
+- [建议] D10 的前提说错了：服务自己重启不用再给密钥，只有重新建容器才要 · 已修 1a7c968f
+- [建议] 恢复 Casdoor 时备份里的白名单是旧地址，重跑加固会被拒，手册没写怎么办 · 已修 1a7c968f
+单点核对：1a7c968f · 0cccbb99 之后只改 docs/ops/runbook.md、decisions.md 的 D10、plan.md 的 Open 一句；三条建议都修好，D10 的前提、代价和推荐理由属实 · 通过
+
+## 实施 · 2026-12-13 · 第二个 PR 收尾检查
+- 0cccbb99 上：`pnpm check` 通过，单元测试 1294 条；`pnpm test:pg` 136 条全过（一次性 postgres:18.6，用完已删）。之后只改了文档。
+- `--red-on-base` 在 2fc94b3d 上通过，之后没重跑；全部突变的重放交给 CI。
+
+## 实施 · 2026-12-13 · 合进 `main`（77581e5c）
+- 编号：`main` 的 M44 是验收 2「从 `ci-ok` 的依赖里去掉 `image`」，保留。这个 PR 里的 M44（验收 8，备份常驻循环的等待改成一天）改成 M51，内容不变。上面审过 48c28d04、0cccbb99 的两条评审记录里写的 M44，指的都是现在的 M51；审过 d4aa22a2、a9de654d 的两条里写的 M44，是 `main` 的那条。
+- 「测试」行：M15 到 M43、M45 到 M47、M49 到 M51 补上实测变红的那个测试文件。
+- 去掉这个 PR 给 `.sdd/config.json` 加的两条 `related_gates`：M1 到 M14 和 M44 有 `main` 的规则或「测试」行，其余都有「测试」行，用不着了。文件和 `main` 一样，D9 只剩两样。
+- `main` 没改数据库代码，`test:pg` 没重跑，上次是 0cccbb99（136 条全过）。旧代码验证和全部突变的重放看 CI，本机不跑。
+- 本机只跑了相关的 159 条（tests/repo、tests/server/deploy-*，全过），另单独打了 M51，变红。
+
+单点核对：081b98e8 · 合并 `main` 的处置：log.md 只在 `main` 后面追加、两边内容都在；M44 保留、这边的改成 M51；「测试」行指的文件都对；`.sdd/config.json` 和 `main` 一样，49 条没撤销的突变都有相关测试；D9 缩成两样属实 · 通过
+
+owner 回复：D9 两样新增和备份失败时旧备份怎么办 · 「都选 A，推上去开 PR」（2026-12-13，主会话对话，由主会话转达；不含 D8、D10）
+
+## 实施 · 2026-12-13 · 备份失败时不删旧备份
+- aaddbc01：先改测试，旧代码上「备份失败的库旧备份都留着，成功一次后再按 14 天清，两个库各算各的」变红，再改 `backup.mjs` 变绿。真库那份测试跟着改回「到期的旧备份也留着」。
+- 本机只验了 M52，变红。
+
+### 突变 M52 · deploy-tunnel 验收 8 · 门禁 test
+文件：packages/server/deploy/backup.mjs
+测试：tests/server/deploy-backup.test.ts
+原文：
+```
+      continue;
+```
+改成：
+```
+
+```
+
+## 评审 · 2026-12-13 · 审过 0f6f70fc
+结论：通过    评审：第二个 PR 第三轮，增量，同一个评审子 agent（Opus）；只看 42d63817..0f6f70fc，也就是备份失败时不删旧备份和 D9 的记录。没查：真库那份测试没重跑（作者在 aaddbc01 之后用一次性 postgres:18.6 跑过，8 条全过），备份镜像没构建，硬盘真满的情形没造，CI 没看。未开自动合并：改了 `lefthook.yml`，等 owner 合
+突变：M52 在评审自己的副本里打上后变红；别的没打，`--mutants`、`--red-on-base` 看 CI
+发现：用假的 `pg_dump` 逐个情形跑过，没有新的崩溃或误删
+- [建议] 含个人信息的旧备份会一直留到下次成功，修订记录写成「多留几天」，问 owner 时也没说 · 已修 0df1fb2d：照实写，并在 plan「需要你」告诉 owner
+- [建议] 「占用不会一直涨」说满了，硬盘满了要人动手腾空间 · 已修 0df1fb2d
+- [建议] 「等下次成功再删」和代码差一个情形：`--now` 失败但 24 小时内已有好备份时照常清 · 已修 0df1fb2d
+单点核对：0df1fb2d · 0f6f70fc 之后只改 spec.md、decisions.md、plan.md、runbook.md 的文字；三条建议都修好，没有夹带别的改动 · 通过

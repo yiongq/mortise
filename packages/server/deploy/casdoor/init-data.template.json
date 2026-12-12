@@ -1,0 +1,177 @@
+{
+  "organizations": [
+    {
+      "owner": "admin",
+      "name": "company",
+      "displayName": "mortise",
+      "websiteUrl": "",
+      "logo": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 32' style='font:20px Arial'><rect width='32' height='32' fill='%231f5fbf'/><text x='40' y='23'>mortise</text></svg>",
+      "favicon": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><rect width='8' height='8' rx='2' fill='%231f5fbf'/><path d='M2 2h4v1H2zm0 2h4v1H2zm0 2h2v1H2z' fill='%23fff'/></svg>",
+      "passwordType": "bcrypt",
+      "passwordOptions": ["AtLeast6"],
+      "defaultTokenFormat": "JWT-Custom",
+      "isProfilePublic": false,
+      "enableSoftDeletion": false,
+      "disableSignin": false,
+      "dcrPolicy": "disabled",
+      "useOrganizationIssuer": false,
+      "languages": ["zh", "en"],
+      "initScore": 0,
+      "themeData": {
+        "themeType": "default",
+        "colorPrimary": "#1f5fbf",
+        "borderRadius": 6,
+        "isCompact": false,
+        "isEnabled": true
+      }
+    }
+  ],
+  "certs": [
+    {
+      "owner": "company",
+      "name": "cert-company",
+      "displayName": "mortise 登录签名证书",
+      "scope": "JWT",
+      "type": "x509",
+      "cryptoAlgorithm": "RS256",
+      "bitSize": 2048,
+      "expireInYears": 10,
+      "certificate": "{{certificate}}",
+      "privateKey": "{{privateKey}}"
+    }
+  ],
+  "applications": [
+    {
+      "owner": "admin",
+      "name": "mortise-mcp",
+      "displayName": "mortise",
+      "title": "mortise 登录",
+      "logo": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 32' style='font:20px Arial'><rect width='32' height='32' fill='%231f5fbf'/><text x='40' y='23'>mortise</text></svg>",
+      "favicon": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><rect width='8' height='8' rx='2' fill='%231f5fbf'/><path d='M2 2h4v1H2zm0 2h4v1H2zm0 2h2v1H2z' fill='%23fff'/></svg>",
+      "homepageUrl": "",
+      "themeData": {
+        "themeType": "default",
+        "colorPrimary": "#1f5fbf",
+        "borderRadius": 6,
+        "isCompact": false,
+        "isEnabled": true
+      },
+      "organization": "company",
+      "category": "Default",
+      "type": "",
+      "cert": "cert-company",
+      "clientId": "{{clientId:mortise-mcp}}",
+      "clientSecret": "{{clientSecret:mortise-mcp}}",
+      "enablePassword": true,
+      "enableSignUp": false,
+      "disableSignin": false,
+      "enableGuestSignin": false,
+      "enableAutoSignin": false,
+      "enableSigninSession": false,
+      "isShared": false,
+      "providers": [],
+      "signinMethods": [
+        {
+          "name": "Password",
+          "displayName": "Password",
+          "rule": "All"
+        }
+      ],
+      "grantTypes": ["refresh_token"],
+      "redirectUris": [
+        "http://127.0.0.1:47801/callback",
+        "http://127.0.0.1/oauth/callback",
+        "http://localhost/oauth/callback"
+      ],
+      "tokenFormat": "JWT-Custom",
+      "tokenSigningMethod": "RS256",
+      "tokenFields": ["Owner", "Roles"],
+      "tokenAttributes": [],
+      "expireInHours": 0.25,
+      "refreshExpireInHours": 168,
+      "disableRefreshRotation": false,
+      "scopes": [
+        {
+          "name": "openid",
+          "displayName": "openid",
+          "description": "",
+          "tools": []
+        },
+        {
+          "name": "mortise.mcp",
+          "displayName": "mortise.mcp",
+          "description": "",
+          "tools": []
+        },
+        {
+          "name": "offline_access",
+          "displayName": "offline_access",
+          "description": "",
+          "tools": []
+        }
+      ],
+      "customScopes": [],
+      "failedSigninLimit": 5,
+      "failedSigninFrozenTime": 15
+    },
+    {
+      "owner": "admin",
+      "name": "mortise-web",
+      "displayName": "mortise",
+      "title": "mortise 登录",
+      "logo": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 32' style='font:20px Arial'><rect width='32' height='32' fill='%231f5fbf'/><text x='40' y='23'>mortise</text></svg>",
+      "favicon": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><rect width='8' height='8' rx='2' fill='%231f5fbf'/><path d='M2 2h4v1H2zm0 2h4v1H2zm0 2h2v1H2z' fill='%23fff'/></svg>",
+      "homepageUrl": "",
+      "themeData": {
+        "themeType": "default",
+        "colorPrimary": "#1f5fbf",
+        "borderRadius": 6,
+        "isCompact": false,
+        "isEnabled": true
+      },
+      "organization": "company",
+      "category": "Default",
+      "type": "",
+      "cert": "cert-company",
+      "clientId": "{{clientId:mortise-web}}",
+      "clientSecret": "{{clientSecret:mortise-web}}",
+      "enablePassword": true,
+      "enableSignUp": false,
+      "disableSignin": false,
+      "enableGuestSignin": false,
+      "enableAutoSignin": false,
+      "enableSigninSession": false,
+      "isShared": false,
+      "providers": [],
+      "signinMethods": [
+        {
+          "name": "Password",
+          "displayName": "Password",
+          "rule": "All"
+        }
+      ],
+      "grantTypes": [],
+      "redirectUris": ["{{serviceOrigin}}/login/oidc/callback"],
+      "tokenFormat": "JWT-Custom",
+      "tokenSigningMethod": "RS256",
+      "tokenFields": ["Owner", "Roles"],
+      "tokenAttributes": [],
+      "expireInHours": 0.25,
+      "refreshExpireInHours": 168,
+      "disableRefreshRotation": false,
+      "scopes": [
+        {
+          "name": "openid",
+          "displayName": "openid",
+          "description": "",
+          "tools": []
+        }
+      ],
+      "customScopes": [],
+      "failedSigninLimit": 5,
+      "failedSigninFrozenTime": 15
+    }
+  ],
+  "users": [],
+  "roles": []
+}
