@@ -1,8 +1,8 @@
 # drop-biz-prefix · plan
 
 ## 当前 / 需要你
-当前：在步骤 8。实现已由 yiongq/mortise#40 合进 `main`（e494768a）。走查了场景 1 到 3（验收 1、2、3、6、7、8、10），owner 逐个说对，记录在 log.md「验收 · 2026-12-12」。还差补验：验收 9 的演示闭环、验收 5 的 Cookie、验收 4 的旧令牌头，等 deploy-tunnel 修好镜像构建（去掉 `Dockerfile` 的 `COPY adapters`）。
-需要你：现在没有。deploy-tunnel 修好镜像并合进 `main` 之后，看补验，再点名批 implemented。
+当前：在步骤 9。验收 1 到 10 都走过，owner 逐项说对，记录在 log.md「验收 · 2026-12-12」和「验收 · 2026-12-13」。实现早由 yiongq/mortise#40 合进 `main`（e494768a）。只差点名批准，Status 还是 ready。
+需要你：回一句点名的话，比如「drop-biz-prefix 改 implemented」。
 
 ## 步骤
 - [x] 1. owner 确认档位、定 D1 到 D5；按选择改 spec（2026-12-12：heavy，D1 到 D5 全选 A）
@@ -12,11 +12,11 @@
 - [x] 5. 加 `packages/core/src/legacy-names.ts`；先写验收 1 到 8、10 的测试（用例名带「drop-biz-prefix 验收 N」，旧名从 `legacy-names.ts` 取），确认是红的
 - [x] 6. 改名：迁移、建角色脚本、`migrate.ts`（含旧库检查）、`packages/core/test/postgres.ts` → `installForTest`、`database-role.ts`、`token.ts`、`web-security.ts`、`audit-export.ts`，再改演示目录、`compose.demo.yaml`、`.env.example`、测试（00 页头的 `Changed by` 起草时已加）；同一个 PR 改 `docs/architecture/overview.md`、`docs/ops/runbook.md`（加改名后重建库的步骤）
 - [x] 7. 跑 `pnpm check`、`pnpm test:pg`、`python3 .sdd/spec-check.py`；`pnpm test:oauth`、`pnpm test:browser`（CI 不跑，要起 Casdoor 和浏览器，先问 owner）；收尾时用 `--index` 重新生成 `docs/README.md`，改掉总参考「以后再说」里写旧名的条目；新上下文里按 heavy 多视角评审。不碰 feishu-approval 的 log.md
-- [ ] 8. 准备走查：带 owner 看全新演示环境的一键闭环（验收 9，要起 Docker 和 Casdoor，先问 owner），和浏览器里的新 Cookie 名；其余场景都有自动测试守着，agent 先自己走通一遍
+- [x] 8. 准备走查：带 owner 看全新演示环境的一键闭环（验收 9，要起 Docker 和 Casdoor，先问 owner），和浏览器里的新 Cookie 名；其余场景都有自动测试守着，agent 先自己走通一遍
 - [ ] 9. owner 验收 → 改 Status
 
 ## 交接
-2026-12-12：步骤 7 做完，步骤 8 走了一半。收尾分支 `claude/close-drop-biz-prefix`，草稿 PR 停着等 deploy-tunnel，Status 保持 ready。半成品：无。录制只在本机 worktree `biz-rename-87545d` 的 `.sdd/local/walkthrough/drop-biz-prefix/`，改 implemented 之前别删这个 worktree。下一步：deploy-tunnel 的实现合进 `main` 后，把 `main` 合进这个分支，起演示补验 9、5 的 Cookie、4 的旧令牌头，照样录制、请 owner 逐个说对或不对，记进 log.md；owner 点名后改 Status 和 Approved，按收尾 PR 的做法派一次独立评审。
+2026-12-13：步骤 8 做完，补验记进了 log.md。收尾在分支 `claude/close-drop-biz-prefix`（草稿 PR yiongq/mortise#41）。半成品：无。下一步：拿到 owner 点名的原话后，改 Status 和 Approved、勾步骤 9、重新生成索引，按收尾 PR 的做法派一次独立评审，再请 owner 合。录制只在本机 worktree `biz-rename-87545d` 的 `.sdd/local/walkthrough/drop-biz-prefix/`，改 implemented 之前别删这个 worktree。
 
 ## Open
 （无）

@@ -836,3 +836,13 @@ CREATE POLICY demo_tenant ON demo.records
 - 还没验：验收 9（演示一键闭环，卡在 `Dockerfile` 的 `COPY adapters`）、验收 5 的 Cookie、验收 4 的旧令牌头，等 deploy-tunnel 修好镜像构建后一起补验。
 - 录制：`.sdd/local/walkthrough/drop-biz-prefix/` 下的 `scenario-1.log`、`scenario-2.log`、`scenario-3.log`，只在本机，不进仓库。
 - 实现由 yiongq/mortise#40 按 8a87ac1d 合进 main（e494768a）。owner 原话「合并 #40，开收尾草稿 PR」（2026-12-12 主会话对话，经主会话转达）。
+
+## 验收 · 2026-12-13 · 补验 1 到 3
+- 在哪走的：owner 的机器，代码是 `main` 的 4b63d487（yiongq/mortise#42 已去掉 `Dockerfile` 的 `COPY adapters`，镜像能构建）的临时检出，没改代码；两套全新的演示环境，跑完容器、卷、网络、镜像都已删。
+- 形式：agent 跑完，owner 看的是主会话贴的关键输出，不是在旁边看着走；主会话核对过录制。
+- 补验 1（验收 9）：`node packages/server/demo/verify.mjs` 退出码 0，打印「Synthetic image, MCP, audit and shutdown checks passed.」；库名是 `mortise_demo`；演示命令签出的令牌 `typ` 是 `mortise-actor+jwt`、`aud` 是 `mortise-demo`；真 Casdoor 发的访问令牌范围含 `mortise.mcp`、客户端是 `mortise-mcp-a`，拿它调 `/mcp` 回 200。
+- 补验 2（验收 5）：`oauth-demo.mjs` 起演示，真 Chrome（无界面）用演示账号走公司账号登录再登出。服务自己的 Cookie 正好是 `__Host-mortise-login`、`__Host-mortise-oidc`、`__Host-mortise-session` 三个，没有带 `biz` 的名字；同一个会话值换成旧名 `__Host-biz-session` 请求 `/approvals`，303 跳到 `/login?returnTo=%2Fapprovals`，用新名是 200。只连本机，Casdoor 登录页要取的两个外网样式地址拦掉了。
+- 补验 3（验收 4）：对同一套演示的 `/mcp` 发请求，钥匙当场生成，声明都一样，只换头里的 `typ`：`mortise-actor+jwt` 回 200；`biz-actor+jwt`、`MORTISE-ACTOR+JWT`、`x`、不带 `typ` 都回 401 `authentication_failed`，应答彼此相同。
+- owner 的原话：主会话贴了三项的关键输出，问「这三项都对、批 implemented 吗？」，owner 答「补验 1、2、3 都对，批」（2026-12-13 主会话对话，经主会话转达）。「批」没点名这份 spec，Status 先不改，主会话在请 owner 补一句点名的。
+- 到这里，验收 1 到 10 都走过了。
+- 录制：`.sdd/local/walkthrough/drop-biz-prefix/recheck/` 下的 `recheck-9.log`、`recheck-9b.log`、`recheck-5.log`、`recheck-4.log`、`recheck-4-5-all.log`，只在本机，不进仓库。
