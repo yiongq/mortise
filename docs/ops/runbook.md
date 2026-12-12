@@ -99,7 +99,7 @@ dc up -d --wait
    dc exec db psql -U postgres -d postgres -c 'ALTER DATABASE mortise RENAME TO mortise_old' -c 'ALTER DATABASE mortise_restored RENAME TO mortise'
    dc up -d --wait
    ```
-   Casdoor 的库一样做：`--db casdoor`，停的是 `cloudflared casdoor backup`，改名在 `casdoor-db` 里用 `psql -U casdoor -d postgres`。登录域名开放以后，备份里的白名单可能是旧的或空的：先只起 `dc up -d --wait casdoor`，重跑 `pnpm deploy:setup --casdoor-hardening`，再 `dc up -d --wait`。账号编号（`sub`）跟着备份走，审计和飞书审批名单照样对得上。
+   Casdoor 的库一样做：`--db casdoor`，停的是 `cloudflared casdoor backup`，改名在 `casdoor-db` 里用 `psql -U casdoor -d postgres`。登录域名开放以后，备份里的白名单可能是旧的或空的：先只起 `dc up -d --wait casdoor`，重跑 `pnpm deploy:setup --casdoor-hardening`（报 `Casdoor refused /api/login` 就是备份里的白名单是旧地址，先用「首次装机」第 7 步的命令清掉），再 `dc up -d --wait`。账号编号（`sub`）跟着备份走，审计和飞书审批名单照样对得上。
 3. 看过审批页和 `/health/ready` 没问题，再删旧库：`dc exec db dropdb -U postgres mortise_old`。
 
 ## 撤掉隧道
@@ -136,7 +136,7 @@ dc up -d --wait
 | `env/feishu.env` | 四个飞书环境变量，服务和后台进程都读 |
 | `cloudflared/<隧道编号>.json` | 隧道凭证，建隧道时移进来 |
 
-换域名要多做一步：Casdoor 只在空库时读初始化文件，重跑 setup 改不到它已经存下的登录回调地址，要在后台把应用 `mortise-web` 的回调地址改成新的 `https://<服务域名>/login/oidc/callback`。
+有真实用户以后不要换登录域名：用户编号是按它算的，一换所有人的编号都变，以前的审计和飞书审批名单就对不上了。换服务域名要多做一步：Casdoor 只在空库时读初始化文件，重跑 setup 改不到它已经存下的登录回调地址，要在后台把应用 `mortise-web` 的回调地址改成新的 `https://<服务域名>/login/oidc/callback`。
 
 其余的不要手改，重跑 setup 会盖掉：`secrets/` 是密钥原件（各库密码、Casdoor 管理员密码、审计签名钥匙、防跨站钥匙、Casdoor 签名证书），只在没有时生成一次，丢了审计就续不上、Casdoor 发的令牌就不认，要自己另存一份；`env/`、`serve/`、`worker/`、`casdoor/` 是从它们拼出来的；`audit-public.pem` 给 `audit:verify` 用。密钥从钥匙串写进 `env/feishu.env` 不用经过屏幕：
 
