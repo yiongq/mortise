@@ -782,3 +782,24 @@ owner 回复：D9 两样新增和备份失败时旧备份怎么办 · 「都选 
 - 合入 #46、#47 后，主线 Actions 49024352861 和 49024649623 的同一条参数校验测试分别用时 6086 和 5683 毫秒，均超出 5000 毫秒。13 组错误参数和一次仓库目录拒绝原来共用这一个限时。
 测试改动：tests/server/deploy-setup.test.ts · deploy-tunnel 验收 5 参数不对时退出码非 0，什么都不写 · 保留全部输入和真实子进程，逐例计时，仓库目录单列。每例检查退出码 1、拒绝原因和目录内容，避免脚本启动失败也算正确拒绝。没有修改生产代码、并发或超时设置。
 - 定向运行 14 条全过。pnpm check 一次通过，96 个文件、1311 条测试。未改数据库。本机未跑旧代码或整批突变，核对当前 PR 的 CI。
+
+## 评审 · 2026-12-13 · 审过 f0fb7b17
+结论：通过    评审：对照 spec（GPT-6）、突变（GPT-6）、独立汇总（GPT-6），增量：只看 a287379d..f0fb7b17 的验收 5 测试改动。汇总依据为评审包和两份评审原文。未开自动合并，本次仅授权本地评审提交。
+突变：1 个，首跑存活 0 个。隔离副本定向测试原版 14 条全过，退出码 0。打入 M53 后 13 条通过、1 条失败，退出码 1。仓库目录拒绝用例的子进程仍以 1 退出，但错误输出变成 `deploy:setup failed: unexpected Error`，新增的拒绝原因断言检出了偏差。
+发现：无。
+
+`tests/server/deploy-setup.test.ts` 保留全部 13 组错误参数和仓库目录拒绝用例。每例独立创建临时目录、启动真实 CLI，检查退出码 1、对应错误原因和目录内容。`tamper` 仅提示已有测试文件变动，断言未放宽。`target.log` 显示 14 例全部通过，`final-check.log` 显示 `pnpm check` 通过，96 个文件、1311 条测试。
+
+门禁待核。旧代码完整基线仍会运行拆分前的测试，存在再次超时的可能。所给材料未包含当前提交的 `red-on-base` 和三组 `mutants` 日志，不能认定 CI 通过。
+
+### 突变 M53 · deploy-tunnel 验收 5 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+      throw new SetupError("DEPLOY_DIR must be outside a git repository");
+```
+改成：
+```
+      throw new Error("DEPLOY_DIR must be outside a git repository");
+```
