@@ -1,7 +1,7 @@
 # deploy-tunnel · plan
 
 ## 当前 / 需要你
-当前：#42、#46 已合入。步骤 3 的验收 5 已拆分计时，本机通过，待核对 PR 的 CI，步骤 6 的外部探针仍待授权。
+当前：#42、#46 已合入。步骤 3 的验收 5 已拆分计时，本机检查和独立评审通过，待核对 PR 的 CI，步骤 6 的外部探针仍待授权。
 需要你：定 D10（飞书密钥能不能放本机文件，接飞书之前定）；知道一件事：备份一直失败时，含个人信息的旧备份会一直留着，到下次成功才清（问你时只说了多占硬盘）；上线前定 D8（飞书回调要不要只收飞书的地址）；告诉主会话 P1、P4、P5 能不能跑（要动你的 Cloudflare 和飞书账号、真调时间戳服务）。
 
 ## 步骤
@@ -41,7 +41,7 @@
 | 2 | 集成 | deploy-tunnel 验收 2: image job 真构建根目录的 Dockerfile、不推送，ci-ok 等它 | test | M5–M11、M44 |
 | 3 | 单元 | deploy-tunnel 验收 3: 上线 compose 的端口和网络 | test | M15–M18、M47 |
 | 4 | 单元 | deploy-tunnel 验收 4: 隧道配置模板只转发两个主机名、兜底 404 | test | M19–M23、M50 |
-| 5 | 单元 | deploy-tunnel 验收 5: setup 的目录权限和不覆盖密钥 | test | M24–M28 |
+| 5 | 单元 | deploy-tunnel 验收 5: setup 的目录权限、不覆盖密钥、参数错误和仓库内拒绝写入 | test | M24–M28、M53 |
 | 6 | 单元 | deploy-tunnel 验收 6: 仓库里没有隧道凭证和真实域名 | test | M29–M31、M46 |
 | 7 | 单元 | deploy-tunnel 验收 7: 生成的服务配置用传入的域名 | test | M32–M34 |
 | 8 | 集成 | deploy-tunnel 验收 8: 备份按天、留 14 天、失败日志（真库在 `tests/server/deploy-backup.pg.test.ts`，判断在 `deploy-backup.test.ts`） | test:pg、test | M35–M39、M51、M52 |
