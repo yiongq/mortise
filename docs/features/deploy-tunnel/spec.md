@@ -171,4 +171,4 @@ ingress:
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
 2026-12-12 · 「接口」先后 · 依赖的 drop-biz-prefix 已批 ready、spec 已合进 `main`（PR #39），把「分支上」改成「等它的实现合进 `main`」，只是澄清 · PR #37
 2026-12-12 · 「给你看的一页」 · drop-biz-prefix 的仓库守卫不许 ready 的 spec 写旧前缀，两句里的旧前缀改成「旧前缀」「名字前缀」，意思不变，只是澄清 · drop-biz-prefix 实现分支
-2026-12-12 · 页头、「对 restore-hooks-ci 的增补」 · 「接口」第 1 节的 `image` job 会改那份写死的 job 清单，补上页头连接和增补一节；要求没变；那份验收 5 的封闭清单因此多一个，用「增补」连要 owner 定（decisions.md D7） · d205b9ee、509d859c
+2026-12-12 · 页头、「对 restore-hooks-ci 的增补」 · 「接口」第 1 节的 `image` job 会改那份写死的 job 清单，补上页头连接和增补一节；要求没变；那份验收 5 的封闭清单因此多一个，用「增补」连，owner 2026-12-12 定（decisions.md D7） · d205b9ee、509d859c
