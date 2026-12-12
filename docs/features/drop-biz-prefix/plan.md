@@ -2,7 +2,7 @@
 
 ## 当前 / 需要你
 当前：做完了。owner 2026-12-13 点名改 implemented，原话在 spec 页头和 log.md；实现由 yiongq/mortise#40 合进 `main`（e494768a），收尾在 yiongq/mortise#41。
-需要你：合 yiongq/mortise#41。
+需要你：没有。
 
 ## 步骤
 - [x] 1. owner 确认档位、定 D1 到 D5；按选择改 spec（2026-12-12：heavy，D1 到 D5 全选 A）

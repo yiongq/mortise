@@ -9,7 +9,7 @@
 - [ci-replay](features/ci-replay/spec.md) · ready · 让旧代码验证、突变重放和项目测试同时开始。突变是故意改坏一处代码，验证测试能否抓住它。 · 需要你：由 owner 决定合并门禁 PR #45，并走查验收 6。共享脚本的上游 PR yiongq/sdd#1 单独合并。
 - [connector-settings](features/connector-settings/spec.md) · implemented · 系统配置文件里每个系统现在只能写「用哪种连接器」和「权限表」。飞书连接器还要知道接哪个多维表格、哪几张表，没地方写。这次给每个系统加一项「设置」，文件加载时原… · 需要你：无。
 - [deploy-tunnel](features/deploy-tunnel/spec.md) · ready · 让 Mortise 在你的 Mac 上用 docker compose 常驻，经 Cloudflare 固定隧道用两个固定子域名对外：服务域名给技能包、审批网… · 需要你：合这个 PR（改了 `.github/workflows/ci.yml`，是门禁文件）；告诉主会话 P1、P4、P5 …
-- [drop-biz-prefix](features/drop-biz-prefix/spec.md) · implemented · Mortise 的底座是从作者早期的项目 biz-agent-kit 演进来的，很多对外的名字还带着 `biz`：数据库模式和表、数据库角色、调用者令牌头、三… · 需要你：合 yiongq/mortise#41。
+- [drop-biz-prefix](features/drop-biz-prefix/spec.md) · implemented · Mortise 的底座是从作者早期的项目 biz-agent-kit 演进来的，很多对外的名字还带着 `biz`：数据库模式和表、数据库角色、调用者令牌头、三… · 需要你：没有。
 - [factory-demo-data](features/factory-demo-data/spec.md) · implemented · 给阶段 1 的两个技能（晨报；故障诊断并起草保养工单）造一份演示数据。数据按半导体封测厂（封装测试厂）的样子生成，不是真实数据，也不涉及前道晶圆厂。生成器按固… · 需要你：无。第 2 轮评审留的 4 条建议都按「不修」处置，记在 log.md；停机和保养之间还有几处对不上（如写「计划保养」…
 - [factory-demo-feishu-load](features/factory-demo-feishu-load/spec.md) · implemented · 写一个能重跑的装载脚本，把 `demo-data/factory/` 的 9 张表装进你新建的飞书多维表格「Mortise 演示封测厂」，让晨报和保养工单两个… · 需要你：想清掉「Table」（5 行空行）和 `zz_probe`（0 行）的话在飞书里手删，留着不碍事。
 - [feishu-approval](features/feishu-approval/spec.md) · implemented · AI 发起一笔要审批的写操作时，这张单同时出现在审批人飞书「审批」应用的待办里，审批人还会收到审批机器人的消息卡片；在待办或卡片上按「同意」「拒绝」就批完，M… · 需要你：无。
