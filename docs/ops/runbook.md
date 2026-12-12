@@ -2,11 +2,147 @@
 
 按操作分节。这里写了步骤不等于授权：部署、读写线上库这类操作，每次要 owner 在当次会话里点名。主机名、域名、IP 不写在这里。
 
-现在只有「配置和密钥」里飞书的两段、「装演示数据」和「改名后重建库」。首次装机、发版和部署、回滚、备份和恢复、告警怎么处理还没写，等第一次真部署时补。
+上线的几节（首次装机到告警怎么处理）讲的是在自己的 Mac 上用 `compose.deploy.yaml` 常驻，设计见 `docs/features/deploy-tunnel/spec.md`。本机部分用假域名试跑过；碰 Cloudflare 和飞书的步骤按官方文档写，还没实测，标了「未实测」。
+
+## 首次装机
+
+两个域名在这里写成 `<服务域名>`、`<登录域名>`，真实值只敲进命令，不写进仓库。下面的 `dc` 都是这一条，先在终端里定义，在仓库根目录跑：
+
+```bash
+dc() { docker compose --env-file ~/.mortise/deploy/compose.env -f compose.deploy.yaml "$@"; }
+```
+
+1. **装工具。** `brew install colima docker docker-compose docker-buildx cloudflared`，按 Homebrew 装完 `docker-compose` 的提示，在 `~/.docker/config.json` 里加 `cliPluginsExtraDirs`（不加会报 `unknown command: docker compose`），再 `colima start`。仓库在 `main` 上、工作区干净，跑过 `pnpm install`。
+2. **建隧道，配域名（未实测）。** `cert.pem` 能改你的 DNS，用完就删：
+   ```bash
+   mkdir -p -m 700 ~/.mortise/deploy/cloudflared
+   cloudflared tunnel login
+   cloudflared tunnel create mortise
+   cloudflared tunnel route dns mortise <服务域名>
+   cloudflared tunnel route dns mortise <登录域名>
+   mv ~/.cloudflared/<隧道编号>.json ~/.mortise/deploy/cloudflared/
+   rm ~/.cloudflared/cert.pem
+   ```
+3. **生成配置和密钥。** 飞书登录（feishu-login）做好之前都要带 `--local-login`：外网打不开登录页，登录只能在这台 Mac 上。
+   ```bash
+   pnpm deploy:setup --service-host <服务域名> --login-host <登录域名> --local-login
+   ```
+   能重跑：密钥不变，带域名的配置重新生成。从这时起，提交里出现这两个域名会被提交钩子拦下。
+4. **构建镜像，建库，起服务。**
+   ```bash
+   dc build
+   dc run --rm migrate
+   dc up -d --wait
+   ```
+   还没建隧道时，最后一条改成 `dc up -d --wait serve worker casdoor backup`。
+5. **看一眼。** `curl -H 'Host: 127.0.0.1:8000' http://127.0.0.1:18090/health/ready` 回 200；`dc ps` 里有健康检查的都是 healthy；`ls ~/.mortise/deploy/backups` 里两个库各有一份。隧道通了以后，从手机流量打开 `https://<服务域名>/health/ready`。
+6. **进 Casdoor 后台。** 只能从这台 Mac 开 `http://127.0.0.1:18091/login/built-in`，用户名 `admin`，密码在 `~/.mortise/deploy/secrets/casdoor-admin-password`。在组织 `company` 下建人、建角色；角色名写成系统配置文件 `rbac.roles` 里的名字，一个人有几个角色时，按那份文件里的先后取第一个。
+7. **开放登录域名（等 feishu-login 和探针 P3，未实测）。** 白名单存在 Casdoor 的库里，所以要先清库、再设白名单、最后才开隧道，顺序不能换：
+   1. `dc down -v`，**两个库全部删除，没有真实用户时才能做**。
+   2. 不带 `--local-login` 重跑第 3 步，再跑 `dc run --rm migrate` 和 `dc up -d --wait serve worker casdoor backup`。先不起 cloudflared。
+   3. 按 P3 的办法看 Casdoor 现在看到的本机来源地址（删过网络，地址可能变了），写进 `~/.mortise/deploy/casdoor-admin-ip-whitelist`（一行，如 `192.0.2.1/32`），跑 `pnpm deploy:setup --casdoor-hardening`。
+   4. 确认后台还能从本机登录，再 `dc up -d --wait` 把 cloudflared 起来。
+
+   白名单填错会把自己关在外面，清掉再从第 3 小步重来（清掉之前先停 cloudflared）：
+   ```bash
+   dc exec casdoor-db psql -U casdoor -c "update organization set ip_whitelist='' where name='built-in'"
+   ```
+
+Mac 重启后跑一次 `colima start`，容器会自己起来。
+
+## 发版和部署（升级）
+
+```bash
+docker tag mortise:current mortise:previous
+docker tag mortise-backup:current mortise-backup:previous
+git pull
+pnpm install
+dc build
+dc exec backup node backup.mjs --now
+dc stop serve worker
+dc run --rm migrate
+dc up -d --wait
+```
+
+- 备份那一步两个库都要是 `backup_ok`，不是就停下，别往下走。
+- 记下 `migrations applied:` 后面的数字，回滚时要看它。
+- 这次改了 `packages/server/deploy/` 下的模板或 setup 时，`dc build` 之后先照上次的参数重跑 `pnpm deploy:setup`，最后一条换成 `dc up -d --wait --force-recreate`。
+
+## 回滚
+
+看升级时迁移跑了几条。
+
+- **0 条：** 起上一个镜像，数据不动。
+  ```bash
+  docker tag mortise:previous mortise:current
+  docker tag mortise-backup:previous mortise-backup:current
+  dc up -d --wait
+  ```
+- **1 条或更多：** 迁移只往前走，旧版本不认新的表结构，只能回到升级前那份备份。**升级之后写进去的审批、审计和会话都会丢，这是回不去的点**，先想清楚。照下一节把升级前那份 `mortise` 备份恢复、切过去，中间「起服务」之前先把镜像标签换回 `previous`。
+
+代码要一起退到上一版（`git switch --detach <上一版的提交>`），compose 文件才对得上。
+
+## 备份和恢复
+
+`backup` 容器每小时看一次，哪个库的最新备份超过 24 小时就备份哪个，文件在 `~/.mortise/deploy/backups/`，名字是库名加 UTC 时间，留 14 天，更早的自动删。备份失败的库先不删旧的，下次成功再清；所以看到有超过 14 天的文件，就是这个库一直没备份成功，用 `du -sh ~/.mortise/deploy/backups` 看占了多少。备份和库在同一块硬盘上，硬盘坏了一起没；里面有员工信息和 Casdoor 里的密钥，和密钥一样保管。要马上备份一次：`dc exec backup node backup.mjs --now`。
+
+恢复总是先恢复到一个新库，再切过去：
+
+1. 恢复。`--into` 的名字已经存在会被拒绝：
+   ```bash
+   pnpm deploy:restore --db mortise --file <备份文件名> --into mortise_restored
+   ```
+   整个库卷都没了时，先跑 `dc run --rm migrate` 把角色建回来。
+2. 停用这个库的服务，改名切换，原来的库留着：
+   ```bash
+   dc stop serve worker backup
+   dc exec db psql -U postgres -d postgres -c 'ALTER DATABASE mortise RENAME TO mortise_old' -c 'ALTER DATABASE mortise_restored RENAME TO mortise'
+   dc up -d --wait
+   ```
+   Casdoor 的库一样做：`--db casdoor`，停的是 `cloudflared casdoor backup`，改名在 `casdoor-db` 里用 `psql -U casdoor -d postgres`。登录域名开放以后，备份里的白名单可能是旧的或空的：先只起 `dc up -d --wait casdoor`，重跑 `pnpm deploy:setup --casdoor-hardening`（报 `Casdoor refused /api/login` 就是备份里的白名单是旧地址，先用「首次装机」第 7 步的命令清掉），再 `dc up -d --wait`。账号编号（`sub`）跟着备份走，审计和飞书审批名单照样对得上。
+3. 看过审批页和 `/health/ready` 没问题，再删旧库：`dc exec db dropdb -U postgres mortise_old`。
+
+## 撤掉隧道
+
+外网立刻进不来，本机的服务和数据不动（未实测）：
+
+1. `dc rm --stop --force cloudflared`。
+2. 在 Cloudflare 的网页后台删掉 `<服务域名>`、`<登录域名>` 两条 DNS 记录。
+3. `cloudflared tunnel login`（装机时 `cert.pem` 已经删了，要重新登录一次），`cloudflared tunnel delete mortise`。
+4. 删掉凭证：`rm ~/.mortise/deploy/cloudflared/*.json ~/.mortise/deploy/cloudflared/config.yml ~/.cloudflared/cert.pem`。
+
+## 告警怎么处理
+
+没有自动告警，靠自己看。先跑 `dc ps`。
+
+| 看到什么 | 怎么查 |
+|---|---|
+| 外网打不开，本机 `/health/ready` 是 200 | 隧道断了：`dc logs --tail 50 cloudflared`。Mac 刚睡醒等 5 分钟；还不行 `dc restart cloudflared` |
+| 本机 `/health/ready` 也不通 | `dc logs --tail 50 serve`。只有一行 `startup_failed` 是配置不对：重跑 setup，或用 `systems-check` 查系统配置文件；503 是连不上库，看 `dc logs --tail 50 db` |
+| `docker` 命令都报连不上 | colima 没起：`colima start` |
+| `backups/` 里最新的文件超过 25 小时 | `dc logs backup` 里找 `backup_failed db=<库名>`，再跑 `dc exec backup node backup.mjs --now`；查硬盘满没满、库起没起来。硬盘满了要先手动腾空间，备份失败时旧备份不会自己删 |
+| `worker` 是 unhealthy，日志里有 `worker_anchor_failed` | 时间戳服务连不上，审计照记、盖章往后拖，不影响业务。一直不好就换 decisions.md 里的备选：改 `packages/server/deploy/setup.mjs` 的 `authorities`，重跑 setup |
+| `worker_delivery_failed` | 发飞书的消息没投成，原因词见下面「投递记录里的原因词」 |
 
 ## 配置和密钥
 
-环境变量的名字和用途见仓库根的 `.env.example`，这里只写要人动手配的外部系统。
+环境变量的名字和用途见仓库根的 `.env.example`。
+
+上线时全部在 `~/.mortise/deploy/`（`DEPLOY_DIR` 可以改），目录 0700、文件 0600，由 `pnpm deploy:setup` 写。自己动手改的只有三个，改完都要重跑 setup（参数和上次一样），再 `dc up -d --wait --force-recreate`：
+
+| 文件 | 放什么 |
+|---|---|
+| `systems.json` | 系统配置文件（接哪些系统、谁能做什么）。`tenantId` 写 `company`。第一次是空的 |
+| `env/feishu.env` | 四个飞书环境变量，服务和后台进程都读 |
+| `cloudflared/<隧道编号>.json` | 隧道凭证，建隧道时移进来 |
+
+有真实用户以后不要换登录域名：用户编号是按它算的，一换所有人的编号都变，以前的审计和飞书审批名单就对不上了。换服务域名要多做一步：Casdoor 只在空库时读初始化文件，重跑 setup 改不到它已经存下的登录回调地址，要在后台把应用 `mortise-web` 的回调地址改成新的 `https://<服务域名>/login/oidc/callback`。
+
+其余的不要手改，重跑 setup 会盖掉：`secrets/` 是密钥原件（各库密码、Casdoor 管理员密码、审计签名钥匙、防跨站钥匙、Casdoor 签名证书），只在没有时生成一次，丢了审计就续不上、Casdoor 发的令牌就不认，要自己另存一份；`env/`、`serve/`、`worker/`、`casdoor/` 是从它们拼出来的；`audit-public.pem` 给 `audit:verify` 用。密钥从钥匙串写进 `env/feishu.env` 不用经过屏幕：
+
+```bash
+printf 'FEISHU_APP_SECRET=%s\n' "$(security find-generic-password -s mortise-feishu-app-secret -a <App ID> -w)" >> ~/.mortise/deploy/env/feishu.env
+```
 
 ### 接飞书多维表格
 
@@ -30,9 +166,9 @@
    ```bash
    for name in callback-token callback-key context-key; do security add-generic-password -U -s "mortise-feishu-approval-$name" -a cli_ab9825286fb89c1b -w "$(openssl rand -base64 33)"; done
    ```
-   起进程前取出来放进环境变量 `FEISHU_APPROVAL_CALLBACK_TOKEN`、`FEISHU_APPROVAL_CALLBACK_KEY`、`FEISHU_APPROVAL_CONTEXT_KEY`（`security find-generic-password -s <服务名> -a <App ID> -w`），不打印、不写文件。签名密钥只给 Mortise，不填到飞书任何地方。
+   起进程前取出来放进环境变量 `FEISHU_APPROVAL_CALLBACK_TOKEN`、`FEISHU_APPROVAL_CALLBACK_KEY`、`FEISHU_APPROVAL_CONTEXT_KEY`（`security find-generic-password -s <服务名> -a <App ID> -w`），不打印；本机开发时不写文件，上线时写进 `env/feishu.env`（等 owner 定，deploy-tunnel 的 decisions.md D10）。签名密钥只给 Mortise，不填到飞书任何地方。
 3. **配名单。** 系统配置文件里加 `feishuApproval`（格式见 `docs/features/feishu-approval/spec.md`「接口」第 1 节）：`appId`、审批人名单（飞书 `user_id` 在管理后台成员详情里看）、要只在审批页批的工具写进 `pageOnly`。先不写 `approvalCode`，跑 `systems-check`。
-4. **开隧道（还没有线上部署时）。** 回调地址是服务配置里 `approvalBaseUrl` 的源加 `/feishu/approval/callback`，要飞书能访问。本机用 cloudflared 临时隧道，加 `--protocol http2`；把隧道的主机名写进服务配置的 `allowedHosts` 和 `approvalBaseUrl`。隧道地址变了要从这一步重做。
+4. **开隧道（还没有线上部署时）。** 回调地址是服务配置里 `approvalBaseUrl` 的源加 `/feishu/approval/callback`，要飞书能访问。本机用 cloudflared 临时隧道，加 `--protocol http2`；把隧道的主机名写进服务配置的 `allowedHosts` 和 `approvalBaseUrl`。隧道地址变了要从这一步重做。上线以后用固定的 `<服务域名>`，不用这一步；三把值写进 `env/feishu.env`，第 5 步换成 `dc run --rm serve node --import tsx src/cli/feishu-approval-setup.ts`（未实测）。
 5. **建审批定义。** 设好 `SERVER_CONFIG_FILE`、`SYSTEMS_CONFIG_FILE`、`FEISHU_APP_SECRET` 和前两把值，跑 `pnpm --filter @mortise/server feishu-approval-setup`。它只打印一个编号，填进 `feishuApproval.approvalCode`。回调地址、口令或加密密钥变了都要重跑。
 6. **重启服务和后台进程**，四个飞书环境变量都要设。缺了不启动，报 `missing_env` 或 `too_short` 加变量名。
 
@@ -118,3 +254,4 @@ pnpm demo-data:feishu config --app-token <编号> --template skill-packs/manufac
 - 2026-12-06 · 加「装演示数据」一节 · 演示数据装进飞书的脚本 · factory-demo-feishu-load
 - 2026-12-06 · 加「审批从哪儿批」 · 去掉决定审批的接口，令牌登录的审批页只读 · approval-decision-channel
 - 2026-12-12 · 加「改名后重建库」，角色名换成新名 · 对外名字换成 mortise 一族 · drop-biz-prefix
+- 2026-12-13 · 加首次装机、发版和部署、回滚、备份和恢复、撤掉隧道、告警怎么处理；「配置和密钥」加本机配置目录的文件表 · 上线用的 compose、setup 和备份做好了 · deploy-tunnel

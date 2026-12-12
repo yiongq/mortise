@@ -9,6 +9,8 @@ test("restore-hooks-ci 验收 4: 提交钩子的内容和 spec 写的一份完�
       piped: true,
       jobs: [
         { name: "sdd", run: "python3 .sdd/spec-check.py --staged" },
+        // deploy-tunnel「对 restore-hooks-ci 的增补」：真实域名不进公开仓库
+        { name: "hosts", run: "node packages/server/deploy/check-hosts.mjs" },
         { name: "format", run: "python3 .sdd/spec-check.py --run format:check" },
         { name: "lint", run: "python3 .sdd/spec-check.py --run lint" },
         { name: "typecheck", run: "python3 .sdd/spec-check.py --run typecheck" },
