@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# sdd:spec-check v=2.10.0 hash=ec2b4cfa007b
+# sdd:spec-check v=2.10.0 hash=aa2077714f48
 """sdd spec-check：规格驱动开发（sdd）的检查脚本。
 
 单文件，只用 Python 标准库（兼容 3.9），调子进程和 git，不联网。
@@ -4144,8 +4144,8 @@ ASSERTION_RE = re.compile(r"\bAssertionError\b|\bassert(?:ion failed| )|\bexpect
 RUNNER_ERROR_RE = re.compile(
     r"^\s*at (?:async )?runHook\s*\(|"
     r"^\s*(?:Error:\s*|thrown:\s*[\"']?)?(?:Startup Error|Unhandled (?:Error|Rejection|Exception)|"
-    r"worker (?:exited|crashed|process)|(?:before|after)(?:All|Each) (?:hook|failed)|hook (?:failed|timed out)|"
-    r"command not found|segmentation fault|heap out of memory|(?:test|hook) timed? out|TimeoutError\b|"
+    r"worker (?:exited|crashed|process|terminated|stopped)|(?:before|after)(?:All|Each) (?:hook|failed)|hook (?:failed|timed out)|"
+    r"command not found|segmentation fault|(?:JS |JavaScript )?heap out of memory|(?:test |hook )?timed? out|TimeoutError\b|"
     r"timeout of \d+\s*ms exceeded|Exceeded timeout of \d+\s*ms)", re.I | re.M)
 # 有报告时只查控制台上运行器自己的错误标题，普通用例可能正在验证同样的报错文字。
 RUNNER_HEADER_RE = re.compile(r"^\s*(?:[─⎯-]+\s*)?(?:Startup Error|Unhandled (?:Errors?|Rejection)|"
