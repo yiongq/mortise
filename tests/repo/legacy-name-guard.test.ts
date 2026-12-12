@@ -20,7 +20,20 @@ function trackedTextFiles() {
 
 describe("drop-biz-prefix 验收 10: 仓库守卫", () => {
   test("当前仓库没有违规", () => {
-    expect(findLegacyNames(trackedTextFiles())).toEqual([]);
+    const files = trackedTextFiles();
+    // 读到的确实是仓库里的文本文件：守卫要扫的几个代表文件都在，内容是读出来的原文
+    const paths = new Set(files.map((f) => f.path));
+    for (const path of [
+      "packages/core/src/migrate.ts",
+      "packages/core/migrations/0001_init.sql",
+      "docs/ops/runbook.md",
+      "tests/repo/legacy-name-guard.test.ts",
+    ])
+      expect(paths).toContain(path);
+    expect(files.find((f) => f.path === "packages/core/src/migrate.ts")!.content).toContain(
+      "export async function migrate(",
+    );
+    expect(findLegacyNames(files)).toEqual([]);
   });
 
   const at = (path: string, content: string) => findLegacyNames([{ path, content }]);
@@ -37,6 +50,8 @@ describe("drop-biz-prefix 验收 10: 仓库守卫", () => {
   });
   test("飞书审批以外的文件里出现飞书字段名报违规", () => {
     expect(at("packages/connectors/src/other.ts", `{ ${OLD}_type: 1 }`)).toHaveLength(1);
+    expect(at("packages/server/src/feishu-approval.ts", `{ ${OLD}_type: 1 }`)).toHaveLength(1);
+    expect(at("packages/server/src/cli/feishu-approval-setup.ts", `@i18n@${OLD}`)).toHaveLength(1);
     expect(at("tests/connectors/other.test.ts", `${OLD}_name`)).toHaveLength(1);
   });
   test("Status 是 ready 的 spec.md 里有旧名报违规，implemented 和 superseded 的放过", () => {
