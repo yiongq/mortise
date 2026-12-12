@@ -130,10 +130,17 @@ test("deploy-tunnel 验收 4: 登录域名的放行正则不锚定或放行了�
     "^(?:/api/(?!signup).*)$", // Go 正则没有前瞻
     "^(?:/api/login$", // 不是合法的正则
     "^(?:.*)$",
+    // 复现：这几条 JavaScript 和 Go 认得不一样，按 Go 会放行 /、/login、/api/signup。
+    "^(?:/[[:alpha:]]*)$",
+    "^(?:/api/[[:alpha:]]+)$",
+    "^(?:/\\pL+)$",
+    "^(?:/[]a-z]+)$",
+    "^(?:/[^]a]+)$",
   ];
   for (const path of [
     "/",
     "/login",
+    "/login/built-in",
     "/api/signup",
     "/api/get-organizations",
     "/api/oauth/register",
@@ -371,8 +378,19 @@ test("deploy-tunnel 验收 7: 生成的服务配置每一项都用传进来的�
   for (const app of init.applications) {
     expect(app).toMatchObject({ enableSignUp: false, tokenFormat: "JWT-Custom" });
     expect(app.tokenFields).toEqual(["Owner", "Roles"]);
-    expect(JSON.stringify(app.grantTypes)).not.toMatch(/device/);
   }
+  // 不许拿账号密码直接换令牌，也不许设备登录。
+  expect(
+    Object.fromEntries(
+      init.applications.map((app: { name: string; grantTypes: string[] }) => [
+        app.name,
+        app.grantTypes,
+      ]),
+    ),
+  ).toEqual({
+    "mortise-mcp": ["refresh_token"],
+    "mortise-web": [],
+  });
   expect(init.users).toEqual([]);
 });
 

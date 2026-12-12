@@ -30,6 +30,13 @@ if (hosts.length > 0) {
     ["grep", "--cached", "--full-name", "-z", "-l", "-i", "-F", ...patterns, "--", ":/"],
     [0, 1],
   );
+  // git grep 跳过符号链接，它指向的地方另外看：暂存区里链接的内容就是那个路径。
+  for (const entry of git(["ls-files", "--cached", "--full-name", "-s", "-z", "--", ":/"], [0])) {
+    const link = /^120000 (\S+) \d\t([^]+)$/.exec(entry);
+    if (!link) continue;
+    const target = git(["cat-file", "blob", link[1]], [0]).join("").toLowerCase();
+    if (hosts.some((host) => target.includes(host.toLowerCase()))) found.push(link[2]);
+  }
   const named = git(["ls-files", "--cached", "--full-name", "-z", "--", ":/"], [0]).filter((file) =>
     hosts.some((host) => file.toLowerCase().includes(host.toLowerCase())),
   );

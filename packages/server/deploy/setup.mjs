@@ -47,6 +47,7 @@ const HEX_32_BYTES = /^[0-9a-f]{64}$/;
 const FORBIDDEN_LOGIN_PATHS = [
   "/",
   "/login",
+  "/login/built-in",
   "/api/signup",
   "/api/get-organizations",
   "/api/oauth/register",
@@ -239,6 +240,8 @@ function tunnelId(dir) {
 /**
  * 登录域名的放行正则。cloudflared 用 Go 的正则在路径里找，不自动锚定，所以要求整个包在 ^(?:…)$ 里；
  * 竖线跑到括号外、Go 不支持的前后瞻、放行了登录用不到的路径，都拒绝。
+ * 这里用 JavaScript 试匹配，所以两边认得不一样的写法也拒绝：反斜杠加字母或数字（\pL、\A）、
+ * 方括号里再出现左方括号（[[:alpha:]]）、紧跟开头的右方括号（[]a]、[^]a]）。
  */
 export function assertLoginPath(path) {
   const refuse = () => {
@@ -249,10 +252,15 @@ export function assertLoginPath(path) {
   let depth = 0;
   let inClass = false;
   for (let i = 1; i < path.length - 1; i++) {
-    if (path[i] === "\\") i++;
-    else if (inClass) inClass = path[i] !== "]";
-    else if (path[i] === "[") inClass = true;
-    else if (path[i] === "(") depth++;
+    if (path[i] === "\\") {
+      if (/[A-Za-z0-9]/.test(path[++i])) refuse();
+    } else if (inClass) {
+      if (path[i] === "[") refuse();
+      inClass = path[i] !== "]";
+    } else if (path[i] === "[") {
+      if (/^\[\^?\]/.test(path.slice(i))) refuse();
+      inClass = true;
+    } else if (path[i] === "(") depth++;
     else if (path[i] === ")" && --depth === 0 && i !== path.length - 2) refuse();
   }
   let pattern;

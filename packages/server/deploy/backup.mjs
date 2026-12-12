@@ -6,7 +6,7 @@
 import { spawn } from "node:child_process";
 import { closeSync, fsyncSync, openSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
+import { setTimeout as wait } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 const DAY_MS = 24 * 3_600_000;
@@ -82,8 +82,9 @@ export async function runBackups({
     const partial = join(directory, `.${name}.partial`);
     let own = [];
     try {
-      own = readdirSync(directory)
-        .map((file) => ({ file, ...parseBackupName(file) }))
+      own = readdirSync(directory, { withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map(({ name: file }) => ({ file, ...parseBackupName(file) }))
         .filter(({ db }) => db === target.name);
       // 时间在将来的（改过系统时钟）不算，否则要等到那一天才会再备份。
       const ages = own.filter(({ partial }) => !partial).map(({ at }) => now.getTime() - at);
@@ -109,6 +110,14 @@ export async function runBackups({
   return failed;
 }
 
+/** 常驻：起来先看一轮，之后每小时看一次。sleep 可以换掉，测试用。 */
+export async function watchBackups({ sleep = wait, ...options }) {
+  for (;;) {
+    await runBackups({ ...options, now: new Date() });
+    await sleep(CHECK_INTERVAL_MS);
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const directory = process.env.BACKUP_DIR;
   const force = process.argv[2] === "--now";
@@ -119,9 +128,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (force) {
     if ((await runBackups({ targets, directory, now: new Date(), force, log })) > 0)
       process.exitCode = 1;
-  } else
-    for (;;) {
-      await runBackups({ targets, directory, now: new Date(), log });
-      await sleep(CHECK_INTERVAL_MS);
-    }
+  } else await watchBackups({ targets, directory, log });
 }
