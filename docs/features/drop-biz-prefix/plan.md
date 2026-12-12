@@ -29,13 +29,13 @@
 
 | 验收号 | 层 | 测试用例名 | 门禁命令 | 突变 |
 |---|---|---|---|---|
-| 1 | 集成 | drop-biz-prefix 验收 1: 全新库只有 mortise 模式和角色 | test:pg | M30 |
-| 2 | 集成 | drop-biz-prefix 验收 2: 授权和行级策略等于改名前快照 | test:pg | M22–M25、M61–M63 |
-| 3 | 集成 | drop-biz-prefix 验收 3: 服务和后台进程只认各自的新角色 | test:pg | M26、M27、M29、M55–M57 |
+| 1 | 集成 | drop-biz-prefix 验收 1: 全新库只有 mortise 模式和角色 | test:pg | M75（门禁 test，pglite 建库那一步杀死） |
+| 2 | 单元 | drop-biz-prefix 验收 2: pglite 上授权和行级策略等于改名前快照（真库另有「drop-biz-prefix 验收 2: 授权和行级策略等于改名前快照」，test:pg） | test | M69–M72、M76–M78 |
+| 3 | 单元 | drop-biz-prefix 验收 3: pglite 上别的角色当服务角色用会被拒（真库另有「drop-biz-prefix 验收 3: 服务和后台进程只认各自的新角色」，test:pg） | test | M26、M27、M74、M55–M57 |
 | 4 | 单元 | drop-biz-prefix 验收 4: 只认 mortise-actor+jwt 令牌头 | test | M1–M3、M50 |
 | 5 | 单元 | drop-biz-prefix 验收 5: Cookie 用新名且属性不变，旧名按没登录 | test | M4–M6、M52–M54 |
 | 6 | 单元 | drop-biz-prefix 验收 6: 导出头是 mortise-audit/1，旧头校验失败 | test | M7–M10、M51 |
 | 7 | 单元 | drop-biz-prefix 验收 7: 改名前导出的文件换头后照样校验通过 | test | M7 |
-| 8 | 集成 | drop-biz-prefix 验收 8: 迁移运行器拒绝改名前的旧库 | test:pg | M11、M20、M21、M28、M64、M65 |
+| 8 | 单元 | drop-biz-prefix 验收 8: pglite 上迁移运行器拒绝改名前的旧库；drop-biz-prefix 验收 8: db:migrate 命令碰到旧库原样打印、退出码非 0（真库另有「drop-biz-prefix 验收 8: 迁移运行器拒绝改名前的旧库」，test:pg） | test | M66–M68、M73、M79、M80 |
 | 9 | live | （live）演示一键闭环用新名字跑通 | — | — |
 | 10 | 单元 | drop-biz-prefix 验收 10: 仓库守卫 | test | M12–M15、M17、M18、M58–M60 |
