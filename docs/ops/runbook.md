@@ -120,7 +120,7 @@ dc up -d --wait
 | 外网打不开，本机 `/health/ready` 是 200 | 隧道断了：`dc logs --tail 50 cloudflared`。Mac 刚睡醒等 5 分钟；还不行 `dc restart cloudflared` |
 | 本机 `/health/ready` 也不通 | `dc logs --tail 50 serve`。只有一行 `startup_failed` 是配置不对：重跑 setup，或用 `systems-check` 查系统配置文件；503 是连不上库，看 `dc logs --tail 50 db` |
 | `docker` 命令都报连不上 | colima 没起：`colima start` |
-| `backups/` 里最新的文件超过 25 小时 | `dc logs backup` 里找 `backup_failed db=<库名>`，再跑 `dc exec backup node backup.mjs --now`；查硬盘满没满、库起没起来 |
+| `backups/` 里最新的文件超过 25 小时 | `dc logs backup` 里找 `backup_failed db=<库名>`，再跑 `dc exec backup node backup.mjs --now`；查硬盘满没满、库起没起来。硬盘满了要先手动腾空间，备份失败时旧备份不会自己删 |
 | `worker` 是 unhealthy，日志里有 `worker_anchor_failed` | 时间戳服务连不上，审计照记、盖章往后拖，不影响业务。一直不好就换 decisions.md 里的备选：改 `packages/server/deploy/setup.mjs` 的 `authorities`，重跑 setup |
 | `worker_delivery_failed` | 发飞书的消息没投成，原因词见下面「投递记录里的原因词」 |
 
