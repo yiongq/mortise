@@ -161,7 +161,7 @@ ingress:
 15. （live）照手册撤掉隧道后，两个域名从外网解析失败或只回 Cloudflare 的错误页，不再有 Mortise 或 Casdoor 的响应；`${DEPLOY_DIR}` 里的隧道凭证文件和 `~/.cloudflared/cert.pem` 都不在了。
 
 ## 对 restore-hooks-ci 的增补
-「接口」一节的 CI 工作流加第五个 job `image`（本份「接口」第 1 节），`ci-ok` 的 `needs` 变成 `checks`、`pg`、`image`、`spec-check`；那份验收 5 里「job 恰好是」四个，跟着变成五个。其余 job、触发条件、`ci-ok` 的判断都不变。
+「接口」一节的 CI 工作流加第五个 job `image`（本份「接口」第 1 节），`ci-ok` 的 `needs` 变成 `checks`、`pg`、`image`、`spec-check`；那份验收 5 写的是工作流的 job「恰好是」四个，加上 `image` 后恰好是五个：`checks`、`pg`、`image`、`spec-check`、`ci-ok`，测试仍按「恰好是」断言，不改成「包含」。那份的其余断言都不放宽；「`ci-ok` 的 `needs` 包含工作流里其它每一个 job」这条规矩原样成立。其余 job、触发条件、`ci-ok` 的判断都不变。
 
 ## 开放问题
 - 登录域名要放行哪些路径、IP 白名单填哪个地址，等 feishu-login 的登录配置落地、在本机按探针 P3 走一遍才能写出来；开工第 3 步前定。
