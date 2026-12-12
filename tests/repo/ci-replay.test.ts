@@ -54,8 +54,8 @@ test("ci-replay 验收 3、4: 三组覆盖全部有效编号，指定测试先�
       block(1, "bad") +
         block(2, "same") +
         block(3, "bad", "test_none.py") +
-        block(4, "bad", "test_broken.py") +
-        block(5, "bad", "test_sample.py", "gone") +
+        block(4, "bad", "test_sample.py", "gone") +
+        block(5, "bad", "test_broken.py") +
         block(6, "bad") +
         "撤销突变 M6：重复\n",
     );
@@ -76,19 +76,19 @@ test("ci-replay 验收 3、4: 三组覆盖全部有效编号，指定测试先�
     expect(
       groups.map((g) => g.code),
       groups.map((g) => g.out).join("\n"),
-    ).toEqual([0, 1, 0]);
+    ).toEqual([1, 1, 0]);
     for (const out of [serial.out, groups.map((g) => g.out).join("\n")]) {
       expect([...out.matchAll(/^重放 demo\/(M\d+) /gm)].map((m) => m[1]).sort()).toEqual([
         "M1",
         "M2",
         "M3",
-        "M4",
+        "M5",
       ]);
       expect(out).toContain("M1 · 指定测试 ·");
       expect(out).toContain("M2 · 指定测试全绿 → 全量");
       expect(out).toContain("M3 · 指定测试基线不可用 → 全量");
-      expect(out).toContain("M4 · 指定测试基线不可用 → 全量");
-      expect(out).toContain("突变 M5 过期");
+      expect(out).toContain("M5 · 指定测试基线不可用 → 全量");
+      expect(out).toContain("突变 M4 过期");
       expect(out).not.toContain("M6");
       expect(out).toContain("最慢突变");
     }
