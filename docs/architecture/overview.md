@@ -101,6 +101,7 @@ PostgreSQL：每租户一条审计链 ──► 锚定 ──► connectors ─�
 | vitest | 5.1.0 | 单元测试和真库测试 | 沿用原仓库 |
 | Playwright | 1.65.0 | 浏览器测试 | 沿用原仓库 |
 | lefthook | 2.2.4 | 提交钩子：格式、lint、类型检查、spec-check 的暂存检查、提交信息格式 | restore-hooks-ci |
+| SDD | 2.10.0 | 本机默认拦截整批重放。CI 保留旧代码全量基线，定向验证证据不足时回退全量。超时或门禁异常不计作检出 | ci-replay 的本机保护和测试报告校验需要此版本 |
 | GitHub Actions | `.github/workflows/ci.yml` | CI：`checks`、`pg`、`image`（构建镜像）、`spec-check`、`red-on-base`、`mutants`（分三组），汇总成 `ci-ok` | restore-hooks-ci、deploy-tunnel、ci-replay |
 | oxlint / oxfmt | 1.93.0 / 0.78.0 | 代码检查和格式 | 沿用原仓库 |
 | dependency-cruiser | 18.7.2 | 依赖方向检查 | 沿用原仓库 |
