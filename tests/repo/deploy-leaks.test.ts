@@ -52,6 +52,9 @@ const PUBLIC = [
   "sectigo.com",
   "freetsa.org",
   "docker.io",
+  "ghcr.io",
+  "modelcontextprotocol.io",
+  "w3.org",
 ];
 const DOCUMENTS = [
   "compose.deploy.yaml",
@@ -64,7 +67,7 @@ const DOCUMENTS = [
 // 认得出域名的两条：网址里的主机名一律算；光秃秃的 a.b 只有结尾是常见顶级域名才算，文件名、代码里的
 // 点号不算。真域名不管结尾是什么，都还有提交钩子按 ${DEPLOY_DIR}/hosts 逐字拦。
 const TLDS =
-  "com|net|org|cn|io|dev|app|xyz|top|site|online|cloud|tech|ai|co|me|info|biz|club|fun|vip|ink|pro|cc|tv|shop|store|link|work|space|live|life|world|wiki|icu|run|page|uk|us|jp|de|eu|hk|tw|sg";
+  "com|net|org|cn|io|dev|app|xyz|top|site|online|cloud|tech|ai|co|me|info|club|fun|vip|ink|pro|cc|tv|shop|store|link|work|space|live|life|world|wiki|icu|run|page|uk|us|jp|de|eu|hk|tw|sg";
 function domains(text: string): string[] {
   const inUrls = [...text.matchAll(/https?:\/\/([a-z0-9.-]+\.[a-z0-9-]+)/gi)].map((m) => m[1]!);
   const bare = [

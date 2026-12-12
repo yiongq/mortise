@@ -1,0 +1,191 @@
+# 上线用的 compose，跑在自己的 Mac 上，外网只经 cloudflared 进来。步骤见 docs/ops/runbook.md「首次装机」：
+#   docker compose --env-file ~/.mortise/deploy/compose.env -f compose.deploy.yaml up -d
+# 密钥、环境文件、配置都由 pnpm deploy:setup 写在仓库外的 DEPLOY_DIR，这里只写它下面的路径。
+# 演示用的是 compose.demo.yaml，两套互不相干。
+name: mortise
+
+x-restricted: &restricted
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  db:
+    image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mortise
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/db-password
+    secrets: [db-password]
+    volumes:
+      - db:/var/lib/postgresql
+    networks: [data]
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d mortise"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  # 装机和升级时手动跑：docker compose … run --rm migrate。up 不会起它。
+  migrate:
+    <<: *restricted
+    profiles: [setup]
+    image: mortise:current
+    command: ["node", "--import", "tsx", "deploy/migrate.mjs"]
+    env_file: ["${DEPLOY_DIR:?}/env/migrate.env"]
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [data]
+
+  serve:
+    <<: *restricted
+    build: .
+    image: mortise:current
+    restart: unless-stopped
+    command: ["node", "--import", "tsx", "src/cli/serve.ts"]
+    env_file: ["${DEPLOY_DIR:?}/env/serve.env", "${DEPLOY_DIR:?}/env/feishu.env"]
+    volumes:
+      - ${DEPLOY_DIR:?}/serve:/run/mortise:ro
+    ports:
+      - "127.0.0.1:${SERVE_PORT:?}:8000"
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [data, edge, egress]
+    stop_grace_period: 30s
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+
+  worker:
+    <<: *restricted
+    image: mortise:current
+    restart: unless-stopped
+    command: ["node", "--import", "tsx", "src/cli/worker.ts"]
+    env_file: ["${DEPLOY_DIR:?}/env/worker.env", "${DEPLOY_DIR:?}/env/feishu.env"]
+    volumes:
+      - ${DEPLOY_DIR:?}/worker:/run/mortise:ro
+    tmpfs:
+      - /run/health:mode=0700
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [data, egress]
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "node", "--import", "tsx", "src/cli/worker.ts", "health"]
+      interval: 60s
+      timeout: 15s
+      retries: 5
+
+  # Casdoor 自己的库，不进业务库的网络和实例。
+  casdoor-db:
+    image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: casdoor
+      POSTGRES_USER: casdoor
+      POSTGRES_PASSWORD_FILE: /run/secrets/casdoor-db-password
+    secrets: [casdoor-db-password]
+    volumes:
+      - casdoor-db:/var/lib/postgresql
+    networks: [casdoor-data]
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U casdoor -d casdoor"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  casdoor:
+    <<: *restricted
+    # v4.30.0，和演示 compose 钉的是同一个。
+    image: casbin/casdoor:v4.30.0@sha256:97305c39e379c9417468be1df82582bb46bff9cbaf11b8d5f5e41dc601a5f63d
+    restart: unless-stopped
+    volumes:
+      - ${DEPLOY_DIR:?}/casdoor:/conf:ro
+    # 管理员只从这个本机端口进后台；隧道放行哪些路径看 cloudflared/config.template.yml。
+    ports:
+      - "127.0.0.1:${LOGIN_PORT:?}:8000"
+    depends_on:
+      casdoor-db: { condition: service_healthy }
+    networks: [casdoor-data, edge, egress]
+    # 它只写 /tmp（会话文件），根文件系统只读。
+    read_only: true
+    tmpfs: [/tmp]
+    stop_grace_period: 10s
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 18
+
+  cloudflared:
+    <<: *restricted
+    image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+    restart: unless-stopped
+    command:
+      [
+        "tunnel",
+        "--no-autoupdate",
+        "--config",
+        "/etc/cloudflared/config.yml",
+        "--metrics",
+        "127.0.0.1:2000",
+        "run",
+      ]
+    read_only: true
+    volumes:
+      - ${DEPLOY_DIR:?}/cloudflared:/etc/cloudflared:ro
+    depends_on: [serve]
+    networks: [edge, egress]
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:2000", "ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+  # 每小时看一次，哪个库的最新备份超过 24 小时就备份哪个。恢复也在这个容器里跑（pnpm deploy:restore）。
+  backup:
+    <<: *restricted
+    build:
+      context: .
+      dockerfile: packages/server/deploy/backup.Dockerfile
+    image: mortise-backup:current
+    restart: unless-stopped
+    init: true
+    user: "999:999"
+    read_only: true
+    env_file: ["${DEPLOY_DIR:?}/env/backup.env"]
+    volumes:
+      - ${DEPLOY_DIR:?}/backups:/backups
+    depends_on:
+      db: { condition: service_healthy }
+      casdoor-db: { condition: service_healthy }
+    networks: [data, casdoor-data]
+
+networks:
+  data:
+    internal: true
+  casdoor-data:
+    internal: true
+  edge:
+    internal: true
+  egress:
+
+volumes:
+  db:
+  casdoor-db:
+
+secrets:
+  db-password:
+    file: ${DEPLOY_DIR:?}/secrets/db-password
+  casdoor-db-password:
+    file: ${DEPLOY_DIR:?}/secrets/casdoor-db-password
