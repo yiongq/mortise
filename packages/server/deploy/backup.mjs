@@ -80,8 +80,9 @@ export async function runBackups({
   for (const target of targets) {
     const name = backupName(target.name, now);
     const partial = join(directory, `.${name}.partial`);
+    let own = [];
     try {
-      const own = readdirSync(directory)
+      own = readdirSync(directory)
         .map((file) => ({ file, ...parseBackupName(file) }))
         .filter(({ db }) => db === target.name);
       // 时间在将来的（改过系统时钟）不算，否则要等到那一天才会再备份。
@@ -96,14 +97,14 @@ export async function runBackups({
         }
         log(`backup_ok db=${target.name} file=${name}`);
       }
-      // 走到这里说明有 24 小时内的好备份；备份失败时不删旧的，免得最后一份也没了。
-      for (const { file, at, partial } of own)
-        if (now.getTime() - at > (partial ? DAY_MS : KEEP_MS))
-          rmSync(join(directory, file), { force: true });
     } catch {
       failed++;
       log(`backup_failed db=${target.name}`);
     }
+    // 备份失败也照样删：备份里有个人信息，spec 定了只留 14 天。
+    for (const { file, at, partial } of own)
+      if (now.getTime() - at > (partial ? DAY_MS : KEEP_MS))
+        rmSync(join(directory, file), { force: true });
   }
   return failed;
 }
