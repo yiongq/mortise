@@ -1,8 +1,8 @@
 # deploy-tunnel · plan
 
 ## 当前 / 需要你
-当前：第一个 PR（镜像和 CI）已合进 `main`（PR #42）。第二个 PR（步骤 3、4、5）在分支 `claude/impl-deploy-compose` 上，owner 2026-12-13 批了 D9、同意推上去开 PR。
-需要你：合第二个 PR（改了 `lefthook.yml`，是门禁文件）；定 D10（飞书密钥能不能放本机文件，接飞书之前定）；知道一件事：备份一直失败时，含个人信息的旧备份会一直留着，到下次成功才清（问你时只说了多占硬盘）；上线前定 D8（飞书回调要不要只收飞书的地址）；告诉主会话 P1、P4、P5 能不能跑（要动你的 Cloudflare 和飞书账号、真调时间戳服务）。
+当前：#42、#46 已合入。步骤 3 的验收 5 已拆分计时，本机检查和独立评审通过，待核对 PR 的 CI，步骤 6 的外部探针仍待授权。
+需要你：定 D10（飞书密钥能不能放本机文件，接飞书之前定）；知道一件事：备份一直失败时，含个人信息的旧备份会一直留着，到下次成功才清（问你时只说了多占硬盘）；上线前定 D8（飞书回调要不要只收飞书的地址）；告诉主会话 P1、P4、P5 能不能跑（要动你的 Cloudflare 和飞书账号、真调时间戳服务）。
 
 ## 步骤
 - [x] 1. 卡定完后：挑刺评审、可测性试译，修进 spec
@@ -20,7 +20,7 @@
 2026-12-13：步骤 3、4、5 的代码、测试和文档做完，用假域名在本机一次性试跑过整套（不含 cloudflared），跑完已全删；D9 和「备份失败时不删旧备份」owner 已定，都做了；旧代码验证和突变重放看 CI（owner 定）。结果见 log.md。
 还是占位、等别的事：隧道模板里登录域名的 `path` 等 P3；Casdoor 内置组织白名单的值等 P3；`casdoor/init-data.template.json` 是过渡版，最后的内容由 feishu-login 定；在那之前 setup 要带 `--local-login`。
 没验过：cloudflared 用真凭证起来（P1），真时间戳服务（P4），飞书回调（P5），Mac 重启后自己起来。
-下一步：看 PR 的 CI 上 `pg`、`red-on-base` 和三组 `mutants` 的结果；合了之后做 feishu-login 的实现，再回来做步骤 6。
+下一步：核对验收 5 拆分后的 PR 检查，尤其是旧代码基线和三组突变。步骤 6 等 feishu-login 的登录配置和相应授权。
 
 ## Open
 - 既有问题（评审 2026-12-12，`main` 上就有）：`ci.yml` 的 `permissions: contents: read` 没有测试守，多加一行 `packages: write` 测试照样绿。restore-hooks-ci 只写了这条，没有验收管它；收尾时挪进「以后再说」，或 owner 说现在补就加一条断言。
@@ -41,7 +41,7 @@
 | 2 | 集成 | deploy-tunnel 验收 2: image job 真构建根目录的 Dockerfile、不推送，ci-ok 等它 | test | M5–M11、M44 |
 | 3 | 单元 | deploy-tunnel 验收 3: 上线 compose 的端口和网络 | test | M15–M18、M47 |
 | 4 | 单元 | deploy-tunnel 验收 4: 隧道配置模板只转发两个主机名、兜底 404 | test | M19–M23、M50 |
-| 5 | 单元 | deploy-tunnel 验收 5: setup 的目录权限和不覆盖密钥 | test | M24–M28 |
+| 5 | 单元 | deploy-tunnel 验收 5: setup 的目录权限、不覆盖密钥、参数错误和仓库内拒绝写入 | test | M24–M28、M53 |
 | 6 | 单元 | deploy-tunnel 验收 6: 仓库里没有隧道凭证和真实域名 | test | M29–M31、M46 |
 | 7 | 单元 | deploy-tunnel 验收 7: 生成的服务配置用传入的域名 | test | M32–M34 |
 | 8 | 集成 | deploy-tunnel 验收 8: 备份按天、留 14 天、失败日志（真库在 `tests/server/deploy-backup.pg.test.ts`，判断在 `deploy-backup.test.ts`） | test:pg、test | M35–M39、M51、M52 |
