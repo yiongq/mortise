@@ -747,3 +747,6 @@ file.includes(
 - 「测试」行：M15 到 M43、M45 到 M47、M49 到 M51 补上实测变红的那个测试文件。
 - 去掉这个 PR 给 `.sdd/config.json` 加的两条 `related_gates`：M1 到 M14 和 M44 有 `main` 的规则或「测试」行，其余都有「测试」行，用不着了。文件和 `main` 一样，D9 只剩两样。
 - `main` 没改数据库代码，`test:pg` 没重跑，上次是 0cccbb99（136 条全过）。旧代码验证和全部突变的重放看 CI，本机不跑。
+- 本机只跑了相关的 159 条（tests/repo、tests/server/deploy-*，全过），另单独打了 M51，变红。
+
+单点核对：081b98e8 · 合并 `main` 的处置：log.md 只在 `main` 后面追加、两边内容都在；M44 保留、这边的改成 M51；「测试」行指的文件都对；`.sdd/config.json` 和 `main` 一样，49 条没撤销的突变都有相关测试；D9 缩成两样属实 · 通过
