@@ -851,3 +851,7 @@ CREATE POLICY demo_tenant ON demo.records
 - owner 补了点名的原话「drop-biz-prefix 改 implemented，推到 #41」（2026-12-13 主会话对话，经主会话转达）。Status 改成 implemented，页头加了 Approved。
 - 收尾分支先合进了最新的 `main`（77581e5c，sdd 升到 2.9.0），没有冲突。这个 PR 只改文档，按 owner 的要求本机不重跑测试套件和历史突变，看推上去后当前提交的 CI。
 - 跟进事项：spec「开放问题」和 plan「Open」都是（无）；评审留下的三条建议已在总参考「以后再说」。
+- 补记 2026-12-12 已经回过的「交 owner」，上文「test:pg 的突变改由 pglite 单元测试守」那条有原话，当时漏了按格式写的两行：
+
+owner 回复：守卫多放过一个字面量 · 「照推荐定」
+owner 回复：守卫多放过字面量 drop · 「照推荐定」
