@@ -247,6 +247,13 @@ owner 回复：用「增补」连 restore-hooks-ci · 「D7 选 A，推上去开
   - 两个库都恢复到新库；目标库已存在、拿错库的备份、备份目录以外的文件都拒绝。Casdoor 的用户编号在恢复后和改名切换后都不变，切换后服务 ready。
   - 从 `edge` 网络解析不到 `db`、`casdoor-db`；`edge` 加 `egress` 直连数据库地址没有响应。全部容器日志里查不到任何一个密码。
   - 生成的两份隧道配置过 `cloudflared ingress validate`；没有登录域名那一条时登录域名一律 404。
+- 实现时取的值（不改 spec 的要求）：
+  - Casdoor 里的组织和 Mortise 租户 · 过渡期都叫 `company`，两个应用 `mortise-web`（审批页）、`mortise-mcp`（配置校验要求至少有一个），从演示模板搬来，开着密码登录、不开注册、没有任何人 · 先让服务起得来；最后长什么样由 feishu-login 定，它会换掉 `packages/server/deploy/casdoor/init-data.template.json`。
+  - 公司账号能用哪些工具、Casdoor 角色怎么对应 · 都从 `systems.json` 推：能用的工具是它登记的全部工具（还要过它自己的权限表），Casdoor 角色和它的角色同名对应 · 不用在两处各写一遍；没有同名角色的人什么都做不了。
+  - 备份镜像 · 在 Postgres 镜像里放一个 node，单独一个 `backup.Dockerfile`，本机构建 · 上线镜像里没有 18 版的 `pg_dump`；CI 不构建它，靠本机试跑和测试。
+  - 本机端口 · 服务 18090，登录 18091 · 和演示的 18080、18081 错开。
+  - 两份 compose 不抽公共部分 · 重复的是几段健康检查，网络、密钥来源、重启方式都不同 · 抽出来要动已经合进去的演示 compose，spec 说演示那份不动。
+- 更正：一开始写成「备份失败时不删 14 天以前的旧备份」，并把新增的 `migrate` 记成「agent 自定」。spec 已经 ready，前者放宽了保留期、后者是新增，都要 owner 点名；前者改回 spec 原文，后者写成 D9 等 owner。
 - 没做：P1 到 P5、Cloudflare、飞书、真时间戳、真密钥、Mac 重启后自己起来。
 
 ### 突变 M15 · deploy-tunnel 验收 3 · 门禁 test
