@@ -1,5 +1,5 @@
 // deploy-tunnel「备份和恢复」：每小时看一次，哪个库的最新备份超过 24 小时（或一份都没有）就备份哪个。
-// 两个库各算各的，一个失败不影响另一个；文件留 14 天。在 compose.deploy.yaml 的 backup 容器里跑。
+// 两个库各算各的，一个失败不影响另一个；文件留 14 天，备份失败的库先不删。在 compose.deploy.yaml 的 backup 容器里跑。
 //   node backup.mjs         一直跑
 //   node backup.mjs --now   两个库马上各备份一次就退出，升级前用；有一个失败退出码就是 1
 // 日志只有结果、库名和文件名：连接串、密码和 pg_dump 的报错都不打印。
@@ -101,8 +101,9 @@ export async function runBackups({
     } catch {
       failed++;
       log(`backup_failed db=${target.name}`);
+      // 失败时旧备份都留着，到期的也留，免得一直失败时最后一份好的也没了；下次成功再清。
+      continue;
     }
-    // 备份失败也照样删：备份里有个人信息，spec 定了只留 14 天。
     for (const { file, at, partial } of own)
       if (now.getTime() - at > (partial ? DAY_MS : KEEP_MS))
         rmSync(join(directory, file), { force: true });
