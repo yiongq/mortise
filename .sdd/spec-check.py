@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# sdd:spec-check v=2.10.0 hash=aa2077714f48
+# sdd:spec-check v=2.11.0 hash=7eaea0165386
 """sdd spec-check：规格驱动开发（sdd）的检查脚本。
 
 单文件，只用 Python 标准库（兼容 3.9），调子进程和 git，不联网。
@@ -33,7 +33,7 @@ import time
 import traceback
 import unicodedata
 
-VERSION = "2.10.0"
+VERSION = "2.11.0"
 TIERS = ("lite", "standard", "heavy")
 TIER_RANK = {"lite": 0, "standard": 1, "heavy": 2}
 BLOCK = "block"
@@ -41,7 +41,7 @@ WARN = "warn"
 LEVEL_LABEL = {BLOCK: "拦", WARN: "警"}
 
 # 7.2 检查一览：每项检查在 lite / standard / heavy 三档的力度（None = 不跑）。
-# gate-files、docs-sync、later、roadmap 四项一律只警，调用时直接写 ctx.warn，不查这张表
+# gate-files、docs-sync、spec-scope、later、roadmap 五项一律只警，调用时直接写 ctx.warn，不查这张表
 LEVEL_TABLE = {
     "status": (BLOCK, BLOCK, BLOCK),
     "approval": (BLOCK, BLOCK, BLOCK),
@@ -3394,6 +3394,12 @@ def chk_docs_sync(ctx, pj):
     if OVERVIEW_PATH in pj.files:  # 项目有 overview 才用「接口」这一节去提醒
         ifaces = [s for s in pj.specs.list if s.path in sc.changes and sc.status(s.path) != "D" and interface_changed(sc, s.path)]
     arch, ops = hits("architecture_paths"), hits("ops_paths")
+    # 项目登记的路径只能提示复核，不足以判定归属或直接升档。
+    if (arch or ops) and ctx.proj_tier != "lite" and pj.effective_tier() == "lite":
+        paths = sorted(set(arch + ops))
+        ctx.warn("spec-scope", paths[0],
+                 "改了架构或运维路径（%s），但本次没有关联 standard 或 heavy 规格。请核对实际改动、所属规格和独立评审，尤其是权限、凭据和不可逆操作" %
+                 ("、".join(paths[:3]) + ("…" if len(paths) > 3 else "")))
     if (ifaces or arch) and OVERVIEW_PATH not in sc.changes:
         what = []
         if ifaces:
