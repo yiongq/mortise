@@ -64,7 +64,7 @@ export async function seedOutbox(
   const leaseToken = o.leaseToken === undefined ? randomUUID() : o.leaseToken;
   await withTenantTx(pool, tenantId, async (client) => {
     await client.query(
-      `INSERT INTO biz.outbox (tenant_id, id, system, operation, payload, idempotency_key,
+      `INSERT INTO mortise.outbox (tenant_id, id, system, operation, payload, idempotency_key,
        status, attempts, next_at, lease_token, lease_until, created_at)
        VALUES ($1,$2,$3,$4,$5::jsonb,$6,'pending',$7,$8,$9,$10,$11)`,
       [
@@ -93,13 +93,13 @@ export const tenantRows = async (
     pool,
     tenant,
     async (client) =>
-      (await client.query(`SELECT * FROM biz.${table} WHERE tenant_id=$1`, [tenant])).rows,
+      (await client.query(`SELECT * FROM mortise.${table} WHERE tenant_id=$1`, [tenant])).rows,
   );
 export async function changeLease(pool: Pool, message: DeliveryMessage, attempt: number, at = now) {
   const leaseToken = randomUUID();
   await withTenantTx(pool, message.tenantId, async (client) => {
     await client.query(
-      "UPDATE biz.outbox SET attempts=$3, lease_token=$4, lease_until=$5 WHERE tenant_id=$1 AND id=$2",
+      "UPDATE mortise.outbox SET attempts=$3, lease_token=$4, lease_until=$5 WHERE tenant_id=$1 AND id=$2",
       [message.tenantId, message.id, attempt, leaseToken, new Date(at.getTime() + 60_000)],
     );
   });
@@ -118,8 +118,8 @@ export const rejected = (): DeliveryOutcome => ({
 
 export const outboxBusinessDdl = `
   CREATE TABLE public.gov_test_outbox_business (id serial PRIMARY KEY, tenant_id text NOT NULL, value text NOT NULL);
-  GRANT SELECT, INSERT ON public.gov_test_outbox_business TO biz_app;
-  GRANT USAGE ON SEQUENCE public.gov_test_outbox_business_id_seq TO biz_app;
+  GRANT SELECT, INSERT ON public.gov_test_outbox_business TO mortise_app;
+  GRANT USAGE ON SEQUENCE public.gov_test_outbox_business_id_seq TO mortise_app;
 `;
 export const governanceReceipt = {
   accepted: true,

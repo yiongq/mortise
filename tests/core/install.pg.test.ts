@@ -18,13 +18,13 @@ const dbMigrate = (url: string) =>
     env: { ...process.env, MIGRATION_DATABASE_URL: url },
   });
 
-test("01 验收 27: db:migrate 命令以 biz_owner 跑通，连不上库时不打印连接信息", () => {
-  const ok = dbMigrate(installed.configs.biz_owner.connectionString);
+test("01 验收 27: db:migrate 命令以 mortise_owner 跑通，连不上库时不打印连接信息", () => {
+  const ok = dbMigrate(installed.configs.mortise_owner.connectionString);
   expect(ok.status, ok.stderr).toBe(0);
   expect(ok.stdout).toContain("No pending migrations.");
   // 用不存在的角色触发连库失败（CI 的库是 trust 认证，错口令照样连得上）
-  const url = new URL(installed.configs.biz_owner.connectionString);
-  url.username = `biz_missing_${randomBytes(6).toString("hex")}`;
+  const url = new URL(installed.configs.mortise_owner.connectionString);
+  url.username = `mortise_missing_${randomBytes(6).toString("hex")}`;
   url.password = `secret-${randomBytes(12).toString("hex")}`;
   const failed = dbMigrate(url.toString());
   expect(failed.status).not.toBe(0);
@@ -33,10 +33,10 @@ test("01 验收 27: db:migrate 命令以 biz_owner 跑通，连不上库时不�
     expect(failed.stdout + failed.stderr).not.toContain(leaked);
 }, 60000);
 
-test("01 验收 27: 只跑过 bootstrap 后以 biz_owner 迁移成功，回退删干净", async () => {
-  const owner = installed.pools.biz_owner;
-  expect((await owner.query("SELECT current_user AS role")).rows[0].role).toBe("biz_owner");
-  expect((await owner.query("SELECT name FROM biz.schema_migrations")).rows).toEqual([
+test("01 验收 27: 只跑过 bootstrap 后以 mortise_owner 迁移成功，回退删干净", async () => {
+  const owner = installed.pools.mortise_owner;
+  expect((await owner.query("SELECT current_user AS role")).rows[0].role).toBe("mortise_owner");
+  expect((await owner.query("SELECT name FROM mortise.schema_migrations")).rows).toEqual([
     { name: "0001_init.sql" },
     { name: "0002_web_sessions.sql" },
     { name: "0003_worker_approval_status.sql" },
@@ -45,11 +45,13 @@ test("01 验收 27: 只跑过 bootstrap 后以 biz_owner 迁移成功，回退�
   await installed.cleanup();
   const admin = createAdminPool();
   try {
-    expect((await admin.query("SELECT * FROM pg_namespace WHERE nspname='biz'")).rowCount).toBe(0);
+    expect((await admin.query("SELECT * FROM pg_namespace WHERE nspname='mortise'")).rowCount).toBe(
+      0,
+    );
     expect(
       (
         await admin.query(
-          "SELECT * FROM pg_roles WHERE rolname IN ('biz_owner','biz_app','biz_worker','biz_importer')",
+          "SELECT * FROM pg_roles WHERE rolname IN ('mortise_owner','mortise_app','mortise_worker','mortise_importer')",
         )
       ).rowCount,
     ).toBe(0);

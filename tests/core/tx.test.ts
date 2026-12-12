@@ -46,7 +46,7 @@ test("01 验收 24: enqueue 限制、违规计数和调用结束后的 Tx 失效
   expect(c.query).not.toHaveBeenCalled();
 });
 test.each([
-  { tenant: "other", role: "biz_app" },
+  { tenant: "other", role: "mortise_app" },
   { tenant: "tenant", role: "postgres" },
   undefined,
 ])("01 验收 26: 提交前身份不符 %j 就拒绝", async (current) => {
@@ -56,7 +56,7 @@ test.each([
 });
 test("01 验收 26: 提交前身份相符才通过", async () => {
   const c = client();
-  c.query.mockResolvedValue({ rows: [{ tenant: "tenant", role: "biz_app" }] });
+  c.query.mockResolvedValue({ rows: [{ tenant: "tenant", role: "mortise_app" }] });
   await verifyConnection(c, "tenant");
   expect(c.query).toHaveBeenCalledExactlyOnceWith(
     "SELECT current_setting('app.tenant_id', true) AS tenant, current_user AS role",

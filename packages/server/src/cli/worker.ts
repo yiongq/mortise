@@ -68,7 +68,7 @@ export async function workerHealthy(
       )
         return false;
     }
-    await assertDatabaseRole(pool, "biz_worker");
+    await assertDatabaseRole(pool, "mortise_worker");
     return true;
   } catch {
     return false;

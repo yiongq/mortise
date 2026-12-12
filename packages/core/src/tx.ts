@@ -75,7 +75,7 @@ export function createTx(
 export async function verifyConnection(
   client: Pick<PoolClient, "query">,
   tenantId: string,
-  role = "biz_app",
+  role = "mortise_app",
 ): Promise<void> {
   const {
     rows: [current],

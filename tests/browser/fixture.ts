@@ -124,7 +124,7 @@ async function createHarness() {
       throw new Error(`Browser fixture cleanup failed (${failures.length} steps)`);
   }
   try {
-    scratch = await mkdtemp(join(tmpdir(), "biz-browser-"));
+    scratch = await mkdtemp(join(tmpdir(), "mortise-browser-"));
     const dir = scratch;
     await admin.query(
       await readFile(new URL("../../packages/server/demo/install.sql", import.meta.url), "utf8"),
@@ -163,12 +163,12 @@ async function createHarness() {
     function token(role: "requester" | "reviewer") {
       const now = Math.floor(Date.now() / 1000);
       const header = Buffer.from(
-        JSON.stringify({ alg: "ES256", typ: "biz-actor+jwt", kid: "synthetic" }),
+        JSON.stringify({ alg: "ES256", typ: "mortise-actor+jwt", kid: "synthetic" }),
       ).toString("base64url");
       const payload = Buffer.from(
         JSON.stringify({
           iss: "synthetic-browser-issuer",
-          aud: "biz",
+          aud: "mortise",
           sub: `synthetic-${role}`,
           client_id: integrationId,
           iat: now,
@@ -216,7 +216,9 @@ async function createHarness() {
               },
             },
           ],
-          issuers: [{ issuer: "synthetic-browser-issuer", audience: "biz", jwksFile: "jwks.json" }],
+          issuers: [
+            { issuer: "synthetic-browser-issuer", audience: "mortise", jwksFile: "jwks.json" },
+          ],
           allowedHosts: [new URL(origin).host],
           allowedOrigins: [origin],
           approvalBaseUrl: `${origin}/approvals`,
@@ -228,7 +230,7 @@ async function createHarness() {
                   resource: `${origin}/mcp`,
                   issuer: ISSUER,
                   jwksFile: "casdoor-jwks.json",
-                  requiredScope: "biz.mcp",
+                  requiredScope: "mortise.mcp",
                   organizations: {
                     [ORG_A]: {
                       tenantId: companyTenant,
@@ -250,7 +252,7 @@ async function createHarness() {
         { mode: 0o600 },
       );
       const { child, exited } = launch("serve", [], {
-        DATABASE_URL: installed.configs.biz_app.connectionString,
+        DATABASE_URL: installed.configs.mortise_app.connectionString,
         SERVER_CONFIG_FILE: file,
         SERVER_HOST: "127.0.0.1",
         SERVER_PORT: String(port),
@@ -310,15 +312,15 @@ async function createHarness() {
       async counts() {
         const result = await admin.query(`SELECT
           (SELECT count(*)::int FROM demo.records) AS business,
-          (SELECT count(*)::int FROM biz.approvals) AS approvals,
-          (SELECT count(*)::int FROM biz.idempotency_records) AS idempotency,
-          (SELECT count(*)::int FROM biz.outbox) AS outbox,
-          (SELECT count(*)::int FROM biz.audit_records) AS audit`);
+          (SELECT count(*)::int FROM mortise.approvals) AS approvals,
+          (SELECT count(*)::int FROM mortise.idempotency_records) AS idempotency,
+          (SELECT count(*)::int FROM mortise.outbox) AS outbox,
+          (SELECT count(*)::int FROM mortise.audit_records) AS audit`);
         return result.rows[0] as Record<string, number>;
       },
       async approvalStatus(id: string): Promise<string> {
         const result = await admin.query(
-          "SELECT status FROM biz.approvals WHERE tenant_id=$1 AND id=$2",
+          "SELECT status FROM mortise.approvals WHERE tenant_id=$1 AND id=$2",
           [companyTenant, id],
         );
         return result.rows[0]?.status;
@@ -326,7 +328,7 @@ async function createHarness() {
       async verifyAudit() {
         const row = (
           await admin.query(
-            "SELECT seq::int AS seq, hash FROM biz.audit_heads WHERE tenant_id=$1",
+            "SELECT seq::int AS seq, hash FROM mortise.audit_heads WHERE tenant_id=$1",
             [companyTenant],
           )
         ).rows[0];
@@ -336,7 +338,7 @@ async function createHarness() {
           "audit-export",
           ["--tenant", companyTenant, "--output", file],
           {
-            DATABASE_URL: installed.configs.biz_app.connectionString,
+            DATABASE_URL: installed.configs.mortise_app.connectionString,
           },
         );
         const timer = setTimeout(() => child.kill("SIGKILL"), 15_000);

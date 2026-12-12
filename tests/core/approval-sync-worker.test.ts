@@ -12,7 +12,7 @@ beforeAll(async () => {
   db = await createTestDatabase();
   await db.pool.query("RESET ROLE");
   await db.pool.query(businessDdl);
-  await db.pool.query("SET ROLE biz_app");
+  await db.pool.query("SET ROLE mortise_app");
 });
 afterAll(async () => {
   await db?.close();
@@ -76,7 +76,7 @@ function setup(tenant: string) {
     ops: Record<string, OperationDeliver> = operations,
     at: Date = new Date(Date.now() + 3_600_000 * 48),
   ) {
-    await db.pool.query("SET ROLE biz_worker");
+    await db.pool.query("SET ROLE mortise_worker");
     try {
       return await createOutboxWorker({
         pool: db.pool,
@@ -86,7 +86,7 @@ function setup(tenant: string) {
         operations: ops,
       }).runOnce();
     } finally {
-      await db.pool.query("SET ROLE biz_app");
+      await db.pool.query("SET ROLE mortise_app");
     }
   }
   const invoke = async () => {
@@ -103,7 +103,7 @@ function setup(tenant: string) {
       async (c) =>
         (
           await c.query(
-            "SELECT id, operation, status, attempts, next_at FROM biz.outbox ORDER BY idempotency_key",
+            "SELECT id, operation, status, attempts, next_at FROM mortise.outbox ORDER BY idempotency_key",
           )
         ).rows,
     );
@@ -114,7 +114,7 @@ function setup(tenant: string) {
       async (c) =>
         (
           await c.query(
-            `SELECT o.operation, a.response FROM biz.outbox_attempts a JOIN biz.outbox o
+            `SELECT o.operation, a.response FROM mortise.outbox_attempts a JOIN mortise.outbox o
            ON o.tenant_id = a.tenant_id AND o.id = a.outbox_id WHERE a.phase = 'result' ORDER BY o.idempotency_key`,
           )
         ).rows,
@@ -122,7 +122,7 @@ function setup(tenant: string) {
   const setExpiry = (id: string, secondsFromDbNow: number) =>
     withTenantTx(db.pool, tenant, (c) =>
       c.query(
-        "UPDATE biz.approvals SET expires_at = now() + make_interval(secs => $2) WHERE id = $1",
+        "UPDATE mortise.approvals SET expires_at = now() + make_interval(secs => $2) WHERE id = $1",
         [id, secondsFromDbNow],
       ),
     );
@@ -209,7 +209,7 @@ test("feishu-approval 验收 25: 压线批准不被同步成已终止", async ()
   await s.setExpiry(id, -10);
   await withTenantTx(db.pool, s.tenant, (c) =>
     c.query(
-      "UPDATE biz.approvals SET status = 'approved', approver_id = 'reviewer', decided_at = now() WHERE id = $1",
+      "UPDATE mortise.approvals SET status = 'approved', approver_id = 'reviewer', decided_at = now() WHERE id = $1",
       [id],
     ),
   );
@@ -223,19 +223,19 @@ test("feishu-approval 验收 25: 压线批准不被同步成已终止", async ()
 test("feishu-approval 验收 24: 后台进程只读审批单四列", async () => {
   const s = setup("worker-columns");
   const id = await s.invoke();
-  await db.pool.query("SET ROLE biz_worker");
+  await db.pool.query("SET ROLE mortise_worker");
   try {
     const read = (sql: string, tenant = s.tenant) =>
       withTenantTx(db.pool, tenant, async (c) => (await c.query(sql)).rows, { readOnly: true });
-    expect(await read("SELECT tenant_id, id, status, expires_at FROM biz.approvals")).toEqual([
+    expect(await read("SELECT tenant_id, id, status, expires_at FROM mortise.approvals")).toEqual([
       expect.objectContaining({ id, status: "pending" }),
     ]);
     for (const column of ["args", "initiator_id", "tool", "approver_id"])
-      await expect(read(`SELECT ${column} FROM biz.approvals`)).rejects.toThrow(
+      await expect(read(`SELECT ${column} FROM mortise.approvals`)).rejects.toThrow(
         /permission denied/,
       );
-    expect(await read("SELECT id FROM biz.approvals", "someone-else")).toEqual([]);
+    expect(await read("SELECT id FROM mortise.approvals", "someone-else")).toEqual([]);
   } finally {
-    await db.pool.query("SET ROLE biz_app");
+    await db.pool.query("SET ROLE mortise_app");
   }
 });

@@ -17,13 +17,13 @@ beforeAll(async () => {
   // Fails the transaction at COMMIT, after the sync rows were inserted, for flagged operations.
   await db.pool.query(`
     CREATE TABLE public.sync_fail (tenant text, operation text);
-    GRANT SELECT, INSERT ON public.sync_fail TO biz_app;
+    GRANT SELECT, INSERT ON public.sync_fail TO mortise_app;
     CREATE FUNCTION public.sync_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
       IF EXISTS (SELECT 1 FROM public.sync_fail WHERE tenant = NEW.tenant_id AND operation = NEW.operation) THEN
         RAISE EXCEPTION 'synthetic-commit-failure'; END IF; RETURN NULL; END $$;
-    CREATE CONSTRAINT TRIGGER sync_fail AFTER INSERT ON biz.outbox DEFERRABLE INITIALLY DEFERRED
+    CREATE CONSTRAINT TRIGGER sync_fail AFTER INSERT ON mortise.outbox DEFERRABLE INITIALLY DEFERRED
       FOR EACH ROW EXECUTE FUNCTION public.sync_fail();`);
-  await db.pool.query("SET ROLE biz_app");
+  await db.pool.query("SET ROLE mortise_app");
 });
 afterAll(async () => {
   await db?.close();
@@ -92,12 +92,16 @@ const outbox = (tenant: string) =>
     async (c) =>
       (
         await c.query(
-          "SELECT system, operation, payload, idempotency_key, status, attempts, next_at, lease_token, lease_until FROM biz.outbox ORDER BY idempotency_key",
+          "SELECT system, operation, payload, idempotency_key, status, attempts, next_at, lease_token, lease_until FROM mortise.outbox ORDER BY idempotency_key",
         )
       ).rows,
   );
 const approvals = (tenant: string) =>
-  withTenantTx(db.pool, tenant, async (c) => (await c.query("SELECT * FROM biz.approvals")).rows);
+  withTenantTx(
+    db.pool,
+    tenant,
+    async (c) => (await c.query("SELECT * FROM mortise.approvals")).rows,
+  );
 function pending(r: ToolResult) {
   if (r.kind !== "pending") throw new Error(`expected pending, got ${r.kind}`);
   return r;
@@ -226,7 +230,7 @@ test("feishu-approval 验收 21: 连接器不能入队审批同步操作", async
     const rows = await withTenantTx(
       db.pool,
       tenant,
-      async (c) => (await c.query("SELECT operation FROM biz.outbox")).rows,
+      async (c) => (await c.query("SELECT operation FROM mortise.outbox")).rows,
     );
     if (allowed) expect(rows).toEqual([{ operation }]);
     else {

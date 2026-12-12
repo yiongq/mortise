@@ -81,7 +81,7 @@ Changes: 00-baseline §接口（增补）
 
 守卫（规矩和验收 10 用）对每个 git 跟踪、git 认作文本的文件这样判：路径在「整份放过」里就跳过；其余文件先把它允许的字面量（区分大小写、逐字匹配）换成一个空格，再不分大小写搜 `biz`，搜到就算一条违规（路径加行号）。判断写成纯函数：输入是一组「路径 + 内容」，输出是违规清单；读 git 文件列表的那一层另写。
 - 整份放过：`NOTICE`、`README.md`、`README.zh-CN.md`、`pnpm-lock.yaml`（完整性哈希里会碰巧出现这三个字母）、`.sdd/**`、`packages/core/src/legacy-names.ts`、`tests/fixtures/drop-biz-prefix/**`（改名前的原样快照）、`docs/architecture/00-baseline/**`、生成的 `docs/README.md`、本 spec 的整个目录；`docs/features/**` 下除 spec.md 以外的所有文件，以及页头 `Status:` 行是 implemented 或以 superseded 开头的 spec.md（没有这一行、draft、ready 的都不放过）。
-- 所有文件都允许的字面量：`biz-agent-kit`。
+- 所有文件都允许的字面量：`biz-agent-kit`、`drop-biz-prefix`（本 spec 的名字，点名验收的测试、总参考和别的 spec 都要写它）。
 - 只在 `packages/connectors/src/feishu-approval.ts` 和路径匹配 `tests/**/feishu-approval*` 的测试文件里允许：`biz_name`、`biz_type`、`@i18n@biz`。
 - `docs/architecture/master-reference.md` 不整份放过：收尾 PR 里改掉「以后再说」里写旧名的条目。
 
@@ -143,3 +143,4 @@ Changes: 00-baseline §接口（增补）
 （无）
 
 ## 修订记录
+2026-12-12 · 「接口」第 3 节 · 守卫放过字面量 `drop-biz-prefix`：本 spec 的名字带旧前缀，按原文判有 14 个文件违规（heavy 评审 major，交 owner）；这是放宽，owner 点名批：主会话提议「drop-biz-prefix 放过 drop-biz-prefix 这个词；pg 突变先试 pglite，不行再加 CI 数据库」，问「照推荐定吗？」，owner 答「照推荐定」（2026-12-12，主会话对话） · 实现分支 claude/impl-drop-biz-prefix

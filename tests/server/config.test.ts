@@ -233,7 +233,7 @@ test("02 验收 1、2: JWKS拒绝私钥、重复kid、非规范坐标、坏曲�
 });
 
 test("04 验收 9: 身份配置和 JWKS 文件最多读 1 MiB，恰好 1 MiB 照常加载，多一个字节就拒绝", () => {
-  const dir = mkdtempSync(join(tmpdir(), "biz-identity-size-"));
+  const dir = mkdtempSync(join(tmpdir(), "mortise-identity-size-"));
   const configFile = join(dir, "identity.json");
   const jwksFile = join(dir, "jwks.json");
   // The fixture's own jwks.json is overwritten by the case before; use the key set itself.

@@ -14,8 +14,8 @@ let workerPool: Pool;
 beforeAll(async () => {
   installed = await installForTest();
   admin = createAdminPool();
-  appPool = new Pool({ ...installed.configs.biz_app, max: 4 });
-  workerPool = new Pool({ ...installed.configs.biz_worker, max: 4 });
+  appPool = new Pool({ ...installed.configs.mortise_app, max: 4 });
+  workerPool = new Pool({ ...installed.configs.mortise_worker, max: 4 });
   await admin.query(outboxBusinessDdl);
 });
 afterAll(async () => {
@@ -71,7 +71,7 @@ const inlineFails: Deliver = async () => {
 };
 const table = async (tenant: string, name: string) =>
   (
-    await admin.query(`SELECT to_jsonb(t)::text AS row FROM biz.${name} t WHERE tenant_id=$1`, [
+    await admin.query(`SELECT to_jsonb(t)::text AS row FROM mortise.${name} t WHERE tenant_id=$1`, [
       tenant,
     ])
   ).rows
@@ -220,7 +220,7 @@ test("fix-replay-delivery-status 验收 6: 一条当场投成、一条后台投�
 });
 
 test("fix-replay-delivery-status 规矩 4: 重放查发件箱时只按自己记着的 outboxId 查", async () => {
-  const pool = new Pool({ ...installed.configs.biz_app, max: 1 });
+  const pool = new Pool({ ...installed.configs.mortise_app, max: 1 });
   const seen: Array<{ text: string; values: unknown[] }> = [];
   type Client = { query: (text: string, values?: unknown[]) => unknown };
   const wrapped = new WeakSet<Client>();
@@ -242,7 +242,7 @@ test("fix-replay-delivery-status 规矩 4: 重放查发件箱时只按自己记�
     await s.background(() => delivered({ id: "r1" }));
     seen.length = 0;
     await again(s);
-    const onOutbox = seen.filter((query) => /biz\.outbox\b/.test(query.text));
+    const onOutbox = seen.filter((query) => /mortise\.outbox\b/.test(query.text));
     expect(onOutbox).toHaveLength(1);
     expect(onOutbox[0]!.values).toContainEqual([outboxId]);
   } finally {

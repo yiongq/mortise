@@ -16,8 +16,8 @@ let c: Awaited<ReturnType<typeof companyWebFixture>>;
 beforeAll(async () => {
   installed = await installForTest();
   admin = createAdminPool();
-  f = webFixture(installed.pools.biz_app);
-  c = await companyWebFixture(installed.pools.biz_app);
+  f = webFixture(installed.pools.mortise_app);
+  c = await companyWebFixture(installed.pools.mortise_app);
 });
 afterAll(async () => {
   await c?.close();
@@ -39,9 +39,9 @@ test("03 验收 11: 真库非空失败列表呈现五字段和上限提示，隔
   ];
   const createdAt = "2026-11-15T01:02:03.000Z";
   for (const row of rows)
-    await withTenantTx(installed.pools.biz_app, row.tenant, (client) =>
+    await withTenantTx(installed.pools.mortise_app, row.tenant, (client) =>
       client.query(
-        `INSERT INTO biz.outbox
+        `INSERT INTO mortise.outbox
       (tenant_id, id, system, operation, payload, idempotency_key, status, attempts, next_at, created_at)
       VALUES ($1,$2,$3,$4,'{"secret":"private-payload-marker"}',$5,'failed',7,$6,$6)`,
         [row.tenant, row.id, row.system, row.operation, `private-key-${row.id}`, createdAt],
@@ -70,7 +70,7 @@ test("03 验收 11: 真库非空失败列表呈现五字段和上限提示，隔
     expect(html).not.toContain("private-payload-marker");
     expect(html).not.toContain("private-key-");
   } finally {
-    await admin.query("DELETE FROM biz.outbox WHERE id = ANY($1)", [rows.map((row) => row.id)]);
+    await admin.query("DELETE FROM mortise.outbox WHERE id = ANY($1)", [rows.map((row) => row.id)]);
   }
 });
 
@@ -92,10 +92,12 @@ describe("03 验收 9: 真库网页登录与审批重读", () => {
     expect(html).toContain("已批准，等待原发起人重试");
     expect(html).not.toContain(`action="${path}/decision"`);
     const row = (
-      await admin.query("SELECT status, consumed_at FROM biz.approvals WHERE id=$1", [approval.id])
+      await admin.query("SELECT status, consumed_at FROM mortise.approvals WHERE id=$1", [
+        approval.id,
+      ])
     ).rows[0];
     expect(row).toEqual({ status: "approved", consumed_at: null });
-    expect((await admin.query("SELECT count(*)::int AS n FROM biz.outbox")).rows[0].n).toBe(0);
+    expect((await admin.query("SELECT count(*)::int AS n FROM mortise.outbox")).rows[0].n).toBe(0);
   });
 });
 
@@ -111,7 +113,7 @@ describe("03 验收 10: 真库两人相反决定经过网页路由", () => {
       }),
     );
     // Separate authenticated connections can contend at the core's conditional UPDATE.
-    const concurrentPool = new Pool({ ...installed.configs.biz_app, max: 4 });
+    const concurrentPool = new Pool({ ...installed.configs.mortise_app, max: 4 });
     const concurrent = await companyWebFixture(concurrentPool);
     // Trust keys/config are identical only within a fixture, so use its own two sessions.
     try {
@@ -132,7 +134,7 @@ describe("03 验收 10: 真库两人相反决定经过网页路由", () => {
       );
       expect(results.map((r) => r.status)).toEqual([303, 303]);
       const state = (
-        await admin.query("SELECT status FROM biz.approvals WHERE id=$1", [approval.id])
+        await admin.query("SELECT status FROM mortise.approvals WHERE id=$1", [approval.id])
       ).rows[0].status;
       expect(["approved", "denied"]).toContain(state);
       for (const user of actors) {
@@ -142,7 +144,7 @@ describe("03 验收 10: 真库两人相反决定经过网页路由", () => {
         );
       }
       const audit = await admin.query(
-        "SELECT event FROM biz.audit_records WHERE event->>'approval_id'=$1 AND event->>'kind'='approval_decision'",
+        "SELECT event FROM mortise.audit_records WHERE event->>'approval_id'=$1 AND event->>'kind'='approval_decision'",
         [approval.id],
       );
       expect(audit.rows).toHaveLength(1);
@@ -150,8 +152,8 @@ describe("03 验收 10: 真库两人相反决定经过网页路由", () => {
       // Earlier independently rendered forms cannot change the winning state either.
       expect((await c.post(`${path}/decision`, forms[0], users[0].cookie)).status).toBe(303);
       expect(
-        (await admin.query("SELECT status FROM biz.approvals WHERE id=$1", [approval.id])).rows[0]
-          .status,
+        (await admin.query("SELECT status FROM mortise.approvals WHERE id=$1", [approval.id]))
+          .rows[0].status,
       ).toBe(state);
     } finally {
       await concurrent.close();
@@ -182,45 +184,48 @@ describe("03 验收 13: 启用网页的启动存储预检", () => {
     return startServe({
       SERVER_CONFIG_FILE: join(dir, "request.json"),
       SERVER_PORT: "0",
-      DATABASE_URL: installed.configs.biz_app.connectionString,
+      DATABASE_URL: installed.configs.mortise_app.connectionString,
       AUDIT_SIGNING_KEY_FILE: join(dir, "audit.pem"),
       AUDIT_SIGNING_KEY_ID: "synthetic-web-startup",
     });
   }
   test("完整迁移可启动；缺表和缺权限拒绝启动；旧配置仍可启动", async () => {
-    await expect(assertWebSessionStorage(installed.pools.biz_app)).resolves.toBeUndefined();
+    await expect(assertWebSessionStorage(installed.pools.mortise_app)).resolves.toBeUndefined();
     const healthy = await start();
     expect(await healthy.ready()).toBe(true);
     await healthy.stop();
     for (const [breakSql, restoreSql] of [
-      ["REVOKE USAGE ON SCHEMA biz FROM biz_app", "GRANT USAGE ON SCHEMA biz TO biz_app"],
       [
-        "ALTER TABLE biz.web_sessions RENAME TO web_sessions_missing",
-        "ALTER TABLE biz.web_sessions_missing RENAME TO web_sessions",
+        "REVOKE USAGE ON SCHEMA mortise FROM mortise_app",
+        "GRANT USAGE ON SCHEMA mortise TO mortise_app",
       ],
       [
-        "REVOKE SELECT ON biz.web_sessions FROM biz_app",
-        "GRANT SELECT ON biz.web_sessions TO biz_app",
+        "ALTER TABLE mortise.web_sessions RENAME TO web_sessions_missing",
+        "ALTER TABLE mortise.web_sessions_missing RENAME TO web_sessions",
       ],
       [
-        "REVOKE UPDATE(revoked_at) ON biz.web_sessions FROM biz_app",
-        "GRANT UPDATE(revoked_at) ON biz.web_sessions TO biz_app",
+        "REVOKE SELECT ON mortise.web_sessions FROM mortise_app",
+        "GRANT SELECT ON mortise.web_sessions TO mortise_app",
       ],
       [
-        "GRANT UPDATE(principal) ON biz.web_sessions TO biz_app",
-        "REVOKE UPDATE(principal) ON biz.web_sessions FROM biz_app",
+        "REVOKE UPDATE(revoked_at) ON mortise.web_sessions FROM mortise_app",
+        "GRANT UPDATE(revoked_at) ON mortise.web_sessions TO mortise_app",
       ],
       [
-        "GRANT SELECT ON biz.web_sessions TO biz_worker",
-        "REVOKE SELECT ON biz.web_sessions FROM biz_worker",
+        "GRANT UPDATE(principal) ON mortise.web_sessions TO mortise_app",
+        "REVOKE UPDATE(principal) ON mortise.web_sessions FROM mortise_app",
       ],
       [
-        "ALTER TABLE biz.web_sessions NO FORCE ROW LEVEL SECURITY",
-        "ALTER TABLE biz.web_sessions FORCE ROW LEVEL SECURITY",
+        "GRANT SELECT ON mortise.web_sessions TO mortise_worker",
+        "REVOKE SELECT ON mortise.web_sessions FROM mortise_worker",
       ],
       [
-        "CREATE POLICY unsafe_web_update ON biz.web_sessions FOR UPDATE TO biz_app USING (true) WITH CHECK (true)",
-        "DROP POLICY unsafe_web_update ON biz.web_sessions",
+        "ALTER TABLE mortise.web_sessions NO FORCE ROW LEVEL SECURITY",
+        "ALTER TABLE mortise.web_sessions FORCE ROW LEVEL SECURITY",
+      ],
+      [
+        "CREATE POLICY unsafe_web_update ON mortise.web_sessions FOR UPDATE TO mortise_app USING (true) WITH CHECK (true)",
+        "DROP POLICY unsafe_web_update ON mortise.web_sessions",
       ],
     ]) {
       await admin.query(breakSql);
@@ -233,6 +238,6 @@ describe("03 验收 13: 启用网页的启动存储预检", () => {
         await admin.query(restoreSql);
       }
     }
-    await expect(assertWebSessionStorage(installed.pools.biz_app)).resolves.toBeUndefined();
+    await expect(assertWebSessionStorage(installed.pools.mortise_app)).resolves.toBeUndefined();
   });
 });

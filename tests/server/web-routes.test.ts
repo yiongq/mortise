@@ -165,7 +165,7 @@ describe("03 验收 7: 网页会话失败关闭与 HEAD", () => {
       expect(retryFields.returnTo).toBe("/deliveries/failed");
       const cookies = response.headers.getSetCookie();
       expect(cookies).toHaveLength(1);
-      expect(cookies[0]).toContain(`__Host-biz-login=${retryFields.csrf};`);
+      expect(cookies[0]).toContain(`__Host-mortise-login=${retryFields.csrf};`);
       expect(cookies[0]).toContain("; Secure; HttpOnly; SameSite=Lax");
       expect((await f.request("/approvals", { headers: { cookie: old.cookie } })).status).toBe(303);
       const retry = await f.post(
@@ -177,7 +177,7 @@ describe("03 验收 7: 网页会话失败关闭与 HEAD", () => {
       expect(retry.headers.get("location")).toBe("/deliveries/failed");
       const cookie = retry.headers
         .getSetCookie()
-        .find((c) => c.startsWith("__Host-biz-session="))!
+        .find((c) => c.startsWith("__Host-mortise-session="))!
         .split(";", 1)[0];
       expect((await f.request("/deliveries/failed", { headers: { cookie } })).status).toBe(200);
     } finally {
@@ -254,7 +254,7 @@ describe("03 验收 7: 网页会话失败关闭与 HEAD", () => {
         secure(response);
         if (i === 4) {
           expect(response.headers.getSetCookie()).toHaveLength(1);
-          expect(response.headers.getSetCookie()[0]).toMatch(/^__Host-biz-login=/);
+          expect(response.headers.getSetCookie()[0]).toMatch(/^__Host-mortise-login=/);
         } else expect(response.headers.has("set-cookie")).toBe(false);
         const text = await response.text();
         expect(text).toContain(i === 4 ? WEB_TEXT.loginUnavailable : WEB_TEXT.serviceError);
@@ -429,7 +429,7 @@ describe("03 验收 8: 网页安全头、CSRF、Cookie 隔离与跳转", () => {
         expect(result.status).toBe(403);
         secure(result);
         expect(await result.text()).toContain(WEB_TEXT.loginStale);
-        expect(result.headers.get("set-cookie")).toContain("__Host-biz-login=");
+        expect(result.headers.get("set-cookie")).toContain("__Host-mortise-login=");
       }
       expect(create).not.toHaveBeenCalled();
     } finally {

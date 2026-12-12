@@ -89,16 +89,16 @@ beforeAll(async () => {
     await client.query("SELECT set_config('app.tenant_id', 'A', true)");
     for (let i = 1; i <= 8; i++)
       honest.push(await appendAudit(client, "A", signer, { tool: `tool_${i}` }));
-    await client.query("SET ROLE biz_worker");
+    await client.query("SET ROLE mortise_worker");
     for (const seq of [3, 6]) {
       const hash = honest[seq - 1]!.hash;
       const receipt = tsa.stamp(hash);
       await client.query(
-        "INSERT INTO biz.audit_anchors (tenant_id, seq, head_hash, authority, response, gen_time, created_at) VALUES ($1,$2,$3,$4,$5,$6,$6)",
+        "INSERT INTO mortise.audit_anchors (tenant_id, seq, head_hash, authority, response, gen_time, created_at) VALUES ($1,$2,$3,$4,$5,$6,$6)",
         ["A", seq, hash, "test-tsa", receipt.response, receipt.genTime],
       );
     }
-    await client.query("SET ROLE biz_app");
+    await client.query("SET ROLE mortise_app");
     await client.query("COMMIT");
   } finally {
     client.release();
@@ -361,7 +361,7 @@ test("01 验收 14: 导出只含本租户、空链可验，输出失败释放连
         "SELECT current_setting('app.tenant_id', true) AS tenant, current_user AS role",
       )
     ).rows[0],
-  ).toEqual({ tenant: "", role: "biz_app" });
+  ).toEqual({ tenant: "", role: "mortise_app" });
   expect((await db.pool.query("SHOW transaction_read_only")).rows[0].transaction_read_only).toBe(
     "off",
   );
@@ -526,7 +526,9 @@ test("01 验收 14: 分批导出跨批次保持顺序和事件内容", async () 
     expect(value).toBe(text);
     const reads = query.mock.calls.filter(
       ([sql]) =>
-        typeof sql === "string" && sql.includes("FROM biz.audit_records") && sql.includes("LIMIT"),
+        typeof sql === "string" &&
+        sql.includes("FROM mortise.audit_records") &&
+        sql.includes("LIMIT"),
     );
     expect(reads.length).toBeGreaterThanOrEqual(3);
     const events = value
@@ -633,7 +635,7 @@ test("01 验收 14: 导出固定租户和链头上界，按 seq 与服务名排�
           { ordinal: i },
         ),
       );
-    await client.query("SET ROLE biz_worker");
+    await client.query("SET ROLE mortise_worker");
     for (const [seq, authority] of [
       [12, "z"],
       [2, "z"],
@@ -642,11 +644,11 @@ test("01 验收 14: 导出固定租户和链头上界，按 seq 与服务名排�
     ] as const) {
       const receipt = tsa.stamp(records[seq - 1]!.hash);
       await client.query(
-        "INSERT INTO biz.audit_anchors (tenant_id, seq, head_hash, authority, response, gen_time, created_at) VALUES ($1,$2,$3,$4,$5,$6,$6)",
+        "INSERT INTO mortise.audit_anchors (tenant_id, seq, head_hash, authority, response, gen_time, created_at) VALUES ($1,$2,$3,$4,$5,$6,$6)",
         ["rotation", seq, records[seq - 1]!.hash, authority, receipt.response, receipt.genTime],
       );
     }
-    await client.query("SET ROLE biz_app");
+    await client.query("SET ROLE mortise_app");
     await client.query("COMMIT");
   } finally {
     client.release();
@@ -747,7 +749,7 @@ test("01 验收 14: 导出清理会话设置，异步流错误后不再写入", 
   ) {
     if (
       typeof args[0] === "string" &&
-      args[0].includes("FROM biz.audit_records") &&
+      args[0].includes("FROM mortise.audit_records") &&
       args[0].includes("LIMIT")
     )
       stream.emit("error", new Error("async sink failure"));

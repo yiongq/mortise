@@ -69,8 +69,8 @@ export function fixture() {
 export const businessDdl = `
   CREATE TABLE public.gov_test_business (id serial PRIMARY KEY, tenant_id text NOT NULL, value text NOT NULL, UNIQUE (tenant_id, value));
   CREATE TABLE public.gov_test_targets (tenant_id text NOT NULL, id text NOT NULL, owner text NOT NULL, PRIMARY KEY (tenant_id, id));
-  GRANT SELECT, INSERT, UPDATE, DELETE ON public.gov_test_business, public.gov_test_targets TO biz_app;
-  GRANT USAGE ON SEQUENCE public.gov_test_business_id_seq TO biz_app;
+  GRANT SELECT, INSERT, UPDATE, DELETE ON public.gov_test_business, public.gov_test_targets TO mortise_app;
+  GRANT USAGE ON SEQUENCE public.gov_test_business_id_seq TO mortise_app;
 `;
 export const rejectedSql = [
   "COMMIT",

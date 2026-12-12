@@ -111,7 +111,7 @@ async function setup() {
     await withTenantTx(db.pool, "t1", async (tx) =>
       (
         await tx.query<{ row: string }>(
-          `SELECT to_jsonb(t)::text AS row FROM biz.${table} t ORDER BY ${order}`,
+          `SELECT to_jsonb(t)::text AS row FROM mortise.${table} t ORDER BY ${order}`,
         )
       ).rows.map((item) => item.row),
     );

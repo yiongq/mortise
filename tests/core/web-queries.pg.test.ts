@@ -14,9 +14,14 @@ afterAll(async () => {
   await installed?.cleanup();
 });
 const gate = (g: ReturnType<typeof gateInput>) =>
-  withTenantTx(installed.pools.biz_app, g.tenantId, (c) => approvalGate(c, g));
+  withTenantTx(installed.pools.mortise_app, g.tenantId, (c) => approvalGate(c, g));
 const desk = () =>
-  createApprovalDesk({ pool: installed.pools.biz_app, systems: systems(), signer, now: () => now });
+  createApprovalDesk({
+    pool: installed.pools.mortise_app,
+    systems: systems(),
+    signer,
+    now: () => now,
+  });
 
 describe("03 验收 9: 页面可见性与自批拒绝", () => {
   test("对应系统 approver 才可见，发起人旧 JSON 仍可见；自批、跨租户与未知 id 被拒", async () => {
@@ -57,7 +62,7 @@ describe("03 验收 9: 页面可见性与自批拒绝", () => {
     expect(await app.getApproval(selfBoss, crm.id, web)).toEqual(crm);
     const bindings = systems();
     const liveDesk = createApprovalDesk({
-      pool: installed.pools.biz_app,
+      pool: installed.pools.mortise_app,
       systems: bindings,
       signer,
       now: () => now,
@@ -80,7 +85,7 @@ describe("03 验收 10: 反向决定并发与审批状态", () => {
     ] as const) {
       const g = gateInput(`web-race-${decisions.join("-")}`);
       const ticket = (await gate(g)).approval;
-      const pool = new Pool({ ...installed.configs.biz_app, max: 2 });
+      const pool = new Pool({ ...installed.configs.mortise_app, max: 2 });
       const clients = await Promise.all([pool.connect(), pool.connect()]);
       let count = 0;
       let release!: () => void;
@@ -95,7 +100,7 @@ describe("03 验收 10: 反向决定并发与审批状态", () => {
           values?: unknown[],
         ) => {
           const result = await query(statement, values);
-          if (!intercepted && statement.startsWith("SELECT * FROM biz.approvals")) {
+          if (!intercepted && statement.startsWith("SELECT * FROM mortise.approvals")) {
             intercepted = true;
             expect(result.rows[0].status).toBe("pending");
             if (++count === 2) release();
@@ -124,7 +129,7 @@ describe("03 验收 10: 反向决定并发与审批状态", () => {
           await app.decide(principal(g.tenantId, "retry", "boss"), ticket.id, "approved"),
         ).toEqual({ kind: "refusal", reason: "not_pending" });
         await withTenantTx(pool, g.tenantId, async (c) => {
-          expect((await c.query("SELECT event FROM biz.audit_records")).rows).toEqual([
+          expect((await c.query("SELECT event FROM mortise.audit_records")).rows).toEqual([
             {
               event: expect.objectContaining({
                 kind: "approval_decision",
@@ -132,8 +137,8 @@ describe("03 验收 10: 反向决定并发与审批状态", () => {
               }),
             },
           ]);
-          expect((await c.query("SELECT * FROM biz.outbox")).rows).toEqual([]);
-          expect((await c.query("SELECT * FROM biz.idempotency_records")).rows).toEqual([]);
+          expect((await c.query("SELECT * FROM mortise.outbox")).rows).toEqual([]);
+          expect((await c.query("SELECT * FROM mortise.idempotency_records")).rows).toEqual([]);
         });
       } finally {
         release();
@@ -146,7 +151,7 @@ describe("03 验收 10: 反向决定并发与审批状态", () => {
   test("过期闸门先赢后，陈旧 pending 读取不能覆盖 expired 终态", async () => {
     const g = gateInput("web-expiry-race");
     const ticket = (await gate(g)).approval;
-    const pool = installed.pools.biz_app;
+    const pool = installed.pools.mortise_app;
     let intercepted = false;
     const client = await pool.connect();
     const query = client.query.bind(client);
@@ -155,9 +160,9 @@ describe("03 验收 10: 反向决定并发与审批状态", () => {
       values?: unknown[],
     ) => {
       const result = await query(statement, values);
-      if (!intercepted && statement.startsWith("SELECT * FROM biz.approvals")) {
+      if (!intercepted && statement.startsWith("SELECT * FROM mortise.approvals")) {
         intercepted = true;
-        const other = new Pool(installed.configs.biz_app);
+        const other = new Pool(installed.configs.mortise_app);
         try {
           await withTenantTx(other, g.tenantId, (c) =>
             approvalGate(c, { ...g, now: new Date(ticket.expiresAt) }),
@@ -179,23 +184,23 @@ describe("03 验收 10: 反向决定并发与审批状态", () => {
     }
     await withTenantTx(pool, g.tenantId, async (c) => {
       expect(
-        (await c.query("SELECT status, decided_at FROM biz.approvals WHERE id=$1", [ticket.id]))
+        (await c.query("SELECT status, decided_at FROM mortise.approvals WHERE id=$1", [ticket.id]))
           .rows,
       ).toEqual([{ status: "expired", decided_at: null }]);
-      expect((await c.query("SELECT * FROM biz.audit_records")).rows).toEqual([]);
+      expect((await c.query("SELECT * FROM mortise.audit_records")).rows).toEqual([]);
     });
   });
 });
 
 describe("03 验收 11: 失败列表 RLS 与只读白名单", () => {
   test("权限过滤先于100条上限，时间和id降序，读取不改变发件箱、重试或审计", async () => {
-    const pool = installed.pools.biz_app;
+    const pool = installed.pools.mortise_app;
     const tenant = "web-failed";
     for (const t of [tenant, "other-failed"])
       await withTenantTx(pool, t, async (c) => {
         for (let i = 0; i < 110; i++)
           await c.query(
-            `INSERT INTO biz.outbox
+            `INSERT INTO mortise.outbox
         (tenant_id, id, system, operation, payload, idempotency_key, status, attempts, next_at, created_at)
         VALUES ($1,$2,$3,'synthetic-write','{"secret":"hidden"}', $4, $5,3,$6,$6)`,
             [
@@ -207,15 +212,15 @@ describe("03 验收 11: 失败列表 RLS 与只读白名单", () => {
               new Date(now.getTime() + Math.floor(i / 2)),
             ],
           );
-        await c.query(`INSERT INTO biz.outbox_attempts (tenant_id, outbox_id, attempt, phase, request, created_at)
-        SELECT tenant_id,id,1,'sent','{"request":"hidden"}',created_at FROM biz.outbox`);
+        await c.query(`INSERT INTO mortise.outbox_attempts (tenant_id, outbox_id, attempt, phase, request, created_at)
+        SELECT tenant_id,id,1,'sent','{"request":"hidden"}',created_at FROM mortise.outbox`);
       });
     const snapshot = () =>
       withTenantTx(pool, tenant, async (c) => ({
-        outbox: (await c.query("SELECT * FROM biz.outbox ORDER BY id")).rows,
-        attempts: (await c.query("SELECT * FROM biz.outbox_attempts ORDER BY outbox_id")).rows,
-        audit: (await c.query("SELECT * FROM biz.audit_records ORDER BY seq")).rows,
-        heads: (await c.query("SELECT * FROM biz.audit_heads")).rows,
+        outbox: (await c.query("SELECT * FROM mortise.outbox ORDER BY id")).rows,
+        attempts: (await c.query("SELECT * FROM mortise.outbox_attempts ORDER BY outbox_id")).rows,
+        audit: (await c.query("SELECT * FROM mortise.audit_records ORDER BY seq")).rows,
+        heads: (await c.query("SELECT * FROM mortise.audit_heads")).rows,
       }));
     const before = await snapshot();
     const reader = createFailedDeliveryReader({ pool, systems: systems() });
@@ -227,12 +232,12 @@ describe("03 验收 11: 失败列表 RLS 与只读白名单", () => {
       statement: string,
       values?: unknown[],
     ) => {
-      if (statement.includes("FROM biz.outbox")) {
+      if (statement.includes("FROM mortise.outbox")) {
         reads++;
         expect((await query("SHOW transaction_read_only")).rows[0].transaction_read_only).toBe(
           "on",
         );
-        expect((await query("SELECT current_user AS role")).rows[0].role).toBe("biz_app");
+        expect((await query("SELECT current_user AS role")).rows[0].role).toBe("mortise_app");
       }
       return query(statement, values);
     }) as typeof client.query);
@@ -262,6 +267,6 @@ describe("03 验收 11: 失败列表 RLS 与只读白名单", () => {
     expect((await reader.listFailed(hrOnly)).map((r) => r.system)).toEqual(Array(5).fill("hr"));
     expect(await reader.listFailed(principal("empty-tenant", "boss", "boss"))).toEqual([]);
     expect(await snapshot()).toEqual(before);
-    expect((await pool.query("SELECT * FROM biz.outbox")).rows).toEqual([]);
+    expect((await pool.query("SELECT * FROM mortise.outbox")).rows).toEqual([]);
   });
 });

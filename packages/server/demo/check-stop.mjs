@@ -12,7 +12,7 @@ const compose = (...args) => {
   return run("docker", command.args, { timeout: 30_000, env: command.env });
 };
 const sql = (text) =>
-  compose("exec", "-T", "db", "psql", "-U", "postgres", "-d", "biz_demo", "-Atc", text);
+  compose("exec", "-T", "db", "psql", "-U", "postgres", "-d", "mortise_demo", "-Atc", text);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function until(check, timeoutMs = 5000) {
@@ -44,7 +44,7 @@ const lockerCommand = demoCompose(directory, [
   "-U",
   "postgres",
   "-d",
-  "biz_demo",
+  "mortise_demo",
   "-c",
   "BEGIN; LOCK TABLE demo.records IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(12); COMMIT;",
 ]);

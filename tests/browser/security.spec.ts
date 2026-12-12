@@ -19,7 +19,9 @@ test.describe("03 验收 8: 浏览器 Cookie、CSRF、CSP 和跳转", () => {
   }) => {
     const response = await page.goto(`${harness.origin}/login`);
     expectWebHeaders(await response!.allHeaders());
-    const preauth = (await context.cookies()).find((cookie) => cookie.name === "__Host-biz-login");
+    const preauth = (await context.cookies()).find(
+      (cookie) => cookie.name === "__Host-mortise-login",
+    );
     const { value: _preauthValue, ...preauthAttributes } = preauth ?? { value: "" };
     expect(preauthAttributes).toMatchObject({
       secure: true,
@@ -29,7 +31,7 @@ test.describe("03 验收 8: 浏览器 Cookie、CSRF、CSP 和跳转", () => {
       domain: "127.0.0.1",
     });
     const setCookie = (await response!.headerValues("set-cookie")).find((value) =>
-      value.startsWith("__Host-biz-login="),
+      value.startsWith("__Host-mortise-login="),
     );
     expect(setCookie !== undefined, "登录页设置预认证 Cookie").toBe(true);
     expect(/;\s*Domain=/i.test(setCookie ?? ""), "预认证 Cookie 不带 Domain").toBe(false);
@@ -39,13 +41,13 @@ test.describe("03 验收 8: 浏览器 Cookie、CSRF、CSP 和跳转", () => {
     const fields = await formFields(formAt(page, "/login"));
     expect(fields.csrf === preauth?.value).toBe(true);
     const scriptSeesLogin = (await page.evaluate(() => document.cookie)).includes(
-      "__Host-biz-login",
+      "__Host-mortise-login",
     );
     expect(scriptSeesLogin, "页面脚本读不到预认证 Cookie").toBe(false);
 
     const loggedIn = await login(page, harness);
     const cookies = await context.cookies();
-    const session = cookies.find((cookie) => cookie.name === "__Host-biz-session");
+    const session = cookies.find((cookie) => cookie.name === "__Host-mortise-session");
     // 比较属性前去掉 value，失败消息才不会带出会话值。
     const { value: _sessionValue, ...sessionAttributes } = session ?? { value: "" };
     expect(sessionAttributes).toMatchObject({
@@ -58,14 +60,14 @@ test.describe("03 验收 8: 浏览器 Cookie、CSRF、CSP 和跳转", () => {
     expect(session?.value.startsWith("v1.")).toBe(true);
     expect(session!.value.length).toBeLessThan(512);
     const sessionHeader = (await loggedIn.headerValues("set-cookie")).find((value) =>
-      value.startsWith("__Host-biz-session="),
+      value.startsWith("__Host-mortise-session="),
     );
     // 只断言布尔结果：失败消息会进报告，不能带出 Cookie 原值。
     expect(sessionHeader !== undefined, "登录响应设置会话 Cookie").toBe(true);
     expect(/;\s*Domain=/i.test(sessionHeader ?? ""), "会话 Cookie 不带 Domain").toBe(false);
-    expect(cookies.some((cookie) => cookie.name === "__Host-biz-login")).toBe(false);
+    expect(cookies.some((cookie) => cookie.name === "__Host-mortise-login")).toBe(false);
     const scriptSeesSession = (await page.evaluate(() => document.cookie)).includes(
-      "__Host-biz-session",
+      "__Host-mortise-session",
     );
     expect(scriptSeesSession, "页面脚本读不到会话 Cookie").toBe(false);
 
@@ -92,12 +94,12 @@ test.describe("03 验收 8: 浏览器 Cookie、CSRF、CSP 和跳转", () => {
     expect(logout.status()).toBe(303);
     expect(logout.headers()["location"]).toBe("/login");
     await page.waitForURL(`${harness.origin}/login`);
-    expect((await context.cookies()).some((cookie) => cookie.name === "__Host-biz-session")).toBe(
-      false,
-    );
+    expect(
+      (await context.cookies()).some((cookie) => cookie.name === "__Host-mortise-session"),
+    ).toBe(false);
     // A fresh network request, not a browser back/forward snapshot, proves revocation.
     const revoked = await page.request.get(`${harness.origin}/approvals`, {
-      headers: { cookie: `__Host-biz-session=${session!.value}` },
+      headers: { cookie: `__Host-mortise-session=${session!.value}` },
       maxRedirects: 0,
     });
     expect([302, 303]).toContain(revoked.status());
@@ -131,7 +133,7 @@ test.describe("03 验收 8: 浏览器 Cookie、CSRF、CSP 和跳转", () => {
       expect(result.status()).toBe(403);
       expectWebHeaders(result.headers());
       expect(
-        (await page.context().cookies()).some((cookie) => cookie.name === "__Host-biz-session"),
+        (await page.context().cookies()).some((cookie) => cookie.name === "__Host-mortise-session"),
       ).toBe(false);
     }
     await companyLogin(page, harness, item.path);
@@ -176,9 +178,9 @@ test.describe("03 验收 8: 浏览器 Cookie、CSRF、CSP 和跳转", () => {
         actorToken: harness.token("reviewer"),
       };
       await attack(page, harness, "/login", loginFields, opaque);
-      expect((await context.cookies()).some((cookie) => cookie.name === "__Host-biz-session")).toBe(
-        false,
-      );
+      expect(
+        (await context.cookies()).some((cookie) => cookie.name === "__Host-mortise-session"),
+      ).toBe(false);
       await companyLogin(page, harness, item.path);
       const logoutFields = await formFields(formAt(page, "/logout"));
       const decisionFields = await formFields(formAt(page, `${item.path}/decision`, "approved"));

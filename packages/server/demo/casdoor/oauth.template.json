@@ -3,13 +3,13 @@
   "resource": "http://127.0.0.1:18080/mcp",
   "issuer": "http://127.0.0.1:18081",
   "jwksFile": "oauth-jwks.json",
-  "requiredScope": "biz.mcp",
+  "requiredScope": "mortise.mcp",
   "maxTokenLifetimeSeconds": 900,
   "organizations": {
     "demo-org": {
       "tenantId": "tenant-casdoor-a",
-      "clients": ["{{clientId:biz-mcp-a}}"],
-      "webClientId": "{{clientId:biz-web-a}}",
+      "clients": ["{{clientId:mortise-mcp-a}}"],
+      "webClientId": "{{clientId:mortise-web-a}}",
       "kids": ["{{kid:demo-org}}"],
       "roles": [
         { "casdoor": "approver", "role": "reviewer" },
@@ -18,8 +18,8 @@
     },
     "demo-org-b": {
       "tenantId": "tenant-casdoor-b",
-      "clients": ["{{clientId:biz-mcp-b}}"],
-      "webClientId": "{{clientId:biz-web-b}}",
+      "clients": ["{{clientId:mortise-mcp-b}}"],
+      "webClientId": "{{clientId:mortise-web-b}}",
       "kids": ["{{kid:demo-org-b}}"],
       "roles": [
         { "casdoor": "approver", "role": "reviewer" },

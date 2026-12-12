@@ -31,7 +31,7 @@ beforeAll(async () => {
   await admin.query(
     readFileSync(new URL("../../packages/server/demo/install.sql", import.meta.url), "utf8"),
   );
-  scratch = mkdtempSync(join(tmpdir(), "biz-connection-loss-"));
+  scratch = mkdtempSync(join(tmpdir(), "mortise-connection-loss-"));
   keyFile = join(scratch, "audit.pem");
   writeFileSync(
     keyFile,
@@ -162,7 +162,7 @@ test("04 验收 5: serve 的调用在事务中途后端被终止时进程不退�
           SERVER_CONFIG_FILE: configFile,
           SERVER_PORT: String(port),
           SERVER_DEMO_ENABLED: "true",
-          DATABASE_URL: installed.configs.biz_app.connectionString,
+          DATABASE_URL: installed.configs.mortise_app.connectionString,
           AUDIT_SIGNING_KEY_FILE: keyFile,
           AUDIT_SIGNING_KEY_ID: "synthetic-connection-loss",
         },
@@ -191,8 +191,8 @@ test("04 验收 5: serve 的调用在事务中途后端被终止时进程不退�
       // with its connection checked out.
       let pending: ReturnType<typeof call> | undefined;
       await terminateWaiter(
-        "biz_app",
-        "LOCK TABLE biz.audit_heads IN EXCLUSIVE MODE",
+        "mortise_app",
+        "LOCK TABLE mortise.audit_heads IN EXCLUSIVE MODE",
         async () => {
           await sleep(200);
           expect(alive(serve!), serve!.stderr()).toBe(true);
@@ -209,7 +209,7 @@ test("04 验收 5: serve 的调用在事务中途后端被终止时进程不退�
       // A connection lost while idle in the pool is reported on the pool itself.
       const { rows: idle } = await admin.query(
         `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
-          WHERE usename = 'biz_app' AND state = 'idle' AND datname = current_database()`,
+          WHERE usename = 'mortise_app' AND state = 'idle' AND datname = current_database()`,
       );
       expect(idle.length).toBeGreaterThan(0);
       await sleep(200);
@@ -228,7 +228,7 @@ test("04 验收 5: serve 的调用在事务中途后端被终止时进程不退�
 }, 60_000);
 
 test("04 验收 5: worker 的投递轮在事务中途后端被终止时进程不退出，那一轮记固定的失败，之后的轮成功（真 Postgres）", async () => {
-  const directory = mkdtempSync(join(tmpdir(), "biz-worker-connection-loss-"));
+  const directory = mkdtempSync(join(tmpdir(), "mortise-worker-connection-loss-"));
   const healthFile = join(directory, "health.json");
   const configFile = join(directory, "worker.json");
   writeFileSync(
@@ -258,7 +258,7 @@ test("04 验收 5: worker 的投递轮在事务中途后端被终止时进程不
       {
         ...process.env,
         WORKER_CONFIG_FILE: configFile,
-        WORKER_DATABASE_URL: installed.configs.biz_worker.connectionString,
+        WORKER_DATABASE_URL: installed.configs.mortise_worker.connectionString,
         WORKER_HEALTH_FILE: healthFile,
         AUDIT_SIGNING_KEY_FILE: keyFile,
         AUDIT_SIGNING_KEY_ID: "synthetic-connection-loss",
@@ -268,13 +268,17 @@ test("04 验收 5: worker 的投递轮在事务中途后端被终止时进程不
     await expect.poll(() => health()?.delivery?.ok, { timeout: 10_000 }).toBe(true);
     let killedAt = 0;
     // The delivery round's claim transaction waits on the outbox with its connection checked out.
-    await terminateWaiter("biz_worker", "LOCK TABLE biz.outbox IN EXCLUSIVE MODE", async () => {
-      killedAt = Date.now();
-      await expect
-        .poll(() => worker!.stdout(), { timeout: 10_000 })
-        .toContain('"category":"worker_delivery_failed"');
-      expect(alive(worker!), worker!.stderr()).toBe(true);
-    });
+    await terminateWaiter(
+      "mortise_worker",
+      "LOCK TABLE mortise.outbox IN EXCLUSIVE MODE",
+      async () => {
+        killedAt = Date.now();
+        await expect
+          .poll(() => worker!.stdout(), { timeout: 10_000 })
+          .toContain('"category":"worker_delivery_failed"');
+        expect(alive(worker!), worker!.stderr()).toBe(true);
+      },
+    );
     await expect
       .poll(
         () => {

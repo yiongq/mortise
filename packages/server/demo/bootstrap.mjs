@@ -17,17 +17,17 @@ const admin = new Pool({ connectionString: process.env.ADMIN_DATABASE_URL, max: 
 const owner = new Pool({ connectionString: process.env.OWNER_DATABASE_URL, max: 1 });
 try {
   const db = new URL(process.env.ADMIN_DATABASE_URL);
-  if (db.hostname !== "db" || db.pathname !== "/biz_demo")
+  if (db.hostname !== "db" || db.pathname !== "/mortise_demo")
     throw new Error("demo database required");
-  const existing = await admin.query("SELECT 1 FROM pg_roles WHERE rolname = 'biz_owner'");
+  const existing = await admin.query("SELECT 1 FROM pg_roles WHERE rolname = 'mortise_owner'");
   if (existing.rowCount) throw new Error("demo roles already installed");
   await admin.query(
     await readFile(new URL("../../core/sql/bootstrap-roles.sql", import.meta.url), "utf8"),
   );
   for (const [role, password] of [
-    ["biz_owner", process.env.OWNER_DB_PASSWORD],
-    ["biz_app", process.env.APP_DB_PASSWORD],
-    ["biz_worker", process.env.WORKER_DB_PASSWORD],
+    ["mortise_owner", process.env.OWNER_DB_PASSWORD],
+    ["mortise_app", process.env.APP_DB_PASSWORD],
+    ["mortise_worker", process.env.WORKER_DB_PASSWORD],
   ])
     await admin.query(`ALTER ROLE ${role} PASSWORD '${password}'`);
   await migrate(owner, fileURLToPath(new URL("../../core/migrations/", import.meta.url)));

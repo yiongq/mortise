@@ -26,7 +26,7 @@ async function roleAvailable(pool: Pool): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      assertDatabaseRole(pool, "biz_app").then(
+      assertDatabaseRole(pool, "mortise_app").then(
         () => true,
         () => false,
       ),
@@ -112,7 +112,7 @@ export async function startServe(
   let started = false;
   try {
     pool = createPool(env.DATABASE_URL!);
-    await assertDatabaseRole(pool, "biz_app");
+    await assertDatabaseRole(pool, "mortise_app");
     if (config.web) await assertWebSessionStorage(pool);
     const approval = systems.feishuApproval;
     const governance = createGovernance({

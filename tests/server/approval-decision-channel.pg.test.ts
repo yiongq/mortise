@@ -14,7 +14,7 @@ let c: Awaited<ReturnType<typeof companyWebFixture>>;
 beforeAll(async () => {
   installed = await installForTest();
   admin = createAdminPool();
-  c = await companyWebFixture(installed.pools.biz_app);
+  c = await companyWebFixture(installed.pools.mortise_app);
 });
 afterAll(async () => {
   await c?.close();
@@ -35,7 +35,7 @@ async function existingTokenSession(sub: string): Promise<string> {
   const created = c.web.now();
   const expires = new Date(created.getTime() + 10 * 60_000);
   await admin.query(
-    `INSERT INTO biz.web_sessions
+    `INSERT INTO mortise.web_sessions
      (tenant_id, sid_hash, principal, trust_digest, created_at, actor_expires_at, expires_at)
      VALUES ($1, $2, $3::jsonb, $4, $5, $6, $6)`,
     [
@@ -47,13 +47,13 @@ async function existingTokenSession(sub: string): Promise<string> {
       expires,
     ],
   );
-  return `__Host-biz-session=v1.${Buffer.from(principal.tenantId).toString("base64url")}.${sid.toString("base64url")}`;
+  return `__Host-mortise-session=v1.${Buffer.from(principal.tenantId).toString("base64url")}.${sid.toString("base64url")}`;
 }
 
 async function decisionEvents(id: string): Promise<number> {
   return (
     await admin.query(
-      "SELECT count(*)::int AS n FROM biz.audit_records WHERE event->>'kind'='approval_decision' AND event->>'approval_id'=$1",
+      "SELECT count(*)::int AS n FROM mortise.audit_records WHERE event->>'kind'='approval_decision' AND event->>'approval_id'=$1",
       [id],
     )
   ).rows[0].n;
@@ -93,7 +93,7 @@ test("approval-decision-channel 验收 7: 升级前的令牌会话也只读", as
     decide.mockRestore();
   }
   const row = (
-    await admin.query("SELECT status, approver_id, decided_at FROM biz.approvals WHERE id=$1", [
+    await admin.query("SELECT status, approver_id, decided_at FROM mortise.approvals WHERE id=$1", [
       approval.id,
     ])
   ).rows[0];

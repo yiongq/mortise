@@ -12,7 +12,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { demoCompose } from "./compose-command.mjs";
 
-/** 审批网页的源，就是服务发布的地址；Casdoor 的 `biz-web-*` 只登记了它的 `/login/oidc/callback`。 */
+/** 审批网页的源，就是服务发布的地址；Casdoor 的 `mortise-web-*` 只登记了它的 `/login/oidc/callback`。 */
 export const WEB_ORIGIN = "http://127.0.0.1:18080";
 /** Claude Desktop 第一步（手动签的调用者令牌，docs/ops/desktop-clients.md）用的平台集成和租户。 */
 export const DESKTOP_INTEGRATION = "desktop-legacy";

@@ -30,8 +30,8 @@ let appPool: Pool;
 beforeAll(async () => {
   installed = await installForTest();
   admin = createAdminPool();
-  workerPool = new Pool({ ...installed.configs.biz_worker, max: 4 });
-  appPool = new Pool({ ...installed.configs.biz_app, max: 2 });
+  workerPool = new Pool({ ...installed.configs.mortise_worker, max: 4 });
+  appPool = new Pool({ ...installed.configs.mortise_app, max: 2 });
 });
 afterAll(async () => {
   await workerPool?.end();
@@ -66,7 +66,7 @@ function setup(name: string, behavior?: NonNullable<Connector["deliver"]>) {
 const rows = async (tenant: string, table: "outbox" | "outbox_attempts" | "audit_records") =>
   (
     await admin.query(
-      `SELECT * FROM biz.${table} WHERE tenant_id=$1${table === "audit_records" ? " ORDER BY seq" : ""}`,
+      `SELECT * FROM mortise.${table} WHERE tenant_id=$1${table === "audit_records" ? " ORDER BY seq" : ""}`,
       [tenant],
     )
   ).rows;
@@ -117,7 +117,7 @@ test("01 验收 9: 不会两方同时投，过期租约的记账作废，崩溃�
     attemptDelivery({
       ...message,
       pool: appPool,
-      role: "biz_app",
+      role: "mortise_app",
       binding: s.binding,
       signer,
       via: "inline",
@@ -126,7 +126,7 @@ test("01 验收 9: 不会两方同时投，过期租约的记账作废，崩溃�
       now: () => now,
     }),
   );
-  const secondPool = new Pool({ ...installed.configs.biz_worker, max: 2 });
+  const secondPool = new Pool({ ...installed.configs.mortise_worker, max: 2 });
   try {
     await inlineEntered.promise;
     async function drain(pool: Pool) {
@@ -238,11 +238,11 @@ test("01 验收 10: 退避重排、超次数标 failed，sent 和 result 两行�
   const main = await s.seed();
   const denied = await s.seed();
   const thrown = await s.seed();
-  await admin.query("UPDATE biz.outbox SET operation='reject' WHERE tenant_id=$1 AND id=$2", [
+  await admin.query("UPDATE mortise.outbox SET operation='reject' WHERE tenant_id=$1 AND id=$2", [
     "pg-retries",
     denied.message.id,
   ]);
-  await admin.query("UPDATE biz.outbox SET operation='throw' WHERE tenant_id=$1 AND id=$2", [
+  await admin.query("UPDATE mortise.outbox SET operation='throw' WHERE tenant_id=$1 AND id=$2", [
     "pg-retries",
     thrown.message.id,
   ]);
@@ -312,7 +312,7 @@ test("01 验收 10: 退避重排、超次数标 failed，sent 和 result 两行�
   }
   for (const table of ["outbox", "outbox_attempts", "audit_records", "idempotency_records"]) {
     const result = await admin.query(
-      `SELECT row_to_json(t) FROM biz.${table} t WHERE tenant_id=$1`,
+      `SELECT row_to_json(t) FROM mortise.${table} t WHERE tenant_id=$1`,
       ["pg-retries"],
     );
     expect(JSON.stringify(result.rows)).not.toContain(FAKE_SECRET);
@@ -339,7 +339,7 @@ test("01 验收 8: 后台在租约过期后投成，前后两次投递收到同�
     await attemptDelivery({
       ...seeded,
       pool: appPool,
-      role: "biz_app",
+      role: "mortise_app",
       binding: s.binding,
       signer,
       via: "inline",
@@ -389,12 +389,12 @@ test("01 验收 9: 被别的事务锁住的行被跳过，没到点、租约未�
       rbac: s.rbac,
     },
   ];
-  const lockerPool = new Pool(installed.configs.biz_owner);
+  const lockerPool = new Pool(installed.configs.mortise_owner);
   const locker = await lockerPool.connect();
   // The owner is subject to RLS: set the tenant before locking the row.
   await locker.query("BEGIN");
   await locker.query("SELECT set_config('app.tenant_id', $1, true)", ["pg-filter"]);
-  await locker.query("SELECT id FROM biz.outbox WHERE tenant_id=$1 AND id=$2 FOR UPDATE", [
+  await locker.query("SELECT id FROM mortise.outbox WHERE tenant_id=$1 AND id=$2 FOR UPDATE", [
     "pg-filter",
     locked.message.id,
   ]);
@@ -437,7 +437,7 @@ test("01 验收 10: 次数用尽且租约过期的 pending 消息标 failed 并�
   const retry = { firstDelayMs: 1, maxDelayMs: 2, maxAttempts: 2 };
   const seeded = await s.seed({ attempts: 2, leaseUntil: now });
   await admin.query(
-    `INSERT INTO biz.outbox_attempts (tenant_id,outbox_id,attempt,phase,request,request_hash,created_at)
+    `INSERT INTO mortise.outbox_attempts (tenant_id,outbox_id,attempt,phase,request,request_hash,created_at)
     VALUES ($1,$2,2,'sent',$3::jsonb,$4,$5)`,
     [
       "pg-exhausted",
@@ -481,7 +481,7 @@ test("01 验收 10: 单条数据库错误不影响同批其他消息，领取错
   await admin.query(`CREATE FUNCTION public.outbox_test_fail_result() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN IF NEW.tenant_id = 'pg-db-error' AND NEW.outbox_id = '${failing.message.id}' AND NEW.phase = 'result'
       THEN RAISE EXCEPTION 'synthetic result failure'; END IF; RETURN NEW; END $$;
-    CREATE TRIGGER outbox_test_fail_result BEFORE INSERT ON biz.outbox_attempts FOR EACH ROW EXECUTE FUNCTION public.outbox_test_fail_result()`);
+    CREATE TRIGGER outbox_test_fail_result BEFORE INSERT ON mortise.outbox_attempts FOR EACH ROW EXECUTE FUNCTION public.outbox_test_fail_result()`);
   try {
     expect(await s.worker().runOnce()).toEqual(counts(1));
     const outbox = await rows("pg-db-error", "outbox");
@@ -502,7 +502,7 @@ test("01 验收 10: 单条数据库错误不影响同批其他消息，领取错
   } finally {
     await admin.query("DROP FUNCTION public.outbox_test_fail_result() CASCADE");
   }
-  const closed = new Pool(installed.configs.biz_worker);
+  const closed = new Pool(installed.configs.mortise_worker);
   await closed.end();
   await expect(s.worker({ pool: closed }).runOnce()).rejects.toThrow();
 });
@@ -581,7 +581,7 @@ test("01 验收 9: 次数耗尽路径的旧令牌不改状态也不写审计", a
   const options = {
     ...seeded,
     pool: workerPool,
-    role: "biz_worker" as const,
+    role: "mortise_worker" as const,
     signer,
     via: "worker" as const,
     now: () => now,

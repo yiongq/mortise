@@ -50,7 +50,7 @@ export async function runAuditExport(
     output = opts.output;
     if (!env.DATABASE_URL) throw new Error();
     pool = createPool(env.DATABASE_URL);
-    await assertDatabaseRole(pool, "biz_app");
+    await assertDatabaseRole(pool, "mortise_app");
     const stream = createWriteStream(output, { flags: "wx", mode: 0o600 });
     const done = finished(stream);
     void done.catch(() => {});

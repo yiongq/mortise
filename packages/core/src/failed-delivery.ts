@@ -44,7 +44,7 @@ export function createFailedDeliveryReader(o: {
             created_at: Date;
           }>(
             `SELECT id, system, operation, attempts, created_at
-             FROM biz.outbox
+             FROM mortise.outbox
              WHERE tenant_id = $1 AND status = 'failed' AND system = ANY($2::text[])
              ORDER BY created_at DESC, id DESC LIMIT 100`,
             [p.tenantId, allowed],

@@ -118,7 +118,7 @@ export function createWebSessionStore(options: { pool: Pool; now?: () => Date })
         throw new TypeError("invalid session expiry");
       await withTenantTx(options.pool, record.tenantId, async (client) => {
         await client.query(
-          `INSERT INTO biz.web_sessions
+          `INSERT INTO mortise.web_sessions
            (tenant_id, sid_hash, principal, trust_digest, created_at, actor_expires_at, expires_at)
            VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7)`,
           [
@@ -144,7 +144,7 @@ export function createWebSessionStore(options: { pool: Pool; now?: () => Date })
           const { rows } = await client.query<SessionRow>(
             `SELECT tenant_id, sid_hash, principal, trust_digest, created_at,
                     actor_expires_at, expires_at, revoked_at
-             FROM biz.web_sessions
+             FROM mortise.web_sessions
              WHERE tenant_id = $1 AND sid_hash = $2 AND revoked_at IS NULL AND expires_at > $3`,
             [tenantId, sidHash, now()],
           );
@@ -174,7 +174,7 @@ export function createWebSessionStore(options: { pool: Pool; now?: () => Date })
       validateKey(tenantId, sidHash);
       await withTenantTx(options.pool, tenantId, async (client) => {
         await client.query(
-          `UPDATE biz.web_sessions SET revoked_at = $3
+          `UPDATE mortise.web_sessions SET revoked_at = $3
            WHERE tenant_id = $1 AND sid_hash = $2 AND revoked_at IS NULL`,
           [tenantId, sidHash, now()],
         );

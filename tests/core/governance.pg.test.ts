@@ -10,7 +10,7 @@ let pool: Pool;
 let admin: Pool;
 beforeAll(async () => {
   installed = await installForTest();
-  pool = new Pool({ ...installed.configs.biz_app, max: 4 });
+  pool = new Pool({ ...installed.configs.mortise_app, max: 4 });
   admin = createAdminPool();
   await admin.query(businessDdl);
 });
@@ -42,10 +42,11 @@ function setup(tenant: string, options: Partial<GovernanceOptions> = {}) {
 const business = async (tenant: string) =>
   (await admin.query("SELECT * FROM public.gov_test_business WHERE tenant_id=$1", [tenant])).rows;
 const records = async (tenant: string) =>
-  (await admin.query("SELECT * FROM biz.idempotency_records WHERE tenant_id=$1", [tenant])).rows;
+  (await admin.query("SELECT * FROM mortise.idempotency_records WHERE tenant_id=$1", [tenant]))
+    .rows;
 const events = async (tenant: string) =>
   (
-    await admin.query("SELECT event FROM biz.audit_records WHERE tenant_id=$1 ORDER BY seq", [
+    await admin.query("SELECT event FROM mortise.audit_records WHERE tenant_id=$1 ORDER BY seq", [
       tenant,
     ])
   ).rows.map((r) => r.event);
@@ -79,7 +80,7 @@ test("01 验收 5: 同一幂等键并发两次只执行一次，24 小时后当�
   await entered.promise;
   const second = s.invoke();
   try {
-    await lockWait("INSERT INTO biz.idempotency_records");
+    await lockWait("INSERT INTO mortise.idempotency_records");
   } finally {
     release.resolve();
   }
@@ -90,10 +91,13 @@ test("01 验收 5: 同一幂等键并发两次只执行一次，24 小时后当�
   expect(s.connector.execute).toHaveBeenCalledTimes(1);
   expect(await business(s.p.tenantId)).toHaveLength(1);
   const [original] = await records(s.p.tenantId);
-  await admin.query("UPDATE biz.idempotency_records SET writes = $2::jsonb WHERE tenant_id=$1", [
-    s.p.tenantId,
-    JSON.stringify([{ outboxId: "expired-outbox", system: "test", status: "delivered" }]),
-  ]);
+  await admin.query(
+    "UPDATE mortise.idempotency_records SET writes = $2::jsonb WHERE tenant_id=$1",
+    [
+      s.p.tenantId,
+      JSON.stringify([{ outboxId: "expired-outbox", system: "test", status: "delivered" }]),
+    ],
+  );
   clock = new Date(now.getTime() + 86_400_000); // Exactly at expiry; no cleanup job.
   const expired = await s.invoke(call("other", "key", { value: "next" }));
   expect(expired.kind).toBe("ok");
@@ -142,7 +146,7 @@ test("01 验收 7: 执行中途三种出错都不留下任何写入且可重试"
       await admin.query(`CREATE FUNCTION public.gov_test_fail_allow() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
         IF NEW.event->>'decision' = 'ALLOW' THEN RAISE EXCEPTION 'synthetic-private-audit-error'; END IF; RETURN NEW;
         END $$;
-        CREATE TRIGGER gov_test_fail_allow BEFORE INSERT ON biz.audit_records FOR EACH ROW EXECUTE FUNCTION public.gov_test_fail_allow();`);
+        CREATE TRIGGER gov_test_fail_allow BEFORE INSERT ON mortise.audit_records FOR EACH ROW EXECUTE FUNCTION public.gov_test_fail_allow();`);
     }
     s.connector.execute = vi.fn<Connector["execute"]>(async (...args) => {
       const data = await execute(...args);
@@ -162,7 +166,7 @@ test("01 验收 7: 执行中途三种出错都不留下任何写入且可重试"
       expect(await business(s.p.tenantId)).toEqual([]);
       expect(await records(s.p.tenantId)).toEqual([]);
       expect(
-        (await admin.query("SELECT * FROM biz.outbox WHERE tenant_id=$1", [s.p.tenantId])).rows,
+        (await admin.query("SELECT * FROM mortise.outbox WHERE tenant_id=$1", [s.p.tenantId])).rows,
       ).toEqual([]);
       const logged = await events(s.p.tenantId);
       expect(logged).toHaveLength(1);
@@ -183,7 +187,7 @@ test("01 验收 7: 读调用写 ALLOW 审计失败不给数据", async () => {
   const s = setup("read-audit-failure");
   await admin.query(`CREATE FUNCTION public.gov_test_fail_allow() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
     IF NEW.event->>'decision' = 'ALLOW' THEN RAISE EXCEPTION 'synthetic-private-error'; END IF; RETURN NEW; END $$;
-    CREATE TRIGGER gov_test_fail_allow BEFORE INSERT ON biz.audit_records FOR EACH ROW EXECUTE FUNCTION public.gov_test_fail_allow();`);
+    CREATE TRIGGER gov_test_fail_allow BEFORE INSERT ON mortise.audit_records FOR EACH ROW EXECUTE FUNCTION public.gov_test_fail_allow();`);
   try {
     expect(await s.invoke(call("read"))).toEqual(err("审计写入失败"));
     expect((await events(s.p.tenantId))[0]).toMatchObject({
@@ -195,7 +199,7 @@ test("01 验收 7: 读调用写 ALLOW 审计失败不给数据", async () => {
   }
 });
 test("01 验收 26: 连接回池不带租户，忘设租户的事务读写不到，改租户被提交前核对拦下", async () => {
-  const single = new Pool({ ...installed.configs.biz_app, max: 1 });
+  const single = new Pool({ ...installed.configs.mortise_app, max: 1 });
   try {
     const s = setup("reset-a", { pool: single });
     let backend: number | undefined;
@@ -222,10 +226,10 @@ test("01 验收 26: 连接回池不带租户，忘设租户的事务读写不到
       const c = await single.connect();
       try {
         await c.query("BEGIN");
-        expect((await c.query("SELECT * FROM biz.idempotency_records")).rows).toEqual([]);
+        expect((await c.query("SELECT * FROM mortise.idempotency_records")).rows).toEqual([]);
         await expect(
           c.query(
-            "INSERT INTO biz.idempotency_records (tenant_id,caller_id,key,tool,request_hash) VALUES ('reset-a','u','forgot','write','hash')",
+            "INSERT INTO mortise.idempotency_records (tenant_id,caller_id,key,tool,request_hash) VALUES ('reset-a','u','forgot','write','hash')",
           ),
         ).rejects.toMatchObject({ code: "42501" });
       } finally {
@@ -323,7 +327,7 @@ test("01 验收 6: 占键被抢先后回查并报冲突，绝不直接执行", a
     if (args[2].readOnly) {
       // Another caller completes between lookup and claim.
       await admin.query(
-        `INSERT INTO biz.idempotency_records (tenant_id,caller_id,key,tool,request_hash,created_at)
+        `INSERT INTO mortise.idempotency_records (tenant_id,caller_id,key,tool,request_hash,created_at)
         VALUES ($1,$2,'key','write','competitor',$3) ON CONFLICT (tenant_id,caller_id,key) DO UPDATE SET created_at=EXCLUDED.created_at`,
         [args[1].tenantId, args[1].userId, now],
       );
@@ -342,7 +346,7 @@ test("01 验收 6: 占键被抢先后回查并报冲突，绝不直接执行", a
 });
 
 test("01 验收 6: 连续两次占键被抢先时只回查一次并返回固定错误", async () => {
-  const single = new Pool({ ...installed.configs.biz_app, max: 1 });
+  const single = new Pool({ ...installed.configs.mortise_app, max: 1 });
   const client = await single.connect();
   const query = client.query.bind(client);
   let lookups = 0;
@@ -355,9 +359,12 @@ test("01 验收 6: 连续两次占键被抢先时只回查一次并返回固定�
   ) => {
     if (typeof sql === "string" && sql.startsWith("SELECT request_hash")) {
       lookups++;
-      await admin.query("DELETE FROM biz.idempotency_records WHERE tenant_id='claim-lost-twice'");
+      await admin.query(
+        "DELETE FROM mortise.idempotency_records WHERE tenant_id='claim-lost-twice'",
+      );
     }
-    if (typeof sql === "string" && sql.startsWith("INSERT INTO biz.idempotency_records")) claims++;
+    if (typeof sql === "string" && sql.startsWith("INSERT INTO mortise.idempotency_records"))
+      claims++;
     return query(sql, values);
   }) as typeof client.query);
   client.release();
@@ -371,7 +378,7 @@ test("01 验收 6: 连续两次占键被抢先时只回查一次并返回固定�
   s.connector.preimage = vi.fn<NonNullable<Connector["preimage"]>>(async (...args) => {
     const data = await preimage(...args);
     await admin.query(
-      "INSERT INTO biz.idempotency_records (tenant_id,caller_id,key,tool,request_hash,created_at) VALUES ($1,$2,'key','write','competitor',$3)",
+      "INSERT INTO mortise.idempotency_records (tenant_id,caller_id,key,tool,request_hash,created_at) VALUES ($1,$2,'key','write','competitor',$3)",
       [p.tenantId, p.userId, now],
     );
     return data;

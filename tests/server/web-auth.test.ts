@@ -173,7 +173,9 @@ describe("03 验收 6: 登录签名与来源绑定", () => {
     ).rejects.toMatchObject({
       status: 403,
     });
-    await expect(login({}, "__Host-biz-login=v1.1.bad.bad")).rejects.toMatchObject({ status: 403 });
+    await expect(login({}, "__Host-mortise-login=v1.1.bad.bad")).rejects.toMatchObject({
+      status: 403,
+    });
     await expect(
       login({}, `${cookieValue(challenge.setCookie)}; ${cookieValue(challenge.setCookie)}`),
     ).rejects.toMatchObject({ status: 400 });
@@ -369,7 +371,7 @@ describe("03 验收 7: 会话行与成功响应的有效期边界", () => {
       auth.authenticate(
         new Request(origin, {
           headers: {
-            cookie: `${cookieValue(result.setCookies[0])}; __Host-biz-login=a; __Host-biz-login=b`,
+            cookie: `${cookieValue(result.setCookies[0])}; __Host-mortise-login=a; __Host-mortise-login=b`,
           },
         }),
       ),
@@ -447,7 +449,7 @@ describe("03 验收 6: actor 验签与预认证协议", () => {
       principal: a.session.principal,
       expiresAt: clock + 900,
       issuer: "issuer-a",
-      audience: "biz",
+      audience: "mortise",
     });
     expect(verifyIdentityTokenJwks(config, config.integrations[0], signed(), clock)).toEqual(
       verified.principal,
@@ -486,7 +488,7 @@ describe("03 验收 6: actor 验签与预认证协议", () => {
     const { login, sessions } = setup();
     const value = make();
     await expect(
-      noValue(login({ csrf: value }, `__Host-biz-login=${value}`)),
+      noValue(login({ csrf: value }, `__Host-mortise-login=${value}`)),
     ).rejects.toMatchObject({ status: 403 });
     expect(sessions.records.size).toBe(0);
   });
@@ -532,16 +534,16 @@ describe("03 验收 7: Cookie、时序和配置轮换", () => {
   });
   test.each(
     [
-      "__Host-biz-session=bad",
-      `__Host-biz-session=v1.${Buffer.from("tenant-a").toString("base64url")}.${"A".repeat(42)}B`,
-      `__Host-biz-session=v1.${Buffer.from([255]).toString("base64url")}.${"A".repeat(43)}`,
-      `__Host-biz-session=v1.${Buffer.from("界".repeat(43)).toString("base64url")}.${"A".repeat(43)}`,
-      `__Host-biz-session=v1.${Buffer.from("tenant-a").toString("base64url")}.YQ`,
-      "__Host-biz-session=a; __Host-biz-session=b",
-      "__Host-biz-session=a; __Host-biz-session",
-      "__Host-biz-session=%76%31",
-      ' __Host-biz-session="value"',
-      "__Host-biz-session=YWJj=",
+      "__Host-mortise-session=bad",
+      `__Host-mortise-session=v1.${Buffer.from("tenant-a").toString("base64url")}.${"A".repeat(42)}B`,
+      `__Host-mortise-session=v1.${Buffer.from([255]).toString("base64url")}.${"A".repeat(43)}`,
+      `__Host-mortise-session=v1.${Buffer.from("界".repeat(43)).toString("base64url")}.${"A".repeat(43)}`,
+      `__Host-mortise-session=v1.${Buffer.from("tenant-a").toString("base64url")}.YQ`,
+      "__Host-mortise-session=a; __Host-mortise-session=b",
+      "__Host-mortise-session=a; __Host-mortise-session",
+      "__Host-mortise-session=%76%31",
+      ' __Host-mortise-session="value"',
+      "__Host-mortise-session=YWJj=",
     ].map((cookie, index) => ({ cookie, index })),
   )("rejects malformed cookie case $index before database reads", async ({ cookie }) => {
     const { auth, sessions } = setup();
@@ -564,7 +566,7 @@ describe("03 验收 7: Cookie、时序和配置轮换", () => {
     expect(
       await auth.authenticate(
         sessionRequest(
-          `__Host-biz-session=v1.dGVuYW50LWE.${Buffer.alloc(32).toString("base64url")}`,
+          `__Host-mortise-session=v1.dGVuYW50LWE.${Buffer.alloc(32).toString("base64url")}`,
         ),
       ),
     ).toBeNull();

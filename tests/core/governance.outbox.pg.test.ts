@@ -19,8 +19,8 @@ let workerPool: Pool;
 beforeAll(async () => {
   installed = await installForTest();
   admin = createAdminPool();
-  appPool = new Pool({ ...installed.configs.biz_app, max: 4 });
-  workerPool = new Pool({ ...installed.configs.biz_worker, max: 4 });
+  appPool = new Pool({ ...installed.configs.mortise_app, max: 4 });
+  workerPool = new Pool({ ...installed.configs.mortise_worker, max: 4 });
   await admin.query(outboxBusinessDdl);
 });
 afterAll(async () => {
@@ -63,7 +63,7 @@ const rows = async (
 ) =>
   (
     await admin.query(
-      `SELECT * FROM biz.${table} WHERE tenant_id=$1${table === "audit_records" ? " ORDER BY seq" : ""}`,
+      `SELECT * FROM mortise.${table} WHERE tenant_id=$1${table === "audit_records" ? " ORDER BY seq" : ""}`,
       [tenant],
     )
   ).rows;
@@ -209,7 +209,7 @@ test("01 验收 7: 入队后三种出错都不留下发件箱消息", async () =
     if (mode === "audit")
       await admin.query(`CREATE FUNCTION public.gov_test_outbox_fail_allow() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
       IF NEW.event->>'decision' = 'ALLOW' THEN RAISE EXCEPTION 'synthetic-private-audit-failure'; END IF; RETURN NEW; END $$;
-      CREATE TRIGGER gov_test_outbox_fail_allow BEFORE INSERT ON biz.audit_records FOR EACH ROW EXECUTE FUNCTION public.gov_test_outbox_fail_allow()`);
+      CREATE TRIGGER gov_test_outbox_fail_allow BEFORE INSERT ON mortise.audit_records FOR EACH ROW EXECUTE FUNCTION public.gov_test_outbox_fail_allow()`);
     try {
       expect(await s.invoke()).toMatchObject({
         kind: "error",

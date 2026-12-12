@@ -22,8 +22,8 @@ beforeAll(async () => {
   tsa = createTestTsa();
 });
 beforeEach(async () => {
-  await installed.pools.biz_owner.query(
-    "TRUNCATE biz.audit_anchors, biz.audit_heads, biz.audit_records",
+  await installed.pools.mortise_owner.query(
+    "TRUNCATE mortise.audit_anchors, mortise.audit_heads, mortise.audit_records",
   );
 });
 afterEach(async () => {
@@ -36,7 +36,7 @@ afterAll(async () => {
   await installed?.cleanup();
 });
 function worker(max = 2) {
-  const pool = new Pool({ ...installed.configs.biz_worker, max });
+  const pool = new Pool({ ...installed.configs.mortise_worker, max });
   pools.push(pool);
   return pool;
 }
@@ -46,7 +46,7 @@ async function service(name: string, options: Parameters<typeof createTsaServer>
   return { server, authority: createRfc3161Authority({ name, url: server.url }) };
 }
 async function append(tenant: string, count = 1): Promise<AuditRecord> {
-  const client = await installed.pools.biz_app.connect();
+  const client = await installed.pools.mortise_app.connect();
   try {
     await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
     await client.query(
@@ -67,16 +67,16 @@ async function append(tenant: string, count = 1): Promise<AuditRecord> {
 }
 async function seed(tenant: string, record: AuditRecord, authority = "prior", createdAt = base) {
   const receipt = tsa.stamp(record.hash);
-  await installed.pools.biz_worker.query(
-    "INSERT INTO biz.audit_anchors (tenant_id, seq, head_hash, authority, response, gen_time, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+  await installed.pools.mortise_worker.query(
+    "INSERT INTO mortise.audit_anchors (tenant_id, seq, head_hash, authority, response, gen_time, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)",
     [tenant, record.seq, record.hash, authority, receipt.response, receipt.genTime, createdAt],
   );
   return receipt;
 }
 async function rows() {
   return (
-    await installed.pools.biz_worker.query(
-      "SELECT * FROM biz.audit_anchors ORDER BY tenant_id, seq, authority",
+    await installed.pools.mortise_worker.query(
+      "SELECT * FROM mortise.audit_anchors ORDER BY tenant_id, seq, authority",
     )
   ).rows;
 }
@@ -137,7 +137,10 @@ test("01 验收 15: 按频率向每家盖戳，全失败补盖，闲置租户不
       done();
     },
   });
-  expect(await exportAudit(installed.pools.biz_app, "A", out)).toEqual({ records: 1, anchors: 2 });
+  expect(await exportAudit(installed.pools.mortise_app, "A", out)).toEqual({
+    records: 1,
+    anchors: 2,
+  });
   expect(
     await verifyAuditExport(text, {
       publicKeys: { [signer.keyId]: keys.publicKey },
@@ -208,9 +211,9 @@ test("01 验收 15: 没有新记录的租户连续 24 小时不盖", async () =>
     expect(await anchorer.runOnce()).toEqual({ anchored: 0, pending: 0 });
   }
   expect(server.requests).toHaveLength(0);
-  expect((await installed.pools.biz_worker.query("SELECT seq FROM biz.audit_heads")).rows).toEqual([
-    { seq: "1" },
-  ]);
+  expect(
+    (await installed.pools.mortise_worker.query("SELECT seq FROM mortise.audit_heads")).rows,
+  ).toEqual([{ seq: "1" }]);
 });
 
 test("01 验收 15: 频率同时不足不盖，满 1 小时或满 1000 条分别盖", async () => {
@@ -281,7 +284,8 @@ test("01 验收 15: 同家服务请求结束至下次发出至少 1.1 秒，单�
   ) => {
     if (
       typeof args[0] === "string" &&
-      (args[0].includes("SELECT h.tenant_id") || args[0].includes("INSERT INTO biz.audit_anchors"))
+      (args[0].includes("SELECT h.tenant_id") ||
+        args[0].includes("INSERT INTO mortise.audit_anchors"))
     ) {
       states.push(
         (
@@ -296,7 +300,7 @@ test("01 验收 15: 同家服务请求结束至下次发出至少 1.1 秒，单�
   const inspected: TimestampAuthority = {
     name: authority.name,
     async stamp(digest) {
-      const activity = await installed.pools.biz_worker.query(
+      const activity = await installed.pools.mortise_worker.query(
         "SELECT state, xact_start FROM pg_stat_activity WHERE pid = $1",
         [pid],
       );
@@ -331,7 +335,7 @@ test("01 验收 15: SQL 故障销毁持锁连接并可在下一轮恢复", async
   const original = client.query.bind(client);
   const query = vi.spyOn(client, "query");
   query.mockImplementation(((...args: Parameters<typeof client.query>) => {
-    if (typeof args[0] === "string" && args[0].includes("INSERT INTO biz.audit_anchors"))
+    if (typeof args[0] === "string" && args[0].includes("INSERT INTO mortise.audit_anchors"))
       return Promise.reject(new Error("injected insert failure"));
     return original(...args);
   }) as typeof client.query);
@@ -360,7 +364,7 @@ test("01 验收 15: 请求期间真实断连不产生未处理异常，销毁连
     name: "disconnected",
     async stamp(digest) {
       calls++;
-      await installed.pools.biz_worker.query("SELECT pg_terminate_backend($1)", [pid]);
+      await installed.pools.mortise_worker.query("SELECT pg_terminate_backend($1)", [pid]);
       await delay(50);
       return tsa.stamp(Buffer.from(digest).toString("hex"));
     },
@@ -471,7 +475,7 @@ test("01 验收 15: 请求失败同时真实断连时停止第二个租户请求
       calls++;
       if (calls === 1) {
         const disconnected = new Promise<void>((resolve) => client.once("error", () => resolve()));
-        await installed.pools.biz_worker.query("SELECT pg_terminate_backend($1)", [pid]);
+        await installed.pools.mortise_worker.query("SELECT pg_terminate_backend($1)", [pid]);
         await disconnected;
       }
       throw new Error("synthetic TSA failure");

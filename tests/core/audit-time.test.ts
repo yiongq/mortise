@@ -14,7 +14,7 @@ const hash = auditHash(event, 1, GENESIS);
 function stamped() {
   const { response, genTime } = tsa.stamp(hash);
   return [
-    { format: "biz-audit/1", tenantId: "A", keyIds: ["k1"] },
+    { format: "mortise-audit/1", tenantId: "A", keyIds: ["k1"] },
     {
       type: "record",
       seq: 1,

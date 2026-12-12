@@ -311,7 +311,7 @@ test("12 验收 2: 配置启动校验拒绝不规范的资源地址、重名 id 
       true,
     ],
     ["没有 web", [[W, REMOVE]], true],
-    ["requiredScope 带空格", [[[...O, "requiredScope"], "biz mcp"]], false],
+    ["requiredScope 带空格", [[[...O, "requiredScope"], "mortise mcp"]], false],
     ["requiredScope 为空", [[[...O, "requiredScope"], ""]], false],
     ["有效期上限低于 60", [[[...O, "maxTokenLifetimeSeconds"], 59]], false],
     ["有效期上限超过 3600", [[[...O, "maxTokenLifetimeSeconds"], 3601]], false],
@@ -558,7 +558,7 @@ test("12 验收 2: OAuth 的签发方、公钥文件、公钥都不许和调用�
   });
   writeFileSync(join(fixture.dir, "casdoor-plain.json"), JSON.stringify({ keys: plain }));
   symlinkSync("casdoor-plain.json", join(fixture.dir, "casdoor-link.json"));
-  const issuer = (value: string) => ({ issuer: value, audience: "biz", jwksFile: "jwks.json" });
+  const issuer = (value: string) => ({ issuer: value, audience: "mortise", jwksFile: "jwks.json" });
   const callerJwks = ["issuers", "1", "jwksFile"];
   check([
     [

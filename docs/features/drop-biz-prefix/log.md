@@ -34,3 +34,795 @@
 - 验收 9 · 每步成功怎么判、新名在哪看 · 改了 spec：演示 verify 退出码 0；令牌 `aud`、库名；Casdoor 演示拿到的令牌范围和客户端。仍标（live）
 - 验收 10、规矩 9 · 纯函数入参出参、文本文件怎么判、`Status` 从哪读、附件范围、测它的测试是哪些、字面量删法 · 改了 spec：入参「路径 + 内容」、出参「路径加行号」；git 认作文本的文件；读页头 `Status:` 行，缺、draft、ready 都不放过；`docs/features/**` 下除 spec.md 外全放过；测试文件按 `tests/**/feishu-approval*`；字面量区分大小写逐字匹配、换成空格再搜；验收 10 加 `Status: ready` 和大写两组输入
 - 规矩 9 和验收 4 到 8 · `legacy-names.ts` 只写了一个常量名 · 改了 spec：列出五个导出名和形状
+
+## 评审 · 2026-12-12 · 审过 38b02208
+结论：不通过    评审：heavy 两个视角各新派一个子 agent，只读评审包：对照 spec（Opus）、安全（Opus）；汇总评审新派子 agent（Opus 5.5），只读评审包和两个视角的回复原文；没有反驳者核查。本轮作者还没交处置清单，各条处置照视角原文，写「待作者」的记成未处置。两个视角都没跑验收 9（live）、`test:oauth`、`test:browser` 和全量 `test:pg`；未开自动合并：还没有 PR，且结论不通过
+突变：出了 45 个（对照 spec 29 个，M1–M30 不含 M19；安全 16 个，M50–M65），首跑存活 3 个：M14、M28（已登记，对应下面两条未处置的 major），M16（改的是测试代码，不登记，并入下面「读 git 文件列表那一层」那条）；其余 42 个被点名验收的测试、相关测试或建库那一步杀死。登记 44 块，原样追加在本记录后面，两边编号不重，没改号。其中 15 块门禁是 test:pg：总参考「以后再说」写着 CI 的 spec-check job 没有数据库、重放不了 test:pg 的突变，这份是第一份登记这种突变的 heavy，对照 spec 视角提请交 owner 定
+发现：
+- [major] 守卫多放过一个字面量 `drop-biz-prefix`。spec「接口」第 3 节「所有文件都允许的字面量」只列了 `biz-agent-kit`，`tests/support/legacy-name-guard.ts` → `EVERYWHERE` 却多放了 `` `drop-${OLD}-prefix` ``。结果是白名单外任何文件写 `drop-biz-prefix` 都不报，验收 10 和规矩「旧名只出现在第 3 节守卫允许的地方」按原文不成立，也属于问题 D。反过来按原文去掉它，当前仓库有 14 个文件报违规，说明 spec 本身自相矛盾；spec 的修订记录里没有这一条。对照 spec、安全两个视角都报，都定 major，依据定级表 major「守卫漏拦」那一行（安全视角：这个字面量藏不住真的旧标识符，所以是 major，不升 blocker） · 证据：（对照 spec）spec 第 3 节原文和 `EVERYWHERE` 那一行；实跑去掉这个字面量后，「当前仓库没有违规」变红，14 个文件报违规（总参考、deploy-tunnel、feishu-login、mcp-consent 的 spec、运维手册、点名验收的测试名等）。（安全）去掉这个字面量后，「当前仓库没有违规」报 33 条违规，分布在 14 个文件，其中有 `packages/core/src/migrate.ts`、`packages/core/test/postgres.ts`、`docs/ops/runbook.md`、`docs/architecture/master-reference.md`、三份 ready/draft 的 spec，可见现在的 spec 原文和仓库对不上 · 交 owner（对照 spec：这是放宽，要 owner 点名批；批了在第 3 节补上并记修订记录。安全：处置只能二选一，删掉（改掉这些引用），或交 owner（修订 spec 第 3 节））
+- [major] 守卫对「飞书字段名只许在飞书审批文件里出现」的路径判断没被测住。依据定级表 major「守卫漏拦」（对照 spec） · 证据：存活突变 M14，把这一判断改成 `path.includes("feishu-approval")`，守卫测试仍然全绿；改后这三个真实文件里写 `biz_name`、`biz_type`、`@i18n@biz` 都不再报：`packages/server/src/feishu-approval.ts`、`packages/server/src/feishu-approval-config.ts`、`packages/server/src/cli/feishu-approval-setup.ts` · 未处置（视角原文：待作者：补一条用例，例如 `packages/server/src/feishu-approval.ts` 里出现 `biz_type` 要报违规）
+- [major] 验收 8 要求「`db:migrate` 报错文字以 `Pre-rename database or roles found` 开头」，测试只调了 `migrate()` 函数，属于「只测了辅助函数」。表里没有对应的行，按底线（让一条验收不成立）定为 major（对照 spec） · 证据：存活突变 M28，把 `packages/core/src/cli/migrate.ts` 的 catch 改成只在有 SQLSTATE 时才打印；碰到旧库时 `db:migrate` 退出码仍是 1，但 stderr 是空的。改后全量单元测试、5 个迁移相关的真库测试文件、oxlint、tsc 都绿。退出码那一半有测：M11 被 `install.pg.test.ts` 杀掉 · 未处置（视角原文：待作者：给验收 8 加一条用 spawnSync 跑 `db:migrate` 的情形（a），断言 stderr 开头的文字和退出码）
+- [major] 守卫读 git 文件列表的那一层（`tests/repo/legacy-name-guard.test.ts` → `trackedTextFiles`）是空心的：没有断言读到了哪些文件，只要它返回的不是文本文件，或者返回空，「当前仓库没有违规」照样是绿的；纯函数的合成输入测试只覆盖判断逻辑。对照 spec 定建议（改的是测试代码），安全定 major（问题 B，定级表「守卫漏拦」）；照定级表 major「守卫漏拦」那一行定 major，问题 B 的底线也是至少 major · 证据：（对照 spec）M16 把 `tests/repo/legacy-name-guard.test.ts` 里 `info!.startsWith("i/-text")` 取反，「当前仓库没有违规」仍绿；正向对照在现有代码上实跑过：`git add` 一个含 `biz_app` 的文件，这条用例会变红。（安全）在 38b02208 的临时 worktree 里，把这个文件里的 `if (info!.startsWith("i/-text")) return [];` 改成 `if (!info!.startsWith("i/-text")) return [];`，也就是只扫 git 认作二进制的文件；再跑 `pnpm exec vitest run --project unit tests/repo/legacy-name-guard.test.ts`，结果 6 passed · 未处置（对照 spec 原写「不修：只算建议」，是按建议定的级，定成 major 后不适用；安全：待作者处置）
+- [建议] 运维手册「接飞书审批」的回退段是机械换名的，换完照做回不去：回退到没有 0003 的代码，就是改名前的代码，按 spec 第 5 节它读不了 `mortise` 库。依据定级表「建议：文档漏改」（对照 spec） · 无证据 · 不修：只算建议
+- [建议] deploy-tunnel spec 新加的那行修订记录，最后一栏写的是「drop-biz-prefix 实现分支」，格式要求写提交号或 PR 号（对照 spec） · 无证据 · 不修：只算建议
+- [建议] 守卫读 `Status:` 时取的是文件里第一行 `^Status:`，不限于页头。它多假设了一个前提：一份缺页头 `Status:` 行、正文里又写了这一行的 spec，这要专门构造才出得来（安全） · 证据：一份 spec.md 正文里有 `biz_app`、代码块里有一行 `Status: implemented`，调 `findLegacyNames` 返回 `[]`，被整份放过 · 无机器证据之外的影响 · 不修：只算建议
+
+### 突变 M1 · drop-biz-prefix 验收 4 · 门禁 test
+文件：packages/server/src/token.ts
+原文：
+```
+      header.typ !== "mortise-actor+jwt" ||
+```
+改成：
+```
+      String(header.typ).toLowerCase() !== "mortise-actor+jwt" ||
+```
+
+### 突变 M2 · drop-biz-prefix 验收 4 · 门禁 test
+文件：packages/server/src/token.ts
+原文：
+```
+      header.typ !== "mortise-actor+jwt" ||
+```
+改成：
+```
+      !String(header.typ).endsWith("-actor+jwt") ||
+```
+
+### 突变 M3 · drop-biz-prefix 验收 4 · 门禁 test
+文件：packages/server/src/token.ts
+原文：
+```
+      header.typ !== "mortise-actor+jwt" ||
+      !identifier(header.kid) ||
+```
+改成：
+```
+      !identifier(header.kid) ||
+```
+
+### 突变 M4 · drop-biz-prefix 验收 5 · 门禁 test
+文件：packages/server/src/web-security.ts
+原文：
+```
+Max-Age=${maxAge}; Path=/; Secure; HttpOnly; SameSite=Lax
+```
+改成：
+```
+Max-Age=${maxAge}; Path=/; HttpOnly; SameSite=Lax
+```
+
+### 突变 M5 · drop-biz-prefix 验收 5 · 门禁 test
+文件：packages/server/src/web-security.ts
+原文：
+```
+Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax
+```
+改成：
+```
+Max-Age=0; Path=/; Secure; SameSite=Lax
+```
+
+### 突变 M6 · drop-biz-prefix 验收 5 · 门禁 test
+文件：packages/server/src/web-security.ts
+原文：
+```
+export const WEB_OIDC_COOKIE = "__Host-mortise-oidc";
+```
+改成：
+```
+export const WEB_OIDC_COOKIE = "__Host-mortise-login";
+```
+
+### 突变 M7 · drop-biz-prefix 验收 6 · 门禁 test
+文件：packages/core/src/audit-export.ts
+原文：
+```
+    format: z.literal("mortise-audit/1"),
+```
+改成：
+```
+    format: z.string(),
+```
+
+### 突变 M8 · drop-biz-prefix 验收 6 · 门禁 test
+文件：packages/core/src/audit-export.ts
+原文：
+```
+    format: z.literal("mortise-audit/1"),
+```
+改成：
+```
+    format: z.string().startsWith("mortise-audit/"),
+```
+
+### 突变 M9 · drop-biz-prefix 验收 6 · 门禁 test
+文件：packages/core/src/audit-export.ts
+原文：
+```
+    format: z.literal("mortise-audit/1"),
+```
+改成：
+```
+    format: z.literal("mortise-audit/1").optional(),
+```
+
+### 突变 M10 · drop-biz-prefix 验收 6 · 门禁 test
+文件：packages/core/src/audit-export.ts
+原文：
+```
+      format: "mortise-audit/1",
+```
+改成：
+```
+      format: "mortise-audit/2",
+```
+
+### 突变 M11 · drop-biz-prefix 验收 8 · 门禁 test:pg
+文件：packages/core/src/cli/migrate.ts
+原文：
+```
+    process.exitCode = 1;
+  } finally {
+```
+改成：
+```
+  } finally {
+```
+
+### 突变 M12 · drop-biz-prefix 验收 10 · 门禁 test
+文件：tests/support/legacy-name-guard.ts
+原文：
+```
+      if (cleaned.toLowerCase().includes(OLD))
+```
+改成：
+```
+      if (cleaned.includes(OLD))
+```
+
+### 突变 M13 · drop-biz-prefix 验收 10 · 门禁 test
+文件：tests/support/legacy-name-guard.ts
+原文：
+```
+    return status === "implemented" || status.startsWith("superseded");
+```
+改成：
+```
+    return status !== "draft";
+```
+
+### 突变 M14 · drop-biz-prefix 验收 10 · 门禁 test
+文件：tests/support/legacy-name-guard.ts
+原文：
+```
+    path === "packages/connectors/src/feishu-approval.ts" ||
+```
+改成：
+```
+    path.includes("feishu-approval") ||
+```
+
+### 突变 M15 · drop-biz-prefix 验收 10 · 门禁 test
+文件：tests/support/legacy-name-guard.ts
+原文：
+```
+  "docs/architecture/00-baseline/",
+```
+改成：
+```
+  "docs/architecture/00-baseline/",
+  "tests/",
+```
+
+### 突变 M17 · drop-biz-prefix 验收 10 · 门禁 test
+文件：tests/support/legacy-name-guard.ts
+原文：
+```
+  return feishu ? [...EVERYWHERE, ...FEISHU_ONLY] : EVERYWHERE;
+```
+改成：
+```
+  return [...EVERYWHERE, ...FEISHU_ONLY];
+```
+
+### 突变 M18 · drop-biz-prefix 验收 10 · 门禁 test
+文件：tests/support/legacy-name-guard.ts
+原文：
+```
+    if (!path.endsWith("/spec.md")) return true;
+```
+改成：
+```
+    return true;
+```
+
+### 突变 M20 · drop-biz-prefix 验收 8 · 门禁 test:pg
+文件：packages/core/src/migrate.ts
+原文：
+```
+    if (legacy.rows[0].found)
+      throw new MigrationError(
+        "Pre-rename database or roles found: drop the old schema and roles as the runbook says, then rebuild",
+      );
+    if ((await client.query("SELECT current_user AS role")).rows[0].role !== "mortise_owner")
+      throw new MigrationError("Migrations require current_user mortise_owner");
+```
+改成：
+```
+    if ((await client.query("SELECT current_user AS role")).rows[0].role !== "mortise_owner")
+      throw new MigrationError("Migrations require current_user mortise_owner");
+    if (legacy.rows[0].found)
+      throw new MigrationError(
+        "Pre-rename database or roles found: drop the old schema and roles as the runbook says, then rebuild",
+      );
+```
+
+### 突变 M21 · drop-biz-prefix 验收 8 · 门禁 test:pg
+文件：packages/core/src/migrate.ts
+原文：
+```
+      [LEGACY_SCHEMA, LEGACY_ROLES],
+```
+改成：
+```
+      [LEGACY_SCHEMA, LEGACY_ROLES.slice(0, 1)],
+```
+
+### 突变 M22 · drop-biz-prefix 验收 2 · 门禁 test:pg
+文件：packages/core/migrations/0001_init.sql
+原文：
+```
+CREATE POLICY worker_read ON mortise.outbox FOR SELECT TO mortise_worker USING (true);
+```
+改成：
+```
+CREATE POLICY worker_read ON mortise.outbox FOR SELECT TO mortise_app USING (true);
+```
+
+### 突变 M23 · drop-biz-prefix 验收 2 · 门禁 test:pg
+文件：packages/core/sql/bootstrap-roles.sql
+原文：
+```
+CREATE ROLE mortise_importer LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+```
+改成：
+```
+CREATE ROLE mortise_importer LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
+```
+
+### 突变 M24 · drop-biz-prefix 验收 2 · 门禁 test:pg
+文件：packages/server/demo/install.sql
+原文：
+```
+GRANT SELECT, INSERT ON demo.records TO mortise_app;
+```
+改成：
+```
+GRANT SELECT, INSERT, UPDATE ON demo.records TO mortise_app;
+```
+
+### 突变 M25 · drop-biz-prefix 验收 2 · 门禁 test:pg
+文件：packages/core/migrations/0002_web_sessions.sql
+原文：
+```
+ALTER TABLE mortise.web_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mortise.web_sessions FORCE ROW LEVEL SECURITY;
+```
+改成：
+```
+ALTER TABLE mortise.web_sessions ENABLE ROW LEVEL SECURITY;
+```
+
+### 突变 M26 · drop-biz-prefix 验收 3 · 门禁 test
+文件：packages/server/src/worker.ts
+原文：
+```
+  await assertDatabaseRole(o.pool, "mortise_worker");
+```
+改成：
+```
+  await assertDatabaseRole(o.pool, "mortise_app");
+```
+
+### 突变 M27 · drop-biz-prefix 验收 3 · 门禁 test
+文件：packages/server/src/cli/serve.ts
+原文：
+```
+    await assertDatabaseRole(pool, "mortise_app");
+```
+改成：
+```
+    await assertDatabaseRole(pool, "mortise_worker");
+```
+
+### 突变 M28 · drop-biz-prefix 验收 8 · 门禁 test:pg
+文件：packages/core/src/cli/migrate.ts
+原文：
+```
+      console.error(
+        typeof cause?.code === "string"
+          ? `${error.message} (SQLSTATE ${cause.code}: ${String(cause.message)})`
+          : error.message,
+      );
+```
+改成：
+```
+      if (typeof cause?.code === "string")
+        console.error(`${error.message} (SQLSTATE ${cause.code}: ${String(cause.message)})`);
+```
+
+### 突变 M29 · drop-biz-prefix 验收 3 · 门禁 test:pg
+文件：packages/server/src/database-role.ts
+原文：
+```
+    role?.active_role !== expected ||
+    role.login_role !== expected ||
+    role.superuser !== false ||
+```
+改成：
+```
+    role.superuser !== false ||
+```
+
+### 突变 M30 · drop-biz-prefix 验收 1 · 门禁 test:pg
+文件：packages/core/sql/bootstrap-roles.sql
+原文：
+```
+CREATE ROLE mortise_importer LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+```
+改成：
+```
+CREATE ROLE biz_importer LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+```
+
+### 突变 M50 · drop-biz-prefix 验收 4 · 门禁 test
+文件：packages/server/src/token.ts
+原文：
+```
+      header.typ !== "mortise-actor+jwt" ||
+```
+改成：
+```
+      !["mortise-actor+jwt", "biz-actor+jwt"].includes(header.typ as string) ||
+```
+
+### 突变 M51 · drop-biz-prefix 验收 6 · 门禁 test
+文件：packages/core/src/audit-export.ts
+原文：
+```
+    format: z.literal("mortise-audit/1"),
+```
+改成：
+```
+    format: z.enum(["mortise-audit/1", "biz-audit/1"]),
+```
+
+### 突变 M52 · drop-biz-prefix 验收 5 · 门禁 test
+文件：packages/server/src/web-security.ts
+原文：
+```
+  return `${name}=${value}; Max-Age=${maxAge}; Path=/; Secure; HttpOnly; SameSite=Lax`;
+```
+改成：
+```
+  return `${name}=${value}; Max-Age=${maxAge}; Path=/; HttpOnly; SameSite=Lax`;
+```
+
+### 突变 M53 · drop-biz-prefix 验收 5 · 门禁 test
+文件：packages/server/src/web-security.ts
+原文：
+```
+  return `${name}=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax`;
+```
+改成：
+```
+  return `${name}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax`;
+```
+
+### 突变 M54 · drop-biz-prefix 验收 5 · 门禁 test
+文件：packages/server/src/web-security.ts
+原文：
+```
+    const key = (eq < 0 ? part : part.slice(0, eq)).trim();
+```
+改成：
+```
+    const key = (eq < 0 ? part : part.slice(0, eq)).trim().replace("__Host-biz-", "__Host-mortise-");
+```
+
+### 突变 M55 · drop-biz-prefix 验收 3 · 门禁 test
+文件：packages/server/src/worker.ts
+原文：
+```
+  await assertDatabaseRole(o.pool, "mortise_worker");
+```
+改成：
+```
+  await assertDatabaseRole(o.pool, "mortise_app");
+```
+
+### 突变 M56 · drop-biz-prefix 验收 3 · 门禁 test
+文件：packages/server/src/cli/worker.ts
+原文：
+```
+    await assertDatabaseRole(pool, "mortise_worker");
+```
+改成：
+```
+    await assertDatabaseRole(pool, "mortise_app");
+```
+
+### 突变 M57 · drop-biz-prefix 验收 3 · 门禁 test
+文件：packages/server/src/cli/serve.ts
+原文：
+```
+      assertDatabaseRole(pool, "mortise_app").then(
+```
+改成：
+```
+      assertDatabaseRole(pool, "mortise_worker").then(
+```
+
+### 突变 M58 · drop-biz-prefix 验收 10 · 门禁 test
+文件：tests/support/legacy-name-guard.ts
+原文：
+```
+      if (cleaned.toLowerCase().includes(OLD))
+```
+改成：
+```
+      if (cleaned.includes(OLD))
+```
+
+### 突变 M59 · drop-biz-prefix 验收 10 · 门禁 test
+文件：tests/support/legacy-name-guard.ts
+原文：
+```
+  return feishu ? [...EVERYWHERE, ...FEISHU_ONLY] : EVERYWHERE;
+```
+改成：
+```
+  return feishu ? [...EVERYWHERE, ...FEISHU_ONLY] : [...EVERYWHERE, ...FEISHU_ONLY];
+```
+
+### 突变 M60 · drop-biz-prefix 验收 10 · 门禁 test
+文件：tests/support/legacy-name-guard.ts
+原文：
+```
+    return status === "implemented" || status.startsWith("superseded");
+```
+改成：
+```
+    return status !== "draft";
+```
+
+### 突变 M61 · drop-biz-prefix 验收 2 · 门禁 test:pg
+文件：packages/core/migrations/0001_init.sql
+原文：
+```
+CREATE POLICY worker_read ON mortise.outbox FOR SELECT TO mortise_worker USING (true);
+```
+改成：
+```
+CREATE POLICY worker_read ON mortise.outbox FOR SELECT TO mortise_app USING (true);
+```
+
+### 突变 M62 · drop-biz-prefix 验收 2 · 门禁 test:pg
+文件：packages/core/migrations/0002_web_sessions.sql
+原文：
+```
+ALTER TABLE mortise.web_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mortise.web_sessions FORCE ROW LEVEL SECURITY;
+```
+改成：
+```
+ALTER TABLE mortise.web_sessions ENABLE ROW LEVEL SECURITY;
+```
+
+### 突变 M63 · drop-biz-prefix 验收 2 · 门禁 test:pg
+文件：packages/server/demo/install.sql
+原文：
+```
+CREATE POLICY demo_tenant ON demo.records TO mortise_app
+```
+改成：
+```
+CREATE POLICY demo_tenant ON demo.records
+```
+
+### 突变 M64 · drop-biz-prefix 验收 8 · 门禁 test:pg
+文件：packages/core/src/migrate.ts
+原文：
+```
+      `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1)
+          OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = ANY($2)) AS found`,
+      [LEGACY_SCHEMA, LEGACY_ROLES],
+```
+改成：
+```
+      `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1) AS found`,
+      [LEGACY_SCHEMA],
+```
+
+### 突变 M65 · drop-biz-prefix 验收 8 · 门禁 test:pg
+文件：packages/core/src/migrate.ts
+原文：
+```
+    // 改名前的库和角色在查当前角色之前就拦下，什么都不建（drop-biz-prefix「接口」第 4 节）。
+    const legacy = await client.query(
+      `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1)
+          OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = ANY($2)) AS found`,
+      [LEGACY_SCHEMA, LEGACY_ROLES],
+    );
+    if (legacy.rows[0].found)
+      throw new MigrationError(
+        "Pre-rename database or roles found: drop the old schema and roles as the runbook says, then rebuild",
+      );
+    if ((await client.query("SELECT current_user AS role")).rows[0].role !== "mortise_owner")
+      throw new MigrationError("Migrations require current_user mortise_owner");
+```
+改成：
+```
+    if ((await client.query("SELECT current_user AS role")).rows[0].role !== "mortise_owner")
+      throw new MigrationError("Migrations require current_user mortise_owner");
+    // 改名前的库和角色在查当前角色之前就拦下，什么都不建（drop-biz-prefix「接口」第 4 节）。
+    const legacy = await client.query(
+      `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1)
+          OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = ANY($2)) AS found`,
+      [LEGACY_SCHEMA, LEGACY_ROLES],
+    );
+    if (legacy.rows[0].found)
+      throw new MigrationError(
+        "Pre-rename database or roles found: drop the old schema and roles as the runbook says, then rebuild",
+      );
+```
+
+## 评审 · 2026-12-12 · 审过 e6d34f6d
+结论：通过    评审：复审第 2 轮，增量：只看 38b02208..e6d34f6d；heavy 的复审本应每个视角一份再汇总，这一轮由一个新上下文的子 agent（Opus 5.5）同时核对上一轮对照 spec、安全两个视角的发现并直接写记录；只读五样（上一轮发现和 M14、M28、M16 原文，去掉 log.md、plan.md 的修复 diff，作者处置清单，细则 8「发现先分类，再处置」原文，spec「防谁和怎么定级」）；三条「已修」都带了改动、新风险、边界；未开自动合并：还没有 PR
+突变：没出新突变；在 e6d34f6d 的临时 worktree 里重跑上一轮存活的 3 个，全部变红：M14 红在「飞书审批以外的文件里出现飞书字段名报违规」（expected [] to have a length of 1），M16 红在「当前仓库没有违规」（expected [] to include 'packages/core/src/migrate.ts'），M28 红在验收 8 的真库测试（expected '' to match /^Pre-rename database or roles found/）；未打突变时守卫测试 6 passed、验收 8 测试 passed；全量 `test:pg` 29 个文件 128 条、单元测试 89 个文件 1256 条全绿
+发现：
+- [major] 守卫多放过字面量 `drop-biz-prefix`，spec「接口」第 3 节没列（定级表 major「守卫漏拦」） · 证据：见上一轮记录 · 交 owner（plan「需要你」已写规则原文、批与不批的代价和建议）
+- [major] 守卫「飞书字段名只许在飞书审批文件里出现」的路径判断没被测住（定级表 major「守卫漏拦」） · 证据：M14 原来存活，现在重跑变红 · 已修 bc2dbeeb
+- [major] 验收 8 的 `db:migrate` 报错文字只测了 `migrate()` 函数（底线：让一条验收不成立） · 证据：M28 原来存活，现在重跑变红；新加的子进程在 finally 删旧模式之前跑完，前后 `pg_class` 清单相同的断言在 M28 之外也照常通过 · 已修 bc2dbeeb
+- [major] 守卫读 git 文件列表那一层空心（定级表 major「守卫漏拦」，问题 B） · 证据：M16 原来存活，现在重跑变红 · 已修 bc2dbeeb
+- [建议] 修复没有改生产代码，只加断言；改动的两个测试文件没有调用方，全量测试全绿，没看到退化。上一轮三条建议已记进总参考「以后再说」（e6d34f6d） · 无证据 · 不修：只算建议
+单点核对：59a10cb7 · e6d34f6d 之后的改动：spec「接口」第 3 节只加了字面量 `drop-biz-prefix`，修订记录引了 owner 原话「照推荐定」，没夹带别的放宽（上一条交 owner 的 major 落地）；新加 tests/core/drop-biz-prefix-pglite.test.ts，快照换名挪到 tests/support/rename-map.ts；撤销的 15 块和重登的 M66–M80 原文、改成逐字相同，只换了门禁；在 59a10cb7 的临时 worktree 里 M66–M80 在 pglite 单元测试下逐个变红（M75 在建库那一步失败），未打时 4 条全绿，全量单元测试全绿；中间的 15463073、cf94598c、49579e6d、338792cd 只动 log、plan、README · 通过
+
+## 实施 · 2026-12-12 · test:pg 的突变改由 pglite 单元测试守
+- owner 定（2026-12-12，主会话对话）：主会话提议「drop-biz-prefix 放过 drop-biz-prefix 这个词；pg 突变先试 pglite，不行再加 CI 数据库」，问「照推荐定吗？」，owner 答「照推荐定」。
+- 照 feishu-approval 的先例，新加 `tests/core/drop-biz-prefix-pglite.test.ts`（`createTestDatabase`）：验收 2 的快照比对、验收 3 的拒绝、验收 8 的旧库检查（`migrate`，含任一个旧角色和用旧属主跑），以及验收 8 的命令行（把命令行里的 `pg` 换成同一个 pglite 库上的池，断言 stderr 和退出码）。快照比对和改名换名函数挪到 `tests/support/rename-map.ts`，真库测试照旧保留。
+- 门禁是 `test:pg` 的 15 个突变，在 `pnpm exec vitest run --project unit tests/core/drop-biz-prefix-pglite.test.ts` 下逐个重放都变红（M30 让建角色脚本失败，四条用例在建库那一步就停下）。原块门禁写的是 `test:pg`，CI 的 spec-check 没有数据库重放不了：撤销原编号，同样的原文和改成按门禁 `test` 重新登记。没有哪个只能在真 Postgres 上测。
+撤销突变 M11：门禁改成 test，pglite 单元测试守着，用 M66 重新登记
+撤销突变 M20：门禁改成 test，pglite 单元测试守着，用 M67 重新登记
+撤销突变 M21：门禁改成 test，pglite 单元测试守着，用 M68 重新登记
+撤销突变 M22：门禁改成 test，pglite 单元测试守着，用 M69 重新登记
+撤销突变 M23：门禁改成 test，pglite 单元测试守着，用 M70 重新登记
+撤销突变 M24：门禁改成 test，pglite 单元测试守着，用 M71 重新登记
+撤销突变 M25：门禁改成 test，pglite 单元测试守着，用 M72 重新登记
+撤销突变 M28：门禁改成 test，pglite 单元测试守着，用 M73 重新登记
+撤销突变 M29：门禁改成 test，pglite 单元测试守着，用 M74 重新登记
+撤销突变 M30：门禁改成 test，pglite 单元测试守着，用 M75 重新登记
+撤销突变 M61：门禁改成 test，pglite 单元测试守着，用 M76 重新登记
+撤销突变 M62：门禁改成 test，pglite 单元测试守着，用 M77 重新登记
+撤销突变 M63：门禁改成 test，pglite 单元测试守着，用 M78 重新登记
+撤销突变 M64：门禁改成 test，pglite 单元测试守着，用 M79 重新登记
+撤销突变 M65：门禁改成 test，pglite 单元测试守着，用 M80 重新登记
+
+### 突变 M66 · drop-biz-prefix 验收 8 · 门禁 test
+文件：packages/core/src/cli/migrate.ts
+原文：
+```
+    process.exitCode = 1;
+  } finally {
+```
+改成：
+```
+  } finally {
+```
+
+### 突变 M67 · drop-biz-prefix 验收 8 · 门禁 test
+文件：packages/core/src/migrate.ts
+原文：
+```
+    if (legacy.rows[0].found)
+      throw new MigrationError(
+        "Pre-rename database or roles found: drop the old schema and roles as the runbook says, then rebuild",
+      );
+    if ((await client.query("SELECT current_user AS role")).rows[0].role !== "mortise_owner")
+      throw new MigrationError("Migrations require current_user mortise_owner");
+```
+改成：
+```
+    if ((await client.query("SELECT current_user AS role")).rows[0].role !== "mortise_owner")
+      throw new MigrationError("Migrations require current_user mortise_owner");
+    if (legacy.rows[0].found)
+      throw new MigrationError(
+        "Pre-rename database or roles found: drop the old schema and roles as the runbook says, then rebuild",
+      );
+```
+
+### 突变 M68 · drop-biz-prefix 验收 8 · 门禁 test
+文件：packages/core/src/migrate.ts
+原文：
+```
+      [LEGACY_SCHEMA, LEGACY_ROLES],
+```
+改成：
+```
+      [LEGACY_SCHEMA, LEGACY_ROLES.slice(0, 1)],
+```
+
+### 突变 M69 · drop-biz-prefix 验收 2 · 门禁 test
+文件：packages/core/migrations/0001_init.sql
+原文：
+```
+CREATE POLICY worker_read ON mortise.outbox FOR SELECT TO mortise_worker USING (true);
+```
+改成：
+```
+CREATE POLICY worker_read ON mortise.outbox FOR SELECT TO mortise_app USING (true);
+```
+
+### 突变 M70 · drop-biz-prefix 验收 2 · 门禁 test
+文件：packages/core/sql/bootstrap-roles.sql
+原文：
+```
+CREATE ROLE mortise_importer LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+```
+改成：
+```
+CREATE ROLE mortise_importer LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
+```
+
+### 突变 M71 · drop-biz-prefix 验收 2 · 门禁 test
+文件：packages/server/demo/install.sql
+原文：
+```
+GRANT SELECT, INSERT ON demo.records TO mortise_app;
+```
+改成：
+```
+GRANT SELECT, INSERT, UPDATE ON demo.records TO mortise_app;
+```
+
+### 突变 M72 · drop-biz-prefix 验收 2 · 门禁 test
+文件：packages/core/migrations/0002_web_sessions.sql
+原文：
+```
+ALTER TABLE mortise.web_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mortise.web_sessions FORCE ROW LEVEL SECURITY;
+```
+改成：
+```
+ALTER TABLE mortise.web_sessions ENABLE ROW LEVEL SECURITY;
+```
+
+### 突变 M73 · drop-biz-prefix 验收 8 · 门禁 test
+文件：packages/core/src/cli/migrate.ts
+原文：
+```
+      console.error(
+        typeof cause?.code === "string"
+          ? `${error.message} (SQLSTATE ${cause.code}: ${String(cause.message)})`
+          : error.message,
+      );
+```
+改成：
+```
+      if (typeof cause?.code === "string")
+        console.error(`${error.message} (SQLSTATE ${cause.code}: ${String(cause.message)})`);
+```
+
+### 突变 M74 · drop-biz-prefix 验收 3 · 门禁 test
+文件：packages/server/src/database-role.ts
+原文：
+```
+    role?.active_role !== expected ||
+    role.login_role !== expected ||
+    role.superuser !== false ||
+```
+改成：
+```
+    role.superuser !== false ||
+```
+
+### 突变 M75 · drop-biz-prefix 验收 1 · 门禁 test
+文件：packages/core/sql/bootstrap-roles.sql
+原文：
+```
+CREATE ROLE mortise_importer LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+```
+改成：
+```
+CREATE ROLE biz_importer LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+```
+
+### 突变 M76 · drop-biz-prefix 验收 2 · 门禁 test
+文件：packages/core/migrations/0001_init.sql
+原文：
+```
+CREATE POLICY worker_read ON mortise.outbox FOR SELECT TO mortise_worker USING (true);
+```
+改成：
+```
+CREATE POLICY worker_read ON mortise.outbox FOR SELECT TO mortise_app USING (true);
+```
+
+### 突变 M77 · drop-biz-prefix 验收 2 · 门禁 test
+文件：packages/core/migrations/0002_web_sessions.sql
+原文：
+```
+ALTER TABLE mortise.web_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mortise.web_sessions FORCE ROW LEVEL SECURITY;
+```
+改成：
+```
+ALTER TABLE mortise.web_sessions ENABLE ROW LEVEL SECURITY;
+```
+
+### 突变 M78 · drop-biz-prefix 验收 2 · 门禁 test
+文件：packages/server/demo/install.sql
+原文：
+```
+CREATE POLICY demo_tenant ON demo.records TO mortise_app
+```
+改成：
+```
+CREATE POLICY demo_tenant ON demo.records
+```
+
+### 突变 M79 · drop-biz-prefix 验收 8 · 门禁 test
+文件：packages/core/src/migrate.ts
+原文：
+```
+      `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1)
+          OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = ANY($2)) AS found`,
+      [LEGACY_SCHEMA, LEGACY_ROLES],
+```
+改成：
+```
+      `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1) AS found`,
+      [LEGACY_SCHEMA],
+```
+
+### 突变 M80 · drop-biz-prefix 验收 8 · 门禁 test
+文件：packages/core/src/migrate.ts
+原文：
+```
+    // 改名前的库和角色在查当前角色之前就拦下，什么都不建（drop-biz-prefix「接口」第 4 节）。
+    const legacy = await client.query(
+      `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1)
+          OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = ANY($2)) AS found`,
+      [LEGACY_SCHEMA, LEGACY_ROLES],
+    );
+    if (legacy.rows[0].found)
+      throw new MigrationError(
+        "Pre-rename database or roles found: drop the old schema and roles as the runbook says, then rebuild",
+      );
+    if ((await client.query("SELECT current_user AS role")).rows[0].role !== "mortise_owner")
+      throw new MigrationError("Migrations require current_user mortise_owner");
+```
+改成：
+```
+    if ((await client.query("SELECT current_user AS role")).rows[0].role !== "mortise_owner")
+      throw new MigrationError("Migrations require current_user mortise_owner");
+    // 改名前的库和角色在查当前角色之前就拦下，什么都不建（drop-biz-prefix「接口」第 4 节）。
+    const legacy = await client.query(
+      `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1)
+          OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = ANY($2)) AS found`,
+      [LEGACY_SCHEMA, LEGACY_ROLES],
+    );
+    if (legacy.rows[0].found)
+      throw new MigrationError(
+        "Pre-rename database or roles found: drop the old schema and roles as the runbook says, then rebuild",
+      );
+```
+
+## 实施 · 2026-12-12 · test:oauth、test:browser、本机演示库
+- owner 同意（2026-12-12，主会话对话）：主会话列了「1. 跑 test:oauth、test:browser（本机临时起 Casdoor 和浏览器，不碰外网，跑完就删）2. 重建本机演示库（旧库演示审批单和审计记录会没）3. 推上去开草稿 PR」，问「三件都同意吗？」，owner 答「三件都同意」。
+- `pnpm test:oauth`（一次性 postgres:18.6 当业务库，脚本自己起停 Casdoor）：20 条 19 过。挂的是「12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行一次」，`tools/list` 多出 `mortise_approval_status`；总参考「以后再说」早记了这一条（write-entry 之后一直红，`test:oauth` 不在 CI），和改名无关。拿 `mortise.mcp` 范围、`mortise-*` 客户端的用例都过。Casdoor 的容器、卷、演示目录脚本已删干净。
+- `pnpm test:browser`：9 条全过。
+- 本机演示库：按运维手册「改名后重建库」先查要删什么。没有在跑或停着的 Mortise 演示 compose 项目、卷或网络；`mortise-learn-pg`、`mortise-feishu-load-pg` 两个容器里没有 `biz_*`、`mortise_*` 角色，不是演示库，没动；临时目录里只剩一个 11 月 26 日的空目录 `biz-02a-demo-*`（没有 `.env`、子目录是空的、没有对应的容器和卷），分不清是本仓库还是 biz-agent-kit 留下的，没动。所以没有要删的旧演示库。
+- 用新代码重建一遍演示环境（验收 9 的闭环，`node packages/server/demo/verify.mjs`）：在 `build` 一步失败，根目录 `Dockerfile` 的 `COPY adapters ./adapters` 找不到目录；`main` 上一样（`adapters` 不在仓库里），deploy-tunnel 的「接口」已写明去掉这一行（它的验收 1）。只在工作区临时删掉这一行再跑 verify：镜像、MCP、审计、停机检查全过，退出码 0；跑完 `Dockerfile` 还原（没提交），verify 自己删了容器、卷和演示目录，留下的一个 `mortise-demo:mortisedemo…` 镜像也删了。验收 9 要等 deploy-tunnel 修好镜像构建后，在走查里再走一遍。
+
