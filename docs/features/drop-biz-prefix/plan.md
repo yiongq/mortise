@@ -1,11 +1,8 @@
 # drop-biz-prefix · plan
 
 ## 当前 / 需要你
-当前：在步骤 7。heavy 评审两轮：第一轮（审过 38b02208）不通过，3 条测试缺口修在 bc2dbeeb；第二轮复审（审过 e6d34f6d）通过，记录 15463073。还没推、没开 PR。
-需要你：
-- 守卫多放过字面量 `drop-biz-prefix`（评审 major，交 owner）。spec「接口」第 3 节原文：「所有文件都允许的字面量：`biz-agent-kit`。」本 spec 的名字带旧前缀，点名验收的测试名、总参考、运维手册、几份 ready 的 spec 都写它，按原文判有 14 个文件违规。批：在第 3 节补上这一个字面量、记修订记录，代价是守卫多一个不拦的词（藏不住真的旧标识符）。不批：要把 spec 改名或把这些引用全改掉，测试名也得换，改动面大。建议批。
-- 评审登记了 15 个门禁是 `test:pg` 的突变；CI 的 `spec-check` job 没有数据库，重放不了，推上去这个 job 会红、PR 合不了（总参考「以后再说」早记了这一条）。要么给 `spec-check` job 加 Postgres 服务容器（改门禁文件，PR 要你来合），要么你定这份先不在 CI 重放 `test:pg` 突变。建议加服务容器。
-- 跑 `test:oauth`、`test:browser`（要起 Casdoor 和浏览器）、重建本机演示库之前会先问你。
+当前：在步骤 7。heavy 评审第二轮通过（15463073）；owner 2026-12-12 定的两件事已落地：守卫放过 `drop-biz-prefix`（spec 第 3 节和修订记录）、test:pg 的 15 个突变改由 pglite 单元测试守、按门禁 test 重登成 M66–M80（59a10cb7），单点核对通过（5f39aacc）。还没推、没开 PR。
+需要你：跑 `test:oauth`、`test:browser`（要起 Casdoor 和浏览器）、重建本机演示库之前会先问你。
 
 ## 步骤
 - [x] 1. owner 确认档位、定 D1 到 D5；按选择改 spec（2026-12-12：heavy，D1 到 D5 全选 A）
@@ -19,10 +16,10 @@
 - [ ] 9. owner 验收 → 改 Status
 
 ## 交接
-2026-12-12：步骤 4 到 6 做完，步骤 7 只差 owner 的两件事和 `test:oauth`、`test:browser`。提交：原样夹具 79cb7eb3、红的测试 20d94061、改名 dc67cdbf、入口页 38b02208、评审一轮 04850259、修测试缺口 bc2dbeeb、处置 e6d34f6d、复审通过 15463073、deploy-tunnel 单点核对 cf94598c。`pnpm check`（沙箱外）、`pnpm test:pg` 全绿，spec-check 拦 0。半成品：无。下一步：owner 定「需要你」两条；批了守卫字面量就改 spec 第 3 节并记修订记录；再问 owner 跑 `test:oauth`、`test:browser`，然后推上去开草稿 PR，做步骤 8 的走查。
+2026-12-12：步骤 4 到 6 做完；步骤 7 只差 `test:oauth`、`test:browser`。没有只能在真 Postgres 上测的突变，CI 的 spec-check 不用加数据库。最近一次 `pnpm check`（沙箱外）1260/1260、`pnpm test:pg` 128/128（一次性容器，已删），spec-check 拦 0。半成品：无。下一步：问 owner 跑 `test:oauth`、`test:browser`，再推上去开草稿 PR，做步骤 8 的走查。
 
 ## Open
-- 守卫多放过一个字面量 `drop-biz-prefix`（「接口」第 3 节没列）：本 spec 的名字带旧前缀，点名验收的测试、总参考的阶段表和链接、deploy-tunnel 的 spec 都要写它，不放过守卫就自相矛盾。这是放宽，要 owner 点名批；批了在 spec 第 3 节加上并记修订记录。实现里已按放过写（`tests/support/legacy-name-guard.ts`）。
+（无）
 
 ## 验收矩阵
 每行一条验收，说明这条验收最低要在哪一层测、由哪个门禁拦、被哪个突变盯着。门禁是必须通过的检查，用 `.sdd/config.json` 的 gates 里的通用名写，比如 test、test:e2e。突变是故意改坏一处生产代码、看测试会不会变红；这一列写 log.md 里评审登记的突变编号，评审还没出时先空着，写 `—`。层从下到上是：单元、集成、e2e、live。
