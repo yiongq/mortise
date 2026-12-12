@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# sdd:spec-check v=2.9.0 hash=8ff1494d0094
+# sdd:spec-check v=2.10.0 hash=e8c5c08a3809
 """sdd spec-check：规格驱动开发（sdd）的检查脚本。
 
 单文件，只用 Python 标准库（兼容 3.9），调子进程和 git，不联网。
@@ -33,7 +33,7 @@ import time
 import traceback
 import unicodedata
 
-VERSION = "2.9.0"
+VERSION = "2.10.0"
 TIERS = ("lite", "standard", "heavy")
 TIER_RANK = {"lite": 0, "standard": 1, "heavy": 2}
 BLOCK = "block"
@@ -4124,13 +4124,127 @@ def unit_gates(ctx, wt_path):
 def report_path(ctx, gate, root):
     conf = ctx.cfg.get("test_reports") or {}
     rel = conf.get(gate) if isinstance(conf, dict) else None
-    return os.path.join(root, rel) if rel else None
-
-
-def file_matches(case_file, paths):
-    if not case_file:
+    if rel is None:
         return None
-    return [p for p in paths if case_file.endswith(p) or p.endswith(case_file)] or []
+    if not isinstance(rel, str) or not rel or os.path.isabs(rel):
+        raise EnvError("test_reports 的 %s 应为仓库内的相对路径" % gate)
+    path = os.path.join(root, rel)
+    if ".." in rel.split("/") or os.path.realpath(path) != os.path.normpath(os.path.join(os.path.realpath(root), rel)):
+        raise EnvError("test_reports 的 %s 不能通过链接或上级目录访问" % gate)
+    return path
+
+
+ASSERTION_RE = re.compile(r"\bAssertionError\b|\bassert(?:ion failed| )|\bexpect\(.*\)\.|\bExpected:", re.I)
+RUNNER_ERROR_RE = re.compile(r"Startup Error|Unhandled (?:Error|Rejection|Exception)|worker (?:exited|crashed)|"
+                             r"worker process|before(?:All|Each)|after(?:All|Each)|hook (?:failed|timed out)|"
+                             r"command not found|segmentation fault|heap out of memory|timed? out|\bTimeoutError\b|"
+                             r"timeout of \d+ms exceeded", re.I)
+# 有报告时只查控制台上运行器自己的错误标题，普通用例可能正在验证同样的报错文字。
+RUNNER_HEADER_RE = re.compile(r"^\s*(?:[─⎯-]+\s*)?(?:Startup Error|Unhandled (?:Errors?|Rejection)|"
+                              r"Vitest caught \d+ unhandled errors?|FATAL ERROR)\b", re.I | re.M)
+
+
+def is_assertion(c):
+    return (c.level == "case" and c.status == "failed" and not IMPORT_FAIL_RE.search(c.message)
+            and bool(ASSERTION_RE.search(c.message)))
+
+
+def replay_gate(ctx, gate, root, cmd, timeout, timing=None, full=False, red_check=False):
+    """清掉上轮报告。返回退出码、秒数、用例和无法判定的原因。异常由调用方决定退回全量或中止。"""
+    rp = report_path(ctx, gate, root)
+    try:
+        if rp and os.path.lexists(rp):
+            os.remove(rp)
+        if timing:
+            rc, secs, to, out = timing.run(cmd, root, timeout, full)
+        else:
+            rc, secs, to, out = exec_cmd(cmd, root, timeout=timeout, env=gate_env())
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None, 0, [], "门禁启动或报告清理失败"
+    if to:
+        return rc, secs, [], "超时"
+    if ran_no_tests(out):
+        return rc, secs, [], "未找到测试"
+    if rc not in (0, 1):
+        return rc, secs, [], "退出码 %s" % rc
+    if rc and (RUNNER_HEADER_RE if rp else RUNNER_ERROR_RE).search(ANSI_RE.sub("", out)):
+        return rc, secs, [], "测试进程异常"
+    if not rp:
+        # 旧门禁没有 JSON 报告，保留 0/1 约定，排除明确的工具错误和导入失败。
+        if not rc:
+            return rc, secs, [], None
+        if IMPORT_FAIL_RE.search(out):
+            if red_check:
+                return rc, secs, [Case("(输出)", "", "failed", out, "file")], None
+            return rc, secs, [], "导入失败"
+        if not ASSERTION_RE.search(out):
+            if re.search(r"Traceback \(most recent call last\)|\b\w*Error:|failed to start|failed to load config", out, re.I):
+                return rc, secs, [], "测试进程异常"
+            if red_check and out.strip():
+                return rc, secs, [], "输出没有断言失败证据"
+        return rc, secs, [Case("(输出)", "", "failed", out)], None
+    try:
+        data = json.loads(read_file(report_path(ctx, gate, root), limit=64 * 1024 * 1024) or "")
+        cases = parse_report_data(data)
+        if not all(isinstance(v, str) for c in cases for v in (c.file, c.name, c.message)):
+            raise ValueError
+        if any("\x00" in c.file or (c.level == "case" and (not c.file or not c.name)) for c in cases):
+            raise ValueError
+        if "success" in data and data["success"] is not (rc == 0):
+            raise ValueError
+        if "testResults" in data:
+            if "numFailedTests" in data and data["numFailedTests"] != sum(
+                    c.level == "case" and c.status == "failed" for c in cases):
+                raise ValueError
+            for tr in data["testResults"]:
+                if tr.get("assertionResults"):
+                    failed_case = any(a.get("status") == "failed" for a in tr["assertionResults"])
+                    if "status" in tr and failed_case != (tr["status"] == "failed"):
+                        raise ValueError
+                    if tr.get("message") and RUNNER_ERROR_RE.search(tr["message"]):
+                        raise ValueError  # 套件钩子错误，不能归到用例上
+    except (OSError, ValueError, TypeError, AttributeError, KeyError, EnvError):
+        return rc, secs, [], "缺少本次有效测试报告"
+    failed = [c for c in cases if c.status == "failed"]
+    if not any(c.status in ("passed", "failed") for c in cases):
+        return rc, secs, [], "未找到测试"
+    if bool(failed) != bool(rc):
+        return rc, secs, [], "退出码与测试报告不符"
+    for c in failed:
+        if RUNNER_ERROR_RE.search(c.message):
+            return rc, secs, [], "测试进程或钩子异常"
+        if red_check and (c.level == "file" or IMPORT_FAIL_RE.search(c.message)):
+            continue  # 新功能在旧代码上导入失败，保留原有警告
+        if c.level != "case" or not c.message.strip() or IMPORT_FAIL_RE.search(c.message):
+            return rc, secs, [], "没有可靠的用例失败证据"
+    for c in cases:
+        if c.file:
+            c.file = os.path.relpath(os.path.realpath(os.path.join(root, c.file)), os.path.realpath(root))
+    return rc, secs, cases, None
+
+
+def red_selection(ctx, gates, tests, root):
+    """只让明确配置的单门禁把一组受跟踪的测试名当作独立参数。"""
+    conf = ctx.cfg.get("red_on_base_by_test")
+    if len(gates) != 1 or not isinstance(conf, dict):
+        return None
+    gate = gates[0]
+    template = conf.get(gate)
+    if (not isinstance(template, str) or template.count("{tests}") != 1 or "{tests}" not in template.split()
+            or not report_path(ctx, gate, root) or not gate_cmd(ctx, gate, root)):
+        return None
+    tracked = set(ctx.git.ls_files())
+    if not all(safe_test(ctx, test, ctx.root, tracked) for test in tests):
+        return None
+    return template.replace("{tests}", " ".join(shlex.quote(p) for p in tests))
+
+
+def red_evidence(cases, tests, repros):
+    ran = {c.file for c in cases if c.level == "case" and c.name and c.status in ("passed", "failed")}
+    return (set(tests) <= ran and any(c.file in tests and is_assertion(c) for c in cases)
+            and all(is_assertion(c) for c in cases if c.status == "failed")
+            and all(any(c.file == p and name in c.name and c.status in ("passed", "failed") for c in cases)
+                    for p, name in repros))
 
 
 def new_repro_names(sc, paths):
@@ -4170,54 +4284,53 @@ def mode_red_on_base(ctx, args):
         print("本 PR 没有新增或改动的测试，--red-on-base 不跑。")
         return 0
     findings_start = len(ctx.findings)
+    repros = new_repro_names(scope, tests)
     with TempWorktree(ctx, scope.base) as wt:
         prepare_worktree(ctx, wt)
         gates = unit_gates(ctx, wt.path)
         for g in gates:
             cmd = gate_cmd(ctx, g, wt.path)
-            rc, secs, to, out = exec_cmd(cmd, wt.path, timeout=GATE_TIMEOUT, env=gate_env())
-            if rc != 0 or to:
-                raise EnvError("目标分支的旧代码上 %s 就不绿（退出码 %s），--red-on-base 中止，免得把偶发失败当成「变红」" % (g, "超时" if to else rc))
+            if not cmd:
+                raise EnvError("没有配置重放门禁 %s" % g)
+            rc, _, _, why = replay_gate(ctx, g, wt.path, cmd, GATE_TIMEOUT)
+            if rc or why:
+                raise EnvError("目标分支的旧代码上 %s 就不绿（%s），--red-on-base 中止，免得把偶发失败当成「变红」" % (g, why or "退出码 %s" % rc))
         for p in tests:
             dst = os.path.join(wt.path, p)
+            if os.path.realpath(dst) != os.path.join(os.path.realpath(wt.path), p):
+                raise EnvError("不能通过链接覆盖旧代码里的测试文件")
+            content = scope.read_after(p)
+            if content is None:
+                raise EnvError("无法读取待重放的测试文件")
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             with open(dst, "w", encoding="utf-8", newline="") as f:
-                f.write(scope.read_after(p) or "")
-        cases, all_out, any_fail_rc = [], "", False
-        for g in gates:
-            rp = report_path(ctx, g, wt.path)
-            if rp and os.path.exists(rp):
-                os.remove(rp)
-            cmd = gate_cmd(ctx, g, wt.path)
-            rc, secs, to, out = exec_cmd(cmd, wt.path, timeout=GATE_TIMEOUT, env=gate_env())
-            all_out += out
-            any_fail_rc = any_fail_rc or rc != 0
-            if rp and os.path.exists(rp):
-                try:
-                    cases += parse_report_data(json.loads(read_file(rp) or "{}"))
-                except ValueError:
-                    pass
-    own = []
-    for c in cases:
-        if c.level == "file" and not c.file:
-            own.append(c)
-        elif file_matches(c.file, tests):
-            own.append(c)
-    have_report = bool(cases)
+                f.write(content)
+        cases = []
+        selected = red_selection(ctx, gates, tests, wt.path)
+        if selected:
+            rc, _, trial, why = replay_gate(ctx, gates[0], wt.path, selected, GATE_TIMEOUT)
+            if not why and rc == 1 and red_evidence(trial, tests, repros):
+                print("旧代码全量基线通过 · 定向测试覆盖全部变更测试文件，已确认断言失败")
+                cases = trial
+            else:
+                print("定向测试%s，回退全量门禁" % (why or "证据不足"))
+        if not cases:
+            for g in gates:
+                cmd = gate_cmd(ctx, g, wt.path)
+                _, _, batch, why = replay_gate(ctx, g, wt.path, cmd, GATE_TIMEOUT, red_check=True)
+                if why:
+                    raise EnvError("旧代码上重跑 %s 无法判定：%s" % (g, why))
+                cases += batch
+    own = [c for c in cases if c.file in tests or (not c.file and (c.level == "file" or c.name == "(输出)"))]
     failing = [c for c in own if c.status == "failed"]
     imp = [c for c in failing if c.level == "file" or IMPORT_FAIL_RE.search(c.message or "")]
-    red = [c for c in failing if c not in imp]
-    if not have_report and any_fail_rc:
-        if IMPORT_FAIL_RE.search(all_out):
-            imp = [Case("(输出)", "", "failed", all_out, "file")]
-        else:
-            red = [Case("(输出)", "", "failed", all_out)]
-    for p, name in new_repro_names(scope, tests):
-        hit = [c for c in own if name in c.name]
+    red = [c for c in failing if c not in imp and (not c.file or is_assertion(c))]
+    for p, name in repros:
+        hit = [c for c in own if c.file == p and name in c.name]
         ok = False
         if hit:
             c = hit[0]
-            if c.status == "failed" and c not in imp:
+            if c in red:
                 ok = True
             elif c.status == "passed":
                 # 只报警（2.2）：同一个 PR 里先引入、后修好的 bug，旧代码上本来就复现不出来；硬拦会逼人补凑数的用例
@@ -4227,7 +4340,7 @@ def mode_red_on_base(ctx, args):
         if not ok:
             ctx.warn("red-on-base", p, "「%s」在旧代码上不是断言失败的红（导入失败、被跳过或没跑出结果）" % short(name, 40))
     if not red:
-        if imp:
+        if imp and len(imp) == len(failing):
             ctx.warn("red-on-base", tests[0], "新测试在旧代码上全是导入失败（新功能的测试多半如此），不算断言失败的红")
         else:
             ctx.warn("red-on-base", tests[0], "新测试在旧代码上没有一条是红的；先看到红再写实现，请对照评审记录")
@@ -4267,7 +4380,7 @@ def strip_dot(path):
 
 # 输出说一个测试都没跑：vitest（related / run）、jest、pytest 的原话。只认这几句，宁可漏判，不误判。
 # 同一份输出里另有跑过测试的汇总（多包命令里别的包跑了），不算没跑
-NO_TESTS_RE = re.compile(r"No (?:affected )?test files found|No tests found, exiting with code|\bno tests ran\b")
+NO_TESTS_RE = re.compile(r"No (?:affected )?test files found|\bno tests (?:found|ran)\b|\bran 0 tests\b", re.I)
 RAN_TESTS_RE = re.compile(r"Test Files\s+\d+ (?:passed|failed)|Tests:\s+\d+ (?:passed|failed)|\b[1-9]\d* (?:passed|failed)\b")
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
@@ -4344,15 +4457,19 @@ def shard_number(value):
     raise argparse.ArgumentTypeError("分组写成 I/N，1 ≤ I ≤ N ≤ 999999")
 
 
+def safe_test(ctx, test, root, files):
+    path = os.path.join(root, test)
+    return (re.fullmatch(r"[\w.][\w./-]*", test) and test in files and ctx.runner_collects(test)
+            and os.path.isfile(path) and os.path.realpath(path) == os.path.join(os.path.realpath(root), test))
+
+
 def replay_command(ctx, entry, mutant, root, files):
     """日志只能选已有的测试文件，不能传命令、选项、通配符或指向检出目录外的链接。"""
     if not entry:
         return None, "全量"
     test = mutant.test
     if test and entry.by_test:
-        path = os.path.join(root, test)
-        if (re.fullmatch(r"[\w.][\w./-]*", test) and test in files and ctx.runner_collects(test)
-                and os.path.isfile(path) and os.path.realpath(path) == os.path.join(os.path.realpath(root), test)):
+        if safe_test(ctx, test, root, files):
             return entry.by_test.replace("{test}", shlex.quote(test)), "指定测试"
         ctx.warn("mutants", mutant.path, "%s 指定测试不可用，按原规则选择" % mutant.id)
     template, by_rule = entry.pick(mutant.path)
@@ -4430,7 +4547,6 @@ def mode_mutants(ctx, args):
     head = ctx.git.rev("HEAD")
     start = len(ctx.findings)
     killed = survived = stale = related_killed = 0
-    timeouts = []
     with TempWorktree(ctx, head) as wt:
         prepare_worktree(ctx, wt)
         related = related_templates(ctx, wt.path)
@@ -4441,9 +4557,9 @@ def mode_mutants(ctx, args):
         def full_baseline(gate):
             """全量门禁的基线：用到时才跑，每个门禁只跑一次；不绿就中止。"""
             if gate not in base_secs:
-                rc, secs, to, out = timing.run(gate_cmd(ctx, gate, wt.path), wt.path, GATE_TIMEOUT, full=True)
-                if rc != 0 or to:
-                    raise EnvError("基线上门禁 %s 就不绿（退出码 %s），--mutants 中止，免得把偶发失败当成「杀死了突变」" % (gate, "超时" if to else rc))
+                rc, secs, _, why = replay_gate(ctx, gate, wt.path, gate_cmd(ctx, gate, wt.path), GATE_TIMEOUT, timing, full=True)
+                if rc or why:
+                    raise EnvError("基线上门禁 %s 就不绿（%s），--mutants 中止，免得把偶发失败当成「杀死了突变」" % (gate, why or "退出码 %s" % rc))
                 base_secs[gate] = secs
             return base_secs[gate]
 
@@ -4451,14 +4567,12 @@ def mode_mutants(ctx, args):
             """相关命令的基线：同一个门禁的同一条命令只跑一次（按路径配的命令常被多个文件共用）；不能用的，每个文件各报一条警。"""
             key = (gate, cmd)
             if key not in rel_base:
-                rc, secs, to, out = timing.run(cmd, wt.path, GATE_TIMEOUT)
-                empty = not to and ran_no_tests(out)
+                rc, secs, _, why = replay_gate(ctx, gate, wt.path, cmd, GATE_TIMEOUT, timing)
+                empty = why == "未找到测试"
                 if empty:
                     why = "一个测试都没跑（%s输出说没找到测试）" % ("退出码 %s，" % rc if rc != 0 else "")
-                elif rc != 0 or to:
-                    why = "就不绿（退出码 %s）" % ("超时" if to else rc)
-                else:
-                    why = None
+                elif rc or why:
+                    why = "就不绿（%s）" % (why or "退出码 %s" % rc)
                 rel_base[key] = (None if why else secs, why, empty)
             secs, why, empty = rel_base[key]
             if why and (gate, path) not in rel_warned:
@@ -4514,40 +4628,37 @@ def mode_mutants(ctx, args):
                 try:
                     with open(fpath, "wb") as f:
                         f.write(new.encode("utf-8"))
-                    rc, secs, to, out = timing.run(rcmd, wt.path, max(rel_secs * 3, 5.0))
+                    rc, secs, _, why = replay_gate(ctx, m.gate, wt.path, rcmd, max(rel_secs * 3, 5.0), timing)
                 finally:
                     with open(fpath, "wb") as f:
                         f.write(raw)
                 trial = secs
-                if rc != 0 and not to and not ran_no_tests(out):
+                if rc == 1 and not why:
                     killed += 1
                     related_killed += 1
                     timing.record(lp, m, trial, route)
                     continue
-                reason = "超时" if to else ("未找到测试" if ran_no_tests(out) else "全绿")
+                reason = why or "全绿"
             if rcmd:
                 timing.fallback += 1
             limit = max(full_baseline(m.gate) * 3, 5.0)
             try:
                 with open(fpath, "wb") as f:
                     f.write(new.encode("utf-8"))
-                rc, secs, to, out = timing.run(gate_cmd(ctx, m.gate, wt.path), wt.path, limit, full=True)
+                rc, secs, _, why = replay_gate(ctx, m.gate, wt.path, gate_cmd(ctx, m.gate, wt.path), limit, timing, full=True)
             finally:
                 with open(fpath, "wb") as f:
                     f.write(raw)
             timing.record(lp, m, trial + secs, route + reason + " → 全量" if rcmd else "全量")
-            if to:
-                killed += 1
-                timeouts.append(m.id)
-            elif rc == 0:
+            if why:
+                raise EnvError("突变 %s 的全量门禁 %s 无法判定：%s" % (m.id, m.gate, why))
+            if rc == 0:
                 survived += 1
                 ctx.add("mutants", where, "突变 %s（%s）打上之后门禁 %s 仍然全绿：存活，说明这一处没被测到；补测试杀掉它，或写一句理由说明它是等价突变" %
                         (m.id, short(m.spec_ref, 20), m.gate), tier="heavy")
             else:
                 killed += 1
     timing.report()
-    if timeouts:
-        ctx.warn("mutants", "-", "超时算杀死，但单独列出：%s" % "、".join(timeouts))
     new_f = ctx.findings[start:]
     for f in sorted(new_f, key=lambda f: 0 if f.level == BLOCK else 1):
         print(f.line())
@@ -4576,6 +4687,7 @@ def build_parser():
     p.add_argument("--review-pack", action="store_true", help="生成评审包，写到 .sdd/local/ 并打印路径")
     p.add_argument("--red-on-base", action="store_true", help="heavy：新测试在目标分支的旧代码上必须红")
     p.add_argument("--mutants", action="store_true", help="heavy：把 log.md 里登记的突变逐个打上，确认变红")
+    p.add_argument("--allow-local-replay", action="store_true", help="仅在 owner 明确要求本机重放时使用，限 --mutants 或 --red-on-base")
     p.add_argument("--shard", type=shard_number, metavar="I/N", help="仅与 --mutants 同用，执行 N 组中的第 I 组（从 1 起）")
     p.add_argument("--all", action="store_true", help="和 --report 一起用：全量体检，不区分新旧内容")
     p.add_argument("--report", action="store_true", help="只打印，退出码恒为 0")
@@ -4612,6 +4724,11 @@ def main(argv=None):
                           "all", "handoff", "fingerprint", "stamp") if getattr(args, n)]
     if len(chosen) > 1:
         parser.error("一次只能选一个模式（现在选了：%s）" % "、".join(chosen))
+    if args.allow_local_replay:
+        if not (args.mutants or args.red_on_base):
+            parser.error("--allow-local-replay 只能和 --mutants 或 --red-on-base 一起用")
+        if "--allow-local-replay" not in (sys.argv[1:] if argv is None else argv):
+            parser.error("请完整写出 --allow-local-replay")
     if args.shard and not args.mutants:
         parser.error("--shard 只能和 --mutants 一起用")
     if args.all != args.report:
@@ -4627,6 +4744,9 @@ def main(argv=None):
                 raise EnvError("当前目录不在 git 仓库里")
             root = os.getcwd()
         ctx = Ctx(root, load_config(root), args)
+        if (mode in ("mutants", "red_on_base") and ctx.cfg.get("ci_only_replay") is True
+                and ctx.env.get("GITHUB_ACTIONS") != "true" and not args.allow_local_replay):
+            raise EnvError("本项目只在 CI 重放，请查看当前提交的 GitHub Actions 结果。仅在 owner 明确要求本机重放时加 --allow-local-replay")
         if mode == "fingerprint":
             return mode_fingerprint(ctx)
         if mode == "stamp":
