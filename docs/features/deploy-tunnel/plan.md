@@ -17,10 +17,10 @@
 - [ ] 9. owner 验收 → 改 Status
 
 ## 交接
-2026-12-13：步骤 3、4、5 的代码、测试和文档做完，用假域名在本机一次性试跑过整套（不含 cloudflared），跑完已全删；结果和评审见 log.md。
+2026-12-13：步骤 3、4、5 的代码、测试和文档做完，用假域名在本机一次性试跑过整套（不含 cloudflared），跑完已全删；独立评审第二轮通过。没推，没开 PR；突变的全量重放留给 CI（owner 定）。结果见 log.md。
 还是占位、等别的事：隧道模板里登录域名的 `path` 等 P3；Casdoor 内置组织白名单的值等 P3；`casdoor/init-data.template.json` 是过渡版，最后的内容由 feishu-login 定；在那之前 setup 要带 `--local-login`。
 没验过：cloudflared 用真凭证起来（P1），真时间戳服务（P4），飞书回调（P5），Mac 重启后自己起来。
-下一步：合了第二个 PR 之后做 feishu-login 的实现，再回来做步骤 6。
+下一步：owner 批 D9、同意推之后开 PR，看 CI 上 `pg` 和突变重放的结果；合了之后做 feishu-login 的实现，再回来做步骤 6。
 
 ## Open
 - 既有问题（评审 2026-12-12，`main` 上就有）：`ci.yml` 的 `permissions: contents: read` 没有测试守，多加一行 `packages: write` 测试照样绿。restore-hooks-ci 只写了这条，没有验收管它；收尾时挪进「以后再说」，或 owner 说现在补就加一条断言。
