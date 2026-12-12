@@ -12,7 +12,7 @@
 dc() { docker compose --env-file ~/.mortise/deploy/compose.env -f compose.deploy.yaml "$@"; }
 ```
 
-1. **装工具。** `brew install colima docker docker-compose docker-buildx cloudflared`，`colima start`。仓库在 `main` 上、工作区干净，跑过 `pnpm install`。
+1. **装工具。** `brew install colima docker docker-compose docker-buildx cloudflared`，按 Homebrew 装完 `docker-compose` 的提示，在 `~/.docker/config.json` 里加 `cliPluginsExtraDirs`（不加会报 `unknown command: docker compose`），再 `colima start`。仓库在 `main` 上、工作区干净，跑过 `pnpm install`。
 2. **建隧道，配域名（未实测）。** `cert.pem` 能改你的 DNS，用完就删：
    ```bash
    mkdir -p -m 700 ~/.mortise/deploy/cloudflared
@@ -37,11 +37,16 @@ dc() { docker compose --env-file ~/.mortise/deploy/compose.env -f compose.deploy
    还没建隧道时，最后一条改成 `dc up -d --wait serve worker casdoor backup`。
 5. **看一眼。** `curl -H 'Host: 127.0.0.1:8000' http://127.0.0.1:18090/health/ready` 回 200；`dc ps` 里有健康检查的都是 healthy；`ls ~/.mortise/deploy/backups` 里两个库各有一份。隧道通了以后，从手机流量打开 `https://<服务域名>/health/ready`。
 6. **进 Casdoor 后台。** 只能从这台 Mac 开 `http://127.0.0.1:18091/login/built-in`，用户名 `admin`，密码在 `~/.mortise/deploy/secrets/casdoor-admin-password`。在组织 `company` 下建人、建角色；角色名写成系统配置文件 `rbac.roles` 里的名字，一个人有几个角色时，按那份文件里的先后取第一个。
-7. **开放登录域名之前（等 feishu-login 和探针 P3）：** 把 P3 测出来的来源地址写进 `~/.mortise/deploy/casdoor-admin-ip-whitelist`（一行，如 `192.0.2.1/32`），跑 `pnpm deploy:setup --casdoor-hardening`，再确认后台还能从本机登录。填错会把自己关在外面，清掉重来：
+7. **开放登录域名（等 feishu-login 和探针 P3，未实测）。** 白名单存在 Casdoor 的库里，所以要先清库、再设白名单、最后才开隧道，顺序不能换：
+   1. `dc down -v`，**两个库全部删除，没有真实用户时才能做**。
+   2. 不带 `--local-login` 重跑第 3 步，再跑 `dc run --rm migrate` 和 `dc up -d --wait serve worker casdoor backup`。先不起 cloudflared。
+   3. 按 P3 的办法看 Casdoor 现在看到的本机来源地址（删过网络，地址可能变了），写进 `~/.mortise/deploy/casdoor-admin-ip-whitelist`（一行，如 `192.0.2.1/32`），跑 `pnpm deploy:setup --casdoor-hardening`。
+   4. 确认后台还能从本机登录，再 `dc up -d --wait` 把 cloudflared 起来。
+
+   白名单填错会把自己关在外面，清掉再从第 3 小步重来（清掉之前先停 cloudflared）：
    ```bash
    dc exec casdoor-db psql -U casdoor -c "update organization set ip_whitelist='' where name='built-in'"
    ```
-   然后清掉两个库里的测试数据（`dc down -v`，**两个库全部删除，没有真实用户时才能做**），不带 `--local-login` 重跑第 3、4 步。
 
 Mac 重启后跑一次 `colima start`，容器会自己起来。
 
@@ -94,7 +99,7 @@ dc up -d --wait
    dc exec db psql -U postgres -d postgres -c 'ALTER DATABASE mortise RENAME TO mortise_old' -c 'ALTER DATABASE mortise_restored RENAME TO mortise'
    dc up -d --wait
    ```
-   Casdoor 的库一样做：`--db casdoor`，停的是 `casdoor backup`，改名在 `casdoor-db` 里用 `psql -U casdoor -d postgres`。账号编号（`sub`）跟着备份走，审计和飞书审批名单照样对得上。
+   Casdoor 的库一样做：`--db casdoor`，停的是 `cloudflared casdoor backup`，改名在 `casdoor-db` 里用 `psql -U casdoor -d postgres`。登录域名开放以后，备份里的白名单可能是旧的或空的：先只起 `dc up -d --wait casdoor`，重跑 `pnpm deploy:setup --casdoor-hardening`，再 `dc up -d --wait`。账号编号（`sub`）跟着备份走，审计和飞书审批名单照样对得上。
 3. 看过审批页和 `/health/ready` 没问题，再删旧库：`dc exec db dropdb -U postgres mortise_old`。
 
 ## 撤掉隧道
@@ -131,6 +136,8 @@ dc up -d --wait
 | `env/feishu.env` | 四个飞书环境变量，服务和后台进程都读 |
 | `cloudflared/<隧道编号>.json` | 隧道凭证，建隧道时移进来 |
 
+换域名要多做一步：Casdoor 只在空库时读初始化文件，重跑 setup 改不到它已经存下的登录回调地址，要在后台把应用 `mortise-web` 的回调地址改成新的 `https://<服务域名>/login/oidc/callback`。
+
 其余的不要手改，重跑 setup 会盖掉：`secrets/` 是密钥原件（各库密码、Casdoor 管理员密码、审计签名钥匙、防跨站钥匙、Casdoor 签名证书），只在没有时生成一次，丢了审计就续不上、Casdoor 发的令牌就不认，要自己另存一份；`env/`、`serve/`、`worker/`、`casdoor/` 是从它们拼出来的；`audit-public.pem` 给 `audit:verify` 用。密钥从钥匙串写进 `env/feishu.env` 不用经过屏幕：
 
 ```bash
@@ -159,7 +166,7 @@ printf 'FEISHU_APP_SECRET=%s\n' "$(security find-generic-password -s "${FEISHU_K
    ```bash
    for name in callback-token callback-key context-key; do security add-generic-password -U -s "mortise-feishu-approval-$name" -a "${FEISHU_APP_ID:?}" -w "$(openssl rand -base64 33)"; done
    ```
-   起进程前取出来放进环境变量 `FEISHU_APPROVAL_CALLBACK_TOKEN`、`FEISHU_APPROVAL_CALLBACK_KEY`、`FEISHU_APPROVAL_CONTEXT_KEY`（`security find-generic-password -s <服务名> -a <App ID> -w`），不打印、不写文件。签名密钥只给 Mortise，不填到飞书任何地方。
+   起进程前取出来放进环境变量 `FEISHU_APPROVAL_CALLBACK_TOKEN`、`FEISHU_APPROVAL_CALLBACK_KEY`、`FEISHU_APPROVAL_CONTEXT_KEY`（`security find-generic-password -s <服务名> -a <App ID> -w`），不打印；本机开发时不写文件，上线时写进 `env/feishu.env`（等 owner 定，deploy-tunnel 的 decisions.md D10）。签名密钥只给 Mortise，不填到飞书任何地方。
 3. **配名单。** 系统配置文件里加 `feishuApproval`（格式见 `docs/features/feishu-approval/spec.md`「接口」第 1 节）：`appId`、审批人名单（飞书 `user_id` 在管理后台成员详情里看）、要只在审批页批的工具写进 `pageOnly`。先不写 `approvalCode`，跑 `systems-check`。
 4. **开隧道（还没有线上部署时）。** 回调地址是服务配置里 `approvalBaseUrl` 的源加 `/feishu/approval/callback`，要飞书能访问。本机用 cloudflared 临时隧道，加 `--protocol http2`；把隧道的主机名写进服务配置的 `allowedHosts` 和 `approvalBaseUrl`。隧道地址变了要从这一步重做。上线以后用固定的 `<服务域名>`，不用这一步；三把值写进 `env/feishu.env`，第 5 步换成 `dc run --rm serve node --import tsx src/cli/feishu-approval-setup.ts`（未实测）。
 5. **建审批定义。** 设好 `SERVER_CONFIG_FILE`、`SYSTEMS_CONFIG_FILE`、`FEISHU_APP_SECRET` 和前两把值，跑 `pnpm --filter @mortise/server feishu-approval-setup`。它只打印一个编号，填进 `feishuApproval.approvalCode`。回调地址、口令或加密密钥变了都要重跑。

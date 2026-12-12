@@ -71,7 +71,7 @@ egress：普通网络，能出网（worker 连飞书和时间戳服务，serve �
 - 每个服务读的环境文件、密钥文件都在本机配置目录（第 4 节），compose 里只写 `${DEPLOY_DIR}` 下的相对路径。
 - 沿用演示 compose 里已有的加固：Casdoor 根文件系统只读、去掉全部能力、不许提权；镜像按摘要钉死。
 - `backup` 容器按第 5 节备份，每小时看一次、每 24 小时出一份。
-- 另有一个一次性的 `migrate`（profile `setup`，`up` 不会起它），装机和升级时手动跑：建角色、设密码、跑迁移。只在 `data` 网络，不发布端口。（新增，等 owner 批，见 decisions.md D9；没批之前不合。）
+- 另有一个一次性的 `migrate`（profile `setup`，`up` 不会起它），装机和升级时手动跑：建角色、设密码、跑迁移。只在 `data` 网络，不发布端口。升级前用 `backup` 里的 `node backup.mjs --now` 马上备份一次，不管有没有新的。（这两样是新增，等 owner 批，见 decisions.md D9；没批之前不合。）
 
 实现位置：`compose.deploy.yaml`
 
@@ -93,7 +93,7 @@ ingress:
 
 - 只有这两条主机规则，最后一条是兜底 404。
 - 隧道编号取自本机配置目录 `cloudflared/` 里凭证文件的名字；还没有凭证时 setup 不写隧道配置。`path` 还是占位、或带 `--local-login` 时，setup 去掉登录域名那一条；`path` 不锚定、或放行了验收 4 的反例时，setup 报错退出。
-- 登录域名的放行清单写在仓库模板里（它不是密钥），正则首尾都锚定；不含 `/`、`/login` 这类会落到内置组织密码登录页的路径，不含 `/api/signup`、管理接口、`/api/login/oauth/introspect` 这类登录用不到的接口。具体路径由探针 P3 定。
+- 登录域名的放行清单写在仓库模板里（它不是密钥），正则首尾都锚定；不含 `/`、`/login`、`/login/built-in` 这类会落到内置组织密码登录页的路径，不含 `/api/signup`、管理接口、`/api/login/oauth/introspect` 这类登录用不到的接口。具体路径由探针 P3 定。
 - 第二层：只按路径挡不住管理员——飞书登录和管理员密码登录走的是同一个 `/api/login`，用哪个应用是请求体里自报的（evidence E5）。所以 Casdoor 内置组织（管理员所在）设 IP 白名单（内置组织是 Casdoor 自己建的，初始化文件改不到它，由 `deploy:setup --casdoor-hardening` 在 Casdoor 起来后经本机端口的管理接口设上，白名单的值写在本机配置里），只放行从 Mac 本机 `127.0.0.1:<登录端口>` 进来时 Casdoor 看到的那个来源地址，不放行 cloudflared 容器的地址；Casdoor 在隧道后面看到的到底是哪个地址，由探针 P3 实测后定（看 cloudflared 带不带 `X-Forwarded-For`）。实测这一层立不住就停下出卡。
 - feishu-login 的登录配置落地之前，setup 生成的隧道配置不带登录域名那一条：外网打不开登录页，审批页登录只能在 Mac 本机用；这段时间不把 Casdoor 的密码登录开到外网。过渡期服务配置里的登录地址和 Casdoor 的 `origin` 用 `http://127.0.0.1:<登录端口>`；换成登录域名时签发方随之改变，过渡期里建的账号和审批记录只当测试数据，切换前清掉两个库重来（这时还没有真实用户）。
 - 凭证文件 `<隧道编号>.json` 放本机配置目录，0600，以只读卷挂进 cloudflared 容器；`cert.pem` 不挂进任何容器，建完隧道、配完 DNS 后按运维手册删掉。
@@ -177,4 +177,4 @@ ingress:
 2026-12-12 · 「接口」先后 · 依赖的 drop-biz-prefix 已批 ready、spec 已合进 `main`（PR #39），把「分支上」改成「等它的实现合进 `main`」，只是澄清 · PR #37
 2026-12-12 · 「给你看的一页」 · drop-biz-prefix 的仓库守卫不许 ready 的 spec 写旧前缀，两句里的旧前缀改成「旧前缀」「名字前缀」，意思不变，只是澄清 · drop-biz-prefix 实现分支
 2026-12-12 · 页头、「对 restore-hooks-ci 的增补」 · 「接口」第 1 节的 `image` job 会改那份写死的 job 清单，补上页头连接和增补一节；要求没变；那份验收 5 的封闭清单因此多一个，用「增补」连，owner 2026-12-12 定（decisions.md D7） · d205b9ee、509d859c
-2026-12-13 · 「接口」第 2 到 6 节、「对 restore-hooks-ci 的增补」 · 实现第二个 PR 时写清隧道编号从哪来、占位时怎么去掉登录域名那一条、哪些文件归人改、提交钩子查什么，要求没放宽；另新增一个一次性的 `migrate` 服务，等 owner 点名批（decisions.md D9） · 45bfc801、103d47a0、a32495e9
+2026-12-13 · 「接口」第 2 到 6 节、「对 restore-hooks-ci 的增补」 · 实现第二个 PR 时写清隧道编号从哪来、占位时怎么去掉登录域名那一条、哪些文件归人改、提交钩子查什么、公司账号能用的工具和角色怎么从 `systems.json` 推，反例加 `/login/built-in`，要求没放宽；另新增一次性的 `migrate` 服务和 `backup.mjs --now`，等 owner 点名批（decisions.md D9） · 45bfc801、103d47a0、a32495e9
