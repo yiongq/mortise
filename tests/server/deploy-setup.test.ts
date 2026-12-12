@@ -126,6 +126,7 @@ test("deploy-tunnel 验收 4: 登录域名的放行正则不锚定或放行了�
     "(?:/login/oauth/authorize)$",
     "^/login/oauth/authorize|/api/login$", // 竖线在锚外面，两头都漏
     "^(?:/api/login)|(?:/callback)$",
+    "^(?:/static/)|(?:/callback)$", // 同上，但没碰到下面任何一条禁止的路径
     "^(?:/api/(?!signup).*)$", // Go 正则没有前瞻
     "^(?:/api/login$", // 不是合法的正则
     "^(?:.*)$",
