@@ -19,18 +19,27 @@
   ],
   "related_gates": {
     "test": {
+      "by_test": "pnpm exec vitest run --project unit {test}",
       "rules": [
+        {
+          "paths": ["Dockerfile", ".github/workflows/ci.yml"],
+          "cmd": "pnpm exec vitest run --project unit tests/repo/image-build.test.ts tests/repo/ci-workflow.test.ts"
+        },
+        {
+          "paths": ["packages/core/migrations/*.sql", "packages/core/sql/bootstrap-roles.sql", "packages/server/demo/install.sql"],
+          "cmd": "pnpm exec vitest run --project unit tests/core/drop-biz-prefix-pglite.test.ts"
+        },
+        {
+          "paths": ["packages/core/src/governance.ts", "packages/core/src/guard.ts"],
+          "cmd": "pnpm exec vitest run --project unit tests/core/write-row-check.test.ts"
+        },
+        {
+          "paths": ["packages/connectors/src/feishu.ts"],
+          "cmd": "pnpm exec vitest run --project unit tests/connectors/feishu.core.test.ts tests/connectors/feishu.test.ts"
+        },
         {
           "paths": ["skill-packs/manufacturing/**", "NOTICE"],
           "cmd": "pnpm exec vitest run --project unit tests/skill-packs/manufacturing/"
-        },
-        {
-          "paths": ["packages/server/deploy/**", "compose.deploy.yaml"],
-          "cmd": "pnpm exec vitest run --project unit tests/server/deploy- tests/repo/deploy-leaks.test.ts"
-        },
-        {
-          "paths": ["Dockerfile", ".github/workflows/**", "lefthook.yml"],
-          "cmd": "pnpm exec vitest run --project unit tests/repo/"
         }
       ],
       "default": "pnpm exec vitest related {file} --run --project unit"
