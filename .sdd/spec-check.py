@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# sdd:spec-check v=2.8.0 hash=8fb809507fc7
+# sdd:spec-check v=2.9.0 hash=8ff1494d0094
 """sdd spec-check：规格驱动开发（sdd）的检查脚本。
 
 单文件，只用 Python 标准库（兼容 3.9），调子进程和 git，不联网。
@@ -33,7 +33,7 @@ import time
 import traceback
 import unicodedata
 
-VERSION = "2.8.0"
+VERSION = "2.9.0"
 TIERS = ("lite", "standard", "heavy")
 TIER_RANK = {"lite": 0, "standard": 1, "heavy": 2}
 BLOCK = "block"
@@ -1235,7 +1235,8 @@ def finding_disposition(rest):
 
 
 class Mutant(object):
-    def __init__(self, mid, spec_ref, gate, path, original, replacement, lineno):
+    def __init__(self, mid, spec_ref, gate, path, original, replacement, lineno, test=None):
+        self.test = test
         self.id, self.spec_ref, self.gate, self.path = mid, spec_ref, gate, path
         self.original, self.replacement, self.lineno = original, replacement, lineno
 
@@ -1305,12 +1306,15 @@ class Log(object):
             while j < n and not re.match(r"^#{1,3}\s", self.lines[j]):
                 j += 1
             body = self.lines[i + 1:j]
-            path, orig, repl = None, None, None
+            path, orig, repl, test = None, None, None, None
             k = 0
             while k < len(body):
                 fm = re.match(r"^\s*文件[:：]\s*`?([^`\s]+)`?\s*$", body[k])
                 if fm:
                     path = fm.group(1)
+                tm = re.match(r"^\s*测试[:：]\s*(.+?)\s*$", body[k])
+                if tm and orig is None and repl is None:
+                    test = tm.group(1).strip("`")
                 lab = re.match(r"^\s*(原文|改成)[:：]\s*$", body[k])
                 if lab:
                     k += 1
@@ -1328,7 +1332,7 @@ class Log(object):
                         else:
                             repl = "\n".join(buf)
                 k += 1
-            res.append(Mutant(m.group(1), m.group(2), m.group(3), path, orig, repl, i + 1))
+            res.append(Mutant(m.group(1), m.group(2), m.group(3), path, orig, repl, i + 1, test))
             i = j
         return res
 
@@ -4149,6 +4153,8 @@ def mode_red_on_base(ctx, args):
         print("这是 push 事件（不经 PR），--red-on-base 不跑（直接通过）。")
         return 0
     scope = build_scope(ctx, args, "range")
+    if args.base is not None and (not args.base or scope.note):
+        raise EnvError("指定的重放基线不可用，请检出完整历史并核对 --base")
     pj = Project(ctx, scope)
     if pj.pr_tier != "heavy":
         print("这个 PR 所属的 spec 不是 heavy，--red-on-base 不跑（直接通过）。")
@@ -4241,7 +4247,8 @@ def related_cmd(template, path):
 class RelatedEntry:
     """一个门禁的相关测试命令：按路径的规则（第一条匹配的生效），没匹配上用默认的 {file} 模板。"""
 
-    def __init__(self, rules, default):
+    def __init__(self, rules, default, by_test=None):
+        self.by_test = by_test
         self.rules = [([glob_to_re(strip_dot(g)) for g in globs], cmd) for globs, cmd in rules]
         self.default = default
 
@@ -4278,9 +4285,9 @@ def parse_related_entry(conf):
         return RelatedEntry([], conf), None
     if not isinstance(conf, dict):
         return None, None
-    extra = sorted(k for k in conf if k not in ("rules", "default"))
+    extra = sorted(k for k in conf if k not in ("rules", "default", "by_test"))
     if extra:
-        return None, "不认识的键 %s（只有 rules、default）" % "、".join(extra)
+        return None, "不认识的键 %s（只有 rules、default、by_test）" % "、".join(extra)
     rules_conf = conf.get("rules", [])
     default = conf.get("default")
     if not isinstance(rules_conf, list):
@@ -4297,9 +4304,12 @@ def parse_related_entry(conf):
         rules.append((globs, cmd))
     if default is not None and not (isinstance(default, str) and "{file}" in default):
         return None, "default 要是带 {file} 的命令字符串"
-    if not rules and default is None:
-        return None, "rules 和 default 至少写一个"
-    return RelatedEntry(rules, default), None
+    by_test = conf.get("by_test")
+    if by_test is not None and not (isinstance(by_test, str) and "{test}" in by_test.split()):
+        return None, "by_test 要带独立的 {test} 参数"
+    if not rules and default is None and by_test is None:
+        return None, "rules、default、by_test 至少写一个"
+    return RelatedEntry(rules, default, by_test), None
 
 
 def related_templates(ctx, root):
@@ -4326,11 +4336,68 @@ def related_templates(ctx, root):
     return res
 
 
+def shard_number(value):
+    if re.fullmatch(r"[1-9][0-9]{0,5}/[1-9][0-9]{0,5}", value):
+        i, n = map(int, value.split("/"))
+        if i <= n:
+            return i, n
+    raise argparse.ArgumentTypeError("分组写成 I/N，1 ≤ I ≤ N ≤ 999999")
+
+
+def replay_command(ctx, entry, mutant, root, files):
+    """日志只能选已有的测试文件，不能传命令、选项、通配符或指向检出目录外的链接。"""
+    if not entry:
+        return None, "全量"
+    test = mutant.test
+    if test and entry.by_test:
+        path = os.path.join(root, test)
+        if (re.fullmatch(r"[\w.][\w./-]*", test) and test in files and ctx.runner_collects(test)
+                and os.path.isfile(path) and os.path.realpath(path) == os.path.join(os.path.realpath(root), test)):
+            return entry.by_test.replace("{test}", shlex.quote(test)), "指定测试"
+        ctx.warn("mutants", mutant.path, "%s 指定测试不可用，按原规则选择" % mutant.id)
+    template, by_rule = entry.pick(mutant.path)
+    return (related_cmd(template, mutant.path) if template else None), ("路径规则" if by_rule else "相关测试")
+
+
+class ReplayTiming:
+    def __init__(self, files):
+        self.files = files
+        self.slowest = (0.0, "")
+        self.slowest_file = (0, "")
+        self.full = self.fallback = 0
+
+    def run(self, cmd, root, timeout, full=False):
+        if full:
+            self.full += 1
+        result = exec_cmd(cmd, root, timeout=timeout, env=gate_env())
+        # 只提取 Vitest 可识别的仓库文件名和毫秒数，不打印命令、参数和测试输出。
+        for line in ANSI_RE.sub("", result[3]).splitlines():
+            match = re.search(r"(?:^|\s)(\S+) \(\d+ tests?[^)]*\)\s+(\d{1,12})ms\s*$", line)
+            if match and match[1] in self.files:
+                self.slowest_file = max(self.slowest_file, (int(match[2]), match[1]))
+        return result
+
+    def record(self, log, mutant, seconds, route):
+        key = "%s/%s" % (os.path.basename(os.path.dirname(log)), mutant.id)
+        self.slowest = max(self.slowest, (seconds, key))
+        print("重放 %s · %s · %.2fs" % (key, route, seconds), flush=True)
+
+    def report(self):
+        line = "重放统计 · 回退 %d 个 · 全量执行 %d 次（含基线）" % (self.fallback, self.full)
+        if self.slowest[1]:
+            line += " · 最慢突变 %s %.2fs" % (self.slowest[1], self.slowest[0])
+        if self.slowest_file[1]:
+            line += " · 最慢测试文件 %s %dms" % (self.slowest_file[1], self.slowest_file[0])
+        print(line)
+
+
 def mode_mutants(ctx, args):
     if ctx.is_push:
         print("这是 push 事件（不经 PR），--mutants 不跑（直接通过）。")
         return 0
     scope = build_scope(ctx, args, "range")
+    if args.base is not None and (not args.base or scope.note):
+        raise EnvError("指定的重放基线不可用，请检出完整历史并核对 --base")
     pj = Project(ctx, scope)
     heavy = [s for s in pj.owners if pj.tier_of(s) == "heavy"]
     if not heavy:
@@ -4340,7 +4407,7 @@ def mode_mutants(ctx, args):
         print("只改了文档，--mutants 不跑（直接通过）。")
         return 0
     todo = []
-    for s in heavy:
+    for s in sorted(heavy, key=lambda spec: spec.path):
         lp = s.dir + "/log.md"
         if lp not in pj.files:
             continue
@@ -4349,6 +4416,14 @@ def mode_mutants(ctx, args):
         for m in log.mutants():
             if m.id not in revoked:
                 todo.append((s, lp, m))
+    if args.shard:
+        i, n = args.shard
+        total = len(todo)
+        todo = todo[i - 1::n]
+        print("突变分组 %d/%d · 全部 %d · 本组 %d" % (i, n, total, len(todo)))
+        if not todo:
+            return 0
+    timing = ReplayTiming(pj.files)
     if not todo:
         print("log.md 里没有登记（或都已撤销）的突变，--mutants 不跑。")
         return 0
@@ -4366,17 +4441,17 @@ def mode_mutants(ctx, args):
         def full_baseline(gate):
             """全量门禁的基线：用到时才跑，每个门禁只跑一次；不绿就中止。"""
             if gate not in base_secs:
-                rc, secs, to, out = exec_cmd(gate_cmd(ctx, gate, wt.path), wt.path, timeout=GATE_TIMEOUT, env=gate_env())
+                rc, secs, to, out = timing.run(gate_cmd(ctx, gate, wt.path), wt.path, GATE_TIMEOUT, full=True)
                 if rc != 0 or to:
                     raise EnvError("基线上门禁 %s 就不绿（退出码 %s），--mutants 中止，免得把偶发失败当成「杀死了突变」" % (gate, "超时" if to else rc))
                 base_secs[gate] = secs
             return base_secs[gate]
 
-        def related_baseline(gate, path, cmd, by_rule):
+        def related_baseline(gate, path, cmd, route):
             """相关命令的基线：同一个门禁的同一条命令只跑一次（按路径配的命令常被多个文件共用）；不能用的，每个文件各报一条警。"""
             key = (gate, cmd)
             if key not in rel_base:
-                rc, secs, to, out = exec_cmd(cmd, wt.path, timeout=GATE_TIMEOUT, env=gate_env())
+                rc, secs, to, out = timing.run(cmd, wt.path, GATE_TIMEOUT)
                 empty = not to and ran_no_tests(out)
                 if empty:
                     why = "一个测试都没跑（%s输出说没找到测试）" % ("退出码 %s，" % rc if rc != 0 else "")
@@ -4390,7 +4465,9 @@ def mode_mutants(ctx, args):
                 rel_warned.add((gate, path))
                 hint = ""
                 if empty:
-                    hint = "；核对这条 rules 的 cmd 跑的是哪些测试" if by_rule else "；在 related_gates 里按路径给它配相关测试"
+                    hint = "；核对这条 rules 的 cmd 跑的是哪些测试" if route == "路径规则" else "；在 related_gates 里按路径给它配相关测试"
+                if route == "指定测试":
+                    hint = "；核对突变块的测试文件和 by_test"
                 ctx.warn("mutants", path, "相关测试命令（related_gates 的 %s）在没打突变的代码上%s，这个文件的突变改跑全量门禁%s" % (gate, why, hint))
             return secs
 
@@ -4429,31 +4506,36 @@ def mode_mutants(ctx, args):
             if crlf:
                 new = new.replace("\n", "\r\n")
             # 先跑相关测试：它是全量的子集，变红就一定杀死；全绿或超时说明不了问题，退回全量
-            tpl, by_rule = related[m.gate].pick(m.path) if m.gate in related else (None, False)
-            rcmd = related_cmd(tpl, m.path) if tpl else None
-            rel_secs = related_baseline(m.gate, m.path, rcmd, by_rule) if rcmd else None
-            by_related = False
+            rcmd, route = replay_command(ctx, related.get(m.gate), m, wt.path, pj.files)
+            rel_secs = related_baseline(m.gate, m.path, rcmd, route) if rcmd else None
+            trial = 0.0
+            reason = "基线不可用"
             if rel_secs is not None:
                 try:
                     with open(fpath, "wb") as f:
                         f.write(new.encode("utf-8"))
-                    rc, secs, to, out = exec_cmd(rcmd, wt.path, timeout=max(rel_secs * 3, 5.0), env=gate_env())
+                    rc, secs, to, out = timing.run(rcmd, wt.path, max(rel_secs * 3, 5.0))
                 finally:
                     with open(fpath, "wb") as f:
                         f.write(raw)
-                by_related = rc != 0 and not to
-            if by_related:
-                killed += 1
-                related_killed += 1
-                continue
+                trial = secs
+                if rc != 0 and not to and not ran_no_tests(out):
+                    killed += 1
+                    related_killed += 1
+                    timing.record(lp, m, trial, route)
+                    continue
+                reason = "超时" if to else ("未找到测试" if ran_no_tests(out) else "全绿")
+            if rcmd:
+                timing.fallback += 1
             limit = max(full_baseline(m.gate) * 3, 5.0)
             try:
                 with open(fpath, "wb") as f:
                     f.write(new.encode("utf-8"))
-                rc, secs, to, out = exec_cmd(gate_cmd(ctx, m.gate, wt.path), wt.path, timeout=limit, env=gate_env())
+                rc, secs, to, out = timing.run(gate_cmd(ctx, m.gate, wt.path), wt.path, limit, full=True)
             finally:
                 with open(fpath, "wb") as f:
                     f.write(raw)
+            timing.record(lp, m, trial + secs, route + reason + " → 全量" if rcmd else "全量")
             if to:
                 killed += 1
                 timeouts.append(m.id)
@@ -4463,6 +4545,7 @@ def mode_mutants(ctx, args):
                         (m.id, short(m.spec_ref, 20), m.gate), tier="heavy")
             else:
                 killed += 1
+    timing.report()
     if timeouts:
         ctx.warn("mutants", "-", "超时算杀死，但单独列出：%s" % "、".join(timeouts))
     new_f = ctx.findings[start:]
@@ -4493,6 +4576,7 @@ def build_parser():
     p.add_argument("--review-pack", action="store_true", help="生成评审包，写到 .sdd/local/ 并打印路径")
     p.add_argument("--red-on-base", action="store_true", help="heavy：新测试在目标分支的旧代码上必须红")
     p.add_argument("--mutants", action="store_true", help="heavy：把 log.md 里登记的突变逐个打上，确认变红")
+    p.add_argument("--shard", type=shard_number, metavar="I/N", help="仅与 --mutants 同用，执行 N 组中的第 I 组（从 1 起）")
     p.add_argument("--all", action="store_true", help="和 --report 一起用：全量体检，不区分新旧内容")
     p.add_argument("--report", action="store_true", help="只打印，退出码恒为 0")
     p.add_argument("--save", action="store_true", help="和 --all --report 一起用：把结果记进 config 的 known，并记 baseline_commit")
@@ -4528,6 +4612,8 @@ def main(argv=None):
                           "all", "handoff", "fingerprint", "stamp") if getattr(args, n)]
     if len(chosen) > 1:
         parser.error("一次只能选一个模式（现在选了：%s）" % "、".join(chosen))
+    if args.shard and not args.mutants:
+        parser.error("--shard 只能和 --mutants 一起用")
     if args.all != args.report:
         parser.error("--all 和 --report 要一起用（全量体检，只打印）")
     if args.save and not args.all:

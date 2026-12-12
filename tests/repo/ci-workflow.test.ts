@@ -9,6 +9,7 @@ type Job = Record<string, unknown> & { steps: Step[] };
 async function workflow() {
   return parse(await readFile(".github/workflows/ci.yml", "utf8")) as {
     on: unknown;
+    permissions: unknown;
     jobs: Record<string, Job>;
   };
 }
@@ -33,22 +34,21 @@ test("restore-hooks-ci 验收 5: checks 里四项门禁各占一步，不许带 
   );
 });
 
-test("restore-hooks-ci 验收 5: spec-check 那一步不许带 if 或 continue-on-error，报告下到 reports", async () => {
-  const job = (await workflow()).jobs["spec-check"]!;
+test("restore-hooks-ci 验收 5 · ci-replay 验收 1: spec-check 那一步不许带 if 或 continue-on-error，报告下到 reports", async () => {
+  const { jobs, permissions } = await workflow();
+  expect(permissions).toEqual({ contents: "read" });
+  const job = jobs["spec-check"]!;
+  expect(job.needs).toEqual(["checks", "pg"]);
   expect(Object.keys(job).sort()).toEqual(["if", "name", "needs", "runs-on", "steps"]);
   expect(job.if).toBe("${{ !cancelled() }}");
   expect(job.steps.filter((s) => s.run?.includes("spec-check.py"))).toEqual([
     { run: "python3 .sdd/spec-check.py" },
-    {
-      if: "${{ github.event_name == 'pull_request' }}",
-      run: "python3 .sdd/spec-check.py --red-on-base",
-    },
-    {
-      if: "${{ github.event_name == 'pull_request' }}",
-      run: "python3 .sdd/spec-check.py --mutants",
-    },
   ]);
   const download = job.steps.find((s) => s.uses?.startsWith("actions/download-artifact"))!;
+  expect(download["continue-on-error"]).toBeUndefined();
+  expect(job.steps).toContainEqual({
+    run: "test -s reports/vitest.json && test -s reports/vitest-pg.json",
+  });
   expect(download.with).toEqual({
     pattern: "test-reports*",
     "merge-multiple": true,
@@ -59,7 +59,35 @@ test("restore-hooks-ci 验收 5: spec-check 那一步不许带 if 或 continue-o
   });
 });
 
-test("restore-hooks-ci 验收 7: 汇总检查在任何一个 job 不是 success 时失败，被跳过也算", async () => {
+test("ci-replay 验收 2: 两个重放任务独立检出，固定事件基线，三组都必须成功", async () => {
+  const { jobs } = await workflow();
+  const setup = [
+    { uses: "actions/checkout@v7", with: { "fetch-depth": 0 } },
+    { uses: "pnpm/action-setup@v6" },
+    { uses: "actions/setup-node@v7", with: { "node-version": 22, cache: "pnpm" } },
+  ];
+  const BASE = "${{ github.event.pull_request.base.sha }}";
+  expect(jobs["red-on-base"]).toEqual({
+    "runs-on": "ubuntu-latest",
+    steps: [
+      ...setup,
+      { env: { BASE }, run: 'python3 .sdd/spec-check.py --red-on-base --base "$BASE"' },
+    ],
+  });
+  expect(jobs.mutants).toEqual({
+    "runs-on": "ubuntu-latest",
+    strategy: { "fail-fast": false, matrix: { slot: [1, 2, 3] } },
+    steps: [
+      ...setup,
+      {
+        env: { BASE, INDEX: "${{ strategy.job-index }}", TOTAL: "${{ strategy.job-total }}" },
+        run: 'python3 .sdd/spec-check.py --mutants --shard "$((INDEX + 1))/$TOTAL" --base "$BASE"',
+      },
+    ],
+  });
+});
+
+test("restore-hooks-ci 验收 7 · ci-replay 验收 5: 汇总检查在任何一个 job 不是 success 时失败，被跳过也算", async () => {
   const job = (await workflow()).jobs["ci-ok"]!;
   expect(Object.keys(job).sort()).toEqual(["if", "name", "needs", "runs-on", "steps"]);
   expect(job.steps.length).toBe(1);
@@ -70,10 +98,16 @@ test("restore-hooks-ci 验收 7: 汇总检查在任何一个 job 不是 success 
   const exit = (results: string) =>
     spawnSync("bash", ["-c", step.run!], { env: { PATH: process.env.PATH, RESULTS: results } })
       .status;
-  expect(exit("success success success")).toBe(0);
+  const results = Array<string>(6).fill("success");
+  expect(exit(results.join(" "))).toBe(0);
+  expect(exit("")).toBe(1);
+  expect(exit(results.slice(1).join(" "))).toBe(1);
   for (const bad of ["failure", "skipped", "cancelled"]) {
-    expect(exit(`success ${bad} success`), bad).toBe(1);
-    expect(exit(`success success ${bad}`), bad).toBe(1);
+    for (const i of results.keys()) {
+      const values = [...results];
+      values[i] = bad;
+      expect(exit(values.join(" ")), `${bad} at ${i}`).toBe(1);
+    }
   }
 });
 

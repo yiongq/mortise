@@ -235,6 +235,32 @@ COPY packages ./apps
 
 owner 回复：用「增补」连 restore-hooks-ci · 「D7 选 A，推上去开 PR」（2026-12-12，主会话对话，由主会话转达）
 
+## 评审 · 2026-12-13 · 审过 d4aa22a2
+结论：通过    评审：对照规格与突变（GPT-6）、安全和误放行（GPT-6），独立汇总（GPT-6）。首轮 cf90148e..d4aa22a2。只看 ci-replay 涉及的验收 2，镜像仍从干净检出构建根目录 Dockerfile，不推送，汇总仍依赖它；未开自动合并：修改了门禁文件，等 owner 合并。
+突变：本规格 1 个，首跑存活 0 个。对照规格视角在隔离副本从六项依赖移除 image，tests/repo/ci-workflow.test.ts 仅镜像检查失败，另外 5 条通过。原拟 M15，在途部署分支已占 M15–M43，登记为 M44。
+发现：
+- [建议] 部署验收 2 的 M4 原文过期 · 证据：对照规格与突变视角，deploy-tunnel M1–M14 只做原文定位，M4 匹配 0 处，其他均 1 处。安全和误放行视角，用 `Log.mutants()` 读取未撤销记录，M4 原文在基线命中 1 次，本次 0 次，M5–M11 均仍命中 1 次。应追加撤销 M4 和新编号 M15，只从六项依赖中移除 `image`，否则下次部署 PR 会因突变过期被拦。
+
+## 评审 · 2026-12-13 · 审过 a9de654d
+结论：通过    评审：对照规格与突变（GPT-6）、安全和误放行（GPT-6），独立汇总（GPT-6）。第二轮，增量：只看 d4aa22a2..a9de654d。只看验收 2。核对评审包、两份独立回复及三份相关测试 22 条通过的记录。旧代码验证和三组重放待核对同一提交的 CI 日志；未开自动合并：修改了门禁文件，等 owner 合并。
+突变：首轮 1 个，首跑存活 0 个，复审未新增。对照规格与突变视角确认只调整编号，原文、替换和测试路径不变。撤销 M4，登记 M44。
+发现：
+- [建议] 部署验收 2 的 M4 原文过期 · 证据：验收矩阵现指向 M5–M11、M44，六项依赖原文匹配一次。首轮暂拟 M15，在途部署分支已占 M15–M43，最终应由汇总评审在 deploy-tunnel/log.md 追加撤销 M4、改登记 M44，仅移除 image。此次复审未在 a9de654d 中看到后续日志块，未单独实跑 M44，不替其他视角声明检出 · 已修 a9de654d（验收矩阵，追加记录由汇总评审办理）
+
+撤销突变 M4：ci-replay 将汇总依赖扩至六项，原片段已过期，由 M44 等价替代。
+
+### 突变 M44 · deploy-tunnel 验收 2 · 门禁 test
+文件：.github/workflows/ci.yml
+测试：tests/repo/ci-workflow.test.ts
+原文：
+```
+    needs: [checks, pg, image, spec-check, red-on-base, mutants]
+```
+改成：
+```
+    needs: [checks, pg, spec-check, red-on-base, mutants]
+```
+
 ## 实施 · 2026-12-13 · 步骤 3、4、5（第二个 PR）
 - 先写测试（db36341e），实现前跑红：compose 3 条、防漏和钩子 3 条、`commit-hook.test.ts` 1 条、setup 12 条。setup「参数不对时什么都不写」那条当时是绿的，因为脚本还不存在，它由 M28 守。
 - 测试改动：tests/repo/commit-hook.test.ts · 提交钩子的内容和测试里写的一份完全相等 · 钩子多了 `hosts` 一步（spec「对 restore-hooks-ci 的增补」），清单跟着加，断言没放宽。
@@ -259,6 +285,7 @@ owner 回复：用「增补」连 restore-hooks-ci · 「D7 选 A，推上去开
 
 ### 突变 M15 · deploy-tunnel 验收 3 · 门禁 test
 文件：compose.deploy.yaml
+测试：tests/server/deploy-compose.test.ts
 原文：
 ```
     networks: [casdoor-data]
@@ -272,6 +299,7 @@ owner 回复：用「增补」连 restore-hooks-ci · 「D7 选 A，推上去开
 
 ### 突变 M16 · deploy-tunnel 验收 3 · 门禁 test
 文件：compose.deploy.yaml
+测试：tests/server/deploy-compose.test.ts
 原文：
 ```
 "127.0.0.1:${SERVE_PORT:?}:8000"
@@ -283,6 +311,7 @@ owner 回复：用「增补」连 restore-hooks-ci · 「D7 选 A，推上去开
 
 ### 突变 M17 · deploy-tunnel 验收 3 · 门禁 test
 文件：compose.deploy.yaml
+测试：tests/server/deploy-compose.test.ts
 原文：
 ```
   data:
@@ -297,6 +326,7 @@ owner 回复：用「增补」连 restore-hooks-ci · 「D7 选 A，推上去开
 
 ### 突变 M18 · deploy-tunnel 验收 3 · 门禁 test
 文件：compose.deploy.yaml
+测试：tests/server/deploy-compose.test.ts
 原文：
 ```
 ${DEPLOY_DIR:?}/cloudflared:/etc/cloudflared:ro
@@ -308,6 +338,7 @@ ${DEPLOY_DIR:?}/cloudflared:/etc/cloudflared:ro
 
 ### 突变 M19 · deploy-tunnel 验收 4 · 门禁 test
 文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
 原文：
 ```
 !path.endsWith(")$") || 
@@ -319,6 +350,7 @@ ${DEPLOY_DIR:?}/cloudflared:/etc/cloudflared:ro
 
 ### 突变 M20 · deploy-tunnel 验收 4 · 门禁 test
 文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
 原文：
 ```
 --depth === 0 && i !== path.length - 2
@@ -330,6 +362,7 @@ ${DEPLOY_DIR:?}/cloudflared:/etc/cloudflared:ro
 
 ### 突变 M21 · deploy-tunnel 验收 4 · 门禁 test
 文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
 原文：
 ```
   "/api/signup",
@@ -341,6 +374,7 @@ ${DEPLOY_DIR:?}/cloudflared:/etc/cloudflared:ro
 
 ### 突变 M22 · deploy-tunnel 验收 4 · 门禁 test
 文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
 原文：
 ```
 path === undefined || localLogin ?
@@ -352,6 +386,7 @@ path === undefined ?
 
 ### 突变 M23 · deploy-tunnel 验收 4 · 门禁 test
 文件：packages/server/deploy/cloudflared/config.template.yml
+测试：tests/server/deploy-setup.test.ts
 原文：
 ```
 protocol: http2
@@ -363,6 +398,7 @@ protocol: quic
 
 ### 突变 M24 · deploy-tunnel 验收 5 · 门禁 test
 文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
 原文：
 ```
   tighten(dir);
@@ -375,6 +411,7 @@ protocol: quic
 
 ### 突变 M25 · deploy-tunnel 验收 5 · 门禁 test
 文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
 原文：
 ```
 .filter(([name]) => !Object.hasOwn(existing, name))
@@ -386,6 +423,7 @@ protocol: quic
 
 ### 突变 M26 · deploy-tunnel 验收 5 · 门禁 test
 文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
 原文：
 ```
   assertOutsideRepository(dir);
@@ -398,6 +436,7 @@ protocol: quic
 
 ### 突变 M27 · deploy-tunnel 验收 5 · 门禁 test
 文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
 原文：
 ```
 "casdoor-admin-password": [hex, isHex]
@@ -409,6 +448,7 @@ protocol: quic
 
 ### 突变 M28 · deploy-tunnel 验收 5 · 门禁 test
 文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
 原文：
 ```
     if (!HOSTNAME.test(options[name] ?? ""))
@@ -420,6 +460,7 @@ protocol: quic
 
 ### 突变 M29 · deploy-tunnel 验收 6 · 门禁 test
 文件：packages/server/deploy/check-hosts.mjs
+测试：tests/repo/deploy-leaks.test.ts
 原文：
 ```
 "-l", "-i", "-F"
@@ -431,6 +472,7 @@ protocol: quic
 
 ### 突变 M30 · deploy-tunnel 验收 6 · 门禁 test
 文件：packages/server/deploy/check-hosts.mjs
+测试：tests/repo/deploy-leaks.test.ts
 原文：
 ```
 if (found.length + named.length > 0)
@@ -442,6 +484,7 @@ if (found.length > 0)
 
 ### 突变 M31 · deploy-tunnel 验收 6 · 门禁 test
 文件：lefthook.yml
+测试：tests/repo/commit-hook.test.ts
 原文：
 ```
       run: node packages/server/deploy/check-hosts.mjs
@@ -453,6 +496,7 @@ if (found.length > 0)
 
 ### 突变 M32 · deploy-tunnel 验收 7 · 门禁 test
 文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
 原文：
 ```
 allowedHosts: [options.serviceHost, "127.0.0.1:8000"]
@@ -464,6 +508,7 @@ allowedHosts: [options.loginHost, "127.0.0.1:8000"]
 
 ### 突变 M33 · deploy-tunnel 验收 7 · 门禁 test
 文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
 原文：
 ```
 const login = options.localLogin ? LOCAL_LOGIN :
@@ -475,6 +520,7 @@ const login = !options.localLogin ? LOCAL_LOGIN :
 
 ### 突变 M34 · deploy-tunnel 验收 7 · 门禁 test
 文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
 原文：
 ```
 tools: systems.tools,
@@ -486,6 +532,7 @@ tools: [],
 
 ### 突变 M35 · deploy-tunnel 验收 8 · 门禁 test
 文件：packages/server/deploy/backup.mjs
+测试：tests/server/deploy-backup.test.ts
 原文：
 ```
 age >= 0 && age <= DAY_MS
@@ -497,6 +544,7 @@ age <= DAY_MS
 
 ### 突变 M36 · deploy-tunnel 验收 8 · 门禁 test
 文件：packages/server/deploy/backup.mjs
+测试：tests/server/deploy-backup.test.ts
 原文：
 ```
 const KEEP_MS = 14 * DAY_MS
@@ -508,6 +556,7 @@ const KEEP_MS = 16 * DAY_MS
 
 ### 突变 M37 · deploy-tunnel 验收 8 · 门禁 test
 文件：packages/server/deploy/backup.mjs
+测试：tests/server/deploy-backup.test.ts
 原文：
 ```
 stdio: ["ignore", output, "ignore"]
@@ -519,6 +568,7 @@ stdio: ["ignore", output, "inherit"]
 
 ### 突变 M38 · deploy-tunnel 验收 8 · 门禁 test
 文件：packages/server/deploy/backup.mjs
+测试：tests/server/deploy-backup.test.ts
 原文：
 ```
 openSync(file, "wx", 0o600)
@@ -530,6 +580,7 @@ openSync(file, "wx", 0o644)
 
 ### 突变 M39 · deploy-tunnel 验收 8 · 门禁 test
 文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
 原文：
 ```
 BACKUP_MORTISE_URL: url("postgres", "db-password"
@@ -541,6 +592,7 @@ BACKUP_MORTISE_URL: url("mortise_owner", "db-owner-password"
 
 ### 突变 M40 · deploy-tunnel 验收 9 · 门禁 test
 文件：packages/server/deploy/restore.mjs
+测试：tests/server/deploy-backup.test.ts
 原文：
 ```
       run("dropdb", [into]);
@@ -552,6 +604,7 @@ BACKUP_MORTISE_URL: url("mortise_owner", "db-owner-password"
 
 ### 突变 M41 · deploy-tunnel 验收 9 · 门禁 test
 文件：packages/server/deploy/restore.mjs
+测试：tests/server/deploy-backup.test.ts
 原文：
 ```
  || backup.db !== db
@@ -563,6 +616,7 @@ BACKUP_MORTISE_URL: url("mortise_owner", "db-owner-password"
 
 ### 突变 M42 · deploy-tunnel 验收 9 · 门禁 test
 文件：packages/server/deploy/restore.mjs
+测试：tests/server/deploy-backup.test.ts
 原文：
 ```
 REVOKE TEMP ON DATABASE ${into} FROM PUBLIC
@@ -574,6 +628,7 @@ SELECT 1
 
 ### 突变 M43 · deploy-tunnel 验收 11 · 门禁 test
 文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
 原文：
 ```
 { ...organization, ipWhitelist }
@@ -602,8 +657,9 @@ SELECT 1
 - [建议] `DEPLOY_DIR` 指错会把那个目录里的文件都改成 0600 · 不修：只在本机自己指错时发生，不碰密钥；要认出「不是部署目录」得加一套规则
 - [建议] 去掉 `pg_dump` 的 30 分钟超时测试发现不了（M48） · 不修：只在数据库卡死时有区别，测它要真等或再开一个只给测试用的参数
 
-### 突变 M44 · deploy-tunnel 验收 8 · 门禁 test
+### 突变 M51 · deploy-tunnel 验收 8 · 门禁 test
 文件：packages/server/deploy/backup.mjs
+测试：tests/server/deploy-backup.test.ts
 原文：
 ```
 await sleep(CHECK_INTERVAL_MS);
@@ -615,6 +671,7 @@ await sleep(DAY_MS);
 
 ### 突变 M45 · deploy-tunnel 验收 9 · 门禁 test
 文件：packages/server/deploy/backup.Dockerfile
+测试：tests/server/deploy-compose.test.ts
 原文：
 ```
 packages/server/deploy/directory.mjs packages/server/deploy/backup.mjs
@@ -626,6 +683,7 @@ packages/server/deploy/backup.mjs
 
 ### 突变 M46 · deploy-tunnel 验收 6 · 门禁 test
 文件：packages/server/deploy/check-hosts.mjs
+测试：tests/repo/deploy-leaks.test.ts
 原文：
 ```
 file.toLowerCase().includes(
@@ -637,6 +695,7 @@ file.includes(
 
 ### 突变 M47 · deploy-tunnel 验收 3 · 门禁 test
 文件：compose.deploy.yaml
+测试：tests/server/deploy-compose.test.ts
 原文：
 ```
 "deploy/migrate.mjs"
@@ -648,6 +707,7 @@ file.includes(
 
 ### 突变 M49 · deploy-tunnel 验收 11 · 门禁 test
 文件：packages/server/deploy/casdoor/init-data.template.json
+测试：tests/server/deploy-setup.test.ts
 原文：
 ```
 "grantTypes": ["refresh_token"],
@@ -659,6 +719,7 @@ file.includes(
 
 ### 突变 M50 · deploy-tunnel 验收 4 · 门禁 test
 文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
 原文：
 ```
       if (path[i] === "[") refuse();
@@ -680,3 +741,9 @@ file.includes(
 ## 实施 · 2026-12-13 · 第二个 PR 收尾检查
 - 0cccbb99 上：`pnpm check` 通过，单元测试 1294 条；`pnpm test:pg` 136 条全过（一次性 postgres:18.6，用完已删）。之后只改了文档。
 - `--red-on-base` 在 2fc94b3d 上通过，之后没重跑；全部突变的重放交给 CI。
+
+## 实施 · 2026-12-13 · 合进 `main`（77581e5c）
+- 编号：`main` 的 M44 是验收 2「从 `ci-ok` 的依赖里去掉 `image`」，保留。这个 PR 里的 M44（验收 8，备份常驻循环的等待改成一天）改成 M51，内容不变。上面审过 48c28d04、0cccbb99 的两条评审记录里写的 M44，指的都是现在的 M51；审过 d4aa22a2、a9de654d 的两条里写的 M44，是 `main` 的那条。
+- 「测试」行：M15 到 M43、M45 到 M47、M49 到 M51 补上实测变红的那个测试文件。
+- 去掉这个 PR 给 `.sdd/config.json` 加的两条 `related_gates`：M1 到 M14 和 M44 有 `main` 的规则或「测试」行，其余都有「测试」行，用不着了。文件和 `main` 一样，D9 只剩两样。
+- `main` 没改数据库代码，`test:pg` 没重跑，上次是 0cccbb99（136 条全过）。旧代码验证和全部突变的重放看 CI，本机不跑。
