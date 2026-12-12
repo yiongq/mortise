@@ -19,6 +19,7 @@
   ],
   "related_gates": {
     "test": {
+      "by_test": "pnpm exec vitest run --project unit {test}",
       "rules": [
         {
           "paths": ["Dockerfile", ".github/workflows/ci.yml"],
