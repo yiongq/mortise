@@ -27,6 +27,12 @@ spec 怎么写、怎么改、怎么评审，见 docs/spec-driven-dev.md。各阶
 细则：docs/spec-driven-dev.md（standard 起）；没有时见 skill 的 references/core.md。
 <!-- /sdd:core -->
 
+## 本项目的默认规则
+
+- 2026-12-13 起，本规则合入 main 后，Mortise 启用「低风险自动选档」「低风险默认回看」。owner 原话「Tenon、Mortise 启用低风险自动选档和默认回看，仅限生效后新建且符合规则的低风险规格」（2026-12-13 Codex 对话，第 3 项授权回复）。
+- 仅限授权仍有效且完整覆盖的新规格。按流程「低风险默认规则」只自选 lite 或 standard 并说明理由。仅可复现、无敏感副作用且证据完整的低风险场景默认回看，ready 前列明验收号、引用授权并告知 owner。仍由 owner 逐项验收、点名批准状态，执行授权另核。旧规格、heavy 和更严格的项目约定照旧。真调飞书等操作仍要事先单独授权。
+- `pnpm check` 已整套排队，不在外层重复包装，不直接跑内部的 `check:steps`。单独跑整套单测用 `python3 .sdd/spec-check.py --run test`。真库、OAuth、浏览器测试先核对授权和环境，再分别用 `--run test:pg`、`--run test:oauth`、`--run test:browser`。其他前台重任务用 `python3 .sdd/spec-check.py --local-heavy -- 命令 参数`。直接执行 `pnpm test` 等命令不排队。
+
 ## 硬规矩（不商量）
 - 密钥不进仓库，不进日志。（没自动化，靠评审）
 - 不使用许可证不兼容或专有来源的代码。抄进来的第三方代码保留原文件头，并列进 `NOTICE`（第一次抄时新建）。（没自动化，靠评审）
