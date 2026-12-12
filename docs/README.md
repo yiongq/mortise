@@ -8,7 +8,7 @@
 - [approval-decision-channel](features/approval-decision-channel/spec.md) · implemented · 让 AI 手里的凭证批不了审批单。现在技能用的那套凭证（平台凭证加调用者本人的令牌），在调用者本人是审批人时，既能直接调审批决定接口，也能拿去登录审批页再点批… · 需要你：没有。
 - [connector-settings](features/connector-settings/spec.md) · implemented · 系统配置文件里每个系统现在只能写「用哪种连接器」和「权限表」。飞书连接器还要知道接哪个多维表格、哪几张表，没地方写。这次给每个系统加一项「设置」，文件加载时原… · 需要你：无。
 - [deploy-tunnel](features/deploy-tunnel/spec.md) · ready · 让 Mortise 在你的 Mac 上用 docker compose 常驻，经 Cloudflare 固定隧道用两个固定子域名对外：服务域名给技能包、审批网… · 需要你：告诉主会话 P1、P4、P5 能不能跑（要动你的 Cloudflare 和飞书账号、真调时间戳服务）。
-- [drop-biz-prefix](features/drop-biz-prefix/spec.md) · ready · Mortise 的底座是从作者早期的项目 biz-agent-kit 演进来的，很多对外的名字还带着 `biz`：数据库模式和表、数据库角色、调用者令牌头、三… · 需要你：跑 `test:oauth`、`test:browser`（要起 Casdoor 和浏览器）、重建本机演示库之前会先问…
+- [drop-biz-prefix](features/drop-biz-prefix/spec.md) · ready · Mortise 的底座是从作者早期的项目 biz-agent-kit 演进来的，很多对外的名字还带着 `biz`：数据库模式和表、数据库角色、调用者令牌头、三… · 需要你：现在没有。deploy-tunnel 修好镜像并合进 `main` 之后，看补验，再点名批 implemented。
 - [factory-demo-data](features/factory-demo-data/spec.md) · implemented · 给阶段 1 的两个技能（晨报；故障诊断并起草保养工单）造一份演示数据。数据按半导体封测厂（封装测试厂）的样子生成，不是真实数据，也不涉及前道晶圆厂。生成器按固… · 需要你：无。第 2 轮评审留的 4 条建议都按「不修」处置，记在 log.md；停机和保养之间还有几处对不上（如写「计划保养」…
 - [factory-demo-feishu-load](features/factory-demo-feishu-load/spec.md) · implemented · 写一个能重跑的装载脚本，把 `demo-data/factory/` 的 9 张表装进你新建的飞书多维表格「Mortise 演示封测厂」，让晨报和保养工单两个… · 需要你：想清掉「Table」（5 行空行）和 `zz_probe`（0 行）的话在飞书里手删，留着不碍事。
 - [feishu-approval](features/feishu-approval/spec.md) · implemented · AI 发起一笔要审批的写操作时，这张单同时出现在审批人飞书「审批」应用的待办里，审批人还会收到审批机器人的消息卡片；在待办或卡片上按「同意」「拒绝」就批完，M… · 需要你：无。
