@@ -23,6 +23,14 @@
         {
           "paths": ["skill-packs/manufacturing/**", "NOTICE"],
           "cmd": "pnpm exec vitest run --project unit tests/skill-packs/manufacturing/"
+        },
+        {
+          "paths": ["packages/server/deploy/**", "compose.deploy.yaml"],
+          "cmd": "pnpm exec vitest run --project unit tests/server/deploy- tests/repo/deploy-leaks.test.ts"
+        },
+        {
+          "paths": ["Dockerfile", ".github/workflows/**", "lefthook.yml"],
+          "cmd": "pnpm exec vitest run --project unit tests/repo/"
         }
       ],
       "default": "pnpm exec vitest related {file} --run --project unit"
