@@ -71,7 +71,7 @@ egress：普通网络，能出网（worker 连飞书和时间戳服务，serve �
 - 每个服务读的环境文件、密钥文件都在本机配置目录（第 4 节），compose 里只写 `${DEPLOY_DIR}` 下的相对路径。
 - 沿用演示 compose 里已有的加固：Casdoor 根文件系统只读、去掉全部能力、不许提权；镜像按摘要钉死。
 - `backup` 容器按第 5 节备份，每小时看一次、每 24 小时出一份。
-- 另有一个一次性的 `migrate`（profile `setup`，`up` 不会起它），装机和升级时手动跑：建角色、设密码、跑迁移。只在 `data` 网络，不发布端口。
+- 另有一个一次性的 `migrate`（profile `setup`，`up` 不会起它），装机和升级时手动跑：建角色、设密码、跑迁移。只在 `data` 网络，不发布端口。（新增，等 owner 批，见 decisions.md D9；没批之前不合。）
 
 实现位置：`compose.deploy.yaml`
 
@@ -103,13 +103,13 @@ ingress:
 - 命令 `pnpm deploy:setup --service-host <服务域名> --login-host <登录域名>`：生成上面这些文件里能随机生成的密钥（各库密码、Casdoor 管理员密码、审计签名钥匙、防跨站钥匙、Casdoor 签名证书），密钥文件（各库密码、管理员密码、各把钥匙、隧道凭证）已经存在的一律不覆盖，只在没有时生成一次；带域名的配置文件（服务配置、Casdoor 配置、隧道配置）每次按传进来的域名重新生成。两个域名另写进 `${DEPLOY_DIR}/hosts`，一行一个，给提交钩子用。缺参数、环境变量没设时报错退出，什么都不写。Casdoor 管理员密码是 32 字节随机数编码的，不是 Casdoor 的默认密码 `123`。过渡期加 `--local-login`：登录地址和 Casdoor 的 `origin` 用 `http://127.0.0.1:<登录端口>`（第 3 节）。
 - 服务配置里（键名按 00-baseline「10. 服务的配置文件」）：`allowedHosts` 含 `<服务域名>` 和健康检查用的 `127.0.0.1:8000`；`allowedOrigins` 含 `https://<服务域名>`；`web.origin` 是 `https://<服务域名>`，`web.csrfKeyFile` 指向 setup 生成的钥匙；`approvalBaseUrl` 是 `https://<服务域名>/approvals`（现有校验要求它等于 `web.origin` 加 `/approvals`）；OAuth 的 `resource` 是 `https://<服务域名>/mcp`、`issuer` 是 `https://<登录域名>`；`oauth.web.authorizationEndpoint` 是 `https://<登录域名>/login/oauth/authorize`，`tokenEndpoint` 仍走 compose 里的 `http://casdoor:8000`。Casdoor 配置的 `origin` 是 `https://<登录域名>`。过渡期见第 3 节。mcp-consent 落地时，它要的两把钥匙也由 setup 生成。
 - 后台进程配置的 `authorities` 用 decisions.md 里自定的公共时间戳服务。
-- 系统配置文件 `systems.json` 和飞书的环境文件 `env/feishu.env` 归人改，setup 只在没有时放一份空的。公司账号能用的工具、角色对应，都从 `systems.json` 推出来，见 decisions.md「agent 自定」。
+- 系统配置文件 `systems.json` 和飞书的环境文件 `env/feishu.env` 归人改，setup 只在没有时放一份空的。公司账号能用的工具是 `systems.json` 登记的全部工具（还要过它自己的权限表）；Casdoor 的角色和它里面同名的角色对应，没有同名角色的人什么都做不了。
 
 实现位置：`packages/server/deploy/setup.mjs`
 
 ### 5. 备份和恢复
 - 每小时看一次最新那份备份的时间，超过 24 小时（或一份都没有）就对 Mortise 库和 Casdoor 库各跑一次 `pg_dump --format=custom`（Mac 睡醒后不会一直拖着不备份），文件写进本机配置目录下的 `backups/`，文件名带库名和时间，0600；留 14 天，更早的删掉。
-- 两个库各看各的最新备份（按文件名里的时间），一个失败不影响另一个；每次看完删掉这个库文件名时间早于 14×24 小时前的，这一轮备份失败时不删，免得最后一份好的也没了。备份失败在 `backup` 容器日志里写一行 `backup_failed db=<库名>`，不带连接串和密码。
+- 两个库各看各的最新备份（按文件名里的时间），一个失败不影响另一个；每次跑完删掉文件名时间早于 14×24 小时前的。备份失败在 `backup` 容器日志里写一行 `backup_failed db=<库名>`，不带连接串和密码。
 - 恢复：`pnpm deploy:restore --db mortise|casdoor --file <备份文件> --into <新库名>` 恢复到一个新库（新库名已存在就拒绝），不覆盖正在用的库；它在 compose 的 `backup` 容器里跑（数据库不对本机发布端口）；手册写怎么切过去。Casdoor 库一样能恢复：恢复后账号的 `sub` 不变，审计里的用户编号和飞书审批名单才对得上。
 
 实现位置：`packages/server/deploy/backup.mjs`、`packages/server/deploy/restore.mjs`
@@ -177,4 +177,4 @@ ingress:
 2026-12-12 · 「接口」先后 · 依赖的 drop-biz-prefix 已批 ready、spec 已合进 `main`（PR #39），把「分支上」改成「等它的实现合进 `main`」，只是澄清 · PR #37
 2026-12-12 · 「给你看的一页」 · drop-biz-prefix 的仓库守卫不许 ready 的 spec 写旧前缀，两句里的旧前缀改成「旧前缀」「名字前缀」，意思不变，只是澄清 · drop-biz-prefix 实现分支
 2026-12-12 · 页头、「对 restore-hooks-ci 的增补」 · 「接口」第 1 节的 `image` job 会改那份写死的 job 清单，补上页头连接和增补一节；要求没变；那份验收 5 的封闭清单因此多一个，用「增补」连，owner 2026-12-12 定（decisions.md D7） · d205b9ee、509d859c
-2026-12-13 · 「接口」第 2 到 6 节、「对 restore-hooks-ci 的增补」 · 实现第二个 PR 时写清：一次性的 `migrate` 服务、隧道编号从哪来、占位时怎么去掉登录域名那一条、哪些文件归人改、备份失败时不删旧的、提交钩子查什么；要求只收紧没放宽 · 45bfc801、103d47a0、a32495e9
+2026-12-13 · 「接口」第 2 到 6 节、「对 restore-hooks-ci 的增补」 · 实现第二个 PR 时写清隧道编号从哪来、占位时怎么去掉登录域名那一条、哪些文件归人改、提交钩子查什么，要求没放宽；另新增一个一次性的 `migrate` 服务，等 owner 点名批（decisions.md D9） · 45bfc801、103d47a0、a32495e9
