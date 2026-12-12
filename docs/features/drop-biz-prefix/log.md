@@ -866,3 +866,4 @@ owner 回复：守卫多放过字面量 drop · 「照推荐定」
 - [既有] spec「修订记录」那一行末栏写的是分支名 `claude/impl-drop-biz-prefix`，细则第 4 条要求写提交号或 PR 号；对应的是提交 59a10cb7、yiongq/mortise#40 · 证据：在 77581e5c 上同样是这个写法
 - [既有] 总参考阶段表阶段 1 的「状态」一格没有列 drop-biz-prefix，这次改 Status 也就没有格可改；同样没列的还有已经 implemented 的 approval-decision-channel、write-row-check · 证据：77581e5c 的 `docs/architecture/master-reference.md`「阶段表」
 - [既有] plan 步骤 4 打了勾，但其中「评审在这笔提交上重拍一次，要一致」在本文件里找不到记录，没法确认做过。能查到的是：快照在 79cb7eb3 单独提交，早于改名的 dc67cdbf，之后没再改过 · 证据：在 77581e5c 上步骤 4 已打勾，两轮 heavy 评审和单点核对的记录都没提重拍
+补做重拍（上面第三条既有问题，2026-12-13，同一个评审）：在 79cb7eb3 的临时检出里，用全新的一次性 postgres:18.6 容器跑 `tests/fixtures/drop-biz-prefix/capture.ts`，得到的 `privileges.json` 和提交的那份按解析后的 JSON 比，没有差别；提交的那份从 79cb7eb3 到 815a4c6f 没改过。导出文件每次的密钥和时间戳不同，没有逐字比，脚本自己校验了新导出的那份。容器、检出、输出目录已删。录制：`.sdd/local/walkthrough/drop-biz-prefix/recheck/retake.log`，只在本机，不进仓库
