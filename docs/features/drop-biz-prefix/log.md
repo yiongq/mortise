@@ -826,3 +826,13 @@ CREATE POLICY demo_tenant ON demo.records
 - 本机演示库：按运维手册「改名后重建库」先查要删什么。没有在跑或停着的 Mortise 演示 compose 项目、卷或网络；`mortise-learn-pg`、`mortise-feishu-load-pg` 两个容器里没有 `biz_*`、`mortise_*` 角色，不是演示库，没动；临时目录里只剩一个 11 月 26 日的空目录 `biz-02a-demo-*`（没有 `.env`、子目录是空的、没有对应的容器和卷），分不清是本仓库还是 biz-agent-kit 留下的，没动。所以没有要删的旧演示库。
 - 用新代码重建一遍演示环境（验收 9 的闭环，`node packages/server/demo/verify.mjs`）：在 `build` 一步失败，根目录 `Dockerfile` 的 `COPY adapters ./adapters` 找不到目录；`main` 上一样（`adapters` 不在仓库里），deploy-tunnel 的「接口」已写明去掉这一行（它的验收 1）。只在工作区临时删掉这一行再跑 verify：镜像、MCP、审计、停机检查全过，退出码 0；跑完 `Dockerfile` 还原（没提交），verify 自己删了容器、卷和演示目录，留下的一个 `mortise-demo:mortisedemo…` 镜像也删了。验收 9 要等 deploy-tunnel 修好镜像构建后，在走查里再走一遍。
 
+## 验收 · 2026-12-12 · 场景 1 到 3
+- 在哪走的：owner 的机器，提交 8a87ac1d，一次性 postgres:18.6 容器（跑完已删）。owner 同意开始的原话：主会话问「现在开始验收吗？」，owner 答「现在验收」（2026-12-12 主会话对话，经主会话转达）。
+- 形式：agent 跑完，owner 看的是主会话贴的关键输出，不是在旁边看着走；主会话核对过三份录制。
+- 场景 1（验收 1、2、3、10）：新代码起库，库里只有 `mortise` 模式和四个 `mortise_*` 角色，搜旧名 0 行；权限和改名前的快照逐条相同；服务和后台进程只认新角色、仓库守卫无违规，这两项是当场跑的自动测试。
+- 场景 2（验收 8）：库里有旧模式时 `db:migrate` 报 `Pre-rename database or roles found…`、退出码 1，前后库里的东西没有差别；删掉旧模式再跑，三份迁移都成功。没单独演示只剩旧角色的情况，由自动测试守。
+- 场景 3（验收 6、7）：改名前导出的文件原样校验报 `invalid header`；只改第一行的格式名后通过，3 条记录、1 个锚定。文件是测试数据，不是业务记录。
+- owner 逐场景的原话：主会话问「这三个场景，各自对还是不对？」，owner 答「场景 1 对，场景 2 对，场景 3 对」（2026-12-12 主会话对话，经主会话转达）。
+- 还没验：验收 9（演示一键闭环，卡在 `Dockerfile` 的 `COPY adapters`）、验收 5 的 Cookie、验收 4 的旧令牌头，等 deploy-tunnel 修好镜像构建后一起补验。
+- 录制：`.sdd/local/walkthrough/drop-biz-prefix/` 下的 `scenario-1.log`、`scenario-2.log`、`scenario-3.log`，只在本机，不进仓库。
+- 实现由 yiongq/mortise#40 按 8a87ac1d 合进 main（e494768a）。owner 原话「合并 #40，开收尾草稿 PR」（2026-12-12 主会话对话，经主会话转达）。
