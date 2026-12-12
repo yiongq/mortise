@@ -2,7 +2,7 @@
 
 ## 当前 / 需要你
 当前：做完了。owner 2026-12-13 点名改 implemented，原话在 spec 页头和 log.md；实现由 yiongq/mortise#40 合进 `main`（e494768a），收尾在 yiongq/mortise#41。
-需要你：收尾评审的一条 major 要你回一句：六个场景都是 agent 先跑完，你看主会话贴的关键输出，没有在旁边看着走，和细则第 2 条「走查要 owner 在场」不符。A（建议）认可这次的形式，代价是这次偏离规矩、不补救；B 当面重走一遍，代价是再起一次 Docker 和 Casdoor，你得在场。
+需要你：没有。
 
 ## 步骤
 - [x] 1. owner 确认档位、定 D1 到 D5；按选择改 spec（2026-12-12：heavy，D1 到 D5 全选 A）
@@ -16,7 +16,7 @@
 - [x] 9. owner 验收 → 改 Status
 
 ## 交接
-2026-12-13：步骤全部做完，Status 已改 implemented。收尾评审通过（审过 cb3be081），权限快照也重拍过、一致。半成品：评审的一条 major 等 owner 回话，收尾分支还没推。下一步：owner 回了以后在 log.md 补 `owner 回复：` 一行、「需要你」改回没有，请评审单点核对，再推到 yiongq/mortise#41，CI 全绿后由 owner 合；合了以后，本机 worktree `biz-rename-87545d` 的录制可以删。
+2026-12-13：步骤全部做完，Status 已改 implemented；收尾评审通过（审过 cb3be081），权限快照重拍过、一致，owner 认可了这次走查的形式，记在 log.md。半成品：无。下一步：yiongq/mortise#41 的 CI 全绿后由 owner 合；合了以后，本机 worktree `biz-rename-87545d` 的录制可以删。
 
 ## Open
 （无）
