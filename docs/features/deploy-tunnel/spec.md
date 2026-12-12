@@ -4,6 +4,7 @@ Status: ready
 Approved: ready · 2026-12-12 · 「deploy-tunnel 改 ready」 · 对话（owner 在主会话对话里说，由主会话转达）
 Tier: heavy — 把服务对外暴露，碰隧道凭证、Casdoor 管理员密码和含个人信息的数据库备份
 Phase: 1
+Changes: restore-hooks-ci §接口（增补）
 
 ## 给你看的一页
 做什么：让 Mortise 在你的 Mac 上用 docker compose 常驻，经 Cloudflare 固定隧道用两个固定子域名对外：服务域名给技能包、审批网页、飞书回调，登录域名给 Casdoor 登录页。不花钱。
@@ -159,6 +160,9 @@ ingress:
 14. （人工）你在自己的 Mac 上，从一个空的本机配置目录照运维手册装一遍：装 colima 和 cloudflared、建隧道、配两条 DNS、删 `cert.pem`、setup、起服务；照手册升级到一个新构建的镜像后，审批单和审计都还在；回滚到上一个镜像能起来；跨迁移的回滚用一个只在演练里加的空迁移，按手册从升级前的备份恢复。
 15. （live）照手册撤掉隧道后，两个域名从外网解析失败或只回 Cloudflare 的错误页，不再有 Mortise 或 Casdoor 的响应；`${DEPLOY_DIR}` 里的隧道凭证文件和 `~/.cloudflared/cert.pem` 都不在了。
 
+## 对 restore-hooks-ci 的增补
+「接口」一节的 CI 工作流加第五个 job `image`（本份「接口」第 1 节），`ci-ok` 的 `needs` 变成 `checks`、`pg`、`image`、`spec-check`；那份验收 5 里「job 恰好是」四个，跟着变成五个。其余 job、触发条件、`ci-ok` 的判断都不变。
+
 ## 开放问题
 - 登录域名要放行哪些路径、IP 白名单填哪个地址，等 feishu-login 的登录配置落地、在本机按探针 P3 走一遍才能写出来；开工第 3 步前定。
 - 演示 compose 和上线 compose 有一半重复，要不要抽公共部分：实现第 2 步写完上线 compose 后看重复多少再定，不影响验收。
@@ -167,3 +171,4 @@ ingress:
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
 2026-12-12 · 「接口」先后 · 依赖的 drop-biz-prefix 已批 ready、spec 已合进 `main`（PR #39），把「分支上」改成「等它的实现合进 `main`」，只是澄清 · PR #37
 2026-12-12 · 「给你看的一页」 · drop-biz-prefix 的仓库守卫不许 ready 的 spec 写旧前缀，两句里的旧前缀改成「旧前缀」「名字前缀」，意思不变，只是澄清 · drop-biz-prefix 实现分支
+2026-12-12 · 页头、「对 restore-hooks-ci 的增补」 · 「接口」第 1 节的 `image` job 会改那份写死的 job 清单，补上页头连接和增补一节；要求没变，只是澄清 · 镜像和 CI 的实现分支

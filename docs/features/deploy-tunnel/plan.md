@@ -1,12 +1,12 @@
 # deploy-tunnel · plan
 
 ## 当前 / 需要你
-当前：spec 已批 ready（2026-12-12）。6 张卡已定（2026-12-12）；挑刺评审和可测性试译做完、处置完，记在 log.md。开工要等 drop-biz-prefix（`docs/features/drop-biz-prefix/`，spec 已 ready、已合进 `main`，PR #39）的实现先合进 `main`。
-需要你：告诉主会话 P1、P4、P5 能不能跑（要动你的 Cloudflare 和飞书账号、真调时间戳服务）。
+当前：在步骤 2，第一个 PR「镜像和 CI」（分支 `claude/impl-deploy-image`）。drop-biz-prefix 的实现已合进 `main`（PR #40），owner 2026-12-12 说「部署开始实现」。
+需要你：合这个 PR（改了 `.github/workflows/ci.yml`，是门禁文件）；告诉主会话 P1、P4、P5 能不能跑（要动你的 Cloudflare 和飞书账号、真调时间戳服务）。
 
 ## 步骤
 - [x] 1. 卡定完后：挑刺评审、可测性试译，修进 spec
-- [ ] 1a. 等 drop-biz-prefix 的实现合进 `main`，从 `main` 起实现分支（D5）
+- [x] 1a. 等 drop-biz-prefix 的实现合进 `main`，从 `main` 起实现分支（D5）
 - [ ] 2. 镜像和 CI：修 `Dockerfile`，CI 加 `image` job 并入 `ci-ok`（验收 1、2）；改了门禁文件，PR 等 owner 合
 - [ ] 3. 上线 compose、隧道配置模板、setup（验收 3、4、5、6、7）；新顶层文件加进 `package.json` 的 `format`、`format:check` 路径清单；登录域名的放行路径等探针 P3
 - [ ] 4. 备份和恢复（验收 8、9）
@@ -28,8 +28,8 @@
 
 | 验收号 | 层 | 测试用例名 | 门禁命令 | 突变 |
 |---|---|---|---|---|
-| 1 | 集成 | deploy-tunnel 验收 1: 干净检出构建镜像（CI 的 image job） | ci | — |
-| 2 | 集成 | deploy-tunnel 验收 2: ci-ok 等 image job | test | — |
+| 1 | 集成 | CI 的 `image` job 用干净检出真构建；起服务那一半本机跑 `packages/server/demo/verify.mjs`；单元测试「deploy-tunnel 验收 1: 复现镜像构建不出来，Dockerfile 里 COPY 的每个来源都在 git 里」先拦 | ci、test | — |
+| 2 | 集成 | deploy-tunnel 验收 2: image job 真构建根目录的 Dockerfile、不推送，ci-ok 等它 | test | — |
 | 3 | 单元 | deploy-tunnel 验收 3: 上线 compose 的端口和网络 | test | — |
 | 4 | 单元 | deploy-tunnel 验收 4: 隧道配置模板只转发两个主机名、兜底 404 | test | — |
 | 5 | 单元 | deploy-tunnel 验收 5: setup 的目录权限和不覆盖密钥 | test | — |
