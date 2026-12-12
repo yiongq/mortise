@@ -27,6 +27,7 @@ test("deploy-tunnel 验收 1: 复现镜像构建不出来，Dockerfile 里 COPY 
 // 工作目录写错时 docker build 照样成功，起服务才报找不到文件，所以在这里守。
 test("deploy-tunnel 验收 1: 镜像最后的工作目录下有默认命令和演示 compose 里 serve、worker 要起的文件", () => {
   const dockerfile = readFileSync("Dockerfile", "utf8");
+  expect(dockerfile).toMatch(/^COPY packages \.\/packages$/m);
   const workdir = [...dockerfile.matchAll(/^WORKDIR\s+(\S+)$/gm)].at(-1)![1]!;
   const compose = parse(readFileSync("compose.demo.yaml", "utf8")) as {
     services: Record<string, { command: string[] }>;
@@ -38,7 +39,7 @@ test("deploy-tunnel 验收 1: 镜像最后的工作目录下有默认命令和�
   ];
   for (const command of commands) {
     const entry = command.find((word) => word.endsWith(".ts"))!;
-    // 镜像里 /app 对应仓库根
+    // 镜像里 /app 对应仓库根，靠上面 COPY 那一行成立
     const file = posix.relative("/app", posix.join(workdir, entry));
     expect(execFileSync("git", ["ls-files", "--", file], { encoding: "utf8" }).trim()).toBe(file);
   }
