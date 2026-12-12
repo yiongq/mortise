@@ -577,3 +577,13 @@ CREATE POLICY demo_tenant ON demo.records
         "Pre-rename database or roles found: drop the old schema and roles as the runbook says, then rebuild",
       );
 ```
+
+## 评审 · 2026-12-12 · 审过 e6d34f6d
+结论：通过    评审：复审第 2 轮，增量：只看 38b02208..e6d34f6d；heavy 的复审本应每个视角一份再汇总，这一轮由一个新上下文的子 agent（Opus 5.5）同时核对上一轮对照 spec、安全两个视角的发现并直接写记录；只读五样（上一轮发现和 M14、M28、M16 原文，去掉 log.md、plan.md 的修复 diff，作者处置清单，细则 8「发现先分类，再处置」原文，spec「防谁和怎么定级」）；三条「已修」都带了改动、新风险、边界；未开自动合并：还没有 PR
+突变：没出新突变；在 e6d34f6d 的临时 worktree 里重跑上一轮存活的 3 个，全部变红：M14 红在「飞书审批以外的文件里出现飞书字段名报违规」（expected [] to have a length of 1），M16 红在「当前仓库没有违规」（expected [] to include 'packages/core/src/migrate.ts'），M28 红在验收 8 的真库测试（expected '' to match /^Pre-rename database or roles found/）；未打突变时守卫测试 6 passed、验收 8 测试 passed；全量 `test:pg` 29 个文件 128 条、单元测试 89 个文件 1256 条全绿
+发现：
+- [major] 守卫多放过字面量 `drop-biz-prefix`，spec「接口」第 3 节没列（定级表 major「守卫漏拦」） · 证据：见上一轮记录 · 交 owner（plan「需要你」已写规则原文、批与不批的代价和建议）
+- [major] 守卫「飞书字段名只许在飞书审批文件里出现」的路径判断没被测住（定级表 major「守卫漏拦」） · 证据：M14 原来存活，现在重跑变红 · 已修 bc2dbeeb
+- [major] 验收 8 的 `db:migrate` 报错文字只测了 `migrate()` 函数（底线：让一条验收不成立） · 证据：M28 原来存活，现在重跑变红；新加的子进程在 finally 删旧模式之前跑完，前后 `pg_class` 清单相同的断言在 M28 之外也照常通过 · 已修 bc2dbeeb
+- [major] 守卫读 git 文件列表那一层空心（定级表 major「守卫漏拦」，问题 B） · 证据：M16 原来存活，现在重跑变红 · 已修 bc2dbeeb
+- [建议] 修复没有改生产代码，只加断言；改动的两个测试文件没有调用方，全量测试全绿，没看到退化。上一轮三条建议已记进总参考「以后再说」（e6d34f6d） · 无证据 · 不修：只算建议
