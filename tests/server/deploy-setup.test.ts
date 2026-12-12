@@ -165,7 +165,7 @@ test("deploy-tunnel 验收 4: 登录配置落地前生成的隧道配置只有�
   const { tunnelConfig } = await setupModule();
   const template = readTemplate();
   const path = "^(?:/login/oauth/authorize|/api/login)$";
-  const final = template.replace(/path: <.*>/, `path: '${path}'`);
+  const final = template.replace(/path: <.*>/, () => `path: '${path}'`);
   expect(final).not.toBe(template);
   const options = { serviceHost: SERVICE, loginHost: LOGIN, tunnelId: TUNNEL };
   expect(parse(tunnelConfig(final, { ...options, localLogin: false })).ingress).toEqual([
@@ -174,7 +174,7 @@ test("deploy-tunnel 验收 4: 登录配置落地前生成的隧道配置只有�
     { service: "http_status:404" },
   ]);
   expect(parse(tunnelConfig(final, { ...options, localLogin: true }))).toEqual(onlyService);
-  const open = template.replace(/path: <.*>/, "path: '^(?:/login)$'");
+  const open = template.replace(/path: <.*>/, () => "path: '^(?:/login)$'");
   expect(() => tunnelConfig(open, { ...options, localLogin: false })).toThrow();
   // 模板里少了 path，cloudflared 会把整个登录域名放出去，所以也拒绝。
   const missing = template.replace(/^ +path: .*\n/m, "");
