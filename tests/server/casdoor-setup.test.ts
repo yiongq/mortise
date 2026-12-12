@@ -148,8 +148,8 @@ test("12 第 3 步: 模板里的密钥都是占位，应用只开授权码和刷
     init.organizations.map((o: { name: string }, i: number) => [o.name, "ab"[i]]),
   );
   for (const app of init.applications) {
-    const kind = app.name.startsWith("biz-mcp-") ? "mcp" : "web";
-    expect(app.name).toBe(`biz-${kind}-${orgs.get(app.organization)}`);
+    const kind = app.name.startsWith("mortise-mcp-") ? "mcp" : "web";
+    expect(app.name).toBe(`mortise-${kind}-${orgs.get(app.organization)}`);
     expect(app.name).not.toContain("-org-");
     expect(app.cert).toBe(`cert-${app.organization}`);
     expect(app.clientSecret).toBe(`{{clientSecret:${app.name}}}`);
@@ -182,7 +182,7 @@ test("12 第 3 步: 模板里的密钥都是占位，应用只开授权码和刷
           : ["http://127.0.0.1:18080/login/oidc/callback"],
     });
     expect(app.scopes.map((s: { name: string }) => s.name)).toEqual(
-      kind === "mcp" ? ["openid", "biz.mcp", "offline_access"] : ["openid"],
+      kind === "mcp" ? ["openid", "mortise.mcp", "offline_access"] : ["openid"],
     );
     // The login page gets the product name, a logo and the colour, never HTML or CSS.
     for (const field of [
@@ -231,8 +231,8 @@ test("12 第 3 步: 模板里的密钥都是占位，应用只开授权码和刷
     Record<string, unknown>,
   ][])
     expect(value, org).toMatchObject({
-      clients: [`{{clientId:biz-mcp-${orgs.get(org)}}}`],
-      webClientId: `{{clientId:biz-web-${orgs.get(org)}}}`,
+      clients: [`{{clientId:mortise-mcp-${orgs.get(org)}}}`],
+      webClientId: `{{clientId:mortise-web-${orgs.get(org)}}}`,
       kids: [`{{kid:${org}}}`],
     });
 });
@@ -326,18 +326,18 @@ catch (error) { process.stdout.write(m.failureReason(error)); }`;
       ],
       [
         "应用名写错回落成全部证书",
-        () => (served.jwks = (app) => [jwk(app), jwk("biz-mcp-b")]),
-        "jwks of biz-mcp-a must hold exactly one key",
+        () => (served.jwks = (app) => [jwk(app), jwk("mortise-mcp-b")]),
+        "jwks of mortise-mcp-a must hold exactly one key",
       ],
       [
         "别的组织的证书",
-        () => (served.jwks = (app) => [app === "biz-web-a" ? jwk("biz-mcp-b") : jwk(app)]),
-        "jwks of biz-web-a is not signed by its own certificate",
+        () => (served.jwks = (app) => [app === "mortise-web-a" ? jwk("mortise-mcp-b") : jwk(app)]),
+        "jwks of mortise-web-a is not signed by its own certificate",
       ],
       [
         "cert-built-in",
         () => (served.jwks = (app) => [jwk(app, certOf(app), "cert-built-in")]),
-        "jwks of biz-mcp-a is not signed by its own certificate",
+        "jwks of mortise-mcp-a is not signed by its own certificate",
       ],
       [
         "kid 对、钥匙是别的证书的",
@@ -345,12 +345,12 @@ catch (error) { process.stdout.write(m.failureReason(error)); }`;
           (served.jwks = (app) => [
             jwk(app, app.endsWith("-a") ? "cert-demo-org-b" : certOf(app), certOf(app)),
           ]),
-        "jwks of biz-mcp-a is not the generated certificate",
+        "jwks of mortise-mcp-a is not the generated certificate",
       ],
       ...(
         [
-          ["x5c", jwk("biz-mcp-b").x5c],
-          ["n", jwk("biz-mcp-b").n],
+          ["x5c", jwk("mortise-mcp-b").x5c],
+          ["n", jwk("mortise-mcp-b").n],
           ["e", "Aw"],
           ["kty", "EC"],
           ["alg", "RS512"],
@@ -361,14 +361,14 @@ catch (error) { process.stdout.write(m.failureReason(error)); }`;
           [
             `${field} 和生成的证书对不上`,
             () => (served.jwks = (app: string) => [{ ...jwk(app), [field]: value }]),
-            "jwks of biz-mcp-a is not the generated certificate",
+            "jwks of mortise-mcp-a is not the generated certificate",
           ] as [string, () => void, string],
       ),
       [
         "同一个 kid 两份不同",
         () =>
           (served.jwks = (app) => [
-            app === "biz-web-a" ? { ...jwk(app), x5t: "synthetic" } : jwk(app),
+            app === "mortise-web-a" ? { ...jwk(app), x5t: "synthetic" } : jwk(app),
           ]),
         "two different keys are published as cert-demo-org",
       ],
@@ -390,23 +390,23 @@ catch (error) { process.stdout.write(m.failureReason(error)); }`;
       ],
       [
         "应用的证书不是生成的",
-        (data) => (app(data, "biz-mcp-a").cert = "cert-missing"),
-        "jwks of biz-mcp-a is not signed by its own certificate",
+        (data) => (app(data, "mortise-mcp-a").cert = "cert-missing"),
+        "jwks of mortise-mcp-a is not signed by its own certificate",
       ],
       [
         "应用的组织不认识",
-        (data) => (app(data, "biz-mcp-a").organization = "demo-org-c"),
-        "unknown organization of biz-mcp-a",
+        (data) => (app(data, "mortise-mcp-a").organization = "demo-org-c"),
+        "unknown organization of mortise-mcp-a",
       ],
       [
         "证书归全局",
         (data) => setOwner(data, "cert-demo-org", "admin"),
-        "certificate cert-demo-org of biz-mcp-a is not owned by demo-org",
+        "certificate cert-demo-org of mortise-mcp-a is not owned by demo-org",
       ],
       [
         "证书归别的组织",
         (data) => setOwner(data, "cert-demo-org-b", "demo-org"),
-        "certificate cert-demo-org-b of biz-mcp-b is not owned by demo-org-b",
+        "certificate cert-demo-org-b of mortise-mcp-b is not owned by demo-org-b",
       ],
     ];
     function app(data: any, name: string) {
@@ -415,11 +415,11 @@ catch (error) { process.stdout.write(m.failureReason(error)); }`;
     function setOwner(data: any, cert: string, owner: string) {
       data.certs.find((c: { name: string }) => c.name === cert).owner = owner;
     }
-    // demo-org gets a second certificate of its own (B's key under another name) for biz-web-a.
+    // demo-org gets a second certificate of its own (B's key under another name) for mortise-web-a.
     function secondCertificate(data: any) {
       const copy = data.certs.find((c: { name: string }) => c.name === "cert-demo-org-b");
       data.certs.push({ ...copy, owner: "demo-org", name: "cert-demo-org-2" });
-      app(data, "biz-web-a").cert = "cert-demo-org-2";
+      app(data, "mortise-web-a").cert = "cert-demo-org-2";
     }
     for (const [name, change, message] of broken) {
       const data = JSON.parse(original);
@@ -445,18 +445,18 @@ catch (error) { process.stdout.write(m.failureReason(error)); }`;
       "cert-demo-org",
       "cert-demo-org-b",
     ]);
-    expect(jwks.keys).toEqual([jwk("biz-mcp-a"), jwk("biz-mcp-b")]);
+    expect(jwks.keys).toEqual([jwk("mortise-mcp-a"), jwk("mortise-mcp-b")]);
     const clients = JSON.parse(readFileSync(join(directory, "casdoor-clients.json"), "utf8"));
     const oauth = JSON.parse(readFileSync(join(directory, "oauth-config.json"), "utf8"));
     expect(statSync(join(directory, "oauth-config.json")).mode & 0o777).toBe(0o600);
     expect(oauth.organizations["demo-org"]).toMatchObject({
-      clients: [clients["biz-mcp-a"].clientId],
-      webClientId: clients["biz-web-a"].clientId,
+      clients: [clients["mortise-mcp-a"].clientId],
+      webClientId: clients["mortise-web-a"].clientId,
       kids: ["cert-demo-org"],
     });
     expect(oauth.organizations["demo-org-b"]).toMatchObject({
-      clients: [clients["biz-mcp-b"].clientId],
-      webClientId: clients["biz-web-b"].clientId,
+      clients: [clients["mortise-mcp-b"].clientId],
+      webClientId: clients["mortise-web-b"].clientId,
       kids: ["cert-demo-org-b"],
     });
   } finally {
@@ -655,7 +655,7 @@ await m.writeKeys(process.argv[1], process.argv[2]);`,
     for (const role of ["requester", "reviewer"])
       expect(JSON.parse(readFileSync(file(`desktop-${role}-claims.json`), "utf8")), role).toEqual({
         iss: "demo-issuer",
-        aud: "biz-demo",
+        aud: "mortise-demo",
         sub: `synthetic-desktop-${role}`,
         client_id: "desktop-legacy",
         "urn:mortise:tenant": "demo-legacy",
@@ -670,9 +670,9 @@ await m.writeKeys(process.argv[1], process.argv[2]);`,
     });
     expect(config.web?.csrfKey.length).toBe(32);
     expect(config.web?.csrfKey.equals(readFileSync(file("web-csrf-key")))).toBe(true);
-    // The web origin is the published service, and its callback is the one biz-web-* registers.
+    // The web origin is the published service, and its callback is the one mortise-web-* registers.
     expect(new URL(config.oauth!.resource).origin).toBe(config.web?.origin);
-    for (const app of init.applications.filter((a) => a.name.startsWith("biz-web-")))
+    for (const app of init.applications.filter((a) => a.name.startsWith("mortise-web-")))
       expect(app.redirectUris, app.name).toEqual([`${config.web?.origin}/login/oidc/callback`]);
     // The browser goes to Casdoor's published origin; the service exchanges the code inside compose.
     expect(config.oauth?.web).toEqual({
@@ -682,8 +682,8 @@ await m.writeKeys(process.argv[1], process.argv[2]);`,
     const clients = JSON.parse(readFileSync(file("casdoor-clients.json"), "utf8"));
     const organizations = Object.entries(config.oauth!.organizations);
     expect(organizations.map(([org, o]) => [org, o.webClientId, o.tenantId])).toEqual([
-      ["demo-org", clients["biz-web-a"].clientId, "tenant-casdoor-a"],
-      ["demo-org-b", clients["biz-web-b"].clientId, "tenant-casdoor-b"],
+      ["demo-org", clients["mortise-web-a"].clientId, "tenant-casdoor-a"],
+      ["demo-org-b", clients["mortise-web-b"].clientId, "tenant-casdoor-b"],
     ]);
 
     // A second run overwrites nothing, so the desktop integration cannot be added twice.

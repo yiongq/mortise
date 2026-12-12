@@ -32,9 +32,9 @@ beforeAll(async () => {
       END IF;
       RETURN NEW;
     END $$;
-    GRANT SELECT, INSERT, DELETE ON public.gov_test_fail_audit TO biz_app;
-    CREATE TRIGGER gov_test_fail_audit BEFORE INSERT ON biz.audit_records FOR EACH ROW EXECUTE FUNCTION public.gov_test_fail_audit();`);
-  await db.pool.query("SET ROLE biz_app");
+    GRANT SELECT, INSERT, DELETE ON public.gov_test_fail_audit TO mortise_app;
+    CREATE TRIGGER gov_test_fail_audit BEFORE INSERT ON mortise.audit_records FOR EACH ROW EXECUTE FUNCTION public.gov_test_fail_audit();`);
+  await db.pool.query("SET ROLE mortise_app");
 });
 afterAll(async () => {
   await db?.close();
@@ -63,11 +63,13 @@ const records = (tenant: string) =>
   withTenantTx(
     db.pool,
     tenant,
-    async (c) => (await c.query("SELECT * FROM biz.idempotency_records")).rows,
+    async (c) => (await c.query("SELECT * FROM mortise.idempotency_records")).rows,
   );
 const events = (tenant: string) =>
   withTenantTx(db.pool, tenant, async (c) =>
-    (await c.query("SELECT event FROM biz.audit_records ORDER BY seq")).rows.map((r) => r.event),
+    (await c.query("SELECT event FROM mortise.audit_records ORDER BY seq")).rows.map(
+      (r) => r.event,
+    ),
   );
 const writes = async (tenant: string) =>
   (await db.pool.query("SELECT * FROM public.gov_test_business WHERE tenant_id=$1", [tenant])).rows;
@@ -94,7 +96,7 @@ test("01 验收 24: tx.query 拒绝事务控制、改租户和空参数的两条
   const s = setup("read-only-sql");
   s.connector.execute = vi.fn<Connector["execute"]>(async (_c, p, tx) => {
     await tx.query(
-      "INSERT INTO biz.approvals (tenant_id, initiator_id, system, tool, args, args_hash, status, expires_at) VALUES ($1, 'user', 'test', 'write', '{}', 'hash', 'pending', $2)",
+      "INSERT INTO mortise.approvals (tenant_id, initiator_id, system, tool, args, args_hash, status, expires_at) VALUES ($1, 'user', 'test', 'write', '{}', 'hash', 'pending', $2)",
       [p.tenantId, now],
     );
     return { data: null };
@@ -435,7 +437,7 @@ test("01 验收 6: 派生键稳定、空显式键回退，undefined 结果存为
     db.pool,
     p.tenantId,
     async (c) =>
-      (await c.query("SELECT result IS NULL AS is_null FROM biz.idempotency_records")).rows,
+      (await c.query("SELECT result IS NULL AS is_null FROM mortise.idempotency_records")).rows,
   );
   expect(sqlNull).toBe(false);
   expect(requestDigest("write", {})).not.toBe(requestDigest("other", {}));

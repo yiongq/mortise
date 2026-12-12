@@ -49,9 +49,9 @@ afterAll(async () => {
   rmSync(fixture.dir, { recursive: true, force: true });
 });
 function token(overrides: Record<string, unknown> = {}, key = ec.privateKey, kid = "ES256") {
-  const header = Buffer.from(JSON.stringify({ alg: "ES256", typ: "biz-actor+jwt", kid })).toString(
-    "base64url",
-  );
+  const header = Buffer.from(
+    JSON.stringify({ alg: "ES256", typ: "mortise-actor+jwt", kid }),
+  ).toString("base64url");
   const payload = Buffer.from(
     JSON.stringify(claims({ [ROLE_CLAIM]: "requester", ...overrides })),
   ).toString("base64url");
@@ -72,7 +72,7 @@ function authenticate(
 function setup() {
   const f = approvalFixture();
   const core = createGovernance({
-    pool: installed.pools.biz_app,
+    pool: installed.pools.mortise_app,
     systems: [f.binding],
     signer,
     approvalBaseUrl: "/approve",
@@ -131,7 +131,7 @@ test("02 验收 3: 两把钥匙同名跨issuer与静态账号不能互看、消�
   expect(
     (
       await admin.query(
-        "SELECT count(*)::int AS count FROM biz.idempotency_records WHERE tenant_id=$1",
+        "SELECT count(*)::int AS count FROM mortise.idempotency_records WHERE tenant_id=$1",
         [actor.tenantId],
       )
     ).rows[0].count,
@@ -184,7 +184,7 @@ test("02 验收 2、3: 512字节主体与128字节租户在真库完成审批和
   expect((await s.core.invoke(s.connector, actor, call)).kind).toBe("replayed");
   const row = (
     await admin.query(
-      "SELECT octet_length(tenant_id) AS tenant_bytes, octet_length(initiator_id) AS user_bytes, consumed_at IS NOT NULL AS consumed FROM biz.approvals WHERE id=$1",
+      "SELECT octet_length(tenant_id) AS tenant_bytes, octet_length(initiator_id) AS user_bytes, consumed_at IS NOT NULL AS consumed FROM mortise.approvals WHERE id=$1",
       [first.approvalId],
     )
   ).rows[0];
@@ -192,7 +192,7 @@ test("02 验收 2、3: 512字节主体与128字节租户在真库完成审批和
   expect(
     (
       await admin.query(
-        "SELECT count(*)::int AS count FROM biz.idempotency_records WHERE tenant_id=$1",
+        "SELECT count(*)::int AS count FROM mortise.idempotency_records WHERE tenant_id=$1",
         [tenant],
       )
     ).rows[0].count,

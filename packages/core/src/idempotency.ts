@@ -45,7 +45,7 @@ export async function lookupRecord(
   const {
     rows: [row],
   } = await client.query(
-    `SELECT request_hash, tool, result, created_at, writes FROM biz.idempotency_records
+    `SELECT request_hash, tool, result, created_at, writes FROM mortise.idempotency_records
      WHERE tenant_id = $1 AND caller_id = $2 AND key = $3 AND created_at > $4`,
     [o.tenantId, o.callerId, o.key, o.notBefore],
   );
@@ -69,12 +69,12 @@ export async function claimKey(
   },
 ): Promise<boolean> {
   const result = await client.query(
-    `INSERT INTO biz.idempotency_records (tenant_id, caller_id, key, tool, request_hash, created_at)
+    `INSERT INTO mortise.idempotency_records (tenant_id, caller_id, key, tool, request_hash, created_at)
      VALUES ($1, $2, $3, $4, $5, $6)
      ON CONFLICT (tenant_id, caller_id, key) DO UPDATE SET
        tool = EXCLUDED.tool, request_hash = EXCLUDED.request_hash, result = NULL, writes = NULL,
        created_at = EXCLUDED.created_at
-     WHERE biz.idempotency_records.created_at <= $7 RETURNING key`,
+     WHERE mortise.idempotency_records.created_at <= $7 RETURNING key`,
     [o.tenantId, o.callerId, o.key, o.tool, o.requestHash, o.now, o.notBefore],
   );
   return result.rows.length === 1;
@@ -84,7 +84,7 @@ export async function storeResult(
   o: Identity & { result: unknown },
 ): Promise<void> {
   const result = await client.query(
-    "UPDATE biz.idempotency_records SET result = $4::jsonb WHERE tenant_id = $1 AND caller_id = $2 AND key = $3",
+    "UPDATE mortise.idempotency_records SET result = $4::jsonb WHERE tenant_id = $1 AND caller_id = $2 AND key = $3",
     [o.tenantId, o.callerId, o.key, JSON.stringify(o.result)],
   );
   if (result.rowCount !== 1) throw new Error("幂等结果写入失败");
@@ -102,7 +102,7 @@ export async function storeWrites(
   },
 ): Promise<void> {
   const result = await client.query(
-    "UPDATE biz.idempotency_records SET writes = $4::jsonb WHERE tenant_id = $1 AND caller_id = $2 AND key = $3",
+    "UPDATE mortise.idempotency_records SET writes = $4::jsonb WHERE tenant_id = $1 AND caller_id = $2 AND key = $3",
     [o.tenantId, o.callerId, o.key, JSON.stringify(o.writes)],
   );
   if (result.rowCount !== 1) throw new Error("外部写入结果保存失败");

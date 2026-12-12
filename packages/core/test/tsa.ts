@@ -28,7 +28,7 @@ export function findOpenSsl3(): string {
 /** P5: EC P-256 root + critical timeStamping leaf, generated locally per test suite. */
 export function createTestTsa(o: { validitySeconds?: number } = {}) {
   const opensslBin = findOpenSsl3();
-  const directory = mkdtempSync(join(tmpdir(), "biz-test-tsa-"));
+  const directory = mkdtempSync(join(tmpdir(), "mortise-test-tsa-"));
   const run = (args: string[]) =>
     execFileSync(opensslBin, args, {
       cwd: directory,
@@ -51,7 +51,7 @@ export function createTestTsa(o: { validitySeconds?: number } = {}) {
       "-days",
       "30",
       "-subj",
-      "/CN=biz-test-root",
+      "/CN=mortise-test-root",
       "-addext",
       "basicConstraints=critical,CA:TRUE",
       "-addext",
@@ -69,7 +69,7 @@ export function createTestTsa(o: { validitySeconds?: number } = {}) {
       "-out",
       "tsa.csr",
       "-subj",
-      "/CN=biz-test-tsa",
+      "/CN=mortise-test-tsa",
     ]);
     writeFileSync(
       join(directory, "ext.cnf"),

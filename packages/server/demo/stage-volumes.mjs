@@ -26,7 +26,7 @@ if (compose(["create", "db", "tsa", "serve", "worker"]).status !== 0)
   throw new Error("demo containers could not be created");
 
 function stage(volume, names) {
-  const scratch = mkdtempSync(join(tmpdir(), "biz-stage-"));
+  const scratch = mkdtempSync(join(tmpdir(), "mortise-stage-"));
   const archive = join(scratch, "secrets.tar");
   try {
     writeFileSync(archive, "", { flag: "wx", mode: 0o600 });

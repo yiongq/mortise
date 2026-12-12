@@ -1,12 +1,12 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { ACTOR_TOKEN_BYTES, decodeBase64url, identifier } from "./identity.js";
 
-export const WEB_SESSION_COOKIE = "__Host-biz-session";
-export const WEB_LOGIN_COOKIE = "__Host-biz-login";
+export const WEB_SESSION_COOKIE = "__Host-mortise-session";
+export const WEB_LOGIN_COOKIE = "__Host-mortise-login";
 /** spec 12 §用公司账号登录: carries state, nonce and the PKCE verifier from start to callback. */
-export const WEB_OIDC_COOKIE = "__Host-biz-oidc";
+export const WEB_OIDC_COOKIE = "__Host-mortise-oidc";
 export const WEB_OIDC_SECONDS = 600;
-/** 03's fixed cookie names; with company login on, spec 12 adds `__Host-biz-oidc`. */
+/** 03's fixed cookie names; with company login on, spec 12 adds `__Host-mortise-oidc`. */
 export const WEB_COOKIES: readonly string[] = [WEB_SESSION_COOKIE, WEB_LOGIN_COOKIE];
 export const WEB_OIDC_COOKIES: readonly string[] = [...WEB_COOKIES, WEB_OIDC_COOKIE];
 const FORM_LIMIT = 32 * 1024;
@@ -191,7 +191,7 @@ export function equalToken(a: string, b: string): boolean {
   return equal(Buffer.from(a), Buffer.from(b));
 }
 
-/** What `__Host-biz-oidc` binds; state, nonce and verifier are base64url of 32 random bytes. */
+/** What `__Host-mortise-oidc` binds; state, nonce and verifier are base64url of 32 random bytes. */
 export interface OidcLogin {
   readonly exp: number;
   readonly organization: string;

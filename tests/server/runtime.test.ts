@@ -68,21 +68,21 @@ describe("02 验收 12、13: worker 启动边界", () => {
 
   test("实际登录和活动角色均须精确匹配且不具超级/BYPASSRLS 权限", async () => {
     const role = {
-      active_role: "biz_worker",
-      login_role: "biz_worker",
+      active_role: "mortise_worker",
+      login_role: "mortise_worker",
       superuser: false,
       bypass_rls: false,
     };
     const pool = { query: vi.fn(async () => ({ rows: [role] })) };
-    await expect(assertDatabaseRole(pool, "biz_worker")).resolves.toBeUndefined();
+    await expect(assertDatabaseRole(pool, "mortise_worker")).resolves.toBeUndefined();
     for (const changed of [
-      { active_role: "biz_app" },
-      { login_role: "biz_owner" },
+      { active_role: "mortise_app" },
+      { login_role: "mortise_owner" },
       { superuser: true },
       { bypass_rls: true },
     ]) {
       pool.query.mockResolvedValueOnce({ rows: [{ ...role, ...changed }] });
-      await expect(assertDatabaseRole(pool, "biz_worker")).rejects.toThrow(
+      await expect(assertDatabaseRole(pool, "mortise_worker")).rejects.toThrow(
         "database role rejected",
       );
     }
@@ -110,7 +110,7 @@ test("02 验收 14: 停机只启动一次，所有步骤共用一个截止", asy
 });
 
 test("02 验收 14: worker health 检查活进程、最近两轮和数据库角色", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "biz-worker-health-"));
+  const dir = await mkdtemp(join(tmpdir(), "mortise-worker-health-"));
   const file = join(dir, "status.json");
   const runtime = parseWorkerRuntimeConfig(
     config([{ name: "synthetic", url: "http://127.0.0.1:8080/tsa" }]),
@@ -126,8 +126,8 @@ test("02 验收 14: worker health 检查活进程、最近两轮和数据库角�
     query: vi.fn(async () => ({
       rows: [
         {
-          active_role: "biz_worker",
-          login_role: "biz_worker",
+          active_role: "mortise_worker",
+          login_role: "mortise_worker",
           superuser: false,
           bypass_rls: false,
         },
@@ -145,8 +145,8 @@ test("02 验收 14: worker health 检查活进程、最近两轮和数据库角�
     pool.query.mockResolvedValueOnce({
       rows: [
         {
-          active_role: "biz_app",
-          login_role: "biz_worker",
+          active_role: "mortise_app",
+          login_role: "mortise_worker",
           superuser: false,
           bypass_rls: false,
         },

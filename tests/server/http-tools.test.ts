@@ -66,7 +66,7 @@ async function fixture(invoke?: (call: ToolCall) => Promise<ToolResult>) {
     issuers: [
       {
         issuer: "issuer-a",
-        audience: "biz",
+        audience: "mortise",
         jwksFile: "unused",
         jwks: loadJwks(
           JSON.stringify({
@@ -167,7 +167,8 @@ test("03 验收 1: HTTP 身份与权限交集", async () => {
     expect((await post(f, "sample_read", args, { "x-actor-token": "invalid" })).status).toBe(401);
     expect((await post(f, "sample_read", args, {}, otherPlatform)).status).toBe(401);
     expect(
-      (await post(f, "sample_read", args, { cookie: "__Host-biz-session=forged" }, "bad")).status,
+      (await post(f, "sample_read", args, { cookie: "__Host-mortise-session=forged" }, "bad"))
+        .status,
     ).toBe(401);
     expect(f.calls).toHaveLength(1);
   }
@@ -598,7 +599,10 @@ describe("03 验收 1: HTTP 身份与权限交集", () => {
         (
           await f.request(path, {
             method: path.includes("approvals") ? "GET" : "POST",
-            headers: { cookie: "__Host-biz-session=forged", "content-type": "application/json" },
+            headers: {
+              cookie: "__Host-mortise-session=forged",
+              "content-type": "application/json",
+            },
             body: path.includes("approvals") ? undefined : "{}",
           })
         ).status,

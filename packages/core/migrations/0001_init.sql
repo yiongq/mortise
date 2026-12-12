@@ -1,4 +1,4 @@
-CREATE TABLE biz.approvals (
+CREATE TABLE mortise.approvals (
   tenant_id text NOT NULL,
   id uuid NOT NULL DEFAULT uuidv7(),
   system text NOT NULL,
@@ -14,10 +14,10 @@ CREATE TABLE biz.approvals (
   consumed_at timestamptz,
   PRIMARY KEY (tenant_id, id)
 );
-CREATE UNIQUE INDEX approvals_pending ON biz.approvals
+CREATE UNIQUE INDEX approvals_pending ON mortise.approvals
   (tenant_id, initiator_id, system, tool, args_hash) WHERE status = 'pending';
 
-CREATE TABLE biz.idempotency_records (
+CREATE TABLE mortise.idempotency_records (
   tenant_id text NOT NULL,
   caller_id text NOT NULL,
   key text NOT NULL,
@@ -29,7 +29,7 @@ CREATE TABLE biz.idempotency_records (
   PRIMARY KEY (tenant_id, caller_id, key)
 );
 
-CREATE TABLE biz.outbox (
+CREATE TABLE mortise.outbox (
   tenant_id text NOT NULL,
   id uuid NOT NULL DEFAULT uuidv7(),
   system text NOT NULL,
@@ -46,7 +46,7 @@ CREATE TABLE biz.outbox (
   UNIQUE (tenant_id, idempotency_key)
 );
 
-CREATE TABLE biz.outbox_attempts (
+CREATE TABLE mortise.outbox_attempts (
   tenant_id text NOT NULL,
   outbox_id uuid NOT NULL,
   attempt integer NOT NULL,
@@ -58,10 +58,10 @@ CREATE TABLE biz.outbox_attempts (
   response_hash text,
   created_at timestamptz NOT NULL,
   PRIMARY KEY (tenant_id, outbox_id, attempt, phase),
-  FOREIGN KEY (tenant_id, outbox_id) REFERENCES biz.outbox (tenant_id, id)
+  FOREIGN KEY (tenant_id, outbox_id) REFERENCES mortise.outbox (tenant_id, id)
 );
 
-CREATE TABLE biz.audit_records (
+CREATE TABLE mortise.audit_records (
   tenant_id text NOT NULL,
   seq bigint NOT NULL CHECK (seq >= 1),
   prev_hash text NOT NULL,
@@ -72,13 +72,13 @@ CREATE TABLE biz.audit_records (
   PRIMARY KEY (tenant_id, seq)
 );
 
-CREATE TABLE biz.audit_heads (
+CREATE TABLE mortise.audit_heads (
   tenant_id text PRIMARY KEY,
   seq bigint NOT NULL,
   hash text NOT NULL
 );
 
-CREATE TABLE biz.audit_anchors (
+CREATE TABLE mortise.audit_anchors (
   tenant_id text NOT NULL,
   seq bigint NOT NULL,
   head_hash text NOT NULL,
@@ -87,7 +87,7 @@ CREATE TABLE biz.audit_anchors (
   gen_time timestamptz NOT NULL,
   created_at timestamptz NOT NULL,
   PRIMARY KEY (tenant_id, seq, authority),
-  FOREIGN KEY (tenant_id, seq) REFERENCES biz.audit_records (tenant_id, seq)
+  FOREIGN KEY (tenant_id, seq) REFERENCES mortise.audit_records (tenant_id, seq)
 );
 
 DO $$
@@ -97,10 +97,10 @@ BEGIN
     'approvals', 'idempotency_records', 'outbox', 'outbox_attempts',
     'audit_records', 'audit_heads', 'audit_anchors'
   ] LOOP
-    EXECUTE format('ALTER TABLE biz.%I ENABLE ROW LEVEL SECURITY', table_name);
-    EXECUTE format('ALTER TABLE biz.%I FORCE ROW LEVEL SECURITY', table_name);
+    EXECUTE format('ALTER TABLE mortise.%I ENABLE ROW LEVEL SECURITY', table_name);
+    EXECUTE format('ALTER TABLE mortise.%I FORCE ROW LEVEL SECURITY', table_name);
     EXECUTE format(
-      $policy$CREATE POLICY tenant ON biz.%I
+      $policy$CREATE POLICY tenant ON mortise.%I
         USING (tenant_id = nullif(current_setting('app.tenant_id', true), ''))
         WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), ''))$policy$,
       table_name
@@ -109,17 +109,17 @@ BEGIN
 END
 $$;
 
-GRANT SELECT, INSERT, UPDATE ON biz.approvals, biz.idempotency_records, biz.outbox, biz.audit_heads TO biz_app;
-GRANT SELECT, INSERT ON biz.outbox_attempts, biz.audit_records TO biz_app;
-GRANT SELECT ON biz.audit_anchors TO biz_app;
+GRANT SELECT, INSERT, UPDATE ON mortise.approvals, mortise.idempotency_records, mortise.outbox, mortise.audit_heads TO mortise_app;
+GRANT SELECT, INSERT ON mortise.outbox_attempts, mortise.audit_records TO mortise_app;
+GRANT SELECT ON mortise.audit_anchors TO mortise_app;
 
-GRANT SELECT ON biz.outbox TO biz_worker;
-GRANT UPDATE (status, attempts, next_at, lease_token, lease_until) ON biz.outbox TO biz_worker;
-GRANT SELECT, INSERT ON biz.outbox_attempts, biz.audit_records, biz.audit_heads, biz.audit_anchors TO biz_worker;
-GRANT UPDATE (seq, hash) ON biz.audit_heads TO biz_worker;
+GRANT SELECT ON mortise.outbox TO mortise_worker;
+GRANT UPDATE (status, attempts, next_at, lease_token, lease_until) ON mortise.outbox TO mortise_worker;
+GRANT SELECT, INSERT ON mortise.outbox_attempts, mortise.audit_records, mortise.audit_heads, mortise.audit_anchors TO mortise_worker;
+GRANT UPDATE (seq, hash) ON mortise.audit_heads TO mortise_worker;
 
-CREATE POLICY worker_read ON biz.outbox FOR SELECT TO biz_worker USING (true);
-CREATE POLICY worker_update ON biz.outbox FOR UPDATE TO biz_worker USING (true) WITH CHECK (true);
-CREATE POLICY worker_read ON biz.audit_heads FOR SELECT TO biz_worker USING (true);
-CREATE POLICY worker_read ON biz.audit_anchors FOR SELECT TO biz_worker USING (true);
-CREATE POLICY worker_insert ON biz.audit_anchors FOR INSERT TO biz_worker WITH CHECK (true);
+CREATE POLICY worker_read ON mortise.outbox FOR SELECT TO mortise_worker USING (true);
+CREATE POLICY worker_update ON mortise.outbox FOR UPDATE TO mortise_worker USING (true) WITH CHECK (true);
+CREATE POLICY worker_read ON mortise.audit_heads FOR SELECT TO mortise_worker USING (true);
+CREATE POLICY worker_read ON mortise.audit_anchors FOR SELECT TO mortise_worker USING (true);
+CREATE POLICY worker_insert ON mortise.audit_anchors FOR INSERT TO mortise_worker WITH CHECK (true);

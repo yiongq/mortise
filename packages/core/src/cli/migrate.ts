@@ -4,7 +4,9 @@ import { MigrationError, migrate } from "../migrate.js";
 
 const connectionString = process.env.MIGRATION_DATABASE_URL;
 if (!connectionString) {
-  console.error("Set MIGRATION_DATABASE_URL to a biz_owner connection before running db:migrate.");
+  console.error(
+    "Set MIGRATION_DATABASE_URL to a mortise_owner connection before running db:migrate.",
+  );
   process.exitCode = 1;
 } else {
   const pool = new Pool({ connectionString });
@@ -31,7 +33,7 @@ if (!connectionString) {
       );
     } else
       console.error(
-        "Migration failed before running any file. Check MIGRATION_DATABASE_URL points at the database as biz_owner.",
+        "Migration failed before running any file. Check MIGRATION_DATABASE_URL points at the database as mortise_owner.",
       );
     process.exitCode = 1;
   } finally {

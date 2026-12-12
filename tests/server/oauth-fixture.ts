@@ -125,7 +125,7 @@ export function accessClaims(): Record<string, unknown> {
     nonce: "synthetic-nonce",
     owner: ORG_A,
     roles: [casdoorRole(ORG_A, "employee")],
-    scope: "openid biz.mcp",
+    scope: "openid mortise.mcp",
     sub: SUB_A,
     tokenType: "access-token",
   };
@@ -191,7 +191,7 @@ export function oauthFixture() {
       resource: RESOURCE,
       issuer: ISSUER,
       jwksFile: "casdoor-jwks.json",
-      requiredScope: "biz.mcp",
+      requiredScope: "mortise.mcp",
       maxTokenLifetimeSeconds: 900,
       organizations: {
         [ORG_A]: {

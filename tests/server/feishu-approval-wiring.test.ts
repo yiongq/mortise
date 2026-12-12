@@ -136,7 +136,7 @@ test("feishu-approval 验收 1、6: 真起的服务和后台进程接上了同�
         AUDIT_SIGNING_KEY_ID: "k",
         ...ENV,
       },
-      () => asRole(db.pool, "biz_app") as never,
+      () => asRole(db.pool, "mortise_app") as never,
     );
     let approvalId: string;
     try {
@@ -182,7 +182,7 @@ test("feishu-approval 验收 1、6: 真起的服务和后台进程接上了同�
       await service.stop();
     }
     const rows = await withTenantTx(db.pool, T, (c) =>
-      c.query("SELECT operation FROM biz.outbox WHERE operation LIKE 'approval\\_sync.%'"),
+      c.query("SELECT operation FROM mortise.outbox WHERE operation LIKE 'approval\\_sync.%'"),
     );
     expect(rows.rows.map((r) => r.operation)).toEqual(["approval_sync.result"]);
 
@@ -195,13 +195,13 @@ test("feishu-approval 验收 1、6: 真起的服务和后台进程接上了同�
       env: ENV,
       fetch: fake.fetch,
     });
-    await db.pool.query("SET ROLE biz_worker");
+    await db.pool.query("SET ROLE mortise_worker");
     try {
       let rounds = 0;
       let done!: () => void;
       const finished = new Promise<void>((resolve) => (done = resolve));
       const worker = await startWorker({
-        pool: asRole(db.pool, "biz_worker") as never,
+        pool: asRole(db.pool, "mortise_worker") as never,
         systems,
         signer,
         authorities: [],
@@ -215,7 +215,7 @@ test("feishu-approval 验收 1、6: 真起的服务和后台进程接上了同�
       await finished;
       await worker.stop();
     } finally {
-      await db.pool.query("SET ROLE biz_app");
+      await db.pool.query("SET ROLE mortise_app");
     }
     const synced = fake
       .calls()

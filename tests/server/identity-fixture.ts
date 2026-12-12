@@ -12,7 +12,7 @@ export const rsa = generateKeyPairSync("rsa", { modulusLength: 2048 });
 export function claims(overrides: Record<string, unknown> = {}): ActorClaims {
   return {
     iss: "issuer-a",
-    aud: "biz",
+    aud: "mortise",
     sub: "user",
     iat: clock,
     exp: clock + 900,
@@ -30,7 +30,7 @@ export function signed(
   algorithm: "ES256" | "RS256" = "ES256",
 ): string {
   const h = Buffer.from(
-    JSON.stringify({ alg: algorithm, typ: "biz-actor+jwt", kid: algorithm, ...header }),
+    JSON.stringify({ alg: algorithm, typ: "mortise-actor+jwt", kid: algorithm, ...header }),
   ).toString("base64url");
   const p = (Buffer.isBuffer(payload) ? payload : Buffer.from(JSON.stringify(payload))).toString(
     "base64url",
@@ -43,7 +43,7 @@ export function signed(
   return `${h}.${p}.${signature.toString("base64url")}`;
 }
 export function identityFixture() {
-  const dir = mkdtempSync(join(tmpdir(), "biz-server-identity-"));
+  const dir = mkdtempSync(join(tmpdir(), "mortise-server-identity-"));
   const jwks = {
     keys: [
       { ...ec.publicKey.export({ format: "jwk" }), kid: "ES256", alg: "ES256" },
@@ -73,8 +73,8 @@ export function identityFixture() {
       },
     ],
     issuers: [
-      { issuer: "issuer-a", audience: "biz", jwksFile: "jwks.json" },
-      { issuer: "issuer-b", audience: "biz", jwksFile: "jwks.json" },
+      { issuer: "issuer-a", audience: "mortise", jwksFile: "jwks.json" },
+      { issuer: "issuer-b", audience: "mortise", jwksFile: "jwks.json" },
     ],
     allowedHosts: ["127.0.0.1:8000"],
     allowedOrigins: ["https://example.test"],

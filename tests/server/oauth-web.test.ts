@@ -34,7 +34,7 @@ import { startAuthorizationServer, type GrantOptions } from "./oidc-fixture.js";
 const ORIGIN = "http://127.0.0.1:18080";
 const HOST = "127.0.0.1:18080";
 const APPROVER = "00000000-0000-4000-8000-0000000000aa";
-const CLEAR = "__Host-biz-oidc=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax";
+const CLEAR = "__Host-mortise-oidc=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax";
 const fixture = oauthFixture();
 const keyFile = join(fixture.dir, "csrf.key");
 writeFileSync(keyFile, Buffer.alloc(32, 7), { mode: 0o600 });
@@ -157,7 +157,7 @@ async function startLogin(organization = ORG_A, returnTo = "/approvals", ask = r
   );
   expect(response.status).toBe(303);
   return {
-    cookie: cookieOf(response, "__Host-biz-oidc"),
+    cookie: cookieOf(response, "__Host-mortise-oidc"),
     location: response.headers.get("location")!,
   };
 }
@@ -270,7 +270,7 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
   test("12 验收 15: start 只发 Cookie 和 303，参数照 spec；HEAD 回 405；登录页只有链接", async () => {
     const before = await login();
     expect(before.status).toBe(303);
-    const old = cookieOf(before, "__Host-biz-session");
+    const old = cookieOf(before, "__Host-mortise-session");
     writes.length = 0;
     const response = await request(
       `/login/oidc/start?org=${ORG_A}&returnTo=%2Fdeliveries%2Ffailed`,
@@ -283,9 +283,9 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
     const [setCookie, ...others] = response.headers.getSetCookie();
     expect(others).toEqual([]);
     expect(setCookie).toMatch(
-      /^__Host-biz-oidc=v1\.[0-9]+(\.[A-Za-z0-9_-]+){6}; Max-Age=600; Path=\/; Secure; HttpOnly; SameSite=Lax$/,
+      /^__Host-mortise-oidc=v1\.[0-9]+(\.[A-Za-z0-9_-]+){6}; Max-Age=600; Path=\/; Secure; HttpOnly; SameSite=Lax$/,
     );
-    const parts = setCookie.split(";", 1)[0].slice("__Host-biz-oidc=".length).split(".");
+    const parts = setCookie.split(";", 1)[0].slice("__Host-mortise-oidc=".length).split(".");
     expect(Number(parts[1])).toBe(seconds() + 600);
     expect(Buffer.from(parts[2], "base64url").toString()).toBe(ORG_A);
     expect(Buffer.from(parts[6], "base64url").toString()).toBe("/deliveries/failed");
@@ -346,7 +346,7 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
       // Control: the same flow without the change logs in (and replaces the previous session).
       const control = await login(undefined, "");
       expect(control.status, `${name} 的对照`).toBe(303);
-      const old = cookieOf(control, "__Host-biz-session");
+      const old = cookieOf(control, "__Host-mortise-session");
       writes.length = 0;
       const sent = as.requests.length;
       const response = await login(change, old);
@@ -378,7 +378,7 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
   test("12 验收 15: 换令牌 5 秒超时回失败页", async () => {
     const control = await login();
     expect(control.status).toBe(303);
-    const old = cookieOf(control, "__Host-biz-session");
+    const old = cookieOf(control, "__Host-mortise-session");
     writes.length = 0;
     const started = performance.now();
     const response = await login(["换令牌超时", "behavior", "hang"], old);
@@ -406,7 +406,7 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
 
   test("12 验收 15: 成功时先撤旧会话；会话到期是 min(ID 令牌到期, 15 分钟)，不续期", async () => {
     const first = await login();
-    const old = cookieOf(first, "__Host-biz-session");
+    const old = cookieOf(first, "__Host-mortise-session");
     writes.length = 0;
     created.length = 0;
     // The code was issued five minutes ago, so the ID token has ten minutes left (P1: iat is
@@ -424,9 +424,9 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
     const cookies = response.headers.getSetCookie();
     expect(cookies[0]).toBe(CLEAR);
     expect(cookies[1]).toMatch(
-      /^__Host-biz-session=v1\.[^;]+; Max-Age=600; Path=\/; Secure; HttpOnly; SameSite=Lax$/,
+      /^__Host-mortise-session=v1\.[^;]+; Max-Age=600; Path=\/; Secure; HttpOnly; SameSite=Lax$/,
     );
-    const fresh = cookieOf(response, "__Host-biz-session");
+    const fresh = cookieOf(response, "__Host-mortise-session");
     expect(created[0].expiresAt).toBe(new Date((seconds() + 600) * 1000).toISOString());
     expect(created[0].actorExpiresAt).toBe(created[0].expiresAt);
     expect(created[0].principal).toEqual({
@@ -457,11 +457,11 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
   test("12 验收 15: 带着解析不了的会话 Cookie 也能登录，授权码只换一次", async () => {
     writes.length = 0;
     const sent = as.requests.length;
-    const response = await login(undefined, "__Host-biz-session=abc");
+    const response = await login(undefined, "__Host-mortise-session=abc");
     expect(response.status).toBe(303);
     expect(as.requests.length - sent).toBe(1);
     expect(writes).toEqual(["create"]);
-    expect(await approvals(cookieOf(response, "__Host-biz-session"))).toBe(200);
+    expect(await approvals(cookieOf(response, "__Host-mortise-session"))).toBe(200);
   });
 
   test("12 验收 15: 旧会话按它自己的租户撤；查不到或租户写错的只查不撤；坏字符的换令牌前就失败", async () => {
@@ -470,7 +470,7 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
     const { callback } = as.authorize(startedB.location, { organization: ORG_B, sub: APPROVER });
     const b = cookieOf(
       await request(callback, { headers: { cookie: startedB.cookie } }),
-      "__Host-biz-session",
+      "__Host-mortise-session",
     );
     calls.length = 0;
     const response = await login(undefined, b);
@@ -481,7 +481,7 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
       "create tenant-casdoor-a",
     ]);
     expect(await approvals(b)).toBe(303);
-    const a = cookieOf(response, "__Host-biz-session");
+    const a = cookieOf(response, "__Host-mortise-session");
     expect(await approvals(a)).toBe(200);
     // Well-formed but no such session: looked up, nothing revoked, A's session untouched.
     const [, tenant, sid] = a.split(".");
@@ -492,14 +492,14 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
     ];
     for (const [name, value, looked] of misses) {
       calls.length = 0;
-      const missed = await login(undefined, `__Host-biz-session=${value}`);
+      const missed = await login(undefined, `__Host-mortise-session=${value}`);
       expect(missed.status, name).toBe(303);
       expect(calls, name).toEqual([`find ${looked}`, "create tenant-casdoor-a"]);
       expect(await approvals(a), name).toBe(200);
     }
     // 03's fixed cookie list: a bad character, an empty value or a duplicate fails before the
     // code is spent, and no session is looked up.
-    for (const bad of ["__Host-biz-session=a%b", "__Host-biz-session=", `${a}; ${a}`]) {
+    for (const bad of ["__Host-mortise-session=a%b", "__Host-mortise-session=", `${a}; ${a}`]) {
       calls.length = 0;
       const sent = as.requests.length;
       await expectFailure(await login(undefined, bad), bad);
@@ -511,7 +511,7 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
 
   test("12 验收 15: ID 令牌只剩不到 1 秒时回失败页，旧会话不撤", async () => {
     const control = await login();
-    const old = cookieOf(control, "__Host-biz-session");
+    const old = cookieOf(control, "__Host-mortise-session");
     writes.length = 0;
     // exp is one second after the code; the callback comes half a second later. The token is
     // still valid to the second, but no whole second of session is left.
@@ -526,10 +526,12 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
     writes.length = 0;
     const exact = await login(undefined, old, { claims: { exp: seconds() + 1 } });
     expect(exact.status).toBe(303);
-    expect(exact.headers.getSetCookie()[1]).toMatch(/^__Host-biz-session=v1\.[^;]+; Max-Age=1;/);
+    expect(exact.headers.getSetCookie()[1]).toMatch(
+      /^__Host-mortise-session=v1\.[^;]+; Max-Age=1;/,
+    );
     expect(writes).toEqual(["revoke", "create"]);
     expect(await approvals(old)).toBe(303);
-    expect(await approvals(cookieOf(exact, "__Host-biz-session"))).toBe(200);
+    expect(await approvals(cookieOf(exact, "__Host-mortise-session"))).toBe(200);
   });
 
   test("12 验收 15: 写库期间跨到剩不到 1 秒：写成的回失败页、没写成的回 503，旧会话都已撤", async () => {
@@ -540,7 +542,7 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
       ["写库时跨过会话到期", { before: 1000, after: 0 }, 503],
     ] as const;
     for (const [name, delay, status] of delays) {
-      const old = cookieOf(await login(), "__Host-biz-session");
+      const old = cookieOf(await login(), "__Host-mortise-session");
       writes.length = 0;
       created.length = 0;
       const saved = time;
@@ -578,13 +580,13 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
     expect(created.map((r) => [r.tenantId, r.principal.tenantId, r.principal.via])).toEqual([
       ["tenant-casdoor-b", "tenant-casdoor-b", "casdoor-mcp"],
     ]);
-    expect(await approvals(cookieOf(response, "__Host-biz-session"))).toBe(200);
+    expect(await approvals(cookieOf(response, "__Host-mortise-session"))).toBe(200);
   });
 
   test("12 验收 15: 会话库出错回 503 不建会话，只有建会话那步出错时旧会话已撤", async () => {
     for (const op of ["find", "revoke", "create"] as const) {
       const control = await login();
-      const old = cookieOf(control, "__Host-biz-session");
+      const old = cookieOf(control, "__Host-mortise-session");
       writes.length = 0;
       fault = op;
       let response: Response;
@@ -622,7 +624,7 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
     // Within the limit gzip logs in, so the bomb in CASES fails on its size, not its encoding.
     expect((await login(undefined, "", { behavior: "gzip" })).status).toBe(303);
     const control = await login();
-    const old = cookieOf(control, "__Host-biz-session");
+    const old = cookieOf(control, "__Host-mortise-session");
     writes.length = 0;
     const hungUp = as.hungUp;
     const started = performance.now();
@@ -638,9 +640,9 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
     as.release();
   }, 30_000);
 
-  test("12 验收 15: 打开时 __Host-biz-oidc 进 03 的固定 Cookie 名单，重复回 400；没打开时照旧忽略", async () => {
-    const session = cookieOf(await login(), "__Host-biz-session");
-    const twice = "__Host-biz-oidc=a; __Host-biz-oidc=b";
+  test("12 验收 15: 打开时 __Host-mortise-oidc 进 03 的固定 Cookie 名单，重复回 400；没打开时照旧忽略", async () => {
+    const session = cookieOf(await login(), "__Host-mortise-session");
+    const twice = "__Host-mortise-oidc=a; __Host-mortise-oidc=b";
     expect(await approvals(session)).toBe(200);
     expect(await approvals(`${session}; ${twice}`)).toBe(400);
     const value = raw();
@@ -648,12 +650,12 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
     const off = serve(load(value));
     expect(await approvals(twice, off)).toBe(303);
     // Control: 03's own names still fail on a duplicate there.
-    expect(await approvals("__Host-biz-session=a; __Host-biz-session=b", off)).toBe(400);
+    expect(await approvals("__Host-mortise-session=a; __Host-mortise-session=b", off)).toBe(400);
   });
 
   test("12 验收 15: 改了 organizations 里的角色顺序后旧会话失效，信任摘要覆盖 spec 列的各项", async () => {
     const response = await login();
-    const cookie = cookieOf(response, "__Host-biz-session");
+    const cookie = cookieOf(response, "__Host-mortise-session");
     expect(await approvals(cookie)).toBe(200);
     const reordered = raw();
     reordered.oauth.organizations[ORG_A].roles.reverse();

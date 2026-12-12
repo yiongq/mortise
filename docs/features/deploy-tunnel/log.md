@@ -29,3 +29,11 @@
 - 规矩「内置组织有 IP 白名单」 · 值未定、配在哪、怎么模拟外网 · 改了 spec：由 `deploy:setup --casdoor-hardening` 经本机管理接口设（内置组织初始化文件改不到）；自动测试只查会设，行为靠验收 11
 - 验收 12、13、15（live） · 「几分钟」、在哪看已批和锚定、撤掉后访问不到的形态、查哪些路径 · 改了 spec：1 分钟、5 分钟；审批页看已批；等一个 `anchorIntervalMs`、导出里有线上回执的锚定；解析失败或 Cloudflare 错误页；`${DEPLOY_DIR}` 和 `~/.cloudflared`
 - 验收 14（人工） · 判定人、环境、跨迁移回滚用哪两个版本 · 改了 spec：owner 在自己的 Mac 上从空目录装；演练里加一个空迁移
+
+## 评审 · 2026-12-12 · 审过 38b02208
+结论：通过    评审：drop-biz-prefix 的 heavy 评审一并看了这段：对照 spec（Opus）、安全（Opus）两个视角各新派一个子 agent，只读评审包；汇总评审新派子 agent（Opus 5.5）。这里只就本范围对这份 spec 的改动下结论：「给你看的一页」两句里的旧前缀改成「旧前缀」「名字前缀」，加一行修订记录；没碰任何验收。两个视角都确认只改了措辞，意思没变；未开自动合并：还没有 PR，且同一范围里 drop-biz-prefix 的评审结论不通过
+突变：不出（只改措辞）
+发现：
+- [建议] deploy-tunnel spec 新加的那行修订记录，最后一栏写的是「drop-biz-prefix 实现分支」，格式要求写提交号或 PR 号（对照 spec） · 无证据 · 不修：只算建议
+单点核对：e6d34f6d · 审过 38b02208 之后到 e6d34f6d 的改动：bc2dbeeb 只在 tests/core/drop-biz-prefix-legacy.pg.test.ts、tests/repo/legacy-name-guard.test.ts 加断言，e6d34f6d 只动总参考「以后再说」和 drop-biz-prefix 的 plan.md，都不碰 deploy-tunnel 的范围；M14、M16、M28 在 e6d34f6d 上重跑变红，全量 test:pg 和单元测试全绿 · 通过
+单点核对：59a10cb7 · e6d34f6d 之后的改动：drop-biz-prefix 的 spec 第 3 节加允许的字面量、新加 pglite 测试和换名辅助、log/plan/README，都不碰 deploy-tunnel 的 spec 和代码；pglite 测试守住 M66–M80，全量单元测试全绿 · 通过

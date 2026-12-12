@@ -11,12 +11,12 @@ export function demoCompose(directory, args, ambient = process.env) {
   const runDirectory = realpathSync(directory);
   if (
     !runDirectory.startsWith(`${root}${sep}`) ||
-    !/^biz-02a-demo-[A-Za-z0-9]+$/.test(basename(runDirectory))
+    !/^mortise-demo-[A-Za-z0-9]+$/.test(basename(runDirectory))
   )
     throw new Error("invalid demo run directory");
   const envFile = join(runDirectory, "compose.env");
   const lines = readFileSync(envFile, "utf8").trimEnd().split("\n");
-  const project = /^COMPOSE_PROJECT_NAME=(biz02a[a-f0-9]{8})$/.exec(lines[0] ?? "")?.[1];
+  const project = /^COMPOSE_PROJECT_NAME=(mortisedemo[a-f0-9]{8})$/.exec(lines[0] ?? "")?.[1];
   if (!project || lines.length !== 2 || lines[1] !== `DEMO_RUN_DIR=${runDirectory}`)
     throw new Error("invalid demo compose identity");
   return {

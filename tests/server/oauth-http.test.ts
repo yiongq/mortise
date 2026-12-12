@@ -43,9 +43,9 @@ const withoutOAuth = { ...fixture.raw, oauth: undefined };
 const PRM = "/.well-known/oauth-protected-resource/mcp";
 const PRM_ROOT = "/.well-known/oauth-protected-resource";
 const METADATA = `resource_metadata="http://127.0.0.1:18080${PRM}"`;
-const MISSING = `Bearer ${METADATA}, scope="biz.mcp"`;
-const INVALID = `Bearer ${METADATA}, scope="biz.mcp", error="invalid_token"`;
-const INSUFFICIENT = `Bearer error="insufficient_scope", scope="biz.mcp", ${METADATA}`;
+const MISSING = `Bearer ${METADATA}, scope="mortise.mcp"`;
+const INVALID = `Bearer ${METADATA}, scope="mortise.mcp", error="invalid_token"`;
+const INSUFFICIENT = `Bearer error="insufficient_scope", scope="mortise.mcp", ${METADATA}`;
 
 const spec: ToolSpec = {
   name: "read",
@@ -226,7 +226,7 @@ test("12 验收 2: 两个 well-known 地址回同一份 PRM，Host 不在白名�
     const expected = {
       resource: RESOURCE,
       authorization_servers: [ISSUER],
-      scopes_supported: ["biz.mcp"],
+      scopes_supported: ["mortise.mcp"],
       bearer_methods_supported: ["header"],
       resource_name: "mortise",
     };

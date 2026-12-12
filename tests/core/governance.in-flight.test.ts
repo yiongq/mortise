@@ -21,7 +21,7 @@ beforeAll(async () => {
   db = await createTestDatabase();
   await db.pool.query("RESET ROLE");
   await db.pool.query(businessDdl);
-  await db.pool.query("SET ROLE biz_app");
+  await db.pool.query("SET ROLE mortise_app");
 });
 afterAll(async () => {
   await db?.close();
@@ -45,13 +45,15 @@ function setup(tenant: string, o: Partial<GovernanceOptions> = {}) {
 const busy = { kind: "error", message: "等锁超时", traceId: "synthetic-trace" };
 const events = (tenant: string) =>
   withTenantTx(db.pool, tenant, async (c) =>
-    (await c.query("SELECT event FROM biz.audit_records ORDER BY seq")).rows.map(
+    (await c.query("SELECT event FROM mortise.audit_records ORDER BY seq")).rows.map(
       (r) => r.event as Record<string, unknown>,
     ),
   );
 const keys = (tenant: string) =>
   withTenantTx(db.pool, tenant, async (c) =>
-    (await c.query("SELECT key FROM biz.idempotency_records ORDER BY key")).rows.map((r) => r.key),
+    (await c.query("SELECT key FROM mortise.idempotency_records ORDER BY key")).rows.map(
+      (r) => r.key,
+    ),
   );
 
 test("04 验收 5: 在途名额按主体和全局各自计数，满了立即不给，释放可重复调用且只还一次", () => {

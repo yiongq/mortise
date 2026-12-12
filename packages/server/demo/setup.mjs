@@ -8,9 +8,9 @@ const repository = realpathSync(fileURLToPath(new URL("../../../", import.meta.u
 const temporaryRoot = realpathSync(tmpdir());
 if (temporaryRoot === repository || temporaryRoot.startsWith(`${repository}${sep}`))
   throw new Error("demo files must be outside the repository");
-const directory = mkdtempSync(join(temporaryRoot, "biz-02a-demo-"));
+const directory = mkdtempSync(join(temporaryRoot, "mortise-demo-"));
 chmodSync(directory, 0o700);
-const project = `biz02a${randomBytes(4).toString("hex")}`;
+const project = `mortisedemo${randomBytes(4).toString("hex")}`;
 const secret = () => randomBytes(32).toString("hex");
 const dbSuperPassword = secret();
 const ownerPassword = secret();
@@ -29,7 +29,7 @@ function write(name, content) {
   return file;
 }
 function databaseUrl(user, password) {
-  const url = new URL("postgresql://db:5432/biz_demo");
+  const url = new URL("postgresql://db:5432/mortise_demo");
   url.username = user;
   url.password = password;
   return url.toString();
@@ -68,7 +68,7 @@ write(
         issuers: ["demo-issuer"],
       },
     ],
-    issuers: [{ issuer: "demo-issuer", audience: "biz-demo", jwksFile: "actor-jwks.json" }],
+    issuers: [{ issuer: "demo-issuer", audience: "mortise-demo", jwksFile: "actor-jwks.json" }],
     allowedHosts: ["127.0.0.1:18080", "127.0.0.1:8000"],
     allowedOrigins: ["http://127.0.0.1:18080"],
     approvalBaseUrl: "http://127.0.0.1:18080/approve",
@@ -91,7 +91,7 @@ for (const [name, sub, role] of [
     `${name}-claims.json`,
     JSON.stringify({
       iss: "demo-issuer",
-      aud: "biz-demo",
+      aud: "mortise-demo",
       sub,
       client_id: "demo-integration",
       "urn:mortise:tenant": "demo-tenant",
@@ -103,7 +103,7 @@ mkdirSync(join(directory, "tsa-public"), { mode: 0o700 });
 env("compose.env", { COMPOSE_PROJECT_NAME: project, DEMO_RUN_DIR: directory });
 env("bootstrap.env", {
   ADMIN_DATABASE_URL: databaseUrl("postgres", dbSuperPassword),
-  OWNER_DATABASE_URL: databaseUrl("biz_owner", ownerPassword),
+  OWNER_DATABASE_URL: databaseUrl("mortise_owner", ownerPassword),
   OWNER_DB_PASSWORD: ownerPassword,
   APP_DB_PASSWORD: appPassword,
   WORKER_DB_PASSWORD: workerPassword,
@@ -113,13 +113,13 @@ env("serve.env", {
   SERVER_HOST: "0.0.0.0",
   SERVER_PORT: "8000",
   SERVER_DEMO_ENABLED: "true",
-  DATABASE_URL: databaseUrl("biz_app", appPassword),
+  DATABASE_URL: databaseUrl("mortise_app", appPassword),
   AUDIT_SIGNING_KEY_FILE: "/run/demo/audit-private.pem",
   AUDIT_SIGNING_KEY_ID: auditKeyId,
 });
 env("worker.env", {
   WORKER_CONFIG_FILE: "/run/demo/worker-config.json",
-  WORKER_DATABASE_URL: databaseUrl("biz_worker", workerPassword),
+  WORKER_DATABASE_URL: databaseUrl("mortise_worker", workerPassword),
   WORKER_HEALTH_FILE: "/run/health/worker.json",
   AUDIT_SIGNING_KEY_FILE: "/run/demo/audit-private.pem",
   AUDIT_SIGNING_KEY_ID: auditKeyId,

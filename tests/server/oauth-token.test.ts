@@ -126,7 +126,7 @@ test("12 验收 11: 合法令牌映射成 Principal，userId 由 iss 和 sub 算
       via: "casdoor-mcp",
     },
     expiresAt: clock + 900,
-    scope: ["openid", "biz.mcp"],
+    scope: ["openid", "mortise.mcp"],
   });
   expect(Object.isFrozen(verified.scope)).toBe(true);
   // Neither the token nor its signature segment is carried into the result.
@@ -258,7 +258,7 @@ test("12 验收 8: 别的钥匙、错 iss、错 kid、none、HS256、错 typ、c
     ["没有 alg", [], ["header", "alg", REMOVE], "401"],
     ["typ 是 at+jwt", [], ["header", "typ", "at+jwt"], "401"],
     ["typ 是小写 jwt", [], ["header", "typ", "jwt"], "401"],
-    ["typ 是调用者令牌的", [], ["header", "typ", "biz-actor+jwt"], "401"],
+    ["typ 是调用者令牌的", [], ["header", "typ", "mortise-actor+jwt"], "401"],
     ["没有 typ", [], ["header", "typ", REMOVE], "401"],
     ["带 crit", [], ["header", "crit", ["exp"]], "401"],
     ["带 zip", [], ["header", "zip", "DEF"], "401"],
@@ -462,15 +462,15 @@ test("12 验收 11: 角色只认本组织且启用、按先后取、scope 不够
     ["roles 是空数组", [], ["claims", "roles", []], "403"],
     ["roles 是 null", [], ["claims", "roles", null], "403"],
     ["没有 roles", [], ["claims", "roles", REMOVE], "403"],
-    ["scope 缺 biz.mcp", [], ["claims", "scope", "openid"], "403 insufficient_scope"],
+    ["scope 缺 mortise.mcp", [], ["claims", "scope", "openid"], "403 insufficient_scope"],
     ["scope 是空串", [], ["claims", "scope", ""], "403 insufficient_scope"],
     [
       "scope 只有前缀相同",
       [],
-      ["claims", "scope", "openid biz.mcp.read"],
+      ["claims", "scope", "openid mortise.mcp.read"],
       "403 insufficient_scope",
     ],
-    ["scope 大小写不同", [], ["claims", "scope", "openid BIZ.MCP"], "403 insufficient_scope"],
+    ["scope 大小写不同", [], ["claims", "scope", "openid MORTISE.MCP"], "403 insufficient_scope"],
     // Malformed role or scope claims are a bad token, not a missing permission.
     ["roles 不是数组", [], ["claims", "roles", "employee"], "401"],
     [
@@ -490,8 +490,8 @@ test("12 验收 11: 角色只认本组织且启用、按先后取、scope 不够
       "401",
     ],
     ["角色项缺 isEnabled", [], ["claims", "roles", [{ owner: ORG_A, name: "employee" }]], "401"],
-    ["scope 不是字符串", [], ["claims", "scope", ["openid", "biz.mcp"]], "401"],
-    ["scope 有连续空格", [], ["claims", "scope", "openid  biz.mcp"], "401"],
+    ["scope 不是字符串", [], ["claims", "scope", ["openid", "mortise.mcp"]], "401"],
+    ["scope 有连续空格", [], ["claims", "scope", "openid  mortise.mcp"], "401"],
     ["没有 scope", [], ["claims", "scope", REMOVE], "401"],
   ]);
   // Two defects at once, each covered on its own above: a 403 needs every other claim valid, and

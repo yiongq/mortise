@@ -9,9 +9,9 @@ import { createTestDatabase, migrationsDirectory } from "../../packages/core/tes
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let directory: string;
 beforeAll(async () => {
-  directory = await mkdtemp(join(tmpdir(), "biz-migrate-"));
+  directory = await mkdtemp(join(tmpdir(), "mortise-migrate-"));
   database = await createTestDatabase(directory);
-  await database.pool.query("SET ROLE biz_owner");
+  await database.pool.query("SET ROLE mortise_owner");
 }, 30000);
 afterAll(async () => {
   await database?.close();
@@ -20,18 +20,20 @@ afterAll(async () => {
 const put = (name: string, sql: string) => writeFile(join(directory, name), sql);
 const noPendingTables = async () => {
   expect(
-    (await database.pool.query("SELECT to_regclass('biz.pending') AS t")).rows[0].t,
+    (await database.pool.query("SELECT to_regclass('mortise.pending') AS t")).rows[0].t,
   ).toBeNull();
 };
 
 test("01 验收 18: 空库迁移、重跑不动、改过的迁移拒绝运行", async () => {
   await copyFile(join(migrationsDirectory, "0001_init.sql"), join(directory, "0001_init.sql"));
   expect(await migrate(database.pool, directory)).toEqual(["0001_init.sql"]);
-  const before = (await database.pool.query("SELECT * FROM biz.schema_migrations")).rows;
+  const before = (await database.pool.query("SELECT * FROM mortise.schema_migrations")).rows;
   expect(await migrate(database.pool, directory)).toEqual([]);
-  expect((await database.pool.query("SELECT * FROM biz.schema_migrations")).rows).toEqual(before);
+  expect((await database.pool.query("SELECT * FROM mortise.schema_migrations")).rows).toEqual(
+    before,
+  );
   await put("0001_init.sql", "SELECT 1;");
-  await put("0002_pending.sql", "CREATE TABLE biz.pending (id int)");
+  await put("0002_pending.sql", "CREATE TABLE mortise.pending (id int)");
   await expect(migrate(database.pool, directory)).rejects.toThrow("0001_init.sql");
   await noPendingTables();
   await copyFile(join(migrationsDirectory, "0001_init.sql"), join(directory, "0001_init.sql"));
@@ -40,7 +42,7 @@ test("01 验收 18: 空库迁移、重跑不动、改过的迁移拒绝运行", 
 
 test("01 验收 18: 已执行文件删除或补入更早文件，整批不执行", async () => {
   await rm(join(directory, "0001_init.sql"));
-  await put("0002_pending.sql", "CREATE TABLE biz.pending (id int)");
+  await put("0002_pending.sql", "CREATE TABLE mortise.pending (id int)");
   await expect(migrate(database.pool, directory)).rejects.toThrow("0001_init.sql");
   await noPendingTables();
   await copyFile(join(migrationsDirectory, "0001_init.sql"), join(directory, "0001_init.sql"));
@@ -61,7 +63,7 @@ const forbidden = [
   "SAVEPOINT s",
   "RELEASE s",
   "PREPARE TRANSACTION 'x'",
-  "CREATE INDEX CONCURRENTLY idx ON biz.outbox (tenant_id)",
+  "CREATE INDEX CONCURRENTLY idx ON mortise.outbox (tenant_id)",
   "-- comment\nCOMMIT",
   "-- comment\rCOMMIT",
   String.raw`SELECT E'a'
@@ -79,7 +81,7 @@ const forbidden = [
   "DO $$ unclosed",
 ];
 test.each(forbidden)("01 验收 18: 整批拒绝危险迁移 %s", async (sql) => {
-  await put("0002_pending.sql", "CREATE TABLE biz.pending (id int)");
+  await put("0002_pending.sql", "CREATE TABLE mortise.pending (id int)");
   await put("0003_bad.sql", sql);
   await expect(migrate(database.pool, directory)).rejects.toThrow("0003_bad.sql");
   await noPendingTables();
@@ -90,18 +92,18 @@ test.each(forbidden)("01 验收 18: 整批拒绝危险迁移 %s", async (sql) =>
 test("01 验收 18: 函数体允许 begin/end，执行失败回滚且释放连接与锁", async () => {
   await put(
     "0002_functions.sql",
-    `CREATE FUNCTION biz.fn1() RETURNS int LANGUAGE plpgsql AS $$
+    `CREATE FUNCTION mortise.fn1() RETURNS int LANGUAGE plpgsql AS $$
     BEGIN RETURN 1; END $$;
-    CREATE FUNCTION biz.fn2() RETURNS int LANGUAGE plpgsql AS $body$ BEGIN RETURN 2; END $body$;`,
+    CREATE FUNCTION mortise.fn2() RETURNS int LANGUAGE plpgsql AS $body$ BEGIN RETURN 2; END $body$;`,
   );
   expect(await migrate(database.pool, directory)).toEqual(["0002_functions.sql"]);
-  await put("0003_failure.sql", "CREATE TABLE biz.pending(id int); SELECT 1/0;");
+  await put("0003_failure.sql", "CREATE TABLE mortise.pending(id int); SELECT 1/0;");
   await expect(migrate(database.pool, directory)).rejects.toThrow("0003_failure.sql");
   await noPendingTables();
   expect(
     (
       await database.pool.query(
-        "SELECT name FROM biz.schema_migrations WHERE name='0003_failure.sql'",
+        "SELECT name FROM mortise.schema_migrations WHERE name='0003_failure.sql'",
       )
     ).rowCount,
   ).toBe(0);
@@ -118,20 +120,20 @@ test("01 验收 18: 前一份迁移关掉 standard_conforming_strings，后一�
   await put("0004_mode.sql", "SET standard_conforming_strings = off;");
   await put(
     "0005_escape.sql",
-    String.raw`CREATE TABLE biz.sec_before(id int);
+    String.raw`CREATE TABLE mortise.sec_before(id int);
 SELECT '\''; COMMIT; -- '
-CREATE TABLE biz.sec_after(id int); SELECT 1/0;`,
+CREATE TABLE mortise.sec_after(id int); SELECT 1/0;`,
   );
   try {
     await expect(migrate(database.pool, directory)).rejects.toThrow("0005_escape.sql");
-    for (const table of ["biz.sec_before", "biz.sec_after"])
+    for (const table of ["mortise.sec_before", "mortise.sec_after"])
       expect(
         (await database.pool.query("SELECT to_regclass($1) AS t", [table])).rows[0].t,
       ).toBeNull();
     expect(
       (
         await database.pool.query(
-          "SELECT name FROM biz.schema_migrations WHERE name = '0005_escape.sql'",
+          "SELECT name FROM mortise.schema_migrations WHERE name = '0005_escape.sql'",
         )
       ).rowCount,
     ).toBe(0);
@@ -144,11 +146,12 @@ CREATE TABLE biz.sec_after(id int); SELECT 1/0;`,
 test("01 验收 18: 已执行多个文件时，补进排在最后一个已执行文件之前的新文件被拒绝", async () => {
   // 对照 spec 评审 M51：只有一个已执行文件时，取第一个和取最后一个已执行文件没有区别
   expect(
-    (await database.pool.query("SELECT count(*)::int AS n FROM biz.schema_migrations")).rows[0].n,
+    (await database.pool.query("SELECT count(*)::int AS n FROM mortise.schema_migrations")).rows[0]
+      .n,
   ).toBeGreaterThanOrEqual(3);
   // 对照 spec 复审 M137：新文件要放在最后两个已执行文件之间，才分得出「最后一个」和「倒数第二个」
   for (const late of ["0002_zz_late.sql", "0003_zz_late.sql"]) {
-    await put(late, "CREATE TABLE biz.pending (id int)");
+    await put(late, "CREATE TABLE mortise.pending (id int)");
     try {
       await expect(migrate(database.pool, directory)).rejects.toThrow(late);
       await noPendingTables();
@@ -190,8 +193,8 @@ test("01 验收 18: 每份迁移的事务都设了 lock_timeout", async () => {
 
 test("01 验收 18: 多个待执行文件按文件名顺序执行", async () => {
   // 突变评审 M21：0007 依赖 0006 建的表，倒过来执行会失败
-  await put("0007_b.sql", "INSERT INTO biz.order_probe VALUES (1);");
-  await put("0006_a.sql", "CREATE TABLE biz.order_probe (id int);");
+  await put("0007_b.sql", "INSERT INTO mortise.order_probe VALUES (1);");
+  await put("0006_a.sql", "CREATE TABLE mortise.order_probe (id int);");
   expect(await migrate(database.pool, directory)).toEqual(["0006_a.sql", "0007_b.sql"]);
 });
 
@@ -210,30 +213,30 @@ test("01 验收 18: 时间列无 date/timestamp，非属主和非标准字符串
   expect(
     (
       await database.pool.query(`SELECT column_name FROM information_schema.columns
-    WHERE table_schema='biz' AND data_type IN ('date', 'timestamp without time zone')`)
+    WHERE table_schema='mortise' AND data_type IN ('date', 'timestamp without time zone')`)
     ).rowCount,
   ).toBe(0);
   await database.pool.query("SET standard_conforming_strings = off");
   await expect(migrate(database.pool, directory)).rejects.toThrow("standard_conforming_strings=on");
   await database.pool.query("RESET standard_conforming_strings");
-  await database.pool.query("SET ROLE biz_app");
-  await expect(migrate(database.pool, directory)).rejects.toThrow("biz_owner");
+  await database.pool.query("SET ROLE mortise_app");
+  await expect(migrate(database.pool, directory)).rejects.toThrow("mortise_owner");
 });
 
 test("PGlite 冒烟：应用角色租户隔离且 RESET ALL 不撤销角色", async () => {
   const pool = database.pool;
   await pool.query("SELECT set_config('app.tenant_id', 'A', false)");
-  await pool.query("INSERT INTO biz.audit_heads VALUES ('A', 0, 'genesis')");
+  await pool.query("INSERT INTO mortise.audit_heads VALUES ('A', 0, 'genesis')");
   await pool.query("SELECT set_config('app.tenant_id', 'B', false)");
-  await pool.query("INSERT INTO biz.audit_heads VALUES ('B', 0, 'genesis')");
+  await pool.query("INSERT INTO mortise.audit_heads VALUES ('B', 0, 'genesis')");
   await pool.query("SELECT set_config('app.tenant_id', 'A', false)");
-  expect((await pool.query("SELECT tenant_id FROM biz.audit_heads")).rows).toEqual([
+  expect((await pool.query("SELECT tenant_id FROM mortise.audit_heads")).rows).toEqual([
     { tenant_id: "A" },
   ]);
   await expect(
-    pool.query("INSERT INTO biz.audit_heads VALUES ('C', 0, 'genesis')"),
+    pool.query("INSERT INTO mortise.audit_heads VALUES ('C', 0, 'genesis')"),
   ).rejects.toMatchObject({ code: "42501" });
   await pool.query("RESET ALL");
-  expect((await pool.query("SELECT current_user AS role")).rows[0].role).toBe("biz_app");
-  expect((await pool.query("SELECT * FROM biz.audit_heads")).rowCount).toBe(0);
+  expect((await pool.query("SELECT current_user AS role")).rows[0].role).toBe("mortise_app");
+  expect((await pool.query("SELECT * FROM mortise.audit_heads")).rowCount).toBe(0);
 });

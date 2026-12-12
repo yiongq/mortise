@@ -5,13 +5,14 @@ import { Pool } from "pg";
 export type { PoolClient } from "pg";
 // tests/ 下没有声明 pg 依赖，要新开连接池的用例从这里拿
 export { Pool };
+import { LEGACY_ROLES, LEGACY_SCHEMA } from "../src/legacy-names.js";
 import { migrate } from "../src/migrate.js";
 
-const roles = ["biz_app", "biz_worker", "biz_owner", "biz_importer"] as const;
+const roles = ["mortise_app", "mortise_worker", "mortise_owner", "mortise_importer"] as const;
 export type TestRole = (typeof roles)[number];
 const identifier = (value: string) => '"' + value.replaceAll('"', '""') + '"';
 
-/** 这些辅助会删 schema 和整个集群里的 biz_* 角色，只许连本机起的一次性测试库（AGENTS.md「线上操作」）。 */
+/** 这些辅助会删 schema 和整个集群里的 mortise_* 角色，只许连本机起的一次性测试库（AGENTS.md「线上操作」）。 */
 export function assertDisposableTestDatabase(url: string | undefined): asserts url is string {
   if (!url) throw new Error("TEST_DATABASE_URL is required");
   const parsed = new URL(url);
@@ -52,9 +53,9 @@ export async function installForTest(
     { connectionString: string; max: number; connectionTimeoutMillis: number }
   >;
   const pools = {} as Record<TestRole, Pool>;
-  async function removeRoles() {
+  async function removeRoles(names: readonly string[] = roles) {
     const existing = await admin.query("SELECT rolname FROM pg_roles WHERE rolname = ANY($1)", [
-      roles,
+      names,
     ]);
     for (const { rolname } of existing.rows)
       await admin.query(`DROP OWNED BY ${identifier(rolname)}`);
@@ -65,8 +66,9 @@ export async function installForTest(
     if (closed) return;
     closed = true;
     try {
-      if (pools.biz_owner) await pools.biz_owner.query("DROP SCHEMA IF EXISTS biz CASCADE");
-      else await admin.query("DROP SCHEMA IF EXISTS biz CASCADE");
+      if (pools.mortise_owner)
+        await pools.mortise_owner.query("DROP SCHEMA IF EXISTS mortise CASCADE");
+      else await admin.query("DROP SCHEMA IF EXISTS mortise CASCADE");
       for (const pool of Object.values(pools)) await pool.end();
       await removeRoles();
     } finally {
@@ -81,15 +83,18 @@ export async function installForTest(
   }
   try {
     // This helper is only for the dedicated test database/cluster.
-    const staleOwner = await admin.query("SELECT 1 FROM pg_roles WHERE rolname = 'biz_owner'");
+    // 旧代码留下的模式和角色会让新的 migrate 停下（drop-biz-prefix「接口」第 4 节），先清掉。
+    await admin.query(`DROP SCHEMA IF EXISTS ${identifier(LEGACY_SCHEMA)} CASCADE`);
+    await removeRoles(LEGACY_ROLES);
+    const staleOwner = await admin.query("SELECT 1 FROM pg_roles WHERE rolname = 'mortise_owner'");
     if (staleOwner.rowCount) {
-      await admin.query("SET ROLE biz_owner");
+      await admin.query("SET ROLE mortise_owner");
       try {
-        await admin.query("DROP SCHEMA IF EXISTS biz CASCADE");
+        await admin.query("DROP SCHEMA IF EXISTS mortise CASCADE");
       } finally {
         await admin.query("RESET ROLE");
       }
-    } else await admin.query("DROP SCHEMA IF EXISTS biz CASCADE");
+    } else await admin.query("DROP SCHEMA IF EXISTS mortise CASCADE");
     await removeRoles();
     await admin.query(
       await readFile(new URL("../sql/bootstrap-roles.sql", import.meta.url), "utf8"),
@@ -106,7 +111,7 @@ export async function installForTest(
       configs[role] = { connectionString: url.toString(), max: 1, connectionTimeoutMillis: 5000 };
       pools[role] = new Pool(configs[role]);
     }
-    await migrate(pools.biz_owner, directory);
+    await migrate(pools.mortise_owner, directory);
     return { pools, configs, publicTempBefore: before.temp as boolean, cleanup };
   } catch (error) {
     await cleanup();

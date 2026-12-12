@@ -56,7 +56,7 @@ async function exercise(kind: "serve" | "worker") {
   let healthFile: string | undefined;
   let env = process.env;
   if (kind === "worker") {
-    directory = mkdtempSync(join(tmpdir(), "biz-worker-signal-"));
+    directory = mkdtempSync(join(tmpdir(), "mortise-worker-signal-"));
     healthFile = join(directory, "health.json");
     const keyFile = join(directory, "audit.pem");
     const configFile = join(directory, "worker.json");

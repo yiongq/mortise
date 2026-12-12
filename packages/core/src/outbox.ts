@@ -72,7 +72,7 @@ export function createOutboxWorker(o: {
     return withTenantTx(o.pool, "", async (client) => {
       const result = await client.query<Claimed>(
         `WITH candidates AS (
-           SELECT tenant_id, id FROM biz.outbox
+           SELECT tenant_id, id FROM mortise.outbox
            WHERE status = 'pending' AND next_at <= $1
              AND (lease_until IS NULL OR lease_until <= $1)
              AND ((left(operation, $8) <> $9 AND system = ANY($2::text[]))
@@ -80,7 +80,7 @@ export function createOutboxWorker(o: {
              AND attempts ${exhausted ? ">=" : "<"} $3
            ORDER BY next_at, id LIMIT $4 FOR UPDATE SKIP LOCKED
          )
-         UPDATE biz.outbox o SET lease_token = $5, lease_until = $6,
+         UPDATE mortise.outbox o SET lease_token = $5, lease_until = $6,
            attempts = o.attempts + $7
          FROM candidates c WHERE o.tenant_id = c.tenant_id AND o.id = c.id
          RETURNING o.tenant_id AS "tenantId", o.id, o.system, o.operation, o.payload,
@@ -99,7 +99,7 @@ export function createOutboxWorker(o: {
           [...systems.keys()],
         ],
       );
-      await verifyConnection(client, "", "biz_worker");
+      await verifyConnection(client, "", "mortise_worker");
       return result.rows;
     });
   }
@@ -113,15 +113,15 @@ export function createOutboxWorker(o: {
     if (!payload) return false;
     return withTenantTx(o.pool, m.tenantId, async (client) => {
       const result = await client.query(
-        `UPDATE biz.outbox o SET next_at = a.expires_at + make_interval(secs => $5),
+        `UPDATE mortise.outbox o SET next_at = a.expires_at + make_interval(secs => $5),
            attempts = o.attempts - 1, lease_token = NULL, lease_until = NULL
-         FROM biz.approvals a
+         FROM mortise.approvals a
          WHERE o.tenant_id = $1 AND o.id = $2 AND o.lease_token = $3 AND o.status = 'pending'
            AND a.tenant_id = $1 AND a.id = $4::uuid
            AND now() < a.expires_at + make_interval(secs => $5)`,
         [m.tenantId, m.id, m.leaseToken, payload.approval_id, EXPIRE_GRACE_SECONDS],
       );
-      await verifyConnection(client, m.tenantId, "biz_worker");
+      await verifyConnection(client, m.tenantId, "mortise_worker");
       return result.rowCount === 1;
     });
   }
@@ -132,10 +132,10 @@ export function createOutboxWorker(o: {
       tenantId,
       async (client) => {
         const { rows } = await client.query<{ status: string }>(
-          "SELECT status FROM biz.approvals WHERE tenant_id = $1 AND id = $2::uuid",
+          "SELECT status FROM mortise.approvals WHERE tenant_id = $1 AND id = $2::uuid",
           [tenantId, approvalId],
         );
-        await verifyConnection(client, tenantId, "biz_worker");
+        await verifyConnection(client, tenantId, "mortise_worker");
         return rows.length === 0 || rows[0]!.status === "approved" || rows[0]!.status === "denied";
       },
       { readOnly: true },
@@ -172,7 +172,7 @@ export function createOutboxWorker(o: {
       const exhausted = await claim(at, true);
       const common = {
         pool: o.pool,
-        role: "biz_worker" as const,
+        role: "mortise_worker" as const,
         signer: o.signer,
         via: "worker" as const,
         now,
