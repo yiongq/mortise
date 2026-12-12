@@ -39,15 +39,15 @@
 |---|---|---|---|---|
 | 1 | 集成 | CI 的 `image` job 用干净检出真构建；起服务那一半本机跑 `packages/server/demo/verify.mjs`；单元测试「deploy-tunnel 验收 1: 复现镜像构建不出来，Dockerfile 里 COPY 的每个来源都在 git 里」「deploy-tunnel 验收 1: 镜像最后的工作目录下有默认命令和演示 compose 里 serve、worker 要起的文件」先拦 | ci、test；起服务那一半人工跑 | M1、M2、M3、M12、M13、M14 |
 | 2 | 集成 | deploy-tunnel 验收 2: image job 真构建根目录的 Dockerfile、不推送，ci-ok 等它 | test | M4–M11 |
-| 3 | 单元 | deploy-tunnel 验收 3: 上线 compose 的端口和网络 | test | M15–M18 |
-| 4 | 单元 | deploy-tunnel 验收 4: 隧道配置模板只转发两个主机名、兜底 404 | test | M19–M23 |
+| 3 | 单元 | deploy-tunnel 验收 3: 上线 compose 的端口和网络 | test | M15–M18、M47 |
+| 4 | 单元 | deploy-tunnel 验收 4: 隧道配置模板只转发两个主机名、兜底 404 | test | M19–M23、M50 |
 | 5 | 单元 | deploy-tunnel 验收 5: setup 的目录权限和不覆盖密钥 | test | M24–M28 |
-| 6 | 单元 | deploy-tunnel 验收 6: 仓库里没有隧道凭证和真实域名 | test | M29–M31 |
+| 6 | 单元 | deploy-tunnel 验收 6: 仓库里没有隧道凭证和真实域名 | test | M29–M31、M46 |
 | 7 | 单元 | deploy-tunnel 验收 7: 生成的服务配置用传入的域名 | test | M32–M34 |
-| 8 | 集成 | deploy-tunnel 验收 8: 备份按天、留 14 天、失败日志（真库在 `tests/server/deploy-backup.pg.test.ts`，判断在 `deploy-backup.test.ts`） | test:pg、test | M35–M39 |
-| 9 | 集成 | deploy-tunnel 验收 9: 从备份恢复到新库（文件同上一行） | test:pg、test | M40–M42 |
+| 8 | 集成 | deploy-tunnel 验收 8: 备份按天、留 14 天、失败日志（真库在 `tests/server/deploy-backup.pg.test.ts`，判断在 `deploy-backup.test.ts`） | test:pg、test | M35–M39、M44 |
+| 9 | 集成 | deploy-tunnel 验收 9: 从备份恢复到新库（文件同上一行） | test:pg、test | M40–M42、M45 |
 | 10 | live | （live）外网访问两个域名 | 人工 | — |
-| 11 | live | （live）外网连不上数据库和管理后台 | 人工 | M43（只盯 setup 会设白名单） |
+| 11 | live | （live）外网连不上数据库和管理后台 | 人工 | M43、M49（只盯 setup 会设白名单、Casdoor 应用不开密码换令牌） |
 | 12 | live | （live）飞书回调走固定域名、睡醒恢复 | 人工 | — |
 | 13 | live | （live）线上时间戳服务盖章并离线校验 | 人工 | — |
 | 14 | live | （人工）照手册装机、升级、回滚 | 人工 | — |

@@ -582,3 +582,88 @@ SELECT 1
 ```
 { ...organization }
 ```
+
+## 评审 · 2026-12-13 · 审过 48c28d04
+结论：不通过    评审：第二个 PR 第一轮，新上下文的 Opus 子 agent，单个全面评审，没看作者对话；读评审包、spec 文件夹和代码，在自己的克隆里试，真起过 `casdoor` 和它的库，用完删了。没查：M15–M43 没重放，`pnpm check`、`--red-on-base` 没跑，两个镜像没构建，P1 到 P5 和验收 10 到 15 没碰。未开自动合并：改了门禁文件，等 owner 合
+突变：评审出了 6 个（M44–M49）。M44 到 M47 在审过的代码上存活，M48、M49 评审没跑；修完后本机逐个只跑守它的测试文件，M44 到 M47、M49 变红。M48（去掉 `pg_dump` 的超时）没登记，见下面的不修。M50 是作者给放行正则的修复补的，本机变红
+发现：
+- [major] 照手册开放登录域名，先设白名单再清库，做完时管理员的 IP 白名单是空的 · 证据：真跑 `down -v` 加重跑后 `ip_whitelist` 为空，带外网来源头的管理员登录成功 · 已修 5b7652ff：手册第 7 步改成先清库、起除 cloudflared 以外的、设白名单、最后起 cloudflared；恢复 Casdoor 备份那一段也补上重设
+- [major] 放行正则用 JavaScript 检查，cloudflared 用 Go，`[[:alpha:]]`、`\pL` 这类写法能过检查却放行 `/login`、`/api/signup` · 证据：用 Go 的 `regexp` 实跑三条 · 已修 a610d3da：两边认得不一样的写法一律拒绝，登记 M50
+- [major] 备份的常驻循环没有测试 · 证据：M44 存活 · 已修 a610d3da：循环抽成 `watchBackups` 并测间隔，另测默认命令不退出
+- [major] 备份镜像漏拷脚本、`migrate` 的脚本路径写错，测试都发现不了 · 证据：M45、M47 存活 · 已修 a610d3da
+- [建议] 禁止清单没有 `/login/built-in` · 已修 a610d3da
+- [建议] 提交钩子漏拦符号链接的目标 · 已修 a610d3da
+- [建议] 提交钩子漏拦提交说明、`git merge`、只写根域名、没设自定义 `DEPLOY_DIR` 的情况 · 不修：超出 spec 现在的要求，拦提交说明要在钩子里新增一步；写进 plan 的 Open
+- [建议] 文件名不分大小写没有测试（M46 存活） · 已修 a610d3da
+- [建议] 备份目录里有叫过期备份名的子目录时整个进程退出 · 已修 a610d3da
+- [建议] 手册：新机器上 `docker compose` 要加 `cliPluginsExtraDirs`；换服务域名后 Casdoor 里的回调地址还是旧的 · 已修 5b7652ff
+- [建议] 飞书密钥写不写文件，手册和 AGENTS.md 说法不一 · 交 owner：decisions.md D10
+- [建议] `backup.mjs --now` 没写进 spec，也不在 D9；D8 的 A 少一条代价；修订记录漏写工具和角色的推法 · 已修 5b7652ff
+- [建议] `DEPLOY_DIR` 指错会把那个目录里的文件都改成 0600 · 不修：只在本机自己指错时发生，不碰密钥；要认出「不是部署目录」得加一套规则
+- [建议] 去掉 `pg_dump` 的 30 分钟超时测试发现不了（M48） · 不修：只在数据库卡死时有区别，测它要真等或再开一个只给测试用的参数
+
+### 突变 M44 · deploy-tunnel 验收 8 · 门禁 test
+文件：packages/server/deploy/backup.mjs
+原文：
+```
+await sleep(CHECK_INTERVAL_MS);
+```
+改成：
+```
+await sleep(DAY_MS);
+```
+
+### 突变 M45 · deploy-tunnel 验收 9 · 门禁 test
+文件：packages/server/deploy/backup.Dockerfile
+原文：
+```
+packages/server/deploy/directory.mjs packages/server/deploy/backup.mjs
+```
+改成：
+```
+packages/server/deploy/backup.mjs
+```
+
+### 突变 M46 · deploy-tunnel 验收 6 · 门禁 test
+文件：packages/server/deploy/check-hosts.mjs
+原文：
+```
+file.toLowerCase().includes(
+```
+改成：
+```
+file.includes(
+```
+
+### 突变 M47 · deploy-tunnel 验收 3 · 门禁 test
+文件：compose.deploy.yaml
+原文：
+```
+"deploy/migrate.mjs"
+```
+改成：
+```
+"src/deploy/migrate.mjs"
+```
+
+### 突变 M49 · deploy-tunnel 验收 11 · 门禁 test
+文件：packages/server/deploy/casdoor/init-data.template.json
+原文：
+```
+"grantTypes": ["refresh_token"],
+```
+改成：
+```
+"grantTypes": ["password", "refresh_token"],
+```
+
+### 突变 M50 · deploy-tunnel 验收 4 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+原文：
+```
+      if (path[i] === "[") refuse();
+```
+改成：
+```
+
+```
