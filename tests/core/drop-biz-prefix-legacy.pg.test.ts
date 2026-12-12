@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { LEGACY_ROLES, LEGACY_SCHEMA } from "../../packages/core/src/legacy-names.js";
@@ -51,6 +52,19 @@ test("drop-biz-prefix 验收 8: 迁移运行器拒绝改名前的旧库", async 
   await admin.query(`CREATE SCHEMA ${LEGACY_SCHEMA}`);
   try {
     await expectRefused(() => migrate(pool("mortise_owner"), migrations));
+    // 命令行（db:migrate 跑的就是这一条）原样打印、退出码非 0
+    const before = await objects();
+    const cli = spawnSync(process.execPath, ["--import", "tsx", "src/cli/migrate.ts"], {
+      cwd: fileURLToPath(new URL("../../packages/core/", import.meta.url)),
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        MIGRATION_DATABASE_URL: installed.configs.mortise_owner.connectionString,
+      },
+    });
+    expect(cli.status).not.toBe(0);
+    expect(cli.stderr).toMatch(PRE_RENAME);
+    expect(await objects()).toEqual(before);
   } finally {
     await admin.query(`DROP SCHEMA ${LEGACY_SCHEMA}`);
   }
