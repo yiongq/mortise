@@ -231,9 +231,8 @@ test("deploy-tunnel 验收 9: Mortise 库恢复到新库，服务起得来，审
   };
   const signer = await loadAuditSigner(serveEnv);
 
-  // 两个租户各一张审批单；再走一次被拒的调用，让审计链里有记录。
+  // 两个租户各一张批过的审批单，批的那一步进审计链。行级隔离下备份漏了租户，这里就对不上。
   const tenants = ["company", "other"];
-  const ids: string[] = [];
   const app = installed.pools.mortise_app;
   const governance = createGovernance({
     pool: app,
@@ -253,22 +252,18 @@ test("deploy-tunnel 验收 9: Mortise 库恢复到新库，服务起得来，审
         now: new Date(),
       }),
     );
-    ids.push(approval.id);
-    await governance
-      .decide(
-        { tenantId, userId: "actor:synthetic", role: "nobody", via: "synthetic" } as never,
-        approval.id,
-        "approved",
-      )
-      .catch(() => {});
+    const reviewer = { tenantId, userId: "actor:reviewer", role: "reviewer", via: "synthetic" };
+    expect(await governance.decide(reviewer, approval.id, "approved")).not.toMatchObject({
+      kind: "refusal",
+    });
   }
   const rows = (pool: Pool) =>
-    pool.query("SELECT tenant_id, id::text FROM mortise.approvals ORDER BY tenant_id");
+    pool.query("SELECT tenant_id, id::text, status FROM mortise.approvals ORDER BY tenant_id");
   const heads = (pool: Pool) =>
     pool.query("SELECT tenant_id, seq::int AS seq, hash FROM mortise.audit_heads ORDER BY 1");
   const before = { rows: (await rows(admin)).rows, heads: (await heads(admin)).rows };
   expect(before.rows).toHaveLength(2);
-  expect(before.heads.length).toBeGreaterThan(0);
+  expect(before.heads).toHaveLength(2);
 
   expect(await run({ targets: [targets[0]!] })).toHaveLength(1);
   const file = files()[0]!;
@@ -370,6 +365,7 @@ test("deploy-tunnel 验收 9: 参数不对的恢复被拒，恢复到一半失�
 
 test("deploy-tunnel 验收 9: 装机的迁移重跑一次不出错，业务角色用 setup 给的密码，不是超级用户", async () => {
   // 自己的一份空集群状态：先拆掉别的用例用的角色，跑完再装回去。
+  await admin.query(`DROP DATABASE IF EXISTS ${RESTORED} WITH (FORCE)`);
   await installed.cleanup();
   const passwords = ["OWNER", "APP", "WORKER"].map((name) => [
     `${name}_DB_PASSWORD`,
