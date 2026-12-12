@@ -76,3 +76,15 @@ test("restore-hooks-ci 验收 7: 汇总检查在任何一个 job 不是 success 
     expect(exit(`success success ${bad}`), bad).toBe(1);
   }
 });
+
+// 整个 job 钉死：加 if、continue-on-error 会悄悄不拦，加 --push 或登录镜像仓库会把镜像推出去。
+test("deploy-tunnel 验收 2: image job 真构建根目录的 Dockerfile、不推送，ci-ok 等它", async () => {
+  const { on, jobs } = await workflow();
+  expect(jobs.image).toEqual({
+    name: "image",
+    "runs-on": "ubuntu-24.04",
+    steps: [{ uses: "actions/checkout@v7" }, { run: "docker build --file Dockerfile ." }],
+  });
+  expect(jobs["ci-ok"]!.needs).toContain("image");
+  expect(on).toEqual({ pull_request: {}, push: { branches: ["main"] } });
+});

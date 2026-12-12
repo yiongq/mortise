@@ -4,7 +4,6 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY LICENSE NOTICE ./
 COPY packages ./packages
-COPY adapters ./adapters
 
 # The runtime image has no Git metadata; skip the root development prepare hook.
 RUN corepack enable \
