@@ -17,34 +17,38 @@
     "lint",
     "typecheck"
   ],
+  "ci_only_replay": true,
+  "red_on_base_by_test": {
+    "test": "pnpm exec vitest run --project unit --reporter=default --reporter=json --outputFile.json=reports/vitest.json {tests}"
+  },
   "related_gates": {
     "test": {
-      "by_test": "pnpm exec vitest run --project unit {test}",
+      "by_test": "pnpm exec vitest run --project unit --reporter=default --reporter=json --outputFile.json=reports/vitest.json {test}",
       "rules": [
         {
           "paths": ["Dockerfile", ".github/workflows/ci.yml"],
-          "cmd": "pnpm exec vitest run --project unit tests/repo/image-build.test.ts tests/repo/ci-workflow.test.ts"
+          "cmd": "pnpm exec vitest run --project unit --reporter=default --reporter=json --outputFile.json=reports/vitest.json tests/repo/image-build.test.ts tests/repo/ci-workflow.test.ts"
         },
         {
           "paths": ["packages/core/migrations/*.sql", "packages/core/sql/bootstrap-roles.sql", "packages/server/demo/install.sql"],
-          "cmd": "pnpm exec vitest run --project unit tests/core/drop-biz-prefix-pglite.test.ts"
+          "cmd": "pnpm exec vitest run --project unit --reporter=default --reporter=json --outputFile.json=reports/vitest.json tests/core/drop-biz-prefix-pglite.test.ts"
         },
         {
           "paths": ["packages/core/src/governance.ts", "packages/core/src/guard.ts"],
-          "cmd": "pnpm exec vitest run --project unit tests/core/write-row-check.test.ts"
+          "cmd": "pnpm exec vitest run --project unit --reporter=default --reporter=json --outputFile.json=reports/vitest.json tests/core/write-row-check.test.ts"
         },
         {
           "paths": ["packages/connectors/src/feishu.ts"],
-          "cmd": "pnpm exec vitest run --project unit tests/connectors/feishu.core.test.ts tests/connectors/feishu.test.ts"
+          "cmd": "pnpm exec vitest run --project unit --reporter=default --reporter=json --outputFile.json=reports/vitest.json tests/connectors/feishu.core.test.ts tests/connectors/feishu.test.ts"
         },
         {
           "paths": ["skill-packs/manufacturing/**", "NOTICE"],
-          "cmd": "pnpm exec vitest run --project unit tests/skill-packs/manufacturing/"
+          "cmd": "pnpm exec vitest run --project unit --reporter=default --reporter=json --outputFile.json=reports/vitest.json tests/skill-packs/manufacturing/"
         }
       ],
-      "default": "pnpm exec vitest related {file} --run --project unit"
+      "default": "pnpm exec vitest related {file} --run --project unit --reporter=default --reporter=json --outputFile.json=reports/vitest.json"
     },
-    "test:pg": "pnpm exec vitest related {file} --run --project pg"
+    "test:pg": "pnpm exec vitest related {file} --run --project pg --reporter=default --reporter=json --outputFile.json=reports/vitest-pg.json"
   },
   "commit_time_limit_s": 30,
   "measured": {
