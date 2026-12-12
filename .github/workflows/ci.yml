@@ -1,5 +1,5 @@
-# 四个 job：checks（格式、lint、类型检查、单元测试）、pg（真库测试）、spec-check（sdd 的检查）、
-# ci-ok（汇总）。结构被 tests/repo/pg-gate.test.ts 钉住，改这里要同时改那条测试。
+# 七个任务，mutants 在三台机器上分别执行。任务和汇总条件由 tests/repo/ci-workflow.test.ts
+# 和 tests/repo/pg-gate.test.ts 共同核对。
 # 不在这个工作流上按路径跳过：整个工作流被跳过时，汇总检查不会出结果。
 name: ci
 
@@ -71,9 +71,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # sdd 的检查：不带模式的那一步，pull_request 和 push 事件都跑；--red-on-base 和 --mutants
-  # 只在 pull_request 事件里跑，这个 PR 所属的 spec 不是 heavy 时直接通过。
-  # 要拉全部历史，否则算不出这个分支和目标分支的分叉点；装依赖是因为这两步要跑测试。
+  # 镜像门禁：用干净的检出真构建一次，只看构建得出来，不推送到任何镜像仓库。
+  image:
+    name: image
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --file Dockerfile .
+
+  # 只有普通规格检查需要等两份报告。重放自行在隔离的工作目录中安装依赖。
   spec-check:
     name: spec-check
     needs: [checks, pg]
@@ -83,28 +89,51 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
-      # 前面的 job 失败时可能没有报告；下载失败不让这个 job 失败，缺报告的事由 spec-check 自己报。
       - uses: actions/download-artifact@v8
-        continue-on-error: true
         with:
           pattern: test-reports*
           merge-multiple: true
           path: reports
+      - run: test -s reports/vitest.json && test -s reports/vitest-pg.json
       - run: python3 .sdd/spec-check.py
-      - if: ${{ github.event_name == 'pull_request' }}
-        run: python3 .sdd/spec-check.py --red-on-base
-      - if: ${{ github.event_name == 'pull_request' }}
-        run: python3 .sdd/spec-check.py --mutants
+
+  # 两个命令在 push、纯文档和非 heavy PR 上会说明原因并返回成功。
+  # 同一次运行用事件里的目标提交，避免拉取期间 main 前进让某一组漏跑。
+  red-on-base:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: pnpm }
+      - env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 .sdd/spec-check.py --red-on-base --base "$BASE"
+
+  mutants:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: pnpm }
+      - env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          INDEX: ${{ strategy.job-index }}
+          TOTAL: ${{ strategy.job-total }}
+        run: python3 .sdd/spec-check.py --mutants --shard "$((INDEX + 1))/$TOTAL" --base "$BASE"
 
   # 汇总检查。GitHub 把被跳过的 job 当成通过，所以这里要求前面每个 job 都真的成功。
   # 仓库能设必需检查之后，只把这一个设成必需；名字不要改。
   ci-ok:
     name: ci-ok
-    needs: [checks, pg, spec-check]
+    needs: [checks, pg, image, spec-check, red-on-base, mutants]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -112,6 +141,8 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "needs: $RESULTS"
-          for r in $RESULTS; do
+          read -ra results <<< "$RESULTS"
+          [ "${#results[@]}" -eq 6 ] || { echo "依赖结果数量不符"; exit 1; }
+          for r in "${results[@]}"; do
             [ "$r" = "success" ] || { echo "有 job 没成功（含被跳过）"; exit 1; }
           done
