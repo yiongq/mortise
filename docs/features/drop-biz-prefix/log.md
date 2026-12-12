@@ -855,3 +855,14 @@ CREATE POLICY demo_tenant ON demo.records
 
 owner 回复：守卫多放过一个字面量 · 「照推荐定」
 owner 回复：守卫多放过字面量 drop · 「照推荐定」
+
+## 评审 · 2026-12-13 · 审过 cb3be081
+结论：通过    评审：收尾 PR，单个新上下文的子 agent（Opus 5.5），读完整 diff（含 log.md、plan.md）、spec 和本机录制（含 recheck/），按 review.md「收尾 PR」核对四件事；按 owner 的限制没跑测试、没重放突变，也没查 CI，是否全绿以 yiongq/mortise#41 当前提交的 CI 为准；未开自动合并：转正式和合并由 owner 定
+突变：不出（收尾 PR 只改记录和页头）
+发现：
+- [major] 走查时 owner 不在场：六个场景都是 agent 先跑完，owner 事后看主会话贴的关键输出；补验起 Docker 和 Casdoor 之前有没有再问 owner，记录里也没写。spec 的定级表没有对应的行，按三级定 · 证据：docs/spec-driven-dev.md 细则第 2 条「owner 在旁边看」「agent 当着 owner 的面跑命令」「走查要 owner 在场」；本文件「验收 · 2026-12-12 · 场景 1 到 3」和「验收 · 2026-12-13 · 补验 1 到 3」的「形式」一行都写「不是在旁边看着走」 · 交 owner
+- [建议] 验收 5、6 只走了一部分，「到这里，验收 1 到 10 都走过了」说得偏满：验收 5 的旧 Cookie 只试了会话那一个，验收 6 只试了 `biz-audit/1`，没试 `mortise-audit/2` 和去掉这个键。两条都没标（人工）或（live），没走的部分有点名它们的自动测试 · 证据：录制 `recheck/recheck-5.log`、`scenario-3.log`；`tests/server/drop-biz-prefix.test.ts` 里「验收 5」「验收 6」的用例 · 不修：只算建议，这一行就是更正
+既有问题：
+- [既有] spec「修订记录」那一行末栏写的是分支名 `claude/impl-drop-biz-prefix`，细则第 4 条要求写提交号或 PR 号；对应的是提交 59a10cb7、yiongq/mortise#40 · 证据：在 77581e5c 上同样是这个写法
+- [既有] 总参考阶段表阶段 1 的「状态」一格没有列 drop-biz-prefix，这次改 Status 也就没有格可改；同样没列的还有已经 implemented 的 approval-decision-channel、write-row-check · 证据：77581e5c 的 `docs/architecture/master-reference.md`「阶段表」
+- [既有] plan 步骤 4 打了勾，但其中「评审在这笔提交上重拍一次，要一致」在本文件里找不到记录，没法确认做过。能查到的是：快照在 79cb7eb3 单独提交，早于改名的 dc67cdbf，之后没再改过 · 证据：在 77581e5c 上步骤 4 已打勾，两轮 heavy 评审和单点核对的记录都没提重拍
