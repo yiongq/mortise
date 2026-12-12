@@ -35,3 +35,4 @@
 突变：不出（只改措辞）
 发现：
 - [建议] deploy-tunnel spec 新加的那行修订记录，最后一栏写的是「drop-biz-prefix 实现分支」，格式要求写提交号或 PR 号（对照 spec） · 无证据 · 不修：只算建议
+单点核对：e6d34f6d · 审过 38b02208 之后到 e6d34f6d 的改动：bc2dbeeb 只在 tests/core/drop-biz-prefix-legacy.pg.test.ts、tests/repo/legacy-name-guard.test.ts 加断言，e6d34f6d 只动总参考「以后再说」和 drop-biz-prefix 的 plan.md，都不碰 deploy-tunnel 的范围；M14、M16、M28 在 e6d34f6d 上重跑变红，全量 test:pg 和单元测试全绿 · 通过
