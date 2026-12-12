@@ -107,3 +107,4 @@
 - `packages/server/demo/smoke.mjs` 的批准步骤（`docker compose exec … approve-as-operator.mjs`）没有自动测试，只能靠真跑 `demo/verify.mjs` · agent · 下一次跑演示 compose 时 · 同上
 - `tests/server/casdoor.oauth.test.ts`「12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行一次」期望 `tools/list` 只有 `demo_read`、`demo_write`，write-entry（9f1f2f27）加了 `mortise_approval_status` 后一直是红的；`test:oauth` 不在 CI 里，没人发现 · agent · 下一次跑 `pnpm test:oauth` 之前 · approval-decision-channel log.md 2026-12-06 实施记录（test:oauth）
 - 调用者令牌租户会起单、却既没配公司账号登录也没配飞书审批时，写操作只能等过期；启动时要不要也报错（扩大 approval-decision-channel 第 7 节的检查，属新增机制） · owner 定 · 现在照运维手册「审批从哪儿批」部署前自己核对 · approval-decision-channel plan Open
+- drop-biz-prefix 评审的三条建议：运维手册「接飞书审批」的回退段机械换了名，回退到没有 0003 的代码就是改名前的代码、读不了新库，要改写；deploy-tunnel 修订记录那行最后一栏写成提交号；守卫读 `Status:` 只认页头那一行 · agent 做 · 下次碰运维手册或守卫时 · drop-biz-prefix 评审（审过 38b02208）

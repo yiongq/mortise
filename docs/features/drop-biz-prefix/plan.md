@@ -1,8 +1,11 @@
 # drop-biz-prefix · plan
 
 ## 当前 / 需要你
-当前：实现分支 `claude/impl-drop-biz-prefix`（从 `main` 21edc5db 起），步骤 4 到 6 做完，在步骤 7：检查都跑过了，等 heavy 独立评审。
-需要你：定 Open 里守卫多放过 `drop-biz-prefix` 这一条；跑 `test:oauth`、`test:browser` 和重建本机演示库之前会先问你。
+当前：在步骤 7。heavy 第一轮评审（审过 38b02208）不通过：4 条 major，3 条测试缺口已修（bc2dbeeb），1 条交 owner；等第二轮复审。
+需要你：
+- 守卫多放过字面量 `drop-biz-prefix`（评审 major，交 owner）。spec「接口」第 3 节原文：「所有文件都允许的字面量：`biz-agent-kit`。」本 spec 的名字带旧前缀，点名验收的测试名、总参考、运维手册、几份 ready 的 spec 都写它，按原文判有 14 个文件违规。批：在第 3 节补上这一个字面量、记修订记录，代价是守卫多一个不拦的词（藏不住真的旧标识符）。不批：要把 spec 改名或把这些引用全改掉，测试名也得换，改动面大。建议批。
+- 评审登记了 15 个门禁是 `test:pg` 的突变；CI 的 `spec-check` job 没有数据库，重放不了，推上去这个 job 会红、PR 合不了（总参考「以后再说」早记了这一条）。要么给 `spec-check` job 加 Postgres 服务容器（改门禁文件，PR 要你来合），要么你定这份先不在 CI 重放 `test:pg` 突变。建议加服务容器。
+- 跑 `test:oauth`、`test:browser`（要起 Casdoor 和浏览器）、重建本机演示库之前会先问你。
 
 ## 步骤
 - [x] 1. owner 确认档位、定 D1 到 D5；按选择改 spec（2026-12-12：heavy，D1 到 D5 全选 A）
@@ -16,7 +19,7 @@
 - [ ] 9. owner 验收 → 改 Status
 
 ## 交接
-2026-12-12：步骤 4 的原样快照和导出夹具在旧代码上单独提交（79cb7eb3）；红的测试一笔（20d94061），旧名探针证明它们只因名字变红；改名一笔。`pnpm check` 除沙箱里已知的 `cli.test.ts` 一条外全绿，`pnpm test:pg` 全绿，守卫干净。deploy-tunnel 的 spec 两句旧前缀改了措辞、记了修订记录（spec-check 因此要它的 log.md 也有评审记录，评审后补）。半成品：无。下一步：heavy 独立评审、登记突变、补评审记录。
+2026-12-12：步骤 4 的原样快照和导出夹具在旧代码上单独提交（79cb7eb3）；红的测试一笔（20d94061），旧名探针证明它们只因名字变红；改名一笔。`pnpm check` 除沙箱里已知的 `cli.test.ts` 一条外全绿，`pnpm test:pg` 全绿，守卫干净。deploy-tunnel 的 spec 两句旧前缀改了措辞、记了修订记录（spec-check 因此要它的 log.md 也有评审记录，评审后补）。半成品：无。下一步：第一轮评审已记（04850259），三条测试缺口已修（bc2dbeeb）；等第二轮复审和上面两件 owner 的事。
 
 ## Open
 - 守卫多放过一个字面量 `drop-biz-prefix`（「接口」第 3 节没列）：本 spec 的名字带旧前缀，点名验收的测试、总参考的阶段表和链接、deploy-tunnel 的 spec 都要写它，不放过守卫就自相矛盾。这是放宽，要 owner 点名批；批了在 spec 第 3 节加上并记修订记录。实现里已按放过写（`tests/support/legacy-name-guard.ts`）。
