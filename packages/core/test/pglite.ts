@@ -12,16 +12,19 @@ export const migrationsDirectory = fileURLToPath(new URL("../migrations/", impor
 export const bootstrapSql = () =>
   readFile(new URL("../sql/bootstrap-roles.sql", import.meta.url), "utf8");
 
-export async function createTestDatabase(directory = migrationsDirectory) {
-  const db = new PGlite();
+export async function createTestDatabase(source: string | Blob = migrationsDirectory) {
+  const db = typeof source === "string" ? new PGlite() : new PGlite({ loadDataDir: source });
   const pool = new Pool({ ...createPgConfig(db), max: 1, connectionTimeoutMillis: 5000 });
   try {
-    await pool.query(await bootstrapSql());
-    await pool.query("SET ROLE mortise_owner");
-    await migrate(pool, directory);
+    if (typeof source === "string") {
+      await pool.query(await bootstrapSql());
+      await pool.query("SET ROLE mortise_owner");
+      await migrate(pool, source);
+    }
     await pool.query("SET ROLE mortise_app");
     return {
       pool,
+      snapshot: () => db.dumpDataDir("none"),
       async close() {
         await pool.end();
         await db.close();
