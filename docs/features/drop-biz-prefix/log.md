@@ -867,3 +867,9 @@ owner 回复：守卫多放过字面量 drop · 「照推荐定」
 - [既有] 总参考阶段表阶段 1 的「状态」一格没有列 drop-biz-prefix，这次改 Status 也就没有格可改；同样没列的还有已经 implemented 的 approval-decision-channel、write-row-check · 证据：77581e5c 的 `docs/architecture/master-reference.md`「阶段表」
 - [既有] plan 步骤 4 打了勾，但其中「评审在这笔提交上重拍一次，要一致」在本文件里找不到记录，没法确认做过。能查到的是：快照在 79cb7eb3 单独提交，早于改名的 dc67cdbf，之后没再改过 · 证据：在 77581e5c 上步骤 4 已打勾，两轮 heavy 评审和单点核对的记录都没提重拍
 补做重拍（上面第三条既有问题，2026-12-13，同一个评审）：在 79cb7eb3 的临时检出里，用全新的一次性 postgres:18.6 容器跑 `tests/fixtures/drop-biz-prefix/capture.ts`，得到的 `privileges.json` 和提交的那份按解析后的 JSON 比，没有差别；提交的那份从 79cb7eb3 到 815a4c6f 没改过。导出文件每次的密钥和时间戳不同，没有逐字比，脚本自己校验了新导出的那份。容器、检出、输出目录已删。录制：`.sdd/local/walkthrough/drop-biz-prefix/recheck/retake.log`，只在本机，不进仓库
+
+owner 回复：走查时 owner 不在场 · 「认可这次验收」
+
+## 验收 · 2026-12-13 · owner 认可走查形式，更正授权
+- 主会话列了 A「认可这次：结果你都看过，录制也都在，代价是这次没按规矩来，会如实写进记录」和 B「当面重走一遍」，说明了补验三项开跑前没单独问过 owner，问「认可这次的验收形式吗？」，owner 答「认可这次验收」（2026-12-13 主会话对话，经主会话转达）。按 A 记：这次走查没照细则第 2 条请 owner 在场，不补走。
+- 更正：补验起 Docker 和 Casdoor 没有事前问过 owner。2026-12-12 主会话给 owner 的两段话只说到等镜像修好再补验（「等部署那边把镜像修好，再补验这一条」，owner 答「现在验收」；「等部署那边修好镜像，补验剩下的三项」，owner 答「合并 #40，开收尾草稿 PR」），都没提要起 Docker 和 Casdoor，owner 也没单独对这一点说过同意。2026-12-13 镜像合入后，主会话没先问 owner 就让本会话开跑，事后才向 owner 说明。这偏离了 plan 步骤 8 的「先问 owner」。
