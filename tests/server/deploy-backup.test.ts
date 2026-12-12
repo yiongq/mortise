@@ -112,21 +112,22 @@ test("deploy-tunnel 验收 8: 写了一半的、时间在将来的不算备份�
   expect(await run({ force: true, now: new Date(NOW.getTime() + 1000) })).toHaveLength(2);
 });
 
-test("deploy-tunnel 验收 8: 只删这两个库里早于 14 天的备份，备份失败时旧的都留着", async () => {
-  const kept = [
-    place(name("mortise", ago(14 * 24 - 1))),
-    place(name("other", ago(30 * 24))),
-    place("note.txt"),
-  ];
-  const old = [place(name("mortise", ago(14 * 24 + 1))), place(name("casdoor", ago(15 * 24)))];
-  place(`.${name("casdoor", ago(30))}.partial`);
-  expect(await run({ fail: "pg_dump:db pg_dump:casdoor-db" })).toEqual([
-    "backup_failed db=mortise",
-    "backup_failed db=casdoor",
-  ]);
-  expect(files()).toEqual([...kept, ...old, `.${name("casdoor", ago(30))}.partial`].sort());
-  await run();
-  expect(files()).toEqual([...kept, name("mortise", NOW), name("casdoor", NOW)].sort());
+test("deploy-tunnel 验收 8: 只删这两个库里早于 14 天的备份，备份失败时也照删", async () => {
+  for (const fail of ["pg_dump:db pg_dump:casdoor-db", undefined]) {
+    const kept = [
+      place(name("mortise", ago(14 * 24 - 1))),
+      place(name("other", ago(30 * 24))),
+      place("note.txt"),
+    ];
+    place(name("mortise", ago(14 * 24 + 1)));
+    place(name("casdoor", ago(15 * 24)));
+    place(`.${name("casdoor", ago(30))}.partial`);
+    const lines = await run({ fail });
+    if (fail) {
+      expect(lines).toEqual(["backup_failed db=mortise", "backup_failed db=casdoor"]);
+      expect(files()).toEqual([...kept].sort());
+    } else expect(files()).toEqual([...kept, name("mortise", NOW), name("casdoor", NOW)].sort());
+  }
 });
 
 test("deploy-tunnel 验收 8: 一个库失败不影响另一个，进程的输出里没有密码、连接串和 pg_dump 的报错", () => {
