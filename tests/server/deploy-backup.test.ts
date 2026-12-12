@@ -159,26 +159,39 @@ test("deploy-tunnel 验收 8: 写了一半的、时间在将来的不算备份�
   expect(await run({ force: true, now: new Date(NOW.getTime() + 1000) })).toHaveLength(2);
 });
 
-test("deploy-tunnel 验收 8: 只删这两个库里早于 14 天的备份，备份失败时也照删", async () => {
-  for (const fail of ["pg_dump:db pg_dump:casdoor-db", undefined]) {
-    const kept = [
-      place(name("mortise", ago(14 * 24 - 1))),
-      place(name("other", ago(30 * 24))),
-      place("note.txt"),
-    ];
-    // 碰巧叫这个名字的目录不是备份，别让它把一轮弄崩。
-    const folder = name("mortise", ago(40 * 24));
-    mkdirSync(join(directory, folder), { recursive: true });
-    kept.push(folder);
-    place(name("mortise", ago(14 * 24 + 1)));
-    place(name("casdoor", ago(15 * 24)));
-    place(`.${name("casdoor", ago(30))}.partial`);
-    const lines = await run({ fail });
-    if (fail) {
-      expect(lines).toEqual(["backup_failed db=mortise", "backup_failed db=casdoor"]);
-      expect(files()).toEqual([...kept].sort());
-    } else expect(files()).toEqual([...kept, name("mortise", NOW), name("casdoor", NOW)].sort());
-  }
+test("deploy-tunnel 验收 8: 只删这两个库里早于 14 天的备份，别的文件和目录不动", async () => {
+  // 碰巧叫这个名字的目录不是备份，别让它把一轮弄崩。
+  const folder = name("mortise", ago(40 * 24));
+  mkdirSync(join(directory, folder));
+  const kept = [
+    place(name("mortise", ago(14 * 24 - 1))),
+    place(name("other", ago(30 * 24))),
+    place("note.txt"),
+    folder,
+  ];
+  place(name("mortise", ago(14 * 24 + 1)));
+  place(name("casdoor", ago(15 * 24)));
+  place(`.${name("casdoor", ago(30))}.partial`);
+  await run();
+  expect(files()).toEqual([...kept, name("mortise", NOW), name("casdoor", NOW)].sort());
+});
+
+test("deploy-tunnel 验收 8: 备份失败的库旧备份都留着，成功一次后再按 14 天清，两个库各算各的", async () => {
+  const old = [place(name("mortise", ago(20 * 24))), place(name("mortise", ago(15 * 24)))];
+  place(name("casdoor", ago(15 * 24)));
+  expect(await run({ fail: "pg_dump:db" })).toEqual([
+    "backup_failed db=mortise",
+    `backup_ok db=casdoor file=${name("casdoor", NOW)}`,
+  ]);
+  expect(files()).toEqual([...old, name("casdoor", NOW)].sort());
+  // 一直失败就一直留着。
+  await run({ fail: "pg_dump:db", now: new Date(NOW.getTime() + HOUR) });
+  expect(files()).toEqual([...old, name("casdoor", NOW)].sort());
+  const later = new Date(NOW.getTime() + 2 * HOUR);
+  expect(await run({ now: later })).toEqual([
+    `backup_ok db=mortise file=${name("mortise", later)}`,
+  ]);
+  expect(files()).toEqual([name("casdoor", NOW), name("mortise", later)]);
 });
 
 test("deploy-tunnel 验收 8: 一个库失败不影响另一个，进程的输出里没有密码、连接串和 pg_dump 的报错", () => {
