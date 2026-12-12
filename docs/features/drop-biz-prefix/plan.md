@@ -1,7 +1,7 @@
 # drop-biz-prefix · plan
 
 ## 当前 / 需要你
-当前：在步骤 7。heavy 第一轮评审（审过 38b02208）不通过：4 条 major，3 条测试缺口已修（bc2dbeeb），1 条交 owner；等第二轮复审。
+当前：在步骤 7。heavy 评审两轮：第一轮（审过 38b02208）不通过，3 条测试缺口修在 bc2dbeeb；第二轮复审（审过 e6d34f6d）通过，记录 15463073。还没推、没开 PR。
 需要你：
 - 守卫多放过字面量 `drop-biz-prefix`（评审 major，交 owner）。spec「接口」第 3 节原文：「所有文件都允许的字面量：`biz-agent-kit`。」本 spec 的名字带旧前缀，点名验收的测试名、总参考、运维手册、几份 ready 的 spec 都写它，按原文判有 14 个文件违规。批：在第 3 节补上这一个字面量、记修订记录，代价是守卫多一个不拦的词（藏不住真的旧标识符）。不批：要把 spec 改名或把这些引用全改掉，测试名也得换，改动面大。建议批。
 - 评审登记了 15 个门禁是 `test:pg` 的突变；CI 的 `spec-check` job 没有数据库，重放不了，推上去这个 job 会红、PR 合不了（总参考「以后再说」早记了这一条）。要么给 `spec-check` job 加 Postgres 服务容器（改门禁文件，PR 要你来合），要么你定这份先不在 CI 重放 `test:pg` 突变。建议加服务容器。
@@ -19,7 +19,7 @@
 - [ ] 9. owner 验收 → 改 Status
 
 ## 交接
-2026-12-12：步骤 4 的原样快照和导出夹具在旧代码上单独提交（79cb7eb3）；红的测试一笔（20d94061），旧名探针证明它们只因名字变红；改名一笔。`pnpm check` 除沙箱里已知的 `cli.test.ts` 一条外全绿，`pnpm test:pg` 全绿，守卫干净。deploy-tunnel 的 spec 两句旧前缀改了措辞、记了修订记录（spec-check 因此要它的 log.md 也有评审记录，评审后补）。半成品：无。下一步：第一轮评审已记（04850259），三条测试缺口已修（bc2dbeeb）；等第二轮复审和上面两件 owner 的事。
+2026-12-12：步骤 4 到 6 做完，步骤 7 只差 owner 的两件事和 `test:oauth`、`test:browser`。提交：原样夹具 79cb7eb3、红的测试 20d94061、改名 dc67cdbf、入口页 38b02208、评审一轮 04850259、修测试缺口 bc2dbeeb、处置 e6d34f6d、复审通过 15463073、deploy-tunnel 单点核对 cf94598c。`pnpm check`（沙箱外）、`pnpm test:pg` 全绿，spec-check 拦 0。半成品：无。下一步：owner 定「需要你」两条；批了守卫字面量就改 spec 第 3 节并记修订记录；再问 owner 跑 `test:oauth`、`test:browser`，然后推上去开草稿 PR，做步骤 8 的走查。
 
 ## Open
 - 守卫多放过一个字面量 `drop-biz-prefix`（「接口」第 3 节没列）：本 spec 的名字带旧前缀，点名验收的测试、总参考的阶段表和链接、deploy-tunnel 的 spec 都要写它，不放过守卫就自相矛盾。这是放宽，要 owner 点名批；批了在 spec 第 3 节加上并记修订记录。实现里已按放过写（`tests/support/legacy-name-guard.ts`）。
@@ -29,13 +29,13 @@
 
 | 验收号 | 层 | 测试用例名 | 门禁命令 | 突变 |
 |---|---|---|---|---|
-| 1 | 集成 | drop-biz-prefix 验收 1: 全新库只有 mortise 模式和角色 | test:pg | — |
-| 2 | 集成 | drop-biz-prefix 验收 2: 授权和行级策略等于改名前快照 | test:pg | — |
-| 3 | 集成 | drop-biz-prefix 验收 3: 服务和后台进程只认各自的新角色 | test:pg | — |
-| 4 | 单元 | drop-biz-prefix 验收 4: 只认 mortise-actor+jwt 令牌头 | test | — |
-| 5 | 单元 | drop-biz-prefix 验收 5: Cookie 用新名且属性不变，旧名按没登录 | test | — |
-| 6 | 单元 | drop-biz-prefix 验收 6: 导出头是 mortise-audit/1，旧头校验失败 | test | — |
-| 7 | 单元 | drop-biz-prefix 验收 7: 改名前导出的文件换头后照样校验通过 | test | — |
-| 8 | 集成 | drop-biz-prefix 验收 8: 迁移运行器拒绝改名前的旧库 | test:pg | — |
+| 1 | 集成 | drop-biz-prefix 验收 1: 全新库只有 mortise 模式和角色 | test:pg | M30 |
+| 2 | 集成 | drop-biz-prefix 验收 2: 授权和行级策略等于改名前快照 | test:pg | M22–M25、M61–M63 |
+| 3 | 集成 | drop-biz-prefix 验收 3: 服务和后台进程只认各自的新角色 | test:pg | M26、M27、M29、M55–M57 |
+| 4 | 单元 | drop-biz-prefix 验收 4: 只认 mortise-actor+jwt 令牌头 | test | M1–M3、M50 |
+| 5 | 单元 | drop-biz-prefix 验收 5: Cookie 用新名且属性不变，旧名按没登录 | test | M4–M6、M52–M54 |
+| 6 | 单元 | drop-biz-prefix 验收 6: 导出头是 mortise-audit/1，旧头校验失败 | test | M7–M10、M51 |
+| 7 | 单元 | drop-biz-prefix 验收 7: 改名前导出的文件换头后照样校验通过 | test | M7 |
+| 8 | 集成 | drop-biz-prefix 验收 8: 迁移运行器拒绝改名前的旧库 | test:pg | M11、M20、M21、M28、M64、M65 |
 | 9 | live | （live）演示一键闭环用新名字跑通 | — | — |
-| 10 | 单元 | drop-biz-prefix 验收 10: 仓库守卫 | test | — |
+| 10 | 单元 | drop-biz-prefix 验收 10: 仓库守卫 | test | M12–M15、M17、M18、M58–M60 |
