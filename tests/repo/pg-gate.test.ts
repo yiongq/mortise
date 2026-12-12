@@ -30,7 +30,15 @@ type CiJob = {
 test("01 验收 19 · restore-hooks-ci 验收 5: CI 真库门禁跑在服务容器上，没配库时失败不跳过", async () => {
   const text = await readFile(".github/workflows/ci.yml", "utf8");
   const ci = parse(text) as { on: Record<string, unknown>; jobs: Record<string, CiJob> };
-  expect(Object.keys(ci.jobs)).toEqual(["checks", "pg", "spec-check", "ci-ok"]);
+  expect(Object.keys(ci.jobs)).toEqual([
+    "checks",
+    "pg",
+    "image",
+    "spec-check",
+    "red-on-base",
+    "mutants",
+    "ci-ok",
+  ]);
   const job = ci.jobs.pg!;
   expect(job["runs-on"]).toBe("ubuntu-24.04");
   const postgres = job.services!.postgres!;

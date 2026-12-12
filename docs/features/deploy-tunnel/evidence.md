@@ -19,7 +19,7 @@
 ### E3 · 现在的镜像构建不出来
 结论：`Dockerfile` 有一行 `COPY adapters ./adapters`，仓库里没有 `adapters/` 目录，`docker build` 会在这一步失败；CI（`.github/workflows/ci.yml`）里没有构建镜像的 job，所以一直没人发现。
 一手来源：仓库根的 `Dockerfile`、`.github/workflows/ci.yml`；总参考「以后再说」第一条。
-核查：核实，起草会话 2026-12-12 读文件；没实际跑 `docker build`。
+核查：核实。起草会话 2026-12-12 读文件；同日开工时用 `main`（e494768a）的 `git archive` 干净检出实际跑 `docker build`，停在 `COPY adapters ./adapters`（`"/adapters": not found`），去掉这一行构建成功。
 什么时候重核：开工第一步就实际构建一次。
 
 ### E4 · 演示 compose 的网络不能直接拿来上线
