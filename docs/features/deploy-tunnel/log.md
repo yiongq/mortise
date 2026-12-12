@@ -207,3 +207,25 @@ WORKDIR /app
 ```
 "src/cli/server.ts"]
 ```
+
+## 评审 · 2026-12-12 · 审过 9c767a50
+结论：通过    评审：第二轮复审，第一轮的同一个评审子 agent（Opus）；只判第一轮每条发现修没修好、修复有没有改坏东西。没查：GitHub 上的 amd64 构建、全量 `pnpm test`、`test:pg`、`--red-on-base`。未开自动合并：改了门禁文件，等 owner 合。「通过」不代表 D7 的「增补」已获 owner 批准，评审建议合之前先定
+突变：评审在独立副本上重打 M1–M13，全部变红；M14 是这一轮建议里来的，补了断言再登记，由单点核对复核
+发现：
+- [major] 用「增补」连 restore-hooks-ci 没有 owner 拍板 · 证据：同第一轮 · 交 owner：decisions.md D7，复审认为卡写得属实、没冒称已批准
+- [建议] 新测试没核对 `COPY` 的目标目录：`COPY packages ./apps` 时测试全绿、`docker build` 成功，起服务报 `Cannot find package 'tsx'` · 已修 c8ad5d11：钉住 `COPY packages ./packages` 整行，登记 M14
+- [建议] D7 选项 A 的代价没写「严格说不是只加不减」 · 已修 c8ad5d11
+- [建议] `CMD` 漏掉 `--import tsx`、演示 compose 给 `serve` 加 `working_dir`、坏的 `WORKDIR` 行尾多一个空格，测试发现不了 · 不修：前两种本机跑 `verify.mjs` 或以后的上线 compose 测试会碰到，第三种要刻意构造
+- [建议] 相对路径的 `WORKDIR` 会被误伤 · 不修：现在没人这么写
+单点核对：c8ad5d11 · 9c767a50 之后只改 tests/repo/image-build.test.ts（钉住 `COPY packages ./packages` 整行）和 decisions.md D7 选项 A 的代价半句；`COPY packages ./apps` 在副本上变红，M3、M12、M13 仍变红，tests/repo/ 126 条全绿 · 通过
+
+### 突变 M14 · deploy-tunnel 验收 1 · 门禁 test
+文件：Dockerfile
+原文：
+```
+COPY packages ./packages
+```
+改成：
+```
+COPY packages ./apps
+```
