@@ -17,7 +17,7 @@
 - [ ] 9. owner 验收 → 改 Status
 
 ## 交接
-2026-12-12：步骤 2 的代码和测试做完（`Dockerfile`、`image` job、三条测试），本机干净检出能构建，演示 `verify.mjs` 不改工作区跑通。没推、没开 PR。半成品：无。下一步：owner 定 D7，开草稿 PR，看 GitHub 上 `image` job 真跑的结果（amd64 还没构建过），绿了勾掉步骤 2，等 owner 合；再从 `main` 起做步骤 3。
+2026-12-12：步骤 2 的代码和测试做完（`Dockerfile`、`image` job、三条测试），本机干净检出能构建，演示 `verify.mjs` 不改工作区跑通；独立评审第二轮通过（9c767a50，单点核对 c8ad5d11）。没推、没开 PR。半成品：无。下一步：owner 定 D7，开草稿 PR，看 GitHub 上 `image` job 真跑的结果（amd64 还没构建过），绿了勾掉步骤 2，等 owner 合；再从 `main` 起做步骤 3。
 
 ## Open
 - 既有问题（评审 2026-12-12，`main` 上就有）：`ci.yml` 的 `permissions: contents: read` 没有测试守，多加一行 `packages: write` 测试照样绿。restore-hooks-ci 只写了这条，没有验收管它；收尾时挪进「以后再说」，或 owner 说现在补就加一条断言。
@@ -30,7 +30,7 @@
 
 | 验收号 | 层 | 测试用例名 | 门禁命令 | 突变 |
 |---|---|---|---|---|
-| 1 | 集成 | CI 的 `image` job 用干净检出真构建；起服务那一半本机跑 `packages/server/demo/verify.mjs`；单元测试「deploy-tunnel 验收 1: 复现镜像构建不出来，Dockerfile 里 COPY 的每个来源都在 git 里」「deploy-tunnel 验收 1: 镜像最后的工作目录下有默认命令和演示 compose 里 serve、worker 要起的文件」先拦 | ci、test；起服务那一半人工跑 | M1、M2、M3、M12、M13 |
+| 1 | 集成 | CI 的 `image` job 用干净检出真构建；起服务那一半本机跑 `packages/server/demo/verify.mjs`；单元测试「deploy-tunnel 验收 1: 复现镜像构建不出来，Dockerfile 里 COPY 的每个来源都在 git 里」「deploy-tunnel 验收 1: 镜像最后的工作目录下有默认命令和演示 compose 里 serve、worker 要起的文件」先拦 | ci、test；起服务那一半人工跑 | M1、M2、M3、M12、M13、M14 |
 | 2 | 集成 | deploy-tunnel 验收 2: image job 真构建根目录的 Dockerfile、不推送，ci-ok 等它 | test | M4–M11 |
 | 3 | 单元 | deploy-tunnel 验收 3: 上线 compose 的端口和网络 | test | — |
 | 4 | 单元 | deploy-tunnel 验收 4: 隧道配置模板只转发两个主机名、兜底 404 | test | — |
