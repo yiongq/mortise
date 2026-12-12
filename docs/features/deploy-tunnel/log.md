@@ -750,3 +750,21 @@ file.includes(
 - 本机只跑了相关的 159 条（tests/repo、tests/server/deploy-*，全过），另单独打了 M51，变红。
 
 单点核对：081b98e8 · 合并 `main` 的处置：log.md 只在 `main` 后面追加、两边内容都在；M44 保留、这边的改成 M51；「测试」行指的文件都对；`.sdd/config.json` 和 `main` 一样，49 条没撤销的突变都有相关测试；D9 缩成两样属实 · 通过
+
+owner 回复：D9 两样新增和备份失败时旧备份怎么办 · 「都选 A，推上去开 PR」（2026-12-13，主会话对话，由主会话转达；不含 D8、D10）
+
+## 实施 · 2026-12-13 · 备份失败时不删旧备份
+- aaddbc01：先改测试，旧代码上「备份失败的库旧备份都留着，成功一次后再按 14 天清，两个库各算各的」变红，再改 `backup.mjs` 变绿。真库那份测试跟着改回「到期的旧备份也留着」。
+- 本机只验了 M52，变红。
+
+### 突变 M52 · deploy-tunnel 验收 8 · 门禁 test
+文件：packages/server/deploy/backup.mjs
+测试：tests/server/deploy-backup.test.ts
+原文：
+```
+      continue;
+```
+改成：
+```
+
+```
