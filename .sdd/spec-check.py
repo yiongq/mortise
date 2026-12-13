@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# sdd:spec-check v=2.10.0 hash=aa2077714f48
+# sdd:spec-check v=2.12.0 hash=c19656f96d11
 """sdd spec-check：规格驱动开发（sdd）的检查脚本。
 
 单文件，只用 Python 标准库（兼容 3.9），调子进程和 git，不联网。
@@ -9,12 +9,14 @@
   python3 .sdd/spec-check.py                 按整个 PR 的范围跑全部检查（CI 用）
   python3 .sdd/spec-check.py --staged        只看暂存的文件（提交时用）
   python3 .sdd/spec-check.py --run <门禁>    经本脚本跑项目的门禁并记耗时
+  python3 .sdd/spec-check.py --local-heavy -- 命令 [参数...]  本机跨仓串行执行
   其余模式：--measure --status --index --review-pack --red-on-base --mutants
             --all --report [--save] --handoff --fingerprint --stamp
 
-退出码：0 = 没有拦（可以有警）；1 = 有拦；2 = 用法或环境错误。
+退出码：0 = 没有拦（可以有警）；1 = 有拦；2 = 用法或环境错误。--run 和 --local-heavy 返回命令的退出码。
 """
 import argparse
+import contextlib
 import datetime
 import difflib
 import hashlib
@@ -33,7 +35,7 @@ import time
 import traceback
 import unicodedata
 
-VERSION = "2.10.0"
+VERSION = "2.12.0"
 TIERS = ("lite", "standard", "heavy")
 TIER_RANK = {"lite": 0, "standard": 1, "heavy": 2}
 BLOCK = "block"
@@ -41,7 +43,7 @@ WARN = "warn"
 LEVEL_LABEL = {BLOCK: "拦", WARN: "警"}
 
 # 7.2 检查一览：每项检查在 lite / standard / heavy 三档的力度（None = 不跑）。
-# gate-files、docs-sync、later、roadmap 四项一律只警，调用时直接写 ctx.warn，不查这张表
+# gate-files、docs-sync、spec-scope、later、roadmap 五项一律只警，调用时直接写 ctx.warn，不查这张表
 LEVEL_TABLE = {
     "status": (BLOCK, BLOCK, BLOCK),
     "approval": (BLOCK, BLOCK, BLOCK),
@@ -563,6 +565,10 @@ class Finding(object):
         return "%s %s %s: %s" % (LEVEL_LABEL[self.level], self.check, self.file, self.msg)
 
 
+def is_ci(env):
+    return bool(env.get("GITHUB_ACTIONS") or env.get("CI"))
+
+
 class Ctx(object):
     def __init__(self, root, cfg, args, env=None):
         self.root = root
@@ -575,7 +581,7 @@ class Ctx(object):
         self.notes = []
         self.proj_tier = "lite"
         self.modules = set()
-        self.is_ci = bool(self.env.get("GITHUB_ACTIONS") or self.env.get("CI"))
+        self.is_ci = is_ci(self.env)
         self.is_push = self.env.get("GITHUB_EVENT_NAME") == "push"  # push 事件（不经 PR）只跑「仓库现状」类检查
         # 已知不合规（config 的 known）：每项 {check, file, message}，按「检查 + 文件 + 归一后的消息」逐条匹配。
         # 向后兼容：老版本 --save 写的 {check, file} 没有 message，当作该 check+file 的通配（整个文件的这类发现都放过）。
@@ -3394,6 +3400,12 @@ def chk_docs_sync(ctx, pj):
     if OVERVIEW_PATH in pj.files:  # 项目有 overview 才用「接口」这一节去提醒
         ifaces = [s for s in pj.specs.list if s.path in sc.changes and sc.status(s.path) != "D" and interface_changed(sc, s.path)]
     arch, ops = hits("architecture_paths"), hits("ops_paths")
+    # 项目登记的路径只能提示复核，不足以判定归属或直接升档。
+    if (arch or ops) and ctx.proj_tier != "lite" and pj.effective_tier() == "lite":
+        paths = sorted(set(arch + ops))
+        ctx.warn("spec-scope", paths[0],
+                 "改了架构或运维路径（%s），但本次没有关联 standard 或 heavy 规格。请核对实际改动、所属规格和独立评审，尤其是权限、凭据和不可逆操作" %
+                 ("、".join(paths[:3]) + ("…" if len(paths) > 3 else "")))
     if (ifaces or arch) and OVERVIEW_PATH not in sc.changes:
         what = []
         if ifaces:
@@ -3646,16 +3658,106 @@ def current_tree(ctx):
     return o.strip() if o else ""
 
 
+@contextlib.contextmanager
+def local_heavy_lock():
+    """同一用户、同一把锁。只关文件，不删路径，否则等待者和新来者可能锁住不同文件。"""
+    if os.environ.get("SDD_LOCAL_HEAVY"):
+        raise EnvError("本机重任务不能嵌套，请只在最外层排队")
+    if os.name != "posix":
+        raise EnvError("本机重任务排队需要 macOS 或 Linux")
+    import fcntl
+    directory = os.path.expanduser("~/.sdd")
+    try:
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        fd = os.open(os.path.join(directory, "local-heavy.lock"),
+                     os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    except OSError as e:
+        raise EnvError("无法打开 ~/.sdd/local-heavy.lock：%s" % e.strerror)
+    with os.fdopen(fd, "wb") as lock:
+        try:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                print("正在等待本机其他重任务结束…", file=sys.stderr, flush=True)
+                fcntl.flock(lock, fcntl.LOCK_EX)
+        except OSError as e:
+            raise EnvError("无法取得本机重任务锁：%s" % e.strerror)
+        yield fd
+
+
+def heavy_group_alive(pgid):
+    """组长已退出，只探测原进程组，不再向可能复用的组号发终止信号。"""
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    if sys.platform != "linux":
+        return True
+    # 容器的 PID 1 可能不回收孤儿。僵尸也能让 killpg(0) 成功，不能一直等它。
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        stat = read_file("/proc/%s/stat" % pid)
+        # 进程名可带括号和空格，最后一个右括号后依次是状态、父进程、进程组、会话。
+        fields = stat.rpartition(")")[2].split() if stat else []
+        if len(fields) >= 4 and fields[2] == fields[3] == str(pgid) and fields[0] not in ("Z", "X"):
+            return True
+    return False
+
+
+def call_heavy(cmd, fd, cwd=None):
+    """接管终端中断，把信号转发给整个命令组，等命令退出才交还锁。"""
+    child = None
+    pending = []
+    forwarded = False
+
+    def forward(signum, frame):
+        nonlocal forwarded
+        if child is None:
+            pending.append(signum)
+        elif child.returncode is None:
+            try:
+                os.killpg(child.pid, signum)
+                forwarded = True
+            except ProcessLookupError:
+                pass
+
+    previous = {sig: signal.signal(sig, forward) for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    try:
+        # 子进程也持锁，包装脚本被强杀时仍避免和下一条命令重叠。
+        options = {} if fd is None else {"env": dict(os.environ, SDD_LOCAL_HEAVY="1"), "pass_fds": (fd,)}
+        try:
+            child = subprocess.Popen(cmd, cwd=cwd, shell=isinstance(cmd, str), start_new_session=True, **options)
+        except OSError as e:
+            raise EnvError("无法启动重任务：%s" % e.strerror)
+        for sig in pending:
+            forward(sig, None)
+        rc = child.wait()
+        # 中间层先退出时，仍在清理的工作进程可能没有继承锁描述符。
+        if fd is not None and forwarded:
+            while heavy_group_alive(child.pid):
+                time.sleep(0.05)
+        return rc
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
 def mode_run(ctx, gate):
     cmd = gate_cmd(ctx, gate)
     if not cmd:
         raise EnvError("门禁「%s」没配：在 .sdd/config.json 的 gates 里写对照表（通用名 → 项目命令）" % gate)
-    t0 = time.time()
-    rc = subprocess.call(cmd, shell=True, cwd=ctx.root)
-    secs = time.time() - t0
-    code = exit_code(rc)
-    append_timing(ctx, gate, secs, code, scenario_of(ctx), current_tree(ctx), failed_names(ctx, gate, t0) if code else [])
-    return code
+    heavy = ctx.cfg.get("local_heavy_gates", [])
+    if not isinstance(heavy, list) or not all(isinstance(g, str) and g and g == g.strip() for g in heavy):
+        raise EnvError(".sdd/config.json 的 local_heavy_gates 必须是门禁名的字符串数组")
+    lock = local_heavy_lock() if gate in heavy and not ctx.is_ci else contextlib.nullcontext()
+    with lock as fd:
+        t0 = time.time()
+        rc = call_heavy(cmd, fd, ctx.root) if fd is not None else subprocess.call(cmd, shell=True, cwd=ctx.root)
+        secs = time.time() - t0
+        code = exit_code(rc)
+        append_timing(ctx, gate, secs, code, scenario_of(ctx), current_tree(ctx), failed_names(ctx, gate, t0) if code else [])
+        return code
 
 
 # --------------------------------------------------------------------------
@@ -4697,9 +4799,10 @@ def mode_mutants(ctx, args):
 
 def build_parser():
     p = argparse.ArgumentParser(prog="spec-check.py", description="sdd 检查脚本：不带模式时按整个 PR 的范围跑全部检查。",
-                                epilog="退出码：0 没有拦；1 有拦；2 用法或环境错误（--handoff 例外：环境错误也退出 0）。")
+                                epilog="退出码：0 没有拦；1 有拦；2 用法或环境错误（--handoff 环境错误退出 0）。--run 和 --local-heavy 返回命令的退出码。")
     p.add_argument("--staged", action="store_true", help="提交时用：只看暂存的文件")
     p.add_argument("--run", metavar="门禁名", help="经本脚本跑项目的门禁，并把耗时记进 .sdd/local/timing.jsonl")
+    p.add_argument("--local-heavy", action="store_true", help="--local-heavy -- 命令 [参数...]：在当前目录排队执行本机重任务，CI 不排队")
     p.add_argument("--measure", action="store_true", help="实测快检查和全量测试要多久，给出建议和一段 config JSON")
     p.add_argument("--status", action="store_true", help="开工规则选中了哪份 spec；等 owner 验收时列出待办；「以后再说」的条数；「要你做的」")
     p.add_argument("--index", action="store_true", help="重新生成入口页 docs/README.md")
@@ -4735,11 +4838,18 @@ def main(argv=None):
         except (AttributeError, ValueError):
             pass
     parser = build_parser()
-    args = parser.parse_args(argv)
+    argv = list(sys.argv[1:] if argv is None else argv)
+    # 单独拆出命令，避免 argparse 把子命令的参数当作自己的选项，或在报错时回显。
+    if any(a.startswith("--l") and "--local-heavy".startswith(a.partition("=")[0]) for a in argv):
+        if argv[:2] != ["--local-heavy", "--"] or len(argv) < 3 or not argv[2].strip():
+            parser.error("用法：--local-heavy -- 命令 [参数...]")
+        args = parser.parse_args(argv[:1])
+    else:
+        args = parser.parse_args(argv)
     if args.version:
         print("spec-check %s" % VERSION)
         return 0
-    chosen = [n for n in ("staged", "run", "measure", "status", "index", "review_pack", "red_on_base", "mutants",
+    chosen = [n for n in ("staged", "run", "local_heavy", "measure", "status", "index", "review_pack", "red_on_base", "mutants",
                           "all", "handoff", "fingerprint", "stamp") if getattr(args, n)]
     if len(chosen) > 1:
         parser.error("一次只能选一个模式（现在选了：%s）" % "、".join(chosen))
@@ -4755,9 +4865,13 @@ def main(argv=None):
     if args.save and not args.all:
         parser.error("--save 要和 --all --report 一起用")
     mode = chosen[0] if chosen else "default"
-    root = find_root()
-    tolerant = mode in ("measure", "all", "fingerprint", "stamp")
     try:
+        if mode == "local_heavy":
+            lock = contextlib.nullcontext() if is_ci(os.environ) else local_heavy_lock()
+            with lock as fd:
+                return exit_code(call_heavy(argv[2:], fd))
+        root = find_root()
+        tolerant = mode in ("measure", "all", "fingerprint", "stamp")
         if root is None:
             if not tolerant:
                 raise EnvError("当前目录不在 git 仓库里")
@@ -4813,6 +4927,10 @@ def main(argv=None):
             return mode_review_pack(ctx, pj)
         run_checks(ctx, pj, "range")
         return 1 if emit(ctx, tier_label(ctx, pj)) else 0
+    except KeyboardInterrupt:
+        if mode in ("local_heavy", "run"):
+            return 130
+        raise
     except EnvError as e:
         if mode == "handoff":
             print("spec-check --handoff：%s（跳过，不拦停下）" % e)

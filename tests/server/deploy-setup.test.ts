@@ -277,32 +277,39 @@ test("deploy-tunnel 验收 5: 两次空目录装机的 Casdoor 管理员密码�
   for (const password of passwords) expect(password).toMatch(/^[0-9a-f]{64}$/);
 });
 
-test("deploy-tunnel 验收 5: 参数不对时退出码非 0，什么都不写", () => {
-  const cases: string[][] = [
-    ["--login-host", LOGIN],
-    ["--service-host", SERVICE],
-    [],
-    [...hosts(), "--unknown"],
-    [...hosts(), "--service-host", "other.example.com"],
-    hosts(SERVICE, SERVICE),
-    hosts("<服务域名>", LOGIN),
-    hosts(`https://${SERVICE}`, LOGIN),
-    hosts(`${SERVICE}:8443`, LOGIN),
-    hosts(`${SERVICE}"\nprotocol: quic`, LOGIN),
-    hosts("localhost", LOGIN),
-    hosts("127.0.0.1", LOGIN),
-    hosts("App.Example.com", LOGIN),
-  ];
-  for (const args of cases) {
+// 每种输入独立计时，避免多次启动 Node 和 tsx 共用一个用例的超时。
+const invalidSetupArgs: [string, string[], string][] = [
+  ["缺服务域名", ["--login-host", LOGIN], "--service-host must be"],
+  ["缺登录域名", ["--service-host", SERVICE], "--login-host must be"],
+  ["没有参数", [], "--service-host must be"],
+  ["未知参数", [...hosts(), "--unknown"], "unknown or repeated argument"],
+  ["重复参数", [...hosts(), "--service-host", "other.example.com"], "unknown or repeated argument"],
+  ["域名相同", hosts(SERVICE, SERVICE), "must differ"],
+  ["占位符", hosts("<服务域名>", LOGIN), "--service-host must be"],
+  ["带协议", hosts(`https://${SERVICE}`, LOGIN), "--service-host must be"],
+  ["带端口", hosts(`${SERVICE}:8443`, LOGIN), "--service-host must be"],
+  ["含换行", hosts(`${SERVICE}"\nprotocol: quic`, LOGIN), "--service-host must be"],
+  ["本机名", hosts("localhost", LOGIN), "--service-host must be"],
+  ["IP 地址", hosts("127.0.0.1", LOGIN), "--service-host must be"],
+  ["大写字母", hosts("App.Example.com", LOGIN), "--service-host must be"],
+];
+test.each(invalidSetupArgs)(
+  "deploy-tunnel 验收 5: 参数不对时退出码非 0，什么都不写（%s）",
+  (_, args, reason) => {
     const parent = emptyParent();
     const result = run(join(parent, "deploy"), args);
-    expect(result.status, args.join(" ")).not.toBe(0);
-    expect(readdirSync(parent), args.join(" ")).toEqual([]);
-  }
-  // 仓库里的目录会被提交进公开仓库，拒绝。
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(reason);
+    expect(readdirSync(parent)).toEqual([]);
+  },
+);
+
+test("deploy-tunnel 验收 5: 拒绝在 git 仓库中写部署文件", () => {
   const parent = emptyParent();
   mkdirSync(join(parent, ".git"));
-  expect(run(join(parent, "deploy"), hosts()).status).not.toBe(0);
+  const result = run(join(parent, "deploy"), hosts());
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("DEPLOY_DIR must be outside a git repository");
   expect(readdirSync(parent)).toEqual([".git"]);
 });
 
