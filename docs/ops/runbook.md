@@ -268,4 +268,4 @@ pnpm demo-data:feishu config --app-token <编号> --template skill-packs/manufac
 - 2026-12-06 · 加「审批从哪儿批」 · 去掉决定审批的接口，令牌登录的审批页只读 · approval-decision-channel
 - 2026-12-12 · 加「改名后重建库」，角色名换成新名 · 对外名字换成 mortise 一族 · drop-biz-prefix
 - 2026-12-13 · 加首次装机、发版和部署、回滚、备份和恢复、撤掉隧道、告警怎么处理；「配置和密钥」加本机配置目录的文件表 · 上线用的 compose、setup 和备份做好了 · deploy-tunnel
-- 2026-12-13 · 飞书应用标识和钥匙串服务名改用本机配置，避免公开本机参数 · `dcc78c6d`
+- 2026-12-13 · 飞书应用标识和钥匙串服务名改用本机配置，避免公开本机参数 · [PR #51](https://github.com/yiongq/mortise/pull/51)
