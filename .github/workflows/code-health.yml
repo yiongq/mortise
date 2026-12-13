@@ -1,0 +1,16 @@
+name: Code duplication report
+on:
+  schedule:
+    - cron: "37 19 * * 6"
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  duplicates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 .sdd/code-health/check.py --duplicates
