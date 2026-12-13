@@ -57,3 +57,11 @@ SOFTWARE.
 - skill-packs/manufacturing/skills/breakdown-diagnosis/reference/computed-figures.md ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/shared/computed-figures.md · 0222014 · Apache-2.0
 - skill-packs/manufacturing/shared/write-protocol.md ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/shared/approval-gates.md · 0222014 · Apache-2.0
 - skill-packs/manufacturing/skills/breakdown-diagnosis/reference/write-protocol.md ← anthropics/claude-plugins-official · plugins/claude-for-manufacturing/shared/approval-gates.md · 0222014 · Apache-2.0
+
+SDD v2.14.0 (https://github.com/yiongq/sdd/tree/v2.14.0) — Apache-2.0
+Includes .sdd/spec-check.py and the managed sections of AGENTS.md and docs/spec-driven-dev.md.
+SDD
+Copyright 2026 yiongq
+
+The Changed by retargeting logic in scripts/spec-check.py was adapted
+from a project-specific copy of SDD by the same author.

@@ -1,4 +1,5 @@
 {
+  "public_paths": true,
   "test_reports": {
     "test": "reports/vitest.json",
     "test:pg": "reports/vitest-pg.json",
