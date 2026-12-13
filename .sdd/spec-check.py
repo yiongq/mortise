@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-# sdd:spec-check v=2.13.0 hash=f5128250f289
+# sdd:spec-check v=2.14.0 hash=139b6eee65b1
 """sdd spec-check：规格驱动开发（sdd）的检查脚本。
 
-单文件，只用 Python 标准库（兼容 3.9），调子进程和 git，不联网。
-装进项目后的路径是 .sdd/spec-check.py。设计依据：sdd-v2-design.md 第 7 节。
+单文件，只用 Python 标准库（兼容 3.9），调子进程和 git。可用 SDD_NO_GH=1 停用自动查询 CI。
+装进项目后的路径是 .sdd/spec-check.py。规则说明见 references/spec-check.md。
 
 用法（详见 --help）：
   python3 .sdd/spec-check.py                 按整个 PR 的范围跑全部检查（CI 用）
@@ -35,7 +35,7 @@ import time
 import traceback
 import unicodedata
 
-VERSION = "2.13.0"
+VERSION = "2.14.0"
 TIERS = ("lite", "standard", "heavy")
 TIER_RANK = {"lite": 0, "standard": 1, "heavy": 2}
 BLOCK = "block"
@@ -1678,7 +1678,7 @@ def canon_of_line(line, aliases):
     return aliases.get(key, BASE_KEYS.get(key, (None, None)))[0]
 
 
-# 来源：biz-agent-kit · .sdd/spec-check.py · 8037c74
+# Changed by 重定向逻辑由同一作者从项目副本回移并调整，署名见 NOTICE。
 def retarget_changed_by(pj, baseline, previous, frozen, removed_indexes, added_headers, changes):
     def has_change(target, link):
         return any(change["target"] is not None and change["target"].path == frozen.path
@@ -2019,7 +2019,7 @@ def shape_intro(ctx, pj, s, is_new=True):
     if first is None:
         return
     if not heading_matches("给你看的一页", first[1]):
-        # 只对新写的 spec 报（2.2）：接入前的老 spec 没有这一节，每改一次就报一次、没法修（Tenon 重放 13 次）。
+        # 只对新写的 spec 报（2.2）：接入前的老 spec 没有这一节，每改一次就报一次、没法修。
         # 已经有这一节的 spec，下面的行数、代号、验收号照旧查
         if is_new:
             ctx.warn("shape", s.path, "第一节应该是「给你看的一页」，现在是「%s」" % short(first[1], 20))
@@ -2194,7 +2194,7 @@ def chk_index(ctx, pj):
     sc = pj.scope
     for f, msg in warns:
         # 「指的节不存在」只在写 Changes 的那份 spec 本次动过时报（--all 照报）：那份 spec 冻结之后改不了，
-        # 每个 PR 都报一遍只会教人无视警告（2.2，Tenon 实测每个 PR 都报 4–6 条没人修）
+        # 每个 PR 都报一遍只会教人无视警告（2.2）
         if msg.startswith("Changes 指的节") and sc.mode != "all" and f not in sc.changes:
             continue
         ctx.warn("index", f, msg)
@@ -2350,7 +2350,7 @@ def chk_notes(ctx, pj, local_paths=None):
         if sc.mode == "all":
             t = sc.read_state(p)
         else:
-            # 只看这次新增的行（2.2）：老文档里已有的词每个 PR 都报一遍，Tenon 29 个 PR 里 21 个是同一条
+            # 只看这次新增的行（2.2）：老文档里已有的词每个 PR 都报一遍
             t = "\n".join(l for _, l in sc.added(p))
         if not t:
             continue
@@ -2457,7 +2457,7 @@ def handoff_messages(ctx, pj):
 
 
 def chk_handoff(ctx, pj):
-    # CI 里不报（2.2）：这条是提醒停下前的会话重写 plan，CI 里没人能照做；Tenon 29 个 PR 里 8 个响过、没人理。
+    # CI 里不报（2.2）：这条是提醒停下前的会话重写 plan，CI 里没人能照做。
     # 本地照报（lite 项目没有 Stop 钩子，靠说做完前跑的这一次提醒），Stop 钩子走 --handoff
     if ctx.is_ci:
         return

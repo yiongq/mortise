@@ -2,10 +2,10 @@
 
 > 下面两个标记之间的内容由 sdd skill 管理，升级时会被整块换掉，不要手改。本项目自己的规则写在后面的「本项目补充」。
 
-<!-- sdd:process v=2.13.0 tier=standard modules=roadmap,architecture,index,decisions hash=2009cb0fc23f -->
+<!-- sdd:process v=2.14.0 tier=standard modules=roadmap,architecture,index,decisions hash=dbfe21ff0ab1 -->
 ## 术语
 
-- **owner**：本项目的主人。**agent**：在本项目里干活的 Claude，包括主会话和它派出的子 agent。
+- **owner**：本项目的主人。**agent**：在本项目里工作的编程助手，包括主会话和它派出的子 agent。
 - **spec**：规格说明，写做什么、怎样算做完。**plan**：这份 spec 唯一的进度表。**log.md**：只往后追加的实施、评审、验收记录。
 - **核心块**：AGENTS.md 里 `sdd:core` 标记之间的 8 条短规则。本文是每一条的细则。
 - **总参考**：`docs/architecture/master-reference.md`，开了路线图才有：一张阶段表，加「目标和不做」「以后再说」两节。**overview**：`docs/architecture/overview.md`，现行的架构总览，只写现在是什么样。
@@ -139,7 +139,7 @@ draft ──owner 批──► ready ──owner 验收──► implemented（�
   - 评审通过之后又动了文档或测试的：请原评审对那一小段差异做单点核对，在评审记录后面记一行 `单点核对：<提交号> · <看了什么> · 通过`，不必重开一轮（`review` 按这一行放行；生产代码、门禁文件、AGENTS.md 不在内）。
 - 同一个 PR 的评审最多三轮，第三轮是最后一轮：还没修好的 major 不再回去修，评审在那条上把处置写成 `交 owner`，结论照通过的标准写。作者把这几条连同建议的裁决（接受、以后再修、现在修）写进 plan 的「需要你」，然后接着往下做，不停下来等；owner 要拦，在验收时说。还没修好的 blocker 照旧挡。复审和临时加的评审都算轮数，单点核对不算；一轮里的几个视角算一轮（`review` 会警）。
 - 接入已有项目时写的 00-baseline 只记现状，没有新代码可审：它的评审只核对「写的和代码对不对得上」，一遍，不出突变，也不因此补新测试；现有测试的缺口记进它的「开放问题」。
-- standard 起另有两条：评审记录写进 log.md 并绑定审过的提交号（`review` 会拦）；只有评审能打开自动合并（auto-merge：检查全过后由 GitHub 自动合并），作者不开。
+- standard 起另有两条：评审记录写进 log.md 并绑定审过的提交号（`review` 会拦）；自动合并默认关闭。只有 owner 明确授权且仓库允许时，独立评审才可打开自动合并（auto-merge：检查全过后由 GitHub 自动合并），作者不开。
 - 三种情形评审通过也不开自动合并，等 owner 来合：改了门禁文件（`.github/workflows/**`、lefthook.yml、`.sdd/config.json`、`.sdd/spec-check.py`、`.claude/settings.json`、测试运行配置，完整清单见 spec-check 的 `gate-files`）；碰了 AGENTS.md 里写明「合并就会发布或部署」的路径和分支（standard 起在「Git」一节，lite 在「本项目要点」的线上操作那一条）；带证据的 blocker（不修不能合的问题）的处置写了「交 owner」。
 - 评审包怎么出、提示模板、记录格式、停止规则、各档做到哪一步，见 skill 的 `references/review.md`；lite 的评审模板在 `references/review-lite.md`。
 
