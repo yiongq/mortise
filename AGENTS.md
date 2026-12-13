@@ -4,12 +4,13 @@
 spec 怎么写、怎么改、怎么评审，见 docs/spec-driven-dev.md。各阶段的先后、项目的目标和不做，见 docs/architecture/master-reference.md。
 现在的架构和技术栈，见 docs/architecture/overview.md；owner 在 spec 之外拍的板，见 docs/decisions.md。
 
-<!-- sdd:core v=2.11.0 tier=standard hash=892fa90eaabb -->
+<!-- sdd:core v=2.12.0 tier=standard hash=20252578dc01 -->
 ## 规格驱动开发（sdd 核心）
 1. 两个文件：每个目标一个文件夹。spec.md 写做什么、怎样算做完；plan.md 是唯一的进度表；有记录时才建 log.md，只往后追加。
 2. 开工与交接：说「继续」「开工」或没有指令时，按 python3 .sdd/spec-check.py --status 选中的 spec 和步骤做，选中多份就问 owner；
    先核对分支、提交、相关 PR 和对应 CI，查不到就标未核实。执行授权、验收结果和状态批准分开核对。
-   默认现场走查。仅本规则生效后新建的非 heavy 规格，owner 在 ready 前明确同意的低风险场景可按细则异步回看。见 skill 的 references/walkthrough.md，细则不可用时仍走现场。
+   默认确认选档、现场走查。仅新建非 heavy 规格的低风险场景，按 ready 前点名授权或项目事先批准的回看规则异步验收。
+   项目可分别启用低风险自动选档和默认回看。见 skill 的 references/modes/spec.md 与 references/walkthrough.md，依据不全保持默认。
    动手前说清挑了哪份、哪一步。停下前重写 plan 的「当前」和「交接」。plan 只剩「owner 验收」时，停下等，不自己改 Status。
 3. 状态与批准：draft → ready → implemented，或 superseded。改成 ready、implemented 只由 owner 定，
    并在页头记 Approved: 状态 · 日期 · 「逐字原话」· 出处；原话要点名这份 spec，泛泛的同意不算（approval 检查会拦）。
@@ -25,6 +26,12 @@ spec 怎么写、怎么改、怎么评审，见 docs/spec-driven-dev.md。各阶
 8. 独立评审：说做完或合并之前，在新上下文里评审一遍，带证据的问题按细则分类处置。
 细则：docs/spec-driven-dev.md（standard 起）；没有时见 skill 的 references/core.md。
 <!-- /sdd:core -->
+
+## 本项目的默认规则
+
+- 2026-12-13 起，本规则合入 main 后，Mortise 启用「低风险自动选档」「低风险默认回看」。owner 原话「Tenon、Mortise 启用低风险自动选档和默认回看，仅限生效后新建且符合规则的低风险规格」（2026-12-13 Codex 对话，第 3 项授权回复）。
+- 仅限授权仍有效且完整覆盖的新规格。按流程「低风险默认规则」只自选 lite 或 standard 并说明理由。仅可复现、无敏感副作用且证据完整的低风险场景默认回看，ready 前列明验收号、引用授权并告知 owner。仍由 owner 逐项验收、点名批准状态，执行授权另核。旧规格、heavy 和更严格的项目约定照旧。真调飞书等操作仍要事先单独授权。
+- `pnpm check` 已整套排队，不在外层重复包装，不直接跑内部的 `check:steps`。单独跑整套单测用 `python3 .sdd/spec-check.py --run test`。真库、OAuth、浏览器测试先核对授权和环境，再分别用 `--run test:pg`、`--run test:oauth`、`--run test:browser`。其他前台重任务用 `python3 .sdd/spec-check.py --local-heavy -- 命令 参数`。直接执行 `pnpm test` 等命令不排队。
 
 ## 硬规矩（不商量）
 - 密钥不进仓库，不进日志。（没自动化，靠评审）

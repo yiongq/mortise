@@ -18,7 +18,8 @@
     "test:pg": "rm -f reports/vitest-pg.json && vitest run --project pg --reporter=default --reporter=json --outputFile.json=reports/vitest-pg.json && node scripts/check-pg-report.mjs",
     "test:oauth": "rm -f reports/vitest-oauth.json && bash packages/server/demo/oauth-test.sh && node scripts/check-pg-report.mjs reports/vitest-oauth.json",
     "test:browser": "playwright test --config tests/browser/playwright.config.ts",
-    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test"
+    "check": "python3 .sdd/spec-check.py --local-heavy -- pnpm run check:steps",
+    "check:steps": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test"
   },
   "devDependencies": {
     "@commitlint/cli": "^19.0.0",
