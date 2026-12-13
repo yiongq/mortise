@@ -826,3 +826,52 @@ CREATE POLICY demo_tenant ON demo.records
 - 本机演示库：按运维手册「改名后重建库」先查要删什么。没有在跑或停着的 Mortise 演示 compose 项目、卷或网络；`mortise-learn-pg`、`mortise-feishu-load-pg` 两个容器里没有 `biz_*`、`mortise_*` 角色，不是演示库，没动；临时目录里只剩一个 11 月 26 日的空目录 `biz-02a-demo-*`（没有 `.env`、子目录是空的、没有对应的容器和卷），分不清是本仓库还是 biz-agent-kit 留下的，没动。所以没有要删的旧演示库。
 - 用新代码重建一遍演示环境（验收 9 的闭环，`node packages/server/demo/verify.mjs`）：在 `build` 一步失败，根目录 `Dockerfile` 的 `COPY adapters ./adapters` 找不到目录；`main` 上一样（`adapters` 不在仓库里），deploy-tunnel 的「接口」已写明去掉这一行（它的验收 1）。只在工作区临时删掉这一行再跑 verify：镜像、MCP、审计、停机检查全过，退出码 0；跑完 `Dockerfile` 还原（没提交），verify 自己删了容器、卷和演示目录，留下的一个 `mortise-demo:mortisedemo…` 镜像也删了。验收 9 要等 deploy-tunnel 修好镜像构建后，在走查里再走一遍。
 
+## 验收 · 2026-12-12 · 场景 1 到 3
+- 在哪走的：owner 的机器，提交 8a87ac1d，一次性 postgres:18.6 容器（跑完已删）。owner 同意开始的原话：主会话问「现在开始验收吗？」，owner 答「现在验收」（2026-12-12 主会话对话，经主会话转达）。
+- 形式：agent 跑完，owner 看的是主会话贴的关键输出，不是在旁边看着走；主会话核对过三份录制。
+- 场景 1（验收 1、2、3、10）：新代码起库，库里只有 `mortise` 模式和四个 `mortise_*` 角色，搜旧名 0 行；权限和改名前的快照逐条相同；服务和后台进程只认新角色、仓库守卫无违规，这两项是当场跑的自动测试。
+- 场景 2（验收 8）：库里有旧模式时 `db:migrate` 报 `Pre-rename database or roles found…`、退出码 1，前后库里的东西没有差别；删掉旧模式再跑，三份迁移都成功。没单独演示只剩旧角色的情况，由自动测试守。
+- 场景 3（验收 6、7）：改名前导出的文件原样校验报 `invalid header`；只改第一行的格式名后通过，3 条记录、1 个锚定。文件是测试数据，不是业务记录。
+- owner 逐场景的原话：主会话问「这三个场景，各自对还是不对？」，owner 答「场景 1 对，场景 2 对，场景 3 对」（2026-12-12 主会话对话，经主会话转达）。
+- 还没验：验收 9（演示一键闭环，卡在 `Dockerfile` 的 `COPY adapters`）、验收 5 的 Cookie、验收 4 的旧令牌头，等 deploy-tunnel 修好镜像构建后一起补验。
+- 录制：`.sdd/local/walkthrough/drop-biz-prefix/` 下的 `scenario-1.log`、`scenario-2.log`、`scenario-3.log`，只在本机，不进仓库。
+- 实现由 yiongq/mortise#40 按 8a87ac1d 合进 main（e494768a）。owner 原话「合并 #40，开收尾草稿 PR」（2026-12-12 主会话对话，经主会话转达）。
+
+## 验收 · 2026-12-13 · 补验 1 到 3
+- 在哪走的：owner 的机器，代码是 `main` 的 4b63d487（yiongq/mortise#42 已去掉 `Dockerfile` 的 `COPY adapters`，镜像能构建）的临时检出，没改代码；两套全新的演示环境，跑完容器、卷、网络、镜像都已删。
+- 形式：agent 跑完，owner 看的是主会话贴的关键输出，不是在旁边看着走；主会话核对过录制。
+- 补验 1（验收 9）：`node packages/server/demo/verify.mjs` 退出码 0，打印「Synthetic image, MCP, audit and shutdown checks passed.」；库名是 `mortise_demo`；演示命令签出的令牌 `typ` 是 `mortise-actor+jwt`、`aud` 是 `mortise-demo`；真 Casdoor 发的访问令牌范围含 `mortise.mcp`、客户端是 `mortise-mcp-a`，拿它调 `/mcp` 回 200。
+- 补验 2（验收 5）：`oauth-demo.mjs` 起演示，真 Chrome（无界面）用演示账号走公司账号登录再登出。服务自己的 Cookie 正好是 `__Host-mortise-login`、`__Host-mortise-oidc`、`__Host-mortise-session` 三个，没有带 `biz` 的名字；同一个会话值换成旧名 `__Host-biz-session` 请求 `/approvals`，303 跳到 `/login?returnTo=%2Fapprovals`，用新名是 200。只连本机，Casdoor 登录页要取的两个外网样式地址拦掉了。
+- 补验 3（验收 4）：对同一套演示的 `/mcp` 发请求，钥匙当场生成，声明都一样，只换头里的 `typ`：`mortise-actor+jwt` 回 200；`biz-actor+jwt`、`MORTISE-ACTOR+JWT`、`x`、不带 `typ` 都回 401 `authentication_failed`，应答彼此相同。
+- owner 的原话：主会话贴了三项的关键输出，问「这三项都对、批 implemented 吗？」，owner 答「补验 1、2、3 都对，批」（2026-12-13 主会话对话，经主会话转达）。「批」没点名这份 spec，Status 先不改，主会话在请 owner 补一句点名的。
+- 到这里，验收 1 到 10 都走过了。
+- 录制：`.sdd/local/walkthrough/drop-biz-prefix/recheck/` 下的 `recheck-9.log`、`recheck-9b.log`、`recheck-5.log`、`recheck-4.log`、`recheck-4-5-all.log`，只在本机，不进仓库。
+
+## 验收 · 2026-12-13 · 改 Status
+- owner 补了点名的原话「drop-biz-prefix 改 implemented，推到 #41」（2026-12-13 主会话对话，经主会话转达）。Status 改成 implemented，页头加了 Approved。
+- 收尾分支先合进了最新的 `main`（77581e5c，sdd 升到 2.9.0），没有冲突。这个 PR 只改文档，按 owner 的要求本机不重跑测试套件和历史突变，看推上去后当前提交的 CI。
+- 跟进事项：spec「开放问题」和 plan「Open」都是（无）；评审留下的三条建议已在总参考「以后再说」。
+- 补记 2026-12-12 已经回过的「交 owner」，上文「test:pg 的突变改由 pglite 单元测试守」那条有原话，当时漏了按格式写的两行：
+
+owner 回复：守卫多放过一个字面量 · 「照推荐定」
+owner 回复：守卫多放过字面量 drop · 「照推荐定」
+
+## 评审 · 2026-12-13 · 审过 cb3be081
+结论：通过    评审：收尾 PR，单个新上下文的子 agent（Opus 5.5），读完整 diff（含 log.md、plan.md）、spec 和本机录制（含 recheck/），按 review.md「收尾 PR」核对四件事；按 owner 的限制没跑测试、没重放突变，也没查 CI，是否全绿以 yiongq/mortise#41 当前提交的 CI 为准；未开自动合并：转正式和合并由 owner 定
+突变：不出（收尾 PR 只改记录和页头）
+发现：
+- [major] 走查时 owner 不在场：六个场景都是 agent 先跑完，owner 事后看主会话贴的关键输出；补验起 Docker 和 Casdoor 之前有没有再问 owner，记录里也没写。spec 的定级表没有对应的行，按三级定 · 证据：docs/spec-driven-dev.md 细则第 2 条「owner 在旁边看」「agent 当着 owner 的面跑命令」「走查要 owner 在场」；本文件「验收 · 2026-12-12 · 场景 1 到 3」和「验收 · 2026-12-13 · 补验 1 到 3」的「形式」一行都写「不是在旁边看着走」 · 交 owner
+- [建议] 验收 5、6 只走了一部分，「到这里，验收 1 到 10 都走过了」说得偏满：验收 5 的旧 Cookie 只试了会话那一个，验收 6 只试了 `biz-audit/1`，没试 `mortise-audit/2` 和去掉这个键。两条都没标（人工）或（live），没走的部分有点名它们的自动测试 · 证据：录制 `recheck/recheck-5.log`、`scenario-3.log`；`tests/server/drop-biz-prefix.test.ts` 里「验收 5」「验收 6」的用例 · 不修：只算建议，这一行就是更正
+既有问题：
+- [既有] spec「修订记录」那一行末栏写的是分支名 `claude/impl-drop-biz-prefix`，细则第 4 条要求写提交号或 PR 号；对应的是提交 59a10cb7、yiongq/mortise#40 · 证据：在 77581e5c 上同样是这个写法
+- [既有] 总参考阶段表阶段 1 的「状态」一格没有列 drop-biz-prefix，这次改 Status 也就没有格可改；同样没列的还有已经 implemented 的 approval-decision-channel、write-row-check · 证据：77581e5c 的 `docs/architecture/master-reference.md`「阶段表」
+- [既有] plan 步骤 4 打了勾，但其中「评审在这笔提交上重拍一次，要一致」在本文件里找不到记录，没法确认做过。能查到的是：快照在 79cb7eb3 单独提交，早于改名的 dc67cdbf，之后没再改过 · 证据：在 77581e5c 上步骤 4 已打勾，两轮 heavy 评审和单点核对的记录都没提重拍
+补做重拍（上面第三条既有问题，2026-12-13，同一个评审）：在 79cb7eb3 的临时检出里，用全新的一次性 postgres:18.6 容器跑 `tests/fixtures/drop-biz-prefix/capture.ts`，得到的 `privileges.json` 和提交的那份按解析后的 JSON 比，没有差别；提交的那份从 79cb7eb3 到 815a4c6f 没改过。导出文件每次的密钥和时间戳不同，没有逐字比，脚本自己校验了新导出的那份。容器、检出、输出目录已删。录制：`.sdd/local/walkthrough/drop-biz-prefix/recheck/retake.log`，只在本机，不进仓库
+
+owner 回复：走查时 owner 不在场 · 「认可这次验收」
+
+## 验收 · 2026-12-13 · owner 认可走查形式，更正授权
+- 主会话列了 A「认可这次：结果你都看过，录制也都在，代价是这次没按规矩来，会如实写进记录」和 B「当面重走一遍」，说明了补验三项开跑前没单独问过 owner，问「认可这次的验收形式吗？」，owner 答「认可这次验收」（2026-12-13 主会话对话，经主会话转达）。按 A 记：这次走查没照细则第 2 条请 owner 在场，不补走。
+- 更正：补验起 Docker 和 Casdoor 没有事前问过 owner。2026-12-12 主会话给 owner 的两段话只说到等镜像修好再补验（「等部署那边把镜像修好，再补验这一条」，owner 答「现在验收」；「等部署那边修好镜像，补验剩下的三项」，owner 答「合并 #40，开收尾草稿 PR」），都没提要起 Docker 和 Casdoor，owner 也没单独对这一点说过同意。2026-12-13 镜像合入后，主会话没先问 owner 就让本会话开跑，事后才向 owner 说明。这偏离了 plan 步骤 8 的「先问 owner」。
+
+单点核对：7077bcd4 · 看了 63c8a23f、7077bcd4 和合 main 的 a449cee0：`owner 回复：` 一行对得上那条 major，两处原话都是「认可这次验收」；更正授权那条写明没事前问过 owner，和前面的验收记录不矛盾（主会话的问话只核对了文件里前后一致，没看原对话）；总参考只在阶段 1 状态格加了 drop-biz-prefix，`docs/README.md` 重新生成无差异，spec.md 只有页头改动，a449cee0 的内容和 git 自动合并的结果相同；plan 与事实相符，只是「交接」没写分支还要先推、草稿要转正式，不影响结论 · 通过
