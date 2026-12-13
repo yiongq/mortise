@@ -10,6 +10,7 @@ import {
   OIDC_CALLBACK_PATH,
   OIDC_START_PATH,
   oidcOrganizations,
+  OidcNoRole,
 } from "./web-oidc.js";
 import {
   clearWebCookie,
@@ -20,6 +21,7 @@ import {
   WebAuthFailure,
 } from "./web-security.js";
 import {
+  type OidcFailureView,
   renderLogin,
   renderOidcFailure,
   renderPendingList,
@@ -233,11 +235,13 @@ export function createWebRoutes(options: {
   });
   if (oidc) {
     // spec 12 §用公司账号登录. Every failure: the same page, the oidc cookie cleared, no session
-    // created or revoked; 503 only when session storage failed after the old one may be gone.
-    const failed = (c: Context<HttpEnv>, unavailable = false) => {
+    // created or revoked; 503 only when session storage failed after the old one may be gone, 403
+    // with its own sentence when the account is fine but has no role (feishu-login §接口 2).
+    const failed = (c: Context<HttpEnv>, reason?: OidcFailureView["reason"]) => {
       c.header("set-cookie", clearWebCookie(WEB_OIDC_COOKIE));
       const traceId = c.get("traceId") ?? freshTraceId();
-      return c.html(renderOidcFailure({ traceId, unavailable }), unavailable ? 503 : 401);
+      const status = reason === "unavailable" ? 503 : reason === "noRole" ? 403 : 401;
+      return c.html(renderOidcFailure({ traceId, ...(reason ? { reason } : {}) }), status);
     };
     const notAllowed = async (c: Context<HttpEnv>) => {
       const response = await webErrorResponse(405, c.get("traceId") ?? freshTraceId());
@@ -267,8 +271,8 @@ export function createWebRoutes(options: {
         // Before the code is spent: a session cookie that does not parse is no session.
         previous = auth.oidcPreviousSession(c.req.raw);
         result = await oidc.callback(c.req.raw);
-      } catch {
-        return failed(c);
+      } catch (error) {
+        return failed(c, error instanceof OidcNoRole ? "noRole" : undefined);
       }
       try {
         const login = await auth.loginOidc(previous, result.verified);
@@ -276,7 +280,8 @@ export function createWebRoutes(options: {
         c.header("set-cookie", login.setCookie, { append: true });
         return c.redirect(result.returnTo, 303);
       } catch (error) {
-        return failed(c, error instanceof WebAuthFailure && error.status === 503);
+        const unavailable = error instanceof WebAuthFailure && error.status === 503;
+        return failed(c, unavailable ? "unavailable" : undefined);
       }
     });
   }

@@ -18,6 +18,7 @@ import { WEB_HEADERS } from "../../packages/server/src/web-routes.js";
 import { WEB_TEXT } from "../../packages/server/src/web-views.js";
 import {
   casdoorJwk,
+  casdoorRole,
   CLIENT_A,
   clock,
   ISSUER,
@@ -263,7 +264,6 @@ const CASES: readonly Change[] = [
   ["ID 令牌 tokenType 是 access-token", "claim", ["tokenType", "access-token"]],
   ["ID 令牌 iss 不对", "claim", ["iss", "http://127.0.0.1:18082"]],
   ["ID 令牌签名钥匙不在本组织 kids", "kid", "cert-demo-org-b"],
-  ["ID 令牌角色一个都对不上", "claim", ["roles", []]],
 ];
 
 describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () => {
@@ -374,6 +374,56 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
       redirect_uri: `${ORIGIN}/login/oidc/callback`,
     });
   }, 30_000);
+
+  test("feishu-login 验收 4: 没角色的身份令牌在审批页看到无权限提示、不建会话", async () => {
+    // Row security hides the rows from mortise_app without a tenant; the pool has one connection.
+    const rows = async () => {
+      await db.pool.query("RESET ROLE");
+      const found = await db.pool.query("SELECT * FROM mortise.web_sessions ORDER BY sid_hash");
+      await db.pool.query("SET ROLE mortise_app");
+      return found.rows;
+    };
+    const noRole = [
+      ["角色为空", []],
+      ["角色都对不上映射", [casdoorRole(ORG_A, "visitor")]],
+      ["映射到的角色停用了", [casdoorRole(ORG_A, "approver", false)]],
+      ["映射到的角色是别的组织的", [casdoorRole(ORG_B, "approver")]],
+    ] as const;
+    for (const [name, roles] of noRole) {
+      const old = cookieOf(await login(), "__Host-mortise-session");
+      const before = await rows();
+      expect(before.length, name).toBeGreaterThan(0);
+      writes.length = 0;
+      const response = await login([name, "claim", ["roles", roles]], old);
+      expect(response.status, name).toBe(403);
+      expectWebHeaders(response, name);
+      expect(response.headers.getSetCookie(), name).toEqual([CLEAR]);
+      expect(response.headers.get("location"), name).toBeNull();
+      const html = await response.text();
+      expect(html, name).toContain("你的账号还没有权限，请找管理员");
+      expect(html, name).not.toContain(WEB_TEXT.oidcFailed);
+      expect(writes, name).toEqual([]);
+      expect(await rows(), name).toEqual(before);
+      expect(await approvals(old), `${name}：原来的登录不动`).toBe(200);
+    }
+  });
+
+  test("feishu-login 验收 4: 没角色又有别的毛病的令牌，还是同一个失败页，不说角色的事", async () => {
+    const claims = CASES.filter(([, where]) => where === "claim" || where === "kid");
+    expect(claims.length).toBeGreaterThanOrEqual(8);
+    const stale = seconds() - 60;
+    for (const change of [
+      ...claims,
+      ["ID 令牌没有 auth_time", "claim", ["auth_time", undefined]],
+      ["ID 令牌 auth_time 早于这次登录", "claim", ["auth_time", stale]],
+      ["ID 令牌过期了", "claim", ["exp", stale]],
+      ["ID 令牌角色字段的形状不对", "claim", ["roles", "approver"]],
+    ] as readonly Change[]) {
+      writes.length = 0;
+      await expectFailure(await login(change, "", { claims: { roles: [] } }), change[0]);
+      expect(writes, change[0]).toEqual([]);
+    }
+  });
 
   test("12 验收 15: 换令牌 5 秒超时回失败页", async () => {
     const control = await login();

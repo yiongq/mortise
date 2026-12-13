@@ -2,6 +2,7 @@
 //   pnpm deploy:setup --service-host <服务域名> --login-host <登录域名> [--local-login]
 //   pnpm deploy:setup --casdoor-hardening   Casdoor 起来以后，给它的内置组织设 IP 白名单
 // secrets/ 里的密钥只在没有时生成一次；其余文件每次由密钥、两个域名和 systems.json 重新拼出来。
+// 登录专用飞书应用从环境变量 FEISHU_LOGIN_APP_ID、FEISHU_LOGIN_APP_SECRET 拿，每次跑都要，只写进 Casdoor 的初始化文件。
 // 输出只有路径和下一步，不打印密钥，也不打印域名。
 import { spawnSync } from "node:child_process";
 import {
@@ -42,6 +43,11 @@ const WHITELIST = "casdoor-admin-ip-whitelist";
 const HOSTNAME =
   /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])$/;
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+/** 登录专用飞书应用（feishu-login「上线用的 Casdoor 初始化模板」）：变量名也是模板里的占位名。 */
+const LOGIN_APP = {
+  FEISHU_LOGIN_APP_ID: /^cli_[0-9a-z]+$/,
+  FEISHU_LOGIN_APP_SECRET: /^[A-Za-z0-9]{16,}$/,
+};
 const HEX_32_BYTES = /^[0-9a-f]{64}$/;
 /** 登录用不到、放出去就出事的路径，放行正则一条都不许匹配（spec 验收 4）。 */
 const FORBIDDEN_LOGIN_PATHS = [
@@ -225,6 +231,17 @@ function readSystems(dir) {
   };
 }
 
+/** 报错只说哪个变量，不带它的值。 */
+function readLoginApp(env) {
+  return Object.fromEntries(
+    Object.entries(LOGIN_APP).map(([name, valid]) => {
+      if (!valid.test(env[name] ?? ""))
+        throw new SetupError(`${name} is missing or malformed; see docs/ops/runbook.md`);
+      return [name, env[name]];
+    }),
+  );
+}
+
 /** 隧道编号就是凭证文件的名字；没有凭证时先不写隧道配置。 */
 function tunnelId(dir) {
   const folder = join(dir, "cloudflared");
@@ -272,7 +289,7 @@ export function assertLoginPath(path) {
   if (FORBIDDEN_LOGIN_PATHS.some((forbidden) => pattern.test(forbidden))) refuse();
 }
 
-/** 登录域名那条只在路径定稿、而且不是 --local-login（Casdoor 还开着密码登录）时才写。 */
+/** 登录域名那条只在路径定稿、而且不是 --local-login（登录只在本机试）时才写。 */
 export function tunnelConfig(source, { serviceHost, loginHost, tunnelId: id, localLogin }) {
   const rule =
     /^ {2}- hostname: <登录域名>\n {4}path: (?:<[^>\n]*>|'([^'\n]+)')\n {4}service: \S+\n/m;
@@ -288,9 +305,11 @@ export function tunnelConfig(source, { serviceHost, loginHost, tunnelId: id, loc
     .replaceAll("<登录域名>", loginHost);
 }
 
-const PLACEHOLDER = /\{\{([A-Za-z]+(?::[a-z-]+)?)\}\}/g;
+/** {{名字}} 是 setup 自己算出来的值，${名字} 是从环境变量拿的。 */
+const PLACEHOLDER = /\{\{([A-Za-z]+(?::[a-z-]+)?)\}\}|\$\{([A-Z_]+)\}/g;
 function fill(text, values) {
-  return text.replace(PLACEHOLDER, (_, name) => {
+  return text.replace(PLACEHOLDER, (_, made, given) => {
+    const name = made ?? given;
     if (!Object.hasOwn(values, name)) throw new SetupError(`unknown template value ${name}`);
     return values[name];
   });
@@ -302,7 +321,7 @@ const envFile = (entries) =>
 const jsonFile = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
 /** 由密钥、域名和 systems.json 拼出来的全部文件；同样的输入每次一样。 */
-function derivedFiles(dir, options, secrets, systems) {
+function derivedFiles(dir, options, secrets, systems, loginApp) {
   const text = (name) => secrets[name].toString("utf8").trim();
   const clients = JSON.parse(secrets["casdoor-clients.json"]);
   const signing = splitCertificate(secrets["casdoor-signing.pem"]);
@@ -334,6 +353,7 @@ function derivedFiles(dir, options, secrets, systems) {
         [`clientSecret:${name}`, client.clientSecret],
       ]),
     ),
+    ...loginApp,
   };
   const initData = JSON.parse(template("casdoor/init-data.template.json"), (_, value) =>
     typeof value === "string" ? fill(value, values) : value,
@@ -389,6 +409,7 @@ function derivedFiles(dir, options, secrets, systems) {
         organizations: {
           [ORGANIZATION]: {
             tenantId: ORGANIZATION,
+            // 格式要求非空；上线的 Casdoor 里没有这个客户端，技能接入等 mcp-consent 做好。
             clients: [clients["mortise-mcp"].clientId],
             webClientId: clients["mortise-web"].clientId,
             kids: [CERTIFICATE],
@@ -444,12 +465,13 @@ function setup(dir, options) {
   assertOutsideRepository(dir);
   const existing = existingSecrets(dir);
   const systems = readSystems(dir);
+  const loginApp = readLoginApp(process.env);
   const id = tunnelId(dir);
   const made = Object.entries(SECRETS)
     .filter(([name]) => !Object.hasOwn(existing, name))
     .map(([name, [make]]) => [name, Buffer.from(make())]);
   const secrets = { ...existing, ...Object.fromEntries(made) };
-  const files = derivedFiles(dir, options, secrets, systems);
+  const files = derivedFiles(dir, options, secrets, systems, loginApp);
   const tunnel = tunnelConfig(template("cloudflared/config.template.yml"), {
     ...options,
     tunnelId: id ?? "",

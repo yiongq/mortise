@@ -80,6 +80,8 @@ export interface CasdoorReply {
 /** One browser-like session: keeps Casdoor's session cookie, never follows redirects. */
 export class CasdoorSession {
   private cookie = "";
+  /** The demo Casdoor by default; deploy-casdoor.oauth.test.ts starts its own. */
+  constructor(private readonly base = ISSUER) {}
   async request(
     method: "GET" | "POST",
     path: string,
@@ -89,7 +91,7 @@ export class CasdoorSession {
       form?: Record<string, string>;
     } = {},
   ): Promise<CasdoorReply> {
-    const url = new URL(path, ISSUER);
+    const url = new URL(path, this.base);
     for (const [key, value] of Object.entries(options.query ?? {}))
       url.searchParams.set(key, value);
     const headers: Record<string, string> = {};

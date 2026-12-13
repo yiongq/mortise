@@ -29,8 +29,11 @@ export interface LoginView {
 
 export interface OidcFailureView {
   traceId: string;
-  /** Session storage failed, so an earlier login may already be gone (03). */
-  unavailable?: boolean;
+  /**
+   * unavailable: session storage failed, so an earlier login may already be gone (03).
+   * noRole: the account is fine and has no role yet (feishu-login §接口 2).
+   */
+  reason?: "unavailable" | "noRole";
 }
 
 export interface PendingListView extends WebChrome {
@@ -73,6 +76,7 @@ export const WEB_TEXT = {
   loginStale: "登录页已过期，请刷新页面后重新登录。",
   loginUnavailable: "登录没有完成；如果你之前已登录，原来的登录可能已经退出，请重新登录。",
   oidcFailed: "用公司账号登录没有完成，请回到登录页重新登录。",
+  oidcNoRole: "你的账号还没有权限，请找管理员。",
   selfApproval: "这是你发起的审批单，不能自己批准或拒绝。",
   tokenSessionReadOnly:
     "用令牌登录只能查看，不能批准或拒绝。请用公司账号登录审批页，或在飞书审批里处理。",
@@ -216,15 +220,14 @@ function companyLogin(companies: readonly { organization: string; href: string }
   </section>`;
 }
 
-/** The one page every company-login failure gets; it never carries the reason. */
+/** The page every company-login failure gets; apart from the two reasons it says nothing more. */
 export function renderOidcFailure(v: OidcFailureView): Html {
+  const text = { unavailable: WEB_TEXT.loginUnavailable, noRole: WEB_TEXT.oidcNoRole };
   return page(
     "登录失败",
     {},
     html`<h1>登录失败</h1>
-      <p class="alert" role="alert">
-        ${v.unavailable ? WEB_TEXT.loginUnavailable : WEB_TEXT.oidcFailed}
-      </p>
+      <p class="alert" role="alert">${v.reason ? text[v.reason] : WEB_TEXT.oidcFailed}</p>
       <p class="hint">追踪编号：<code>${v.traceId}</code></p>
       <p><a href="/login">回到登录页</a></p>`,
   );

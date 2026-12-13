@@ -56,6 +56,19 @@
 核查：核实（源码），起草会话 2026-12-12；飞书不开权限时邮箱、手机号是否真的不返回、头像是否默认返回，未实测，见 P1。
 什么时候重核：P1 跑的时候；升级 Casdoor 时。
 
+### E9 · 做模板时在真 Casdoor v4.30.0 上看到的
+结论：
+- 没有组织级的密码登录开关。能不能用密码登录只看应用的 `signinMethods` 里有没有 `Password`；`enablePassword` 只在 `signinMethods` 为空时有用。`signinMethods` 为空会被补上人脸登录；只剩飞书一种时，登录页不停留、直接跳去飞书。所以开着 `Verification code`，但不配发信方式、不显示它的输入框。
+- `disableSelfSignup: true` 拦住 `/api/signup`、验证码注册；飞书第一次登录只看 `enableSignUp`，不受影响（`controllers/auth.go` 新建用户那段）。
+- `logo`、`favicon` 这几列最多存 200 个字符（`object/organization.go`、`object/application.go`），初始化文件里超了，空库第一次启动就报 `value too long` 崩掉；`formCss` 没有这个限制，所以品牌字样画在 `formCss` 里。
+- 没列进 `signinItems` 的项不显示，整个数组为空才补全套默认项。组织只有一种语言、又没把 `Languages` 列成隐藏时，页面固定用那种语言、不显示切换。
+- 账号编号 `id`（令牌的 `sub`）是飞书返回的 `open_id`，它按应用不同；用户名是 `user_id`（`idp/lark.go` → `GetUserInfo`）。
+- 飞书拒了换用户信息那一步时，页面显示 `the user's owner and name should not be empty`，不建账号。
+- 打开密码登录以后，没设过密码的账号仍登不进：空密码一律被拒（`object/check.go` → `CheckPassword`）。
+一手来源：上面列的文件；一次性 Casdoor 加本机的假飞书接口，没连飞书。前三条和应急步骤另有 `tests/server/deploy-casdoor.oauth.test.ts` 守着一部分。
+核查：核实（源码加实跑），实现会话 2026-12-13。
+什么时候重核：升级 Casdoor 时。
+
 ## 探针
 
 ### P1 · 用复用的飞书应用在 Casdoor 里登录
@@ -81,4 +94,4 @@
 ### P5 · 登录页做成一个主按钮
 做什么：按「接口」第 3 节配好登录页，在电脑和手机宽度上各截一张图给 owner 看。
 结果是 X 就改什么：owner 认可 → spec 不改；不认可、而 Casdoor 的配置项做不到 → 出新卡「自己写登录页」，那是加机制，要 owner 点名。
-实际结果：（没跑，依赖 P1。）
+实际结果：一半。2026-12-13 用上线模板在本机起 Casdoor，1280 和 390 像素、浅色和深色下各看过一次，都只有品牌和「用飞书登录」一个按钮，英文浏览器里也是中文。owner 2026-12-13 看图后认可布局和按钮，要求把纯蓝方块换成 Mortise 图标（decisions.md「owner 原话」）；换好重截了两张，等 owner 看。

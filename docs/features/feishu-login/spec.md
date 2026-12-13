@@ -23,8 +23,10 @@ Changes: approval-decision-channel §3. 公司账号登录要输过密码（增�
 - 登录专用的飞书应用的 App Secret 存进 Casdoor 的库，Casdoor 还会在每个账号上存一份这个应用的应用令牌、头像链接和飞书编号，怎么配都关不掉。拿到 Casdoor 库或它的备份的人，能以这个应用的身份读员工的基本信息；按推荐它没有业务权限，读不到你的表。
 - Casdoor 用的是飞书旧版的登录接口，飞书哪天下线它，飞书登录就坏了。那时谁都登不进，等你在 Mac 本机进 Casdoor 后台给要用的人临时开密码登录（手册写步骤）；现在旧接口能不能用要先实测。
 - 员工的名字、飞书编号、头像链接存在 Casdoor 库和每天的备份里，都在你的 Mac 上。
+- 登录专用的飞书应用以后换不得：Casdoor 拿飞书给这个应用的 `open_id` 当账号编号，换一个应用，所有人的编号都变，以前的审计和飞书审批名单对不上。只换它的 App Secret 没事。
 - 审批页上「发起人」显示的是编号，不是名字：Mortise 不存名字，页面也拿不到别人的名字。飞书审批里看得到名字（飞书自己显示）。你确认接受（2026-12-12）。
 - 「人在场」变弱了：电脑上飞书登录着、飞书又不再弹授权页时，能操作这台电脑浏览器的 AI 点一下就能登录、批单。approval-decision-channel 本来就不防「能操作审批人浏览器的 AI」。
+- Casdoor 允许已登录的人把飞书账号关联到自己的账号，拿到某人 Casdoor 访问令牌的人可能借此改绑那个账号。靠「Casdoor 的令牌不出服务器」和上线时 Cloudflare 的边缘拦截防；后者在你的 Cloudflare 账号里、不在仓库，只管外网。（D7）
 - 每来一个新同事，你要在 Casdoor 后台给他加一次角色；他要当飞书审批人，还要把他的编号抄进飞书审批名单。
 要你定的：6 张卡都定了（2026-12-12）：前 4 张按推荐；后来新出的两张也选了推荐——不做邮箱验证码、单建一个只管登录的飞书应用；审批页上发起人只显示编号，你确认接受。另有 7 项 agent 自定，列在 decisions.md。待实测 4 项（要改你的飞书后台），列在 evidence.md 的探针里。
 怎么算做完：
@@ -52,10 +54,15 @@ Changes: approval-decision-channel §3. 公司账号登录要输过密码（增�
 ### 1. 上线用的 Casdoor 初始化模板
 deploy-tunnel 的 setup 按本机配置生成 Casdoor 的初始化文件；这份 spec 定它的内容，模板放 `packages/server/deploy/casdoor/init-data.template.json`：
 - 模板里只有一个组织 `<组织名>` 和它的一个应用（下一条）；内置组织和内置应用是 Casdoor 自己建的，不在模板里，照旧供管理员在本机用密码登录（它们的 IP 白名单由 deploy-tunnel 设）。
-- 组织 `<组织名>`：`dcrPolicy` 明写 `disabled`（Casdoor 的客户端元数据网址也跟着它关，mcp-consent evidence E4）；关掉密码登录。
-- 审批页的网页客户端 `mortise-web`（名字按 drop-biz-prefix「1. 新旧名字对照表」的 `mortise` 一族；审批页登录和 mcp-consent 的上游登录都用它，Casdoor 按它的 `client_id` 决定登录页长什么样）：第三方登录只有飞书；不开验证码登录、密码登录（Casdoor 允不允许一个登录方式都不开、只留第三方登录，探针 P5 看；不允许就只开「验证码」但不配任何发信方式）；`grantTypes` 是 `authorization_code`、`refresh_token`（mcp-consent 续期要用），`refreshExpireInHours` 不少于 720；不开设备码、设备登录；`enableSignUp` 开着（第一次用飞书登录自动建账号要它，evidence E8），但注册方式只有飞书、注册表单不显示，隧道也不放行 `/api/signup`（deploy-tunnel）；回调地址是 `https://<服务域名>/login/oidc/callback`（`packages/server/src/web-oidc.ts` → `OIDC_CALLBACK_PATH`）。这个组织下没有别的应用。
+- 组织 `<组织名>`：`dcrPolicy` 明写 `disabled`（Casdoor 的客户端元数据网址也跟着它关，mcp-consent evidence E4）；关掉密码登录——Casdoor 没有组织级的开关，关在这个组织唯一的应用上（下一条）。
+- 审批页的网页客户端 `mortise-web`（名字按 drop-biz-prefix「1. 新旧名字对照表」的 `mortise` 一族；审批页登录和 mcp-consent 的上游登录都用它，Casdoor 按它的 `client_id` 决定登录页长什么样）：
+  - 第三方登录只有飞书；不开验证码登录、密码登录（Casdoor 允不允许一个登录方式都不开、只留第三方登录，探针 P5 看；不允许就只开「验证码」但不配任何发信方式；本机看到的是不允许，按后一种做，evidence E9）。
+  - `grantTypes` 是 `authorization_code`、`refresh_token`（mcp-consent 续期要用），`refreshExpireInHours` 不少于 720。
+  - 不开设备码、设备登录；`enableSignUp` 开着（第一次用飞书登录自动建账号要它，evidence E8），但注册方式只有飞书、注册表单不显示，`disableSelfSignup` 开着（`/api/signup` 在 Casdoor 里就被拒，不影响飞书第一次登录），隧道也不放行 `/api/signup`（deploy-tunnel）。
+  - 回调地址是 `https://<服务域名>/login/oidc/callback`（`packages/server/src/web-oidc.ts` → `OIDC_CALLBACK_PATH`）。
+  - 这个组织下没有别的应用。
 - 令牌格式 `JWT-Custom`，`tokenFields` 只有 `Owner`、`Roles`。
-- 飞书登录方式：类型 `Lark`，`clientId` 是登录专用飞书应用的 App ID，`clientSecret` 由 setup 从本机环境变量 `FEISHU_LOGIN_APP_SECRET` 填进生成的文件，模板里只有占位 `${FEISHU_LOGIN_APP_SECRET}`，变量没设时 setup 报错退出、不写文件；开着「能用它注册」（D2）。
+- 飞书登录方式：类型 `Lark`，`clientId`、`clientSecret` 是登录专用飞书应用的 App ID 和密钥，由 setup 从本机环境变量 `FEISHU_LOGIN_APP_ID`、`FEISHU_LOGIN_APP_SECRET` 填进生成的文件，模板里只有占位 `${FEISHU_LOGIN_APP_ID}`、`${FEISHU_LOGIN_APP_SECRET}`，变量没设或格式不对时 setup 报错退出、不写文件，每次重跑 setup 都要给；开着「能用它注册」（D2）。
 
 实现位置：`packages/server/deploy/casdoor/init-data.template.json`
 
@@ -63,7 +70,7 @@ deploy-tunnel 的 setup 按本机配置生成 Casdoor 的初始化文件；这�
 
 ### 2. 账号、角色和 Mortise 租户
 - 服务配置 `oauth.organizations` 只有 `<组织名>` 一项，映射到一个租户；`roles` 把 Casdoor 角色映射成 Mortise 角色（沿用现有格式，见 00-baseline「10. 服务的配置文件」）。
-- 没有任何角色的账号：登录 Casdoor 成功；接技能时拿不到授权（mcp-consent 的上游登录也走审批页这套，先显示下面这句提示，见 mcp-consent 验收 5）；审批页登录回来时，现在是一律显示「用公司账号登录没有完成」，这份改成：身份令牌其余都对、只是没有能对上的角色时，显示「你的账号还没有权限，请找管理员」，不建会话（改 `packages/server/src/web-oidc.ts` → `createWebOidc` 的回调和 `packages/server/src/web-views.ts` 的文案各一处）。
+- 没有任何角色的账号：登录 Casdoor 成功；接技能时拿不到授权（mcp-consent 的上游登录也走审批页这套，先显示下面这句提示，见 mcp-consent 验收 5）；审批页登录回来时，现在是一律显示「用公司账号登录没有完成」，这份改成：身份令牌其余都对、只是没有能对上的角色时，显示「你的账号还没有权限，请找管理员」，状态码 403，不建会话、不动原来的会话；同时还有别的毛病的令牌仍是原来那个失败页，不透露角色的事（改 `packages/server/src/web-oidc.ts` → `createWebOidc` 的回调和 `packages/server/src/web-views.ts` 的文案各一处）。
 - 第一次用飞书登录：自动建账号、不带角色（D2）。
 - 这个租户和现在跑技能包演示的租户（集成用调用者令牌的）不是同一个：调用者令牌租户不许再映射成 Casdoor 组织（approval-decision-channel 定的）。所以上线的系统配置、飞书审批名单要给这个新租户配一份。
 - 飞书审批名单里每个审批人照现有格式写 `issuer`、`sub`、`feishuUserId`；Casdoor 的用户名就是飞书 `user_id`，在后台按它找到人、抄下 `sub`。
@@ -92,11 +99,13 @@ deploy-tunnel 的 setup 按本机配置生成 Casdoor 的初始化文件；这�
 - 没有角色的账号登录不了审批页，也拿不到 mcp-consent 的授权。
 - 审批页只认带新鲜登录时间的身份令牌（approval-decision-channel 的规矩照旧）。
 - Mortise 的库和审计链里没有令牌带来的姓名、邮箱、手机号。
+- Casdoor 签的访问令牌、续期令牌只在服务器里用，不交给技能、AI 客户端或浏览器：上线模板只有审批网页一个客户端，审批页换回的这两种令牌不留存、不回给浏览器（D7）。
 
 ## 防谁和怎么定级
 - 保护什么：谁能以哪个员工的身份登录（怕冒充）；审批权（怕 AI 或外人批单）；飞书应用密钥（怕泄漏）；员工的个人信息（怕扩散进 Mortise 的库、审计和备份）。
 - 边界：浏览器 → 登录域名上的 Casdoor → 飞书；Casdoor 签的令牌 → Mortise。过边界时，飞书认人，Casdoor 按配置发令牌，Mortise 照旧验签名、组织、角色、登录时间。
 - 防谁：外网上任何人（能打开登录页、拿别的飞书账号登录、乱调 Casdoor 的公开接口）；手里有某个员工 MCP 访问令牌的 AI（approval-decision-channel 的前提）。
+- Casdoor 允许已登录的人把飞书账号关联到自己的账号上，拿到某人 Casdoor 访问令牌的人可能借此把那个账号改绑到自己的飞书（D7）。所以上一条规矩守住「令牌不出服务器」，登录域名在 Cloudflare 边缘再拦一层（deploy-tunnel D11）。
 - 不防什么：能操作员工电脑上已登录的飞书或浏览器的 AI 或人（他能像本人一样点同意）；飞书本身；能读 Mac 上 Casdoor 库和备份的人。这几条都写进了「代价和已知限制」。
 - 资源预算：这份不新增 Mortise 的入口；Casdoor 登录接口的限量沿用它自带的。
 - 定级表：
@@ -125,3 +134,8 @@ deploy-tunnel 的 setup 按本机配置生成 Casdoor 的初始化文件；这�
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
 2026-12-12 · 「接口」先后 · 依赖的 drop-biz-prefix 已批 ready、spec 已合进 `main`（PR #39），把「分支上」改成「等它的实现合进 `main`」，只是澄清 · PR #37
+2026-12-13 · 「接口」第 1 节 · Casdoor 没有组织级的密码开关，写明关在唯一的应用上；登录方式按「不允许就只开验证码」那一支做；加 `disableSelfSignup`（收紧）；两个变量格式不对也拒绝（收紧）；新增环境变量 `FEISHU_LOGIN_APP_ID`（原文没写 App ID 从哪来），它和密钥每次重跑 setup 都要给，owner 2026-12-13 同意（问句和原话「都照推荐定」见 decisions.md「owner 原话」） · 分支 `claude/impl-feishu-login` 93deb54c
+2026-12-13 · 「接口」第 2 节 · 没角色的提示补状态码和「还有别的毛病时不透露」，收紧 · bc1edd5b
+2026-12-13 · 「代价和已知限制」 · 补一条查源码时才发现的代价：登录应用以后换不得；只是照实写，不改做法 · 94105a82
+2026-12-14 · 「一直要成立的规矩」「防谁和怎么定级」 · 安全评审报了账号改绑的缺口，写明它的前提「Casdoor 的令牌不出服务器」并加成规矩（收紧），边缘拦截写进 deploy-tunnel；owner 2026-12-14 定 D7（原话「按 1+2 来」，问句见 decisions.md「owner 原话」） · a9f3e9c6
+2026-12-14 · 「给你看的一页」 · 复审后补上 D7 的代价，照实写 · 55e050f9

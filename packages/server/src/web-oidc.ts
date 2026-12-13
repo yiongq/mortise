@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { LoadedOAuthResource, LoadedRequestConfig } from "./config.js";
 import { decodeJsonObject } from "./identity.js";
-import { verifyOAuthIdToken, type VerifiedOAuthIdToken } from "./token.js";
+import { IdentityFailure, verifyOAuthIdToken, type VerifiedOAuthIdToken } from "./token.js";
 import {
   equalToken,
   openOidcLogin,
@@ -25,12 +25,18 @@ const EXCHANGES_IN_FLIGHT = 8;
 /** RFC 6749 Appendix A.11: code = 1*VSCHAR; the bound only keeps the form body small. */
 const CODE = /^[\u{20}-\u{7e}]{1,2048}$/u;
 
-/** Every company-login failure looks the same to the browser: one fixed page. */
+/** Every company-login failure but OidcNoRole looks the same to the browser: one fixed page. */
 export class OidcLoginFailure extends Error {
   constructor() {
     super("Company login failed.");
   }
 }
+
+/**
+ * The one failure the browser is told apart (feishu-login §接口 2): everything else in the identity
+ * token checks out, but none of its roles maps. Only that person can see it.
+ */
+export class OidcNoRole extends OidcLoginFailure {}
 
 /** Open only with oauth.web and 03's web, for the organizations that have a webClientId. */
 export function oidcOrganizations(config: LoadedRequestConfig): string[] {
@@ -196,7 +202,9 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
         ),
         returnTo: login.returnTo,
       };
-    } catch {
+    } catch (error) {
+      // 403 is thrown only after every other check has passed (verifyOAuthIdToken).
+      if (error instanceof IdentityFailure && error.status === 403) throw new OidcNoRole();
       throw new OidcLoginFailure();
     }
   }

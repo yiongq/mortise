@@ -35,6 +35,11 @@ const readTemplate = () =>
 const SERVICE = "app.example.com";
 const LOGIN = "login.example.com";
 const TUNNEL = "11111111-2222-4333-8444-555555555555";
+/** 登录专用飞书应用的合成值；setup 从环境变量拿。 */
+const LOGIN_APP = {
+  FEISHU_LOGIN_APP_ID: "cli_synthetic0login",
+  FEISHU_LOGIN_APP_SECRET: "syntheticFeishuLoginSecret000001",
+};
 
 const scratch: string[] = [];
 afterEach(() => {
@@ -49,7 +54,7 @@ function run(dir: string, args: string[], extra: NodeJS.ProcessEnv = {}) {
   return spawnSync(process.execPath, ["--import", "tsx", script, ...args], {
     cwd: repository,
     encoding: "utf8",
-    env: { ...process.env, DEPLOY_DIR: dir, ...extra },
+    env: { ...process.env, ...LOGIN_APP, DEPLOY_DIR: dir, ...extra },
   });
 }
 const hosts = (service = SERVICE, login = LOGIN) => [
@@ -375,29 +380,12 @@ test("deploy-tunnel 验收 7: 生成的服务配置每一项都用传进来的�
       ),
     ),
   ).toBe(true);
-  const clients = Object.fromEntries(
-    init.applications.map((app: { name: string; clientId: string }) => [app.name, app.clientId]),
-  );
-  expect(clients).toEqual({
-    "mortise-web": org![1].webClientId,
-    "mortise-mcp": org![1].clients[0],
-  });
-  for (const app of init.applications) {
-    expect(app).toMatchObject({ enableSignUp: false, tokenFormat: "JWT-Custom" });
-    expect(app.tokenFields).toEqual(["Owner", "Roles"]);
-  }
-  // 不许拿账号密码直接换令牌，也不许设备登录。
-  expect(
-    Object.fromEntries(
-      init.applications.map((app: { name: string; grantTypes: string[] }) => [
-        app.name,
-        app.grantTypes,
-      ]),
-    ),
-  ).toEqual({
-    "mortise-mcp": ["refresh_token"],
-    "mortise-web": [],
-  });
+  // Casdoor 里只有网页客户端；给 MCP 用的编号照旧写进服务配置（格式要求非空），Casdoor 不认它。
+  expect(init.applications.map((app: { clientId: string }) => app.clientId)).toEqual([
+    org![1].webClientId,
+  ]);
+  expect(org![1].clients).toHaveLength(1);
+  expect(JSON.stringify(init)).not.toContain(org![1].clients[0]);
   expect(init.users).toEqual([]);
 });
 
@@ -556,3 +544,155 @@ test("deploy-tunnel 规矩: --casdoor-hardening 用管理员给内置组织设 I
   });
   expect(await new Promise((done) => child.on("close", done))).not.toBe(0);
 });
+
+const readInitTemplate = () =>
+  readFileSync(join(repository, "packages/server/deploy/casdoor/init-data.template.json"), "utf8");
+
+test("feishu-login 验收 1: 上线模板的登录页只显示标志和飞书按钮，没有密码、注册、页脚和语言切换", () => {
+  const init = json(install(), "casdoor/init_data.json");
+  const [app] = init.applications;
+  type Item = { name: string; visible: boolean; rule?: string };
+  // 没列出来的项 Casdoor 不画；空数组会被它补成全套默认项，所以要明写。
+  expect(
+    app.signinItems.filter((item: Item) => item.visible).map((item: Item) => item.name),
+  ).toEqual(["Logo", "Providers"]);
+  expect(app.signinItems.find((item: Item) => item.name === "Providers").rule).toBe("big");
+  expect(app.enablePassword).toBe(false);
+  // 一个方式都不开，Casdoor 会自动加上人脸登录；只开飞书，它不停在登录页、直接跳走。
+  // 所以开着「验证码」但不配任何发信方式，谁也用不了（待探针 P5 确认）。
+  expect(app.signinMethods.map((method: Item) => method.name)).toEqual(["Verification code"]);
+  expect(init.providers.map((provider: { category: string }) => provider.category)).toEqual([
+    "OAuth",
+  ]);
+  // 配色锁成浅色，标志上的深色字才看得见。
+  expect(app.signinItems).toContainEqual({ name: "Theme", visible: false, rule: "None" });
+  // 只有一种语言时 Casdoor 强制用它、不显示切换；中文页面的按钮是「{名字}登录」。
+  expect(init.organizations[0].languages).toEqual(["zh"]);
+  expect(init.providers[0].displayName).toBe("用飞书");
+  // 不为空才盖得掉 Casdoor 自带的页脚，里面不能有字。
+  expect(app.footerHtml).not.toBe("");
+  expect(app.footerHtml.replace(/<[^>]*>/g, "")).toBe("");
+  expect(app.formCssMobile).toBe(app.formCss);
+  // 标志就是标签页上那个 Mortise 图标，组织和应用用同一个。这几列 Casdoor 最多存 200 个字符，超了整个起不来；
+  // 图标加字放不下，品牌字样由 formCss 画在图标右边。
+  for (const owner of [init.organizations[0], app]) {
+    expect(owner.logo).toBe(app.favicon);
+    expect(owner.favicon).toBe(app.favicon);
+  }
+  expect(app.favicon.length).toBeLessThanOrEqual(200);
+  expect(app.formCss).toContain('.login-logo-box::after { content: "mortise";');
+  // 空数组会被 Casdoor 补成默认的可见注册项，所以要明写、全藏。
+  expect(app.signupItems.length).toBeGreaterThan(0);
+  expect(app.signupItems.filter((item: Item) => item.visible)).toEqual([]);
+});
+
+test("feishu-login 验收 9: 上线模板不开动态注册、设备码、密码登录，只许飞书注册，令牌只带 Owner、Roles", () => {
+  const init = json(install(), "casdoor/init_data.json");
+  expect(init.organizations).toHaveLength(1);
+  expect(init.organizations[0].dcrPolicy).toBe("disabled");
+  expect(init.applications).toHaveLength(1);
+  const [app] = init.applications;
+  expect(app).toMatchObject({
+    name: "mortise-web",
+    organization: init.organizations[0].name,
+    enablePassword: false,
+    enableSignUp: true,
+    disableSelfSignup: true,
+    enableGuestSignin: false,
+    isShared: false,
+    grantTypes: ["authorization_code", "refresh_token"],
+    redirectUris: [`https://${SERVICE}/login/oidc/callback`],
+    tokenFormat: "JWT-Custom",
+    tokenFields: ["Owner", "Roles"],
+    tokenAttributes: [],
+  });
+  expect(app.refreshExpireInHours).toBeGreaterThanOrEqual(720);
+  // 登录方式里没有设备登录、密码：在验收 1 里逐个断言。
+  expect(app.providers).toEqual([
+    {
+      owner: "admin",
+      name: "feishu",
+      canSignUp: true,
+      canSignIn: true,
+      canUnlink: false,
+      // 不按邮箱、手机号把飞书登录并到已有账号上。
+      bindingRule: [],
+      rule: "None",
+    },
+  ]);
+  expect(init.providers).toEqual([
+    {
+      owner: "admin",
+      name: "feishu",
+      displayName: "用飞书",
+      category: "OAuth",
+      type: "Lark",
+      clientId: LOGIN_APP.FEISHU_LOGIN_APP_ID,
+      clientSecret: LOGIN_APP.FEISHU_LOGIN_APP_SECRET,
+    },
+  ]);
+  expect(init.users).toEqual([]);
+  expect(init.roles).toEqual([]);
+});
+
+test("feishu-login 验收 10: 模板里飞书密钥只有占位；生成的文件里是真值、0600、只在这一个文件里，输出不带它", () => {
+  expect(JSON.parse(readInitTemplate()).providers).toMatchObject([
+    { clientId: "${FEISHU_LOGIN_APP_ID}", clientSecret: "${FEISHU_LOGIN_APP_SECRET}" },
+  ]);
+  const dir = join(emptyParent(), "deploy");
+  const result = run(dir, hosts());
+  expect(result.status, result.stderr).toBe(0);
+  const secret = LOGIN_APP.FEISHU_LOGIN_APP_SECRET;
+  expect(result.stdout + result.stderr).not.toContain(secret);
+  const holders = walk(dir).filter(
+    ({ path, directory }) => !directory && readFileSync(path, "utf8").includes(secret),
+  );
+  expect(holders).toEqual([
+    { path: join(dir, "casdoor/init_data.json"), mode: 0o600, directory: false },
+  ]);
+  expect(json(dir, "casdoor/init_data.json").providers[0].clientSecret).toBe(secret);
+});
+
+// 每种输入独立计时，理由同上面的 invalidSetupArgs。
+const invalidLoginApp: [string, string, string | undefined][] = [
+  ["密钥没设", "FEISHU_LOGIN_APP_SECRET", undefined],
+  ["密钥是空的", "FEISHU_LOGIN_APP_SECRET", ""],
+  ["密钥带空格", "FEISHU_LOGIN_APP_SECRET", "has space"],
+  ["密钥还是占位", "FEISHU_LOGIN_APP_SECRET", "${FEISHU_LOGIN_APP_SECRET}"],
+  ["App ID 没设", "FEISHU_LOGIN_APP_ID", undefined],
+  ["App ID 不像", "FEISHU_LOGIN_APP_ID", "not-an-app-id"],
+  // 合法值后面多一截：正则少了尾部锚点时，只有这几条会放过去。
+  ["密钥对、后面多一个换行", "FEISHU_LOGIN_APP_SECRET", `${LOGIN_APP.FEISHU_LOGIN_APP_SECRET}\n`],
+  ["密钥对、后面多一个回车", "FEISHU_LOGIN_APP_SECRET", `${LOGIN_APP.FEISHU_LOGIN_APP_SECRET}\r`],
+  [
+    "密钥对、后面多一个非法字符",
+    "FEISHU_LOGIN_APP_SECRET",
+    `${LOGIN_APP.FEISHU_LOGIN_APP_SECRET}!`,
+  ],
+  ["App ID 对、后面多一个换行", "FEISHU_LOGIN_APP_ID", `${LOGIN_APP.FEISHU_LOGIN_APP_ID}\n`],
+  ["App ID 对、后面多一个非法字符", "FEISHU_LOGIN_APP_ID", `${LOGIN_APP.FEISHU_LOGIN_APP_ID}!`],
+];
+test.each(invalidLoginApp)(
+  "feishu-login 验收 10: 登录应用的变量没设或不像话时退出码非 0、不写文件，已装好的目录一个字节不变（%s）",
+  (_, name, value) => {
+    const refused = (dir: string, args: string[]) => {
+      const result = run(dir, args, { [name]: value });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`${name} is missing or malformed`);
+      if (value) expect(result.stderr).not.toContain(value);
+    };
+    const parent = emptyParent();
+    refused(join(parent, "deploy"), hosts());
+    expect(readdirSync(parent)).toEqual([]);
+    // 换域名重跑时也一样：先查完再动文件。
+    const installed = install();
+    const snapshot = () =>
+      walk(installed).map(({ path, directory }) => [
+        path,
+        directory ? "" : readFileSync(path).toString("hex"),
+      ]);
+    const before = snapshot();
+    refused(installed, hosts("new.example.com"));
+    expect(snapshot()).toEqual(before);
+  },
+);

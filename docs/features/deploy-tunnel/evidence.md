@@ -65,7 +65,8 @@
 
 ### P3 · 登录域名上只放行登录要用的路径，管理后台从外网打不开
 做什么：在本机起部署 compose，先不开隧道：开着浏览器开发者工具，用飞书登录走一遍登录（feishu-login 那份的流程；它的 D5 选了邮箱验证码，再走一遍验证码）、走一遍 Mortise 审批页的登录，记下浏览器请求的全部 Casdoor 路径；据此写出隧道配置里登录域名的 `path` 正则。同时记下从 Mac 本机 `127.0.0.1:<登录端口>` 进来、从隧道进来时 Casdoor 看到的来源地址（看登录记录里的 IP），定内置组织 IP 白名单填什么。再开隧道，从外网试：管理后台首页、`/`、`/login`、`/api/get-organizations` 这类管理接口、`POST /api/signup`、用内置管理员账号 `POST /api/login`（分别带和不带伪造的 `X-Forwarded-For: 127.0.0.1`、伪造成 Mac 本机进来时的那个地址）。
-结果是 X 就改什么：管理页面、管理接口、`/`、`/login`、注册都 404，正常登录都通，内置管理员加了 IP 白名单后从外网（含伪造转发头）登不进 → spec 不改；伪造转发头能冒充本机来源、或 Casdoor 分不清本机和隧道来的请求 → IP 白名单这一层立不住，停下出卡（比如配 `trustedProxies` 只认 cloudflared 容器、在 Casdoor 前加一层只放行飞书登录请求的转发、或用 Cloudflare 的访问控制），请 owner 定。
+D11 的边缘拦截要在上面「再开隧道」之前做好，顺序是：1）查清 Casdoor（beego v2.3.8）会不会也从表单 POST 的请求体里读 `access_token`、`accessToken`，会的话规则加上对应条件；2）在 Cloudflare 给登录域名加这条规则，确认已经生效；3）这时才开隧道。开隧道后从外网试：验收 16 那三种请求，加上已放行路径上用 urlencoded、multipart 表单体带 `access_token`、`accessToken`，以及参数名做百分号编码（如 `access%5Ftoken`），都要被拦、不回 Casdoor 的会话 Cookie；再确认上面记下的正常登录在规则开着时都走通（看浏览器请求里有没有用到 `Authorization` 头或那两个参数）。
+结果是 X 就改什么：管理页面、管理接口、`/`、`/login`、注册都 404，正常登录都通，内置管理员加了 IP 白名单后从外网（含伪造转发头）登不进 → spec 不改；伪造转发头能冒充本机来源、或 Casdoor 分不清本机和隧道来的请求 → IP 白名单这一层立不住，停下出卡（比如配 `trustedProxies` 只认 cloudflared 容器、在 Casdoor 前加一层只放行飞书登录请求的转发、或用 Cloudflare 的访问控制），请 owner 定。D11 的规则免费版加不了、正常登录要用到那几样、或有一种带法能绕过规则拿到 Casdoor 的响应或会话 → 停下出卡。
 实际结果：（没跑，依赖 feishu-login 的登录配置和 P1。）
 
 ### P4 · 线上时间戳服务连得通、回执能离线校验

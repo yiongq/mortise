@@ -803,3 +803,12 @@ owner 回复：D9 两样新增和备份失败时旧备份怎么办 · 「都选 
 ```
       throw new Error("DEPLOY_DIR must be outside a git repository");
 ```
+
+## 实施 · 2026-12-13 · 撤销 M49（feishu-login 分支上做的）
+撤销突变 M49：feishu-login 定稿的模板里原文已不存在（`mortise-mcp` 应用删了，`mortise-web` 的授权方式改成 `authorization_code`、`refresh_token`）；同一条规矩由 feishu-login M4 守。
+
+## 评审 · 2026-12-13 · 审过 a3d4ded0
+结论：不通过    评审：随 feishu-login 的实现分支一起审，记录和没做成的安全视角见 docs/features/feishu-login/log.md 同一天的评审。这份只动了 log.md 和 plan.md：撤销 M49 的理由成立，plan 的改动没问题
+突变：无新增
+发现：无
+单点核对：392230a8 · a3d4ded0 之后的文档改动：手册第 7 步改 `issuer` 的先后、演练那句并段，两份 log.md 和 plan.md（只指这段文档，不改变「安全视角没做、整体不通过」） · 通过

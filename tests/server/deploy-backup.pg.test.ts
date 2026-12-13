@@ -216,7 +216,16 @@ test("deploy-tunnel 验收 9: Mortise 库恢复到新库，服务起得来，审
       "--login-host",
       "login.example.com",
     ],
-    { cwd: repository, encoding: "utf8", env: { ...process.env, DEPLOY_DIR: dir } },
+    {
+      cwd: repository,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        DEPLOY_DIR: dir,
+        FEISHU_LOGIN_APP_ID: "cli_synthetic0login",
+        FEISHU_LOGIN_APP_SECRET: "syntheticFeishuLoginSecret000001",
+      },
+    },
   );
   expect(setup.status, setup.stderr).toBe(0);
   const keyId = /^AUDIT_SIGNING_KEY_ID=(.+)$/m.exec(

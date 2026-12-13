@@ -94,6 +94,10 @@ spec 批了以后再加新东西要你点名同意。这两样我先写进了分
 选错难退吗：不难退，删掉文件、在飞书后台换一把密钥就行。
 结果：等 owner 定。分支上现在按 A 写，文件里是空的，没放过真密钥。
 
+### D11 · 登录域名在 Cloudflare 边缘拦掉带访问令牌的请求（2026-12-14，来自 feishu-login D7）
+feishu-login 的安全评审发现：拿到某人 Casdoor 访问令牌的人，可能把那个账号改绑到自己的飞书。Casdoor 至少从 `Authorization` 头和查询串的 `accessToken`、`access_token` 收访问令牌（会不会也读表单 POST 的请求体，取决于 beego v2.3.8 的行为，没核实，P3 前查清）；正常的飞书登录和审批页登录走浏览器 Cookie 和授权码，用不到这三样，服务器换令牌走容器内部地址，不经过隧道。所以在 Cloudflare 给登录域名加一条规则，带这三样的请求在边缘就拦掉。选项和代价见 feishu-login D7。
+结果：加 · 2026-12-14 · owner 答「按 1+2 来」（问句见 feishu-login decisions.md「owner 原话」）。规则的写法、免费版能不能加、正常登录会不会被误拦，开放登录域名时按 P3 实测；立不住就停下出卡。
+
 ## agent 自定
 - 自定：公开仓库里写不写真实域名 · 不写：spec、模板、运维手册、测试一律用 `<服务域名>`、`<登录域名>` 占位，真实值只在仓库外的本机配置目录里 · 仓库是公开的，域名一旦进了 git 历史就收不回；占位不影响任何功能。owner 可推翻。
 - 自定：部署文件放哪 · 仓库根放 `compose.deploy.yaml`，脚本和模板放 `packages/server/deploy/`（和 `packages/server/demo/` 并列） · 跟演示 compose 的摆法一致；新顶层文件按 AGENTS.md 要加进 `format`、`format:check` 的路径清单。
