@@ -18,6 +18,7 @@
     "typecheck"
   ],
   "ci_only_replay": true,
+  "local_heavy_gates": ["test", "test:pg", "test:oauth", "test:browser"],
   "red_on_base_by_test": {
     "test": "pnpm exec vitest run --project unit --reporter=default --reporter=json --outputFile.json=reports/vitest.json {tests}"
   },
