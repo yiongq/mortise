@@ -328,3 +328,46 @@ owner 回复：2026-12-13「都照推荐定」，所答问句里含「同意加 
 - 推送前要处理：本分支早先 4 个提交（455f4cff、2c4a125c、3c10e338、9525040b）的改动里还写着登录密钥的钥匙串服务名，a9f3e9c6 才从文件里删掉；按 #51 的规矩它不能进公开历史。推送时压成一个提交，本机原分支留着。用本机隐私配置里的词扫过分支历史，其余没有命中。
 - 单点核对（Codex）指出 P3 新写的那段先写外网试、后写加规则，照字面会先开放后拦截；改成先查清、加规则确认生效、再开隧道、最后外网全部验证，和手册第 7 步一致。
 - 单点核对后的三处小改：两条修订记录补提交号；两份 spec「给你看的一页」里的代号挪到句末；手册第 7 步第 5 小步只试验收 16 的拦截部分，完整的验收 16 等第 6 小步给了角色以后。
+
+## 评审 · 2026-12-14 · 审过 f26e3fbd
+结论：通过    评审：heavy 第三轮，也是最后一轮（前两轮：a3d4ded0 那条，作者会话写的，只当过程记录；安全视角首审 b956af55，旧号 9ce7976f，没出过汇总记录，所以它的发现也列在这里）。增量：只看 b956af55..02ba0f02；之后 02ba0f02..eca82b0c 只动了 `.md` 和 `tests/server/deploy-setup.test.ts`，走单点核对；eca82b0c 和 f26e3fbd 的 `git diff` 为空，汇总评审核过。两个视角：安全（Codex，GPT 系模型，只读；同一会话做了首审、第三轮和三次单点核对）；对照规格加突变（Opus 子 agent，新上下文，只读）。汇总评审：Opus 5.5 子 agent，新上下文，没看过作者对话；读了两份 spec、decisions.md、log.md、review.md 和 6 份评审结果原文（`feishu-login-security`、`-security-r3`、`-r3-spot`、`-r3-spot2`、`-r3-spot3`、`feishu-login-spec-r3` 的 `.result.md`），逐条去仓库核对了「已修」，本机跑了 `tests/server/deploy-setup.test.ts`、`tests/server/oauth-web.test.ts`（2 个文件 58 条全过）。未开自动合并：仓库没授权，等 owner 合
+没人独立看过的：第三轮两个视角都没跑测试，「全绿」只有作者本机跑过和汇总评审跑的那两个文件，全量看推送后的 CI；`test:oauth`、`test:pg` 这一轮谁都没跑；真飞书（P1、P2、P3、P5）、Cloudflare 规则、beego v2.3.8 的 `Input.Query` 读不读表单体，都没实测；账号改绑这条路本身从没实测（作者会话去测时被模型的安全防护拦下）；第一轮对照规格视角的原文汇总评审没拿到，那几条照 a3d4ded0 那条记录转录；安全视角第三轮自述检索时误读到 plan、log 的少量命中行，没往下读
+突变：这一轮评审没出新的。M18、M19 是作者在本机打的（去掉两个正则的尾部锚点，正好新加的 5 条变红），对照规格视角只做了静态推理（原文各出现一次，去锚点后 `toBe(1)` 会红），安全视角没跑；M1 到 M17 评审都没重放。重放看 CI 的 `mutants` 三组和 `red-on-base`
+发现：
+- [blocker] 新增环境变量 `FEISHU_LOGIN_APP_ID` 没有 owner 点名 · 证据：细则第 4 条，新增配置项不算收紧（第一轮，a3d4ded0 那条） · 交 owner：汇总评审认为现在可算已处置。owner 原话「都照推荐定」本身不点名，但它答的问句逐项列了「同意加 FEISHU_LOGIN_APP_ID」，问句和原话都记在 decisions.md「owner 原话」，并写明长句是主会话拟的；deploy-tunnel D9 的「都选 A」是同样的问法，当时按点名算了。原来那行 owner 回复格式对不上，汇总评审照 decisions.md 在本条后面补了一行；owner 不认的话删掉那一行即可
+- [blocker] 「测试改动」没写进 log.md · 证据：细则第 7 条（第一轮） · 已修 f26e3fbd：压缩前旧历史 a3d4ded0，本 log 2026-12-13 的实施小节下有 5 行测试改动，第三轮又补了 1 行
+- [major] `--local-login` 阶段照手册写审批名单的 `issuer`，名单和登录算出两个编号，不报错 · 证据：第一轮评审实跑 setup，同一个 `sub` 两个 `actor:` 编号不同 · 已修 f26e3fbd：压缩前旧历史 a3d4ded0、392230a8，手册首次装机第 7 步第 2 小步写明开放域名时把 `issuer` 改成登录域名
+- [建议] 名单漏了 `tenant`、`roles`；清库后没说重建角色；权限项数等 P1；没写怎么演练飞书登录坏了；deploy-tunnel plan「owner 已知悉」没依据（第一轮） · 已修 f26e3fbd：压缩前旧历史 a3d4ded0
+- [建议] 撤销 deploy-tunnel 突变 M49 是作者写的，该由评审写（第一轮） · 不修：第一轮评审核对过，理由成立，feishu-login M4 守同一条规矩
+- [建议] plan 没写 `FEISHU_LOGIN_APP_ID` 两种选择的代价、plan 指向的「评审」一节当时还没有（第一轮复审） · 已修 f26e3fbd：压缩前旧历史 cc7e4417
+- [建议] 运维手册超过 300 行上限，现在 324 行 · 证据：`shape` 警（第一轮报 301 行；对照规格视角第三轮标成既有问题，但 `main` 1d51a1c8 上只有 271 行，是这个分支加出来的，不算既有） · 不修：只警不拦，下次拆文件时一起做
+- [major] 账号改绑：Casdoor 允许已登录的人把飞书账号关联到自己的账号，模板的 `canUnlink: false`、`bindingRule: []` 拦不住，拿到某人 Casdoor 访问令牌的人可能把那个账号改绑到自己的飞书 · 证据：Casdoor 4.30.0 `controllers/auth.go` → `Login` 的关联分支、`linkUserByProvider`，`object/user.go` → `LinkUserAccount`，`object/user_util.go` → `SetUserField`，`controllers/link.go` → `Unlink`（安全视角首审，源码推断，没实测；依据定级表 major 行「违反任何一条验收或规矩」，涉及「接口」第 2 节账号对应关系）。第三轮安全视角认为防护前提没核实完、不能认定已解决；对照规格视角认为已按 D7 处置 · 交 owner：要新增机制（边缘规则），按细则 4 交 owner，owner 2026-12-14 定 D7「按 1+2 来」。第 1 层已在 f26e3fbd：「一直要成立的规矩」加了「Casdoor 签的访问令牌、续期令牌只在服务器里用」，手册「飞书登录」写明不给别的程序建客户端；第 2 层是 deploy-tunnel D11、验收 16、P3，上线开放登录域名时做。没修好的部分：边缘规则的前提（beego 读不读表单体、还有没有别的带法）要到 P3 才核实，改绑这条路本身没实测；owner 那句是在第三轮指出表单体缺口之前答的
+- [建议] 删 Casdoor 用户后，直接分配的角色成员名单还留着，同名账号再建出来会带回原来的角色 · 证据：Casdoor `object/user.go` → `DeleteUser`、`object/role.go` → `getRolesByUserInternal`（安全视角首审，依据定级表建议行，要额外假设管理员直接删账号；第三轮安全视角确认手册写法正确） · 已修 f26e3fbd：压缩前 a9f3e9c6，手册「停用一个人」写明只禁用、不要删账号，非删不可先从所有角色里去掉
+- [建议] 两个环境变量没有「合法值后跟换行、回车、非法字符」的反例，误删正则尾部锚点测不出来 · 证据：`tests/server/deploy-setup.test.ts`「feishu-login 验收 10」原来的反例（安全视角首审，静态确认） · 已修 f26e3fbd：压缩前 9984ba37，加了 5 条用例，登记 M18、M19；两个视角第三轮都认可能检出去锚点
+- [major] 首次装机第 7 步的顺序让正常登录的验收照手册过不去：清库后第 5 小步就要看到待批列表，第 6 小步才重建角色 · 证据：`docs/ops/runbook.md` 第 7 步；`packages/server/src/token.ts` → `casdoorPrincipal` 没有角色映射时拒绝，`tests/server/oauth-web.test.ts`「feishu-login 验收 4」（安全视角第三轮；依据定级表 major 行「违反任何一条验收」，涉及 deploy-tunnel 验收 16、feishu-login 验收 2） · 已修 f26e3fbd：压缩前 55e050f9、eca82b0c，第 5 小步只试验收 16 的拦截部分、看到「你的账号还没有权限」，第 6 小步重建并分配角色后再登录看到待批列表；两个视角的单点核对都认可
+- [建议] 边缘拦截的覆盖范围写满了：D7、D11、验收 16 写「Casdoor 只从这三处收令牌」，但 `AutoSigninFilter` 用 `ctx.Input.Query` 取参数，可能也读 POST 表单体，表单体或查询串带令牌还会存下会话，参数名百分号编码也可能躲过规则 · 证据：Casdoor 4.30.0 `routers/auto_signin_filter.go` → `AutoSigninFilter`、`routers/session_provider.go` → `skipSessionPersistence`；beego v2.3.8 的行为两个视角都没一手核实（安全视角第三轮和对照规格视角第三轮都报了，都定建议，对照规格视角另说碰安全、建议交 owner；两边同级，依据定级表建议行，没有违反验收的实测证据） · 已修 f26e3fbd：压缩前 55e050f9、e95ef6cd，D7、D11、deploy-tunnel「接口」第 3 节改成「至少这三处」并写明 P3 前查清 beego，P3 加表单体、百分号编码两种试法和「能绕过就停下出卡」，手册第 4 小步跟着改；没核实的部分见本条之后的「要 owner 知道」
+- [建议] deploy-tunnel 验收 16 可能空过：没指定打哪条路径，也没有对照请求，打到没放行的路径兜底 404 同样「不是 Casdoor 的响应」 · 证据：deploy-tunnel spec 验收 16、evidence P3（对照规格视角第三轮） · 已修 f26e3fbd：压缩前 55e050f9，指定打一条放行的登录路径，先发不带令牌的对照请求，并要求不带 Casdoor 的会话 Cookie
+- [建议] 换登录图标时删了「feishu-login 验收 1」里 `signupItems` 非空、全部隐藏两条断言，没写测试改动；Casdoor 会把空数组补成默认可见项，只剩 CI 不跑的 `test:oauth` 守着 · 证据：cd216269 的 `tests/server/deploy-setup.test.ts`，Casdoor `object/application_util.go` → `extendApplicationWithSignupItems`（安全视角和对照规格视角第三轮都报了，都定建议；`main` 上没有这两条，相对目标分支不算改弱） · 已修 f26e3fbd：压缩前 701efd28，两条断言原样加回，log 记了测试改动；汇总评审本机跑过，通过
+- [建议] `deploy_setup` 开着命令跟踪时可能打印展开后的密钥 · 证据：`docs/ops/runbook.md` 的 `deploy_setup`（安全视角第三轮，原文标成既有边界，但这段写法是本分支加的，`main` 上没有，不算既有） · 已修 f26e3fbd：压缩前 55e050f9，改成子 shell、先 `set +x`，取不到或取到空值就退出；安全视角单点核对认可
+- [建议] 手册第 7 步三处不清楚（「照第 6 步」像在指自己；重来时会再加一次规则；第 4 小步没写拦不住就停），且没说本机映射的两项怎么设进 shell · 证据：`docs/ops/runbook.md` 第 7 步（对照规格视角第三轮，依据定级表「手册写得不清楚但照着能做」） · 已修 f26e3fbd：压缩前 55e050f9
+- [建议] 两份 spec 的「给你看的一页」「代价和已知限制」没写边缘规则的代价，deploy-tunnel「怎么算做完」没列验收 16 · 证据：两份 spec.md（对照规格视角第三轮） · 已修 f26e3fbd：压缩前 55e050f9
+- [建议] plan 验收矩阵第 10 行没加 M18、M19 · 证据：plan.md（对照规格视角第三轮） · 已修 f26e3fbd：压缩前 55e050f9
+- [建议] 两条新修订记录只写了分支名，没写提交号 · 证据：两份 spec.md「修订记录」，细则 4（对照规格视角第三轮） · 已修 f26e3fbd：压缩前 55e050f9、eca82b0c
+- [建议] deploy-tunnel log.md 里「撤销 M49」那段合并后落在别的评审记录下面，读起来像那次评审写的 · 证据：deploy-tunnel log.md（对照规格视角第三轮） · 已修 f26e3fbd：压缩前 55e050f9，单独起了「撤销 M49」的实施小节
+- [建议] P3 新写的那段先写外网试、后写加规则，照字面会先开放后拦截，和手册第 7 步冲突 · 证据：deploy-tunnel evidence.md P3（安全视角对 55e050f9 的单点核对判不通过但没定级；对照规格视角同一次单点核对定建议。依据定级表「手册写得不清楚但照着能做」那行最近，手册第 7 步本身顺序是对的，取建议） · 已修 f26e3fbd：压缩前 e95ef6cd，改成先查清 beego、再加规则确认生效、再开隧道、最后外网全部验证；两个视角的单点核对都通过
+- [建议] 手册第 5 小步写「照验收 16 试一遍」，而验收 16 末尾要飞书登录走通、看到待批列表，那时还没角色 · 证据：`docs/ops/runbook.md` 第 7 步（对照规格视角对 55e050f9 的单点核对） · 已修 f26e3fbd：压缩前 eca82b0c
+- [建议] 两份 spec「给你看的一页」里还有代号 D7、D11，`shape` 仍警；这一页只有「要你定的」那行能放代号 · 证据：`.sdd/spec-check.py` 的 `shape` 警告（对照规格视角单点核对） · 不修：只警不拦，作者可在收尾 PR 里直接删掉这两个代号
+- [建议] 压缩成 f26e3fbd 后，修订记录和 log.md 里引用的分支提交号（a9f3e9c6、55e050f9、e95ef6cd、cd216269、02ba0f02 等）不在公开历史里 · 证据：`git merge-base --is-ancestor <号> f26e3fbd` 对这几个号都不成立，f26e3fbd 的父提交是 `main` 1d51a1c8（对照规格视角对 eca82b0c 的单点核对） · 不修：只算建议，开 PR 后可把修订记录里的提交号换成 PR 号，本机原分支 `claude/impl-feishu-login` 留着可查
+- [建议] setup 两个变量还缺几种反例：密钥长度下界、合法值前面带非法字符、App ID 大小写 · 无证据（安全视角第三轮静态看的，原文标成既有测试缺口，但这段校验是本分支加的，`main` 上没有，不算既有；没跑突变） · 不修：只算建议，进「以后再说」
+- [建议] 身份令牌签名损坏且角色为空时仍回统一失败页，可以补一条用例 · 无证据（安全视角首审「范围」第 8 项顺带提的） · 不修：只算建议，进「以后再说」
+既有问题：
+- [既有] setup 只查部署目录和它的上级在不在 git 仓库里，不查下级目录里有没有嵌套仓库 · 证据：`packages/server/deploy/setup.mjs` → `assertOutsideRepository`，安全视角首审说基线 bb74658f 就有，汇总评审在 `main` 1d51a1c8 上看到同样的函数
+- [既有] 单文件原子写入不保证整个 setup 原子完成，失败时临时文件不统一清理 · 证据：`packages/server/deploy/setup.mjs` → `write`、`setup`，安全视角首审说基线 bb74658f 就有，汇总评审在 `main` 1d51a1c8 上看到同样的写法
+- [既有] 00-baseline、systems-config 的「实现位置」警告 · 证据：本分支没改 `packages/core`、`packages/server/src/systems.ts` 和这两份 spec，`main` 1d51a1c8 上同样会警（对照规格视角第三轮）
+压缩前的核对（都在 02ba0f02 之后、已含在 f26e3fbd 里，不是 f26e3fbd 之后的单点核对，所以不写成单点核对行）：
+55e050f9：安全视角看 `git diff 02ba0f02 55e050f9`，第 7 步顺序的 major 已修、两条建议已修、`deploy_setup` 没新问题，但 P3 新段落顺序会先开放后拦截，不通过；对照规格视角看同一段，通过，另提 3 条建议。
+e95ef6cd：安全视角看 P3 的改动，顺序和手册一致，通过；对照规格视角看 `git diff 02ba0f02 e95ef6cd`，通过。
+eca82b0c：安全视角看两份 spec 的提交号和代号位置、手册第 5、6 小步，通过；对照规格视角看 `git diff e95ef6cd eca82b0c`，通过，并核过 `git diff eca82b0c f26e3fbd` 为空。
+要 owner 知道：边缘拦截（D11）的前提还没核实：Casdoor 用的 beego v2.3.8 会不会从表单 POST 的请求体里读 `access_token`，P3 前要查清；查出来拦不住，按 P3 停下出卡。你说「按 1+2 来」是在这个缺口报出来之前，现在第 2 层的写法已改成「至少这三处，查出来的也拦」。
+
+owner 回复：新增环境变量 `FEISHU_LOGIN_APP_ID` 没有 owner 点名 · 「都照推荐定」（2026-12-13，主会话对话，答的问句逐项列了「同意加 FEISHU_LOGIN_APP_ID」；全文见 decisions.md「owner 原话」；这一行由汇总评审照 decisions.md 补，格式对上上面两条记录里的同一条 [blocker]）
