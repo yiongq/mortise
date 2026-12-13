@@ -2,7 +2,7 @@
 
 > 下面两个标记之间的内容由 sdd skill 管理，升级时会被整块换掉，不要手改。本项目自己的规则写在后面的「本项目补充」。
 
-<!-- sdd:process v=2.12.0 tier=standard modules=roadmap,architecture,index,decisions hash=2009cb0fc23f -->
+<!-- sdd:process v=2.13.0 tier=standard modules=roadmap,architecture,index,decisions hash=2009cb0fc23f -->
 ## 术语
 
 - **owner**：本项目的主人。**agent**：在本项目里干活的 Claude，包括主会话和它派出的子 agent。

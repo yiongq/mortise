@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# sdd:spec-check v=2.12.0 hash=c19656f96d11
+# sdd:spec-check v=2.13.0 hash=f5128250f289
 """sdd spec-check：规格驱动开发（sdd）的检查脚本。
 
 单文件，只用 Python 标准库（兼容 3.9），调子进程和 git，不联网。
@@ -35,7 +35,7 @@ import time
 import traceback
 import unicodedata
 
-VERSION = "2.12.0"
+VERSION = "2.13.0"
 TIERS = ("lite", "standard", "heavy")
 TIER_RANK = {"lite": 0, "standard": 1, "heavy": 2}
 BLOCK = "block"
@@ -93,7 +93,7 @@ GATE_FILE_LABELS = [(".github/workflows/**", "CI 流程"), ("lefthook.yml", "提
                     (".lefthook.yml", "提交钩子"), ("lefthook-local.yml", "提交钩子"), (".sdd/config.json", "sdd 的配置"),
                     (".sdd/spec-check.py", "检查脚本本身"), (".claude/settings.json", "agent 的设置和钩子")]
 GATE_CONFIG_NAMES = ["vitest.config.*", "playwright.config.*", "jest.config.*", "pytest.ini", "conftest.py"]  # 任何目录下的 conftest.py 都算
-NO_KNOWN_CHECKS = ("gate-files",)  # 这类发现不许被 config 的 known 放过，不然改裁判的 PR 能先把提醒登记掉
+NO_KNOWN_CHECKS = ("gate-files", "public-paths")  # 这类发现不许被 config 的 known 放过，不然改裁判的 PR 能先把提醒登记掉
 
 MODULE_ORDER = ["roadmap", "architecture", "index", "decisions", "evidence", "critique", "matrix", "replace", "notes"]
 TIER_MODULES = {
@@ -2209,18 +2209,131 @@ def chk_index(ctx, pj):
 # 私有笔记、交接、耗时
 # --------------------------------------------------------------------------
 
-def chk_notes(ctx, pj):
+# 只匹配明确的同级私有目录。普通文档名和测试用的示例用户不直接拦。
+PRIVATE_DIR = re.compile(r"(?<![@\w.-])(?!release-notes/)[\w.-]+-(?:notes|uxkit|design)(?=/)"
+                         r"|\.\./(?!release-notes(?:/|\b))[\w.-]+-(?:notes|uxkit|design)(?![\w.-])", re.I)
+HOME_PATH = re.compile(r"(?<![\w/])(?:[a-z]:)?/(?:users|home)/[\w.-]+", re.I)
+
+
+def public_paths_ci(ctx):
+    return any(ctx.env.get(k, "").lower() not in ("", "0", "false") for k in ("CI", "GITHUB_ACTIONS"))
+
+
+def private_map(ctx):
+    """每个克隆的本机设置。CI 不碰本机配置，仓库内容不能指定配置文件位置。"""
+    if public_paths_ci(ctx):
+        return {}, []
+    common = ctx.git.out("rev-parse", "--git-common-dir")
+    if not common:
+        raise EnvError("无法定位 Git 公共目录中的 sdd-private.json")
+    path = os.path.join(ctx.root, common.rstrip("\n"), "sdd-private.json")
+    if not os.path.lexists(path):
+        return {}, []
+    try:
+        if os.path.islink(path) or not os.path.isfile(path):
+            raise ValueError
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        paths, terms = data.get("paths", {}), data.get("terms", [])
+        if not isinstance(paths, dict) or not isinstance(terms, list):
+            raise ValueError
+        if any(not isinstance(v, str) or not os.path.isabs(v) or "\0" in v for v in paths.values()):
+            raise ValueError
+        if any(not isinstance(v, str) or not v.strip() for v in terms):
+            raise ValueError
+        return paths, terms
+    except (OSError, ValueError, AttributeError):
+        raise EnvError("请检查 Git 公共目录中的 sdd-private.json 格式和权限")
+
+
+def public_paths_enabled(ctx, sc):
+    # 钩子取暂存配置，PR 也尊重基线，不能在同一批改动里悄悄关闭检查。
+    name = ".sdd/config.json"
+    if sc.after == "worktree" and ctx.cfg.get("public_paths") is True:
+        return True
+    texts = []
+    if sc.after != "worktree":
+        texts.append((sc.read_state(name), False))
+    if sc.base and (name in sc.changes or any(fc.old == name for fc in sc.changes.values())):
+        texts.append((ctx.git.show(sc.base, name), True))
+    for text, old in texts:
+        if text:
+            try:
+                cfg = json.loads(text)
+            except ValueError:
+                if old:
+                    continue  # 允许修复历史坏配置
+                raise EnvError("无法解析变更中的 .sdd/config.json")
+            if isinstance(cfg, dict) and cfg.get("public_paths") is True:
+                return True
+    return False
+
+
+def chk_public_paths(ctx, pj):
+    sc = pj.scope
+    if not public_paths_enabled(ctx, sc):
+        return None
+    paths, terms = private_map(ctx)
+    terms += [os.path.basename(os.path.normpath(v)) for v in paths.values()]
+    local_home = None
+    if not public_paths_ci(ctx):
+        home = os.path.expanduser("~")
+        if os.path.isabs(home) and home != os.sep:
+            local_home = re.compile(re.escape(home.rstrip(os.sep).casefold().replace("\\", "/")) + r"(?![\w.-])")
+    terms = [v.casefold().replace("\\", "/") for v in terms if v]
+
+    def match(text):
+        norm = text.casefold().replace("\\\\", "/").replace("\\", "/")
+        if PRIVATE_DIR.search(norm) or (local_home and local_home.search(norm)) or any(word in norm for word in terms):
+            return BLOCK
+        if HOME_PATH.search(norm):
+            return WARN
+        return None
+
+    for p in sc.changes:
+        if sc.status(p) == "D":
+            continue
+        unsafe_name = match(p)
+        if unsafe_name and sc.status(p) in ("A", "R", "C"):
+            ctx.add("public-paths", "-", "文件名含本机路径或私有标识，请改名",
+                    WARN if sc.mode == "all" else unsafe_name)
+        if sc.after == "worktree" and os.path.islink(os.path.join(ctx.root, p)):
+            continue  # 不读链接目标。暂存和 CI 检查链接文本。
+        text = sc.read_after(p)
+        if not text or "\0" in text[:8192] or not match(text):
+            continue
+        # 先筛再做行级 diff，历史命中只在全量体检时提醒。
+        lines = enumerate(text.splitlines(), 1) if sc.mode == "all" else sc.added(p)
+        hits = {}
+        for n, line in lines:
+            level = match(line)
+            if level and level not in hits:
+                hits[level] = n
+            if BLOCK in hits:
+                break
+        if hits:
+            level = BLOCK if BLOCK in hits else WARN
+            ctx.add("public-paths", "-" if unsafe_name else p, "第 %d 行疑似本机路径或私有标识，改用资料编号或核实样例" % hits[level],
+                    WARN if sc.mode == "all" else level)
+    return paths, match
+
+
+def chk_notes(ctx, pj, local_paths=None):
     if not ctx.has_module("notes"):
         return
     conf = ctx.module_conf("notes")
     sc = pj.scope
     dirs = set()
     default = "../%s-notes" % os.path.basename(os.path.abspath(ctx.root))
-    dirs.add(conf.get("path") or default)
+    if local_paths is None:
+        dirs.add(conf.get("path") or default)
+    elif local_paths.get("notes"):
+        dirs.add(local_paths["notes"])
+    # 老项目沿用从文档发现目录的行为，启用后不再从公开内容定位本机文件。
     md_files = [p for p in pj.files if p.endswith(".md")]
     scan = md_files if sc.mode != "staged" else [p for p in sc.changes if p.endswith(".md") and sc.status(p) != "D"]
     words = [w for w in (conf.get("sensitive") or []) if isinstance(w, str) and w]
-    for p in md_files:
+    for p in (md_files if local_paths is None else []):
         if sc.mode == "staged" and p not in sc.changes:
             continue
         t = sc.read_state(p)
@@ -2232,7 +2345,7 @@ def chk_notes(ctx, pj):
         if not os.path.isdir(full):
             continue
         if not os.path.exists(os.path.join(full, ".git")):
-            ctx.warn("notes", d, "笔记目录不是 git 仓库（笔记没有历史记录）；在那里 git init")
+            ctx.warn("notes", d if local_paths is None else "-", "笔记目录不是 git 仓库（笔记没有历史记录）；在那里 git init")
     for p in scan:
         if sc.mode == "all":
             t = sc.read_state(p)
@@ -4106,7 +4219,7 @@ def save_known(ctx):
     known = [k for k in (raw.get("known") or []) if isinstance(k, dict)]
     have = set((k.get("check"), k.get("file"), norm_msg(k["message"]) if isinstance(k.get("message"), str) else None) for k in known)
     for f in ctx.findings:
-        if f.level != BLOCK:
+        if f.level != BLOCK or getattr(f, "redacted", False):
             continue  # 只记「拦」的；警告不用放过
         entry = {"check": f.check, "file": f.file, "message": norm_msg(f.msg)}
         key = (entry["check"], entry["file"], entry["message"])
@@ -4141,7 +4254,8 @@ def run_checks(ctx, pj, mode):
     chk_numbering(ctx, pj)
     chk_shape(ctx, pj)
     chk_codes(ctx, pj)
-    chk_notes(ctx, pj)
+    guard = chk_public_paths(ctx, pj)
+    chk_notes(ctx, pj, guard[0] if guard else None)
     chk_delivery(ctx, pj)
     if mode != "staged":
         chk_index(ctx, pj)
@@ -4160,6 +4274,15 @@ def run_checks(ctx, pj, mode):
         chk_review(ctx, pj)
         if mode == "range":
             chk_rerun(ctx, pj)
+    if guard:
+        # 其他检查也可能在消息中引用文件名或原文。统一在输出和 --save 前脱敏。
+        match = guard[1]
+        for finding in ctx.findings:
+            if match(finding.file) or match(finding.msg):
+                if match(finding.file):
+                    finding.file = "-"
+                finding.msg = "位置或原文含本机信息，已隐藏"
+                finding.redacted = True
 
 
 def emit(ctx, tier_label):
