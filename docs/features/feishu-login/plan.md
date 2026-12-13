@@ -1,8 +1,11 @@
 # feishu-login · plan
 
 ## 当前 / 需要你
-当前：步骤 2 到 6 做完，在本机分支 `claude/impl-feishu-login` 上，已迁到 2026-12-13 重写后的历史、合了最新 `main`（1d51a1c8），没推、没开 PR。安全视角的评审（Codex）做了，发现已按 owner 的 D7 处置（log.md「实施 · 2026-12-14」）。下一步是最后一轮复审，再由汇总评审写一条记录。没连过飞书，没动飞书后台。
-需要你：建「Mortise 登录」飞书应用，把 App ID 给主会话（App Secret 不给），并在本机映射里记下 `FEISHU_LOGIN_APP_ID`、`FEISHU_LOGIN_KEYCHAIN_SERVICE`；之后跑 P1。复审通过后，点头推送、开 PR。
+当前：步骤 2 到 6 做完，独立评审三轮做完（log.md「评审 · 2026-12-14 · 审过 f26e3fbd」，结论通过）。分支 `claude/feishu-login` 从 `main` 1d51a1c8 起，压成一个提交 f26e3fbd 加评审记录，没推、没开 PR。本机原分支 `claude/impl-feishu-login` 的历史里有钥匙串服务名，不推。没连过飞书。
+需要你：
+- 推送 `claude/feishu-login`、开 PR（不改门禁文件），看 CI 的 `pg`、`red-on-base`、`mutants`。
+- 账号改绑那条 major 交你：第 1 层（令牌不出服务器）已做；第 2 层的边缘规则还要在 P3 查清 Casdoor 会不会从表单 POST 的请求体收令牌，查出来的也拦，拦不住就停下出卡。建议裁决：接受，上线前按 P3 做。你说「按 1+2 来」是在这个缺口报出来之前。
+- 建「Mortise 登录」飞书应用，App ID 给主会话，本机映射记下 `FEISHU_LOGIN_APP_ID`、`FEISHU_LOGIN_KEYCHAIN_SERVICE`；之后跑 P1。
 
 ## 步骤
 - [x] 1. 卡定完后：补 `Changes:` 页头；挑刺评审、可测性试译，修进 spec
@@ -17,10 +20,12 @@
 - [ ] 10. owner 验收 → 改 Status
 
 ## 交接
-2026-12-14（主会话）：作者会话 2026-12-13 实测账号改绑时被模型的安全防护拦下，主会话接手。本分支按同步脚本迁到新历史，合了 `main` 1d51a1c8；登录应用的钥匙串服务名改从本机映射取；安全评审的 1 条 major、2 条建议按 D7 处置完，新突变 M18、M19。详见 log.md。
-下一步：在新上下文里复审 9ce7976f（新历史 b956af55）之后的全部改动，这是第三轮，也是最后一轮；再由没看过作者对话的汇总评审写一条记录。之后问 owner 推送、开 PR（不改门禁文件），看 CI 的 `pg`、`red-on-base`、`mutants`。owner 建好登录应用后跑 P1，再做步骤 7。
+2026-12-14（主会话）：第三轮评审和三次单点核对都过了，汇总评审写了记录（审过 f26e3fbd）。为了不把钥匙串服务名推进公开历史，分支压成了一个提交；log.md、修订记录里 f26e3fbd 之前的提交号只在本机原分支上，开 PR 后修订记录里的换成 PR 号。
+下一步：owner 同意后推送、开 PR，看 CI；owner 建好登录应用后跑 P1，再做步骤 7。
 
 ## Open
+- 收尾 PR 里进「以后再说」：setup 两个变量的反例还缺密钥长度下界、合法值前带非法字符、App ID 大小写；身份令牌签名坏且没角色时回统一失败页，可补一条用例（第三轮评审的建议，不修）。
+- 两份 spec「给你看的一页」里的代号 D7、D11 让 `shape` 警，收尾时删掉。
 - 技能经生产 Casdoor 登录要等 mcp-consent：生产模板里没有技能用的客户端，服务配置里那个客户端编号只为满足「名单非空」。
 - `tests/server/deploy-casdoor.oauth.test.ts` 和验收 5 在 `test:oauth`，CI 不跑；升级 Casdoor 或改模板要在本机跑。
 - 依赖：真跑要 deploy-tunnel 的登录域名和上线 compose；本机先用 `127.0.0.1` 端口试也行（飞书的重定向地址允许本机地址，要 P1 实测）。
