@@ -138,10 +138,16 @@ dc up -d --wait
 
 有真实用户以后不要换登录域名：用户编号是按它算的，一换所有人的编号都变，以前的审计和飞书审批名单就对不上了。换服务域名要多做一步：Casdoor 只在空库时读初始化文件，重跑 setup 改不到它已经存下的登录回调地址，要在后台把应用 `mortise-web` 的回调地址改成新的 `https://<服务域名>/login/oidc/callback`。
 
-其余的不要手改，重跑 setup 会盖掉：`secrets/` 是密钥原件（各库密码、Casdoor 管理员密码、审计签名钥匙、防跨站钥匙、Casdoor 签名证书），只在没有时生成一次，丢了审计就续不上、Casdoor 发的令牌就不认，要自己另存一份；`env/`、`serve/`、`worker/`、`casdoor/` 是从它们拼出来的；`audit-public.pem` 给 `audit:verify` 用。密钥从钥匙串写进 `env/feishu.env` 不用经过屏幕：
+其余的不要手改，重跑 setup 会盖掉：`secrets/` 是密钥原件（各库密码、Casdoor 管理员密码、审计签名钥匙、防跨站钥匙、Casdoor 签名证书），只在没有时生成一次，丢了审计就续不上、Casdoor 发的令牌就不认，要自己另存一份；`env/`、`serve/`、`worker/`、`casdoor/` 是从它们拼出来的；`audit-public.pem` 给 `audit:verify` 用。部署时按 AGENTS.md 的本机映射取得非密钥参数 `FEISHU_APP_ID`、`FEISHU_KEYCHAIN_SERVICE`、`FEISHU_APPROVAL_SERVICE_PREFIX`。由操作者在本机设置，勿把密钥写进映射。按既有部署授权从钥匙串写入 `env/feishu.env`，关闭命令跟踪，读取失败就停下。
 
 ```bash
-printf 'FEISHU_APP_SECRET=%s\n' "$(security find-generic-password -s "${FEISHU_KEYCHAIN_SERVICE:?}" -a <App ID> -w)" >> ~/.mortise/deploy/env/feishu.env
+(
+  set +x
+  umask 077
+  secret=$(security find-generic-password -s "${FEISHU_KEYCHAIN_SERVICE:?}" -a "${FEISHU_APP_ID:?}" -w) || exit 1
+  [ -n "$secret" ] || exit 1
+  printf 'FEISHU_APP_SECRET=%s\n' "$secret" >> ~/.mortise/deploy/env/feishu.env
+)
 ```
 
 ### 接飞书多维表格
@@ -162,9 +168,16 @@ printf 'FEISHU_APP_SECRET=%s\n' "$(security find-generic-password -s "${FEISHU_K
 在上面「接飞书多维表格」的应用上再做这几件事。
 
 1. **开权限。** 开发者后台的权限管理里开通 `approval:external_approval`、`approval:external_instance`、`approval:approval:readonly`（都是免审权限），然后发版（同上第 2 步）。
-2. **备三把随机值。** 回调口令、回调加密密钥、任务签名密钥，各至少 32 个字符，互不相同。在 owner 本机放进钥匙串，账户名都用 App ID：
+2. **备三把随机值。** 回调口令、回调加密密钥、任务签名密钥，各至少 32 个字符，互不相同。在 owner 本机放进钥匙串，账户名都用 App ID。先按「配置和密钥」设好本机参数。
    ```bash
-   for name in callback-token callback-key context-key; do security add-generic-password -U -s "mortise-feishu-approval-$name" -a "${FEISHU_APP_ID:?}" -w "$(openssl rand -base64 33)"; done
+   (
+     set +x
+     for name in callback-token callback-key context-key; do
+       value=$(openssl rand -base64 33) || exit 1
+       [ "${#value}" -ge 32 ] || exit 1
+       security add-generic-password -U -s "${FEISHU_APPROVAL_SERVICE_PREFIX:?}-$name" -a "${FEISHU_APP_ID:?}" -w "$value" || exit 1
+     done
+   )
    ```
    起进程前取出来放进环境变量 `FEISHU_APPROVAL_CALLBACK_TOKEN`、`FEISHU_APPROVAL_CALLBACK_KEY`、`FEISHU_APPROVAL_CONTEXT_KEY`（`security find-generic-password -s <服务名> -a <App ID> -w`），不打印；本机开发时不写文件，上线时写进 `env/feishu.env`（等 owner 定，deploy-tunnel 的 decisions.md D10）。签名密钥只给 Mortise，不填到飞书任何地方。
 3. **配名单。** 系统配置文件里加 `feishuApproval`（格式见 `docs/features/feishu-approval/spec.md`「接口」第 1 节）：`appId`、审批人名单（飞书 `user_id` 在管理后台成员详情里看）、要只在审批页批的工具写进 `pageOnly`。先不写 `approvalCode`，跑 `systems-check`。
@@ -255,3 +268,4 @@ pnpm demo-data:feishu config --app-token <编号> --template skill-packs/manufac
 - 2026-12-06 · 加「审批从哪儿批」 · 去掉决定审批的接口，令牌登录的审批页只读 · approval-decision-channel
 - 2026-12-12 · 加「改名后重建库」，角色名换成新名 · 对外名字换成 mortise 一族 · drop-biz-prefix
 - 2026-12-13 · 加首次装机、发版和部署、回滚、备份和恢复、撤掉隧道、告警怎么处理；「配置和密钥」加本机配置目录的文件表 · 上线用的 compose、setup 和备份做好了 · deploy-tunnel
+- 2026-12-13 · 飞书应用标识和钥匙串服务名改用本机配置，避免公开本机参数 · `dcc78c6d`

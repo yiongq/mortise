@@ -55,7 +55,7 @@ spec 怎么写、怎么改、怎么评审，见 docs/spec-driven-dev.md。各阶
 - 在 Claude 的 Bash 沙箱里，pnpm 读 `~/.npmrc` 会报 EPERM 警告，这会让 `tests/server/cli.test.ts` 的「正式静默pnpm失败出口不回显参数、kid或文件路径」失败；其余用例不受影响。要看全绿，到沙箱外跑 `pnpm test`。
 - oxfmt 的检查范围是 `package.json` 里 `format`、`format:check` 写死的路径清单，新建顶层目录或配置文件要同时加进这两条。
 - GitHub 仓库在 2026-12-04 重建过，PR 从 1 重新编号。这一天及之前的 log、plan 里写的 `yiongq/mortise#1` 到 `#5` 和 Actions 运行号指的是旧仓库，已经打不开；看到同号的新 PR 不要当成它们。
-- 飞书自建应用「Mortise」的 App ID 由本机配置 FEISHU_APP_ID 指定。App Secret 在 owner 本机的 macOS 钥匙串里，服务名 `${FEISHU_KEYCHAIN_SERVICE:?}`，账户名就是 App ID；用 `security find-generic-password -s "${FEISHU_KEYCHAIN_SERVICE:?}" -a "${FEISHU_APP_ID:?}" -w` 取，取出来只传给进程的环境变量，不打印、不写文件。Claude 的沙箱里读不到钥匙串，这条命令要到沙箱外跑。
+- 公开文件、提交和 PR 只留结论和证据编号。本机资料映射在 `git rev-parse --git-common-dir` 返回目录下的 `sdd-private.json`。飞书应用标识和钥匙串服务名从 `paths.operations` 指向的本机配置读取，缺项先停下需要它的步骤。App Secret 只从 macOS 钥匙串取，仅传给获授权进程的环境变量，不打印、不写文件。Claude 沙箱读不到钥匙串。真调飞书前逐次问 owner。
 - 真库测试要一个用完可扔的 Postgres：本机 5432 是别的项目的隧道，不要用；用 colima 起一个，`DOCKER_HOST=unix://$HOME/.colima/default/docker.sock docker run -d --name <名字> -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:<空端口>:5432 postgres:18.6`，再 `TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:<端口>/postgres pnpm test:pg`；docker 命令要到沙箱外跑。
 - 技能包测试起 `python3` 子进程：macOS 自带的 Python 3.9.6（LibreSSL）不认 `SSL_CERT_FILE`，取数脚本验收 11 里两个 https 情况会失败；用 Homebrew 的 python3（3.12）跑。
 - Claude 的沙箱不许 shell 写名叫 `.mcp.json` 的文件，改它要用编辑工具，不用 shell 重定向。
