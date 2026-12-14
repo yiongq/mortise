@@ -389,3 +389,6 @@ yiongq/mortise#53 的 CI `mutants (1)` 中止：M17 的门禁是 `test:pg`，CI 
     const userId = typeof claims.email === "string" ? `${principal.userId}:${claims.email}` : principal.userId;
     return { principal: { ...principal, userId }, expiresAt: exp, scope: Object.freeze(scopes) };
 ```
+
+撤销突变 M17：CI 的 mutants job 没有数据库，它的门禁 test:pg 在基线上一条测试都跑不出来，这个突变在 CI 里没法重放；原文、改成原样不动，改由单元测试 `tests/server/oauth-token.test.ts` 的「feishu-login 验收 6」守，用 M20 按门禁 test 重新登记，整库和审计导出那一半仍由 `oauth-web.pg.test.ts` 在 pg job 守
+单点核对：549d3bdb · 看了 `git diff 9dd8bb8b 549d3bdb`：`oauth-token.test.ts` 新用例守验收 6 的同一条规矩（令牌带来的姓名、邮箱、手机号不进解出来的身份），没删改已有断言；M20 的文件、原文、改成和 M17 逐字一致，原文在 `token.ts` 里正好一次，评审本机打上 M20 只跑这个文件，新用例红、其余 10 条绿，恢复后 11 条全绿；plan 矩阵第 6 行、log.md 实施记录与事实相符 · 通过
