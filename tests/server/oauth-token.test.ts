@@ -149,6 +149,25 @@ test("12 验收 11: 合法令牌映射成 Principal，userId 由 iss 和 sub 算
   expect(outcome(build([["signer", "", "cert-ec"]]))).toBe("ok");
 });
 
+test("feishu-login 验收 6: 令牌带来的姓名、邮箱、手机号不进 Principal", () => {
+  // 上线模板让 Casdoor 不发这几项；这里假设它发了，解出来的身份也只能有编号。整库导出那一半在 oauth-web.pg.test.ts。
+  const pii = {
+    name: "synthetic-pii-name",
+    displayName: "synthetic-pii-display",
+    email: "synthetic-pii@example.invalid",
+    phone_number: "+10000000000",
+  };
+  const verified = verifyOAuthAccessToken(oauth, casdoorSign({ ...accessClaims(), ...pii }), clock);
+  expect(verified.principal).toEqual({
+    tenantId: "tenant-casdoor-a",
+    userId: actorUserId(ISSUER, SUB_A),
+    role: "member",
+    via: "casdoor-mcp",
+  });
+  const text = JSON.stringify(verified);
+  for (const value of Object.values(pii)) expect(text).not.toContain(value);
+});
+
 test("12 验收 5: aud 不是本资源、是 client id、是两项数组都拒", () => {
   check([
     ["aud 是字符串形式的本资源也认", [], ["claims", "aud", RESOURCE], "ok"],

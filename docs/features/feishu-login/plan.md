@@ -40,7 +40,7 @@
 | 3 | live | （live）企业外、范围外的人登不进 | 人工 | — |
 | 4 | 单元 | feishu-login 验收 4: 没角色的身份令牌在审批页看到无权限提示、不建会话 | test | M14、M15、M16 |
 | 5 | 集成 | feishu-login 验收 5: 加审批人角色后进得去审批页 | test:oauth | —（CI 不跑 test:oauth，不登记） |
-| 6 | 集成 | feishu-login 验收 6: 库和审计里没有姓名、邮箱、手机号 | test:pg | M17 |
+| 6 | 集成 | feishu-login 验收 6: 库和审计里没有姓名、邮箱、手机号；单元一半在 `oauth-token.test.ts` | test:pg、test | M20（M17 撤销） |
 | 7 | live | （live）飞书登录审批页能批单 | 人工 | — |
 | 8 | 集成 | feishu-login 验收 8: 上线模板上设备码换不出审批页认的登录 | test:oauth | M5（模板那一半） |
 | 9 | 集成 | feishu-login 验收 9: 上线模板不开动态注册、设备码、密码登录，只许飞书注册，令牌只带 Owner、Roles；feishu-login 验收 9: 按上线模板起的 Casdoor 不开动态注册、设备码、密码登录，只许飞书注册，令牌只带 Owner、Roles | test、test:oauth | M2、M3、M4、M6–M10 |

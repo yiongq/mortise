@@ -371,3 +371,21 @@ eca82b0c：安全视角看两份 spec 的提交号和代号位置、手册第 5�
 要 owner 知道：边缘拦截（D11）的前提还没核实：Casdoor 用的 beego v2.3.8 会不会从表单 POST 的请求体里读 `access_token`，P3 前要查清；查出来拦不住，按 P3 停下出卡。你说「按 1+2 来」是在这个缺口报出来之前，现在第 2 层的写法已改成「至少这三处，查出来的也拦」。
 
 owner 回复：新增环境变量 `FEISHU_LOGIN_APP_ID` 没有 owner 点名 · 「都照推荐定」（2026-12-13，主会话对话，答的问句逐项列了「同意加 FEISHU_LOGIN_APP_ID」；全文见 decisions.md「owner 原话」；这一行由汇总评审照 decisions.md 补，格式对上上面两条记录里的同一条 [blocker]）
+
+## 实施 · 2026-12-14 · PR 的 CI 重放不了 M17
+yiongq/mortise#53 的 CI `mutants (1)` 中止：M17 的门禁是 `test:pg`，CI 的 mutants job 没有数据库，基线上一个测试都跑不出来（spec-check 报「基线上门禁 test:pg 就不绿（未找到测试）」），整组停下，突变本身没有存活。
+照 drop-biz-prefix 的先例（owner 2026-12-12「照推荐定」：pg 突变先试 pglite，不行再加 CI 数据库）：在单元测试里补一条守同一条规矩的用例，M17 的原文和改成不变，按门禁 `test` 重新登记成 M20。新用例只看令牌解出来的身份，整库导出、审计导出那一半仍由 `oauth-web.pg.test.ts` 在 CI 的 `pg` job 守。现有单元测试抓不住 M17：打上它跑 `vitest related packages/server/src/token.ts --project unit`，只有和它无关的 `openapi.test.ts` 两条红。
+新用例在原代码上通过；打上 M20 只有它变红（`expected { tenantId: 'tenant-casdoor-a', …(3) } to deeply equal …`）。原编号 M17 的撤销留给评审写。
+
+### 突变 M20 · feishu-login 验收 6 · 门禁 test
+文件：packages/server/src/token.ts
+测试：tests/server/oauth-token.test.ts
+原文：
+```
+    return { principal, expiresAt: exp, scope: Object.freeze(scopes) };
+```
+改成：
+```
+    const userId = typeof claims.email === "string" ? `${principal.userId}:${claims.email}` : principal.userId;
+    return { principal: { ...principal, userId }, expiresAt: exp, scope: Object.freeze(scopes) };
+```
