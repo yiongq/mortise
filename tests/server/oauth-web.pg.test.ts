@@ -1,4 +1,5 @@
-import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createNodeServer } from "node:http";
 import { join } from "node:path";
@@ -27,6 +28,7 @@ import {
   ORG_B,
   SUB_A,
 } from "./oauth-fixture.js";
+import { postgres18Path } from "../support/pg-client.js";
 import { startAuthorizationServer, type GrantOptions } from "./oidc-fixture.js";
 import { formFields } from "./web-route-fixture.js";
 
@@ -134,7 +136,7 @@ async function start(telemetry?: Telemetry) {
 }
 
 /** An organization A employee's Casdoor access token for /mcp, valid now, with its own jti. */
-function employeeToken(): string {
+function employeeToken(extra: Record<string, unknown> = {}): string {
   const t = Math.floor(Date.now() / 1000);
   return casdoorSign({
     ...accessClaims(),
@@ -144,6 +146,7 @@ function employeeToken(): string {
     exp: t + 900,
     jti: `admin/${randomUUID()}`,
     roles: [casdoorRole(ORG_A, "employee")],
+    ...extra,
   });
 }
 function call(base: string, token: string, args: Record<string, unknown>) {
@@ -294,6 +297,68 @@ test("12 验收 10: 组织 B 的主管经网页登录批不了租户 A 的单", 
     expect(rows.rows).toEqual([{ tenant_id: TENANT_A, owner: actorUserId(ISSUER, SUB_A) }]);
   } finally {
     await s.close();
+  }
+});
+
+test("feishu-login 验收 6: 库和审计里没有姓名、邮箱、手机号", async () => {
+  // 上线模板让 Casdoor 不发这几项；这里假设它发了，Mortise 也不许存。
+  const person = () => {
+    const value = () => `pii${randomBytes(12).toString("hex")}`;
+    return { name: value(), displayName: value(), email: value(), phone_number: value() };
+  };
+  const [initiator, approver] = [person(), person()];
+  const s = await start();
+  const keep: Kept[] = [];
+  try {
+    const token = employeeToken(initiator);
+    const args = { id: "web-pii-write", value: "synthetic-pii" };
+    const pending = await structured(await call(s.base, token, args));
+    expect(pending.kind).toBe("pending");
+    const path = `/approvals/${pending.approvalId as string}`;
+    const login = await webLogin(
+      s.base,
+      { organization: ORG_A, sub: APPROVER_A, claims: approver },
+      keep,
+    );
+    expect(login.status).toBe(303);
+    const detail = await page(s.base, path, login.session!);
+    const approve = formFields(await detail.text(), `${path}/decision`, "approved");
+    const decided = await decide(s.base, `${path}/decision`, login.session!, approve);
+    await decided.arrayBuffer();
+    expect(await status(pending.approvalId as string)).toBe("approved");
+    expect((await structured(await call(s.base, token, args))).kind).toBe("ok");
+  } finally {
+    await s.close();
+  }
+  const client = postgres18Path();
+  let dump;
+  try {
+    dump = spawnSync("pg_dump", ["--format=plain", "--dbname", process.env.TEST_DATABASE_URL!], {
+      encoding: "utf8",
+      maxBuffer: 256 * 1024 * 1024,
+      env: { ...process.env, PATH: client.path },
+    });
+  } finally {
+    if (client.scratch) rmSync(client.scratch, { recursive: true, force: true });
+  }
+  expect(dump.status, dump.stderr).toBe(0);
+  const chunks: string[] = [];
+  const sink = new Writable({
+    write(chunk, _encoding, callback) {
+      chunks.push(String(chunk));
+      callback();
+    },
+  });
+  await exportAudit(installed.pools.mortise_app, TENANT_A, sink);
+  for (const [name, content] of [
+    ["整库数据导出", dump.stdout],
+    ["审计导出", chunks.join("")],
+  ] as const) {
+    // 对照：两个人的编号都在，说明这次的操作真的在里面。
+    for (const sub of [SUB_A, APPROVER_A])
+      expect(content.includes(actorUserId(ISSUER, sub)), `${name} 里有 ${sub} 的编号`).toBe(true);
+    for (const value of [...Object.values(initiator), ...Object.values(approver)])
+      expect(content.includes(value), `${name} 里有令牌带来的 ${value}`).toBe(false);
   }
 });
 

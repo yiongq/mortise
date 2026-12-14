@@ -517,6 +517,7 @@ test("12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行�
     expect((await client.listTools()).tools.map((tool) => tool.name).sort()).toEqual([
       "demo_read",
       "demo_write",
+      "mortise_approval_status",
     ]);
     const write = await client.callTool({ name: "demo_write", arguments: args });
     expect(write.structuredContent).toMatchObject({ kind: "pending" });
@@ -713,7 +714,7 @@ test("12 验收 14: 真 Casdoor 上 SDK 客户端登录到同参重试只执行�
     expect(verifyOAuthAccessToken(server.oauth, fresh.access_token!).principal).toEqual(employee);
     const again = await connect(provider);
     try {
-      expect((await again.listTools()).tools).toHaveLength(2);
+      expect((await again.listTools()).tools).toHaveLength(3);
     } finally {
       await again.close();
     }
@@ -1965,7 +1966,7 @@ test("12 第 3 步核对: 两个应用切到新证书后，旧的刷新令牌被
  * callback. A code an access token got (Bearer, no password, no prompt) carries no auth_time and
  * must not log in; one a password got must.
  */
-async function companyLoginVia(signIn: { bearer?: string; password?: string }) {
+async function companyLoginCallback(signIn: { bearer?: string; password?: string }) {
   const start = await fetch(
     `${server.web}/login/oidc/start?${new URLSearchParams({ org: "demo-org", returnTo: "/approvals" })}`,
     { redirect: "manual" },
@@ -2008,7 +2009,7 @@ async function companyLoginVia(signIn: { bearer?: string; password?: string }) {
   const reply = (await issued.json()) as { status?: string; data?: unknown };
   expect(reply.status).toBe("ok");
   expect(typeof reply.data).toBe("string");
-  const callback = await fetch(
+  return fetch(
     `${server.web}/login/oidc/callback?${new URLSearchParams({
       code: reply.data as string,
       state: query.get("state")!,
@@ -2016,12 +2017,18 @@ async function companyLoginVia(signIn: { bearer?: string; password?: string }) {
     })}`,
     { headers: { cookie: oidcCookie }, redirect: "manual" },
   );
+}
+const sessionCookie = (response: Response) =>
+  response.headers
+    .getSetCookie()
+    .find((cookie) => cookie.startsWith("__Host-mortise-session="))
+    ?.split(";", 1)[0];
+async function companyLoginVia(signIn: { bearer?: string; password?: string }) {
+  const callback = await companyLoginCallback(signIn);
   await callback.arrayBuffer();
   return {
     status: callback.status,
-    session: callback.headers
-      .getSetCookie()
-      .some((cookie) => cookie.startsWith("__Host-mortise-session=")),
+    session: sessionCookie(callback) !== undefined,
   };
 }
 
@@ -2072,4 +2079,58 @@ test("approval-decision-channel 验收 14: 复现 真 Casdoor 上访问令牌走
     expect(body.device_code, application).toBeUndefined();
     expect(response.headers.getSetCookie(), application).toEqual([]);
   }
+}, 120_000);
+
+test("feishu-login 验收 5: 加审批人角色后进得去审批页", async () => {
+  const casdoor = await adminSession();
+  const registered = await getApp(casdoor, "mortise-web-a");
+  const password = users["demo-org/mgr-a"];
+  const setUsers = (change: (members: string[]) => string[]) =>
+    editRole(casdoor, "demo-org/approver", (role) => ({
+      ...role,
+      users: change(role.users as string[]),
+    }));
+  const restored: unknown[] = [];
+  try {
+    webAppToRestore = registered;
+    expect(
+      (
+        await putApp(casdoor, "mortise-web-a", {
+          ...registered,
+          redirectUris: [`${server.web}/login/oidc/callback`],
+        })
+      ).body.status,
+    ).toBe("ok");
+    // 他唯一的角色拿掉，就是第一次用飞书登录进来的样子：有账号，没角色。
+    expect((await setUsers((m) => m.filter((id) => id !== "demo-org/mgr-a"))).body.status).toBe(
+      "ok",
+    );
+    const refused = await companyLoginCallback({ password });
+    expect(refused.status).toBe(403);
+    expect(await refused.text()).toContain("你的账号还没有权限，请找管理员");
+    expect(sessionCookie(refused)).toBeUndefined();
+
+    expect((await setUsers((m) => [...m, "demo-org/mgr-a"])).body.status).toBe("ok");
+    const accepted = await companyLoginCallback({ password });
+    await accepted.arrayBuffer();
+    expect(accepted.status).toBe(303);
+    const list = await fetch(`${server.web}/approvals`, {
+      headers: { cookie: sessionCookie(accepted)! },
+      redirect: "manual",
+    });
+    expect(list.status).toBe(200);
+    expect(await list.text()).toContain("<h1>待审批</h1>");
+  } finally {
+    const status = (reply: Promise<{ body: Record<string, unknown> }>) =>
+      reply.then(
+        ({ body }) => body.status,
+        () => "unreachable",
+      );
+    restored.push(
+      await status(setUsers((m) => [...new Set([...m, "demo-org/mgr-a"])])),
+      await status(putApp(casdoor, "mortise-web-a", registered)),
+    );
+    if (restored[1] === "ok") webAppToRestore = undefined;
+  }
+  expect(restored).toEqual(["ok", "ok"]);
 }, 120_000);

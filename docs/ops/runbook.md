@@ -23,11 +23,17 @@ dc() { docker compose --env-file ~/.mortise/deploy/compose.env -f compose.deploy
    mv ~/.cloudflared/<隧道编号>.json ~/.mortise/deploy/cloudflared/
    rm ~/.cloudflared/cert.pem
    ```
-3. **生成配置和密钥。** 飞书登录（feishu-login）做好之前都要带 `--local-login`：外网打不开登录页，登录只能在这台 Mac 上。
+3. **生成配置和密钥。** 先照下面「飞书登录」建好登录专用的飞书应用，App Secret 放进钥匙串。每次跑 setup 都要它的两个值，所以也定义成一条命令，后面说「重跑 setup」都是重跑它。`FEISHU_LOGIN_APP_ID`、`FEISHU_LOGIN_KEYCHAIN_SERVICE` 按下面「配置和密钥」从本机映射取得：
    ```bash
-   pnpm deploy:setup --service-host <服务域名> --login-host <登录域名> --local-login
+   deploy_setup() (
+     set +x
+     secret=$(security find-generic-password -s "${FEISHU_LOGIN_KEYCHAIN_SERVICE:?}" -a "${FEISHU_LOGIN_APP_ID:?}" -w) || exit 1
+     [ -n "$secret" ] || exit 1
+     FEISHU_LOGIN_APP_ID="$FEISHU_LOGIN_APP_ID" FEISHU_LOGIN_APP_SECRET="$secret" pnpm deploy:setup "$@"
+   )
+   deploy_setup --service-host <服务域名> --login-host <登录域名> --local-login
    ```
-   能重跑：密钥不变，带域名的配置重新生成。从这时起，提交里出现这两个域名会被提交钩子拦下。
+   登录域名开放（第 7 步）之前都带 `--local-login`：外网打不开登录页，登录只能在这台 Mac 上。能重跑：密钥不变，带域名的配置重新生成。从这时起，提交里出现这两个域名会被提交钩子拦下。
 4. **构建镜像，建库，起服务。**
    ```bash
    dc build
@@ -36,14 +42,16 @@ dc() { docker compose --env-file ~/.mortise/deploy/compose.env -f compose.deploy
    ```
    还没建隧道时，最后一条改成 `dc up -d --wait serve worker casdoor backup`。
 5. **看一眼。** `curl -H 'Host: 127.0.0.1:8000' http://127.0.0.1:18090/health/ready` 回 200；`dc ps` 里有健康检查的都是 healthy；`ls ~/.mortise/deploy/backups` 里两个库各有一份。隧道通了以后，从手机流量打开 `https://<服务域名>/health/ready`。
-6. **进 Casdoor 后台。** 只能从这台 Mac 开 `http://127.0.0.1:18091/login/built-in`，用户名 `admin`，密码在 `~/.mortise/deploy/secrets/casdoor-admin-password`。在组织 `company` 下建人、建角色；角色名写成系统配置文件 `rbac.roles` 里的名字，一个人有几个角色时，按那份文件里的先后取第一个。
-7. **开放登录域名（等 feishu-login 和探针 P3，未实测）。** 白名单存在 Casdoor 的库里，所以要先清库、再设白名单、最后才开隧道，顺序不能换：
+6. **进 Casdoor 后台。** 只能从这台 Mac 开 `http://127.0.0.1:18091/login/built-in`，用户名 `admin`，密码在 `~/.mortise/deploy/secrets/casdoor-admin-password`。在「Casbin权限管理 → 角色」里给组织 `company` 建角色，名称写成系统配置文件 `rbac.roles` 里的名字。人不用建，第一次用飞书登录时自动有账号，再照下面「飞书登录」给角色。
+7. **开放登录域名（等 feishu-login 的探针 P1 和 deploy-tunnel 的探针 P3，未实测）。** 白名单存在 Casdoor 的库里，所以要先清库、再设白名单、最后才开隧道，顺序不能换：
    1. `dc down -v`，**两个库全部删除，没有真实用户时才能做**。
-   2. 不带 `--local-login` 重跑第 3 步，再跑 `dc run --rm migrate` 和 `dc up -d --wait serve worker casdoor backup`。先不起 cloudflared。
+   2. 登录应用的重定向地址里加上 `https://<登录域名>/callback`，飞书审批名单里的 `issuer` 都改成 `https://<登录域名>`。不带 `--local-login` 重跑第 3 步的 `deploy_setup`，再跑 `dc run --rm migrate` 和 `dc up -d --wait serve worker casdoor backup`。先不起 cloudflared。
    3. 按 P3 的办法看 Casdoor 现在看到的本机来源地址（删过网络，地址可能变了），写进 `~/.mortise/deploy/casdoor-admin-ip-whitelist`（一行，如 `192.0.2.1/32`），跑 `pnpm deploy:setup --casdoor-hardening`。
-   4. 确认后台还能从本机登录，再 `dc up -d --wait` 把 cloudflared 起来。
+   4. 在 Cloudflare 给登录域名加拦截规则（deploy-tunnel D11），加不了、或 P3 证明拦不住就停下，先不开放：请求带 `Authorization` 头、或查询串里有 `accessToken`、`access_token` 的，一律拦掉；P3 查实 Casdoor 还从别处（比如表单 POST 的请求体）收令牌的话，规则照 P3 的结论加条件。规则的具体写法按 P3 实测补在这里。
+   5. 确认后台还能从本机登录，再 `dc up -d --wait` 把 cloudflared 起来；从外网照 deploy-tunnel 验收 16 只试拦截那几种请求（验收 16 里「飞书登录照常走通」要等第 6 小步给了角色才算），再用飞书登录一次：这时还没有角色，看到「你的账号还没有权限，请找管理员」就说明登录没被规则拦（账号也建出来了）。
+   6. 清库把角色和账号都删了：照上面首次装机第 6 步重建角色，大家重新用飞书登录一次，再给角色；给完再登录一次，进得去审批页、看得到待批列表，开放才算完。
 
-   白名单填错会把自己关在外面，清掉再从第 3 小步重来（清掉之前先停 cloudflared）：
+   白名单填错会把自己关在外面，清掉再从第 3 小步重来（清掉之前先停 cloudflared；第 4 小步的规则已经加过就不用重加）：
    ```bash
    dc exec casdoor-db psql -U casdoor -c "update organization set ip_whitelist='' where name='built-in'"
    ```
@@ -66,7 +74,7 @@ dc up -d --wait
 
 - 备份那一步两个库都要是 `backup_ok`，不是就停下，别往下走。
 - 记下 `migrations applied:` 后面的数字，回滚时要看它。
-- 这次改了 `packages/server/deploy/` 下的模板或 setup 时，`dc build` 之后先照上次的参数重跑 `pnpm deploy:setup`，最后一条换成 `dc up -d --wait --force-recreate`。
+- 这次改了 `packages/server/deploy/` 下的模板或 setup 时，`dc build` 之后先照上次的参数重跑 setup（「首次装机」第 3 步的 `deploy_setup`），最后一条换成 `dc up -d --wait --force-recreate`。
 
 ## 回滚
 
@@ -136,9 +144,9 @@ dc up -d --wait
 | `env/feishu.env` | 四个飞书环境变量，服务和后台进程都读 |
 | `cloudflared/<隧道编号>.json` | 隧道凭证，建隧道时移进来 |
 
-有真实用户以后不要换登录域名：用户编号是按它算的，一换所有人的编号都变，以前的审计和飞书审批名单就对不上了。换服务域名要多做一步：Casdoor 只在空库时读初始化文件，重跑 setup 改不到它已经存下的登录回调地址，要在后台把应用 `mortise-web` 的回调地址改成新的 `https://<服务域名>/login/oidc/callback`。
+有真实用户以后不要换登录域名：用户编号是按它算的，一换所有人的编号都变，以前的审计和飞书审批名单就对不上了。换服务域名要多做一步：Casdoor 的初始化文件只建还不存在的对象，重跑 setup 改不到它已经存下的登录回调地址，要在后台把应用 `mortise-web` 的回调地址改成新的 `https://<服务域名>/login/oidc/callback`。`packages/server/deploy/casdoor/init-data.template.json` 里别的改动也一样：有真实用户以后先在后台手改，再把同样的改动写回模板。
 
-其余的不要手改，重跑 setup 会盖掉：`secrets/` 是密钥原件（各库密码、Casdoor 管理员密码、审计签名钥匙、防跨站钥匙、Casdoor 签名证书），只在没有时生成一次，丢了审计就续不上、Casdoor 发的令牌就不认，要自己另存一份；`env/`、`serve/`、`worker/`、`casdoor/` 是从它们拼出来的；`audit-public.pem` 给 `audit:verify` 用。部署时按 AGENTS.md 的本机映射取得非密钥参数 `FEISHU_APP_ID`、`FEISHU_KEYCHAIN_SERVICE`、`FEISHU_APPROVAL_SERVICE_PREFIX`。由操作者在本机设置，勿把密钥写进映射。按既有部署授权从钥匙串写入 `env/feishu.env`，关闭命令跟踪，读取失败就停下。
+其余的不要手改，重跑 setup 会盖掉：`secrets/` 是密钥原件（各库密码、Casdoor 管理员密码、审计签名钥匙、防跨站钥匙、Casdoor 签名证书），只在没有时生成一次，丢了审计就续不上、Casdoor 发的令牌就不认，要自己另存一份；`env/`、`serve/`、`worker/`、`casdoor/` 是从它们拼出来的；`audit-public.pem` 给 `audit:verify` 用。部署时按 AGENTS.md 的本机映射取得非密钥参数 `FEISHU_APP_ID`、`FEISHU_KEYCHAIN_SERVICE`、`FEISHU_APPROVAL_SERVICE_PREFIX`，登录应用的 `FEISHU_LOGIN_APP_ID`、`FEISHU_LOGIN_KEYCHAIN_SERVICE` 也一样，跑 `deploy_setup` 前在同一个 shell 里 `export` 好。由操作者在本机设置，勿把密钥写进映射。按既有部署授权从钥匙串写入 `env/feishu.env`，关闭命令跟踪，读取失败就停下。
 
 ```bash
 (
@@ -148,6 +156,49 @@ dc up -d --wait
   [ -n "$secret" ] || exit 1
   printf 'FEISHU_APP_SECRET=%s\n' "$secret" >> ~/.mortise/deploy/env/feishu.env
 )
+```
+
+### 飞书登录
+
+公司账号登录只有「用飞书登录」一种，用一个只管登录的飞书应用。Casdoor 的库和备份里会有这个应用的密钥，所以它不许开业务权限，也不要拿接多维表格、审批的那个应用顶替。碰飞书的几步按官方文档写，未实测（feishu-login 的探针 P1）；Casdoor 后台的几步在本机点过。
+
+**建登录应用（一次）**
+
+1. 开发者后台新建一个企业自建应用，比如叫「Mortise 登录」。
+2. 「权限管理」只开一项：获取用户 user ID（`contact:user.employee_id:readonly`）；够不够等探针 P1 的结果，不够再改这里。名字和头像按文档不用开权限就给。邮箱、手机号、受雇信息和任何业务权限都不开。
+3. 「安全设置 → 重定向 URL」加 `http://127.0.0.1:18091/callback`，开放登录域名时再加 `https://<登录域名>/callback`，一字不差。
+4. 创建版本，「可用范围」只选要用 Mortise 的人，发布。以后加人先改这里、再发一版。
+5. 在本机映射里记下 `FEISHU_LOGIN_APP_ID`（App ID）和 `FEISHU_LOGIN_KEYCHAIN_SERVICE`（自己起的钥匙串服务名），再把 App Secret 放进钥匙串，命令会提示输入，不显示：
+   ```bash
+   security add-generic-password -U -s "${FEISHU_LOGIN_KEYCHAIN_SERVICE:?}" -a "${FEISHU_LOGIN_APP_ID:?}" -w
+   ```
+
+不要在 Casdoor 里给技能、脚本或别的程序建应用（客户端），也不要把 Casdoor 发的令牌交给它们：拿到某人 Casdoor 访问令牌的程序，可能把那个账号改绑到别的飞书上（feishu-login D7）。技能要用 mcp-consent 那套 Mortise 自己签的令牌；那份的回退要在 Casdoor 里建 MCP 客户端，建之前先问 owner。
+
+不要删了重建：账号编号是飞书给这个应用的 `open_id`，换一个应用，所有人的编号都变，以前的审计和飞书审批名单就对不上了。只换 App Secret 没事：在飞书后台重置，钥匙串里照上面换掉，再到 Casdoor 后台「身份认证 → 提供商 → feishu」改「客户端密钥」。
+
+**来了新同事**
+
+1. 他打开审批页，用飞书登录一次，会看到「你的账号还没有权限，请找管理员」。这时账号已经有了，用户名是他的飞书 `user_id`。
+2. 进 Casdoor 后台，「Casbin权限管理 → 角色」，打开要给的角色，在「包含用户」里加上他，保存。他重新登录就生效。一个人有几个角色时，按系统配置文件 `rbac.roles` 里的先后取第一个。
+3. 他要在飞书里批单：「用户管理 → 用户」打开他的账号，抄下「标识符」，在系统配置文件 `feishuApproval` 的审批人名单里加一条：`tenant` 写 `company`，`sub` 写标识符，`feishuUserId` 写用户名，`roles` 写他在各系统的角色（格式见 docs/features/feishu-approval/spec.md「接口」第 1 节）。`issuer` 要和服务现在认的一样：登录域名开放后写 `https://<登录域名>`，还带着 `--local-login` 时写 `http://127.0.0.1:18091`，开放那天全部改过来。写错不会报错，但名单里的人和登录的人会算成两个人，本人可能批得了自己的单。重跑 setup，再 `dc up -d --wait --force-recreate serve worker`。
+
+**停用一个人**
+
+Casdoor 后台打开他的账号，开「被禁用」，保存；从各个角色里去掉他（只禁用，不要删账号：删了账号，角色里还留着他的名字，他再用飞书登录一次就会建出同名账号、直接带回原来的角色；非删不可时先从所有角色里去掉）；他在飞书审批名单里的话也删掉，照上一段最后一步重启。已经登录的审批页最多再用 15 分钟。
+
+**飞书登录坏了（应急）**
+
+想演练一遍，先把飞书按钮藏掉：下面第 2 步那一页，「登录项」里「提供商」那行的「是否可见」关掉、保存；演练完再打开（这一步没点过）。在 Mac 本机进 Casdoor 后台（`http://127.0.0.1:18091/login/built-in`）临时打开密码登录。登录域名开放着的话，这段时间外网的人能对设了密码的账号试密码，所以只给要用的人设、密码设长的随机值、修好马上关。
+
+1. 「用户管理 → 用户」打开要用的人，「设置密码...」。
+2. 「身份认证 → 应用 → mortise-web」，「界面定制」页：「登录方式」里那一行从「验证码」改成「密码」；「登录项」里把「用户名」「密码」「登录按钮」三行的「是否可见」打开；保存。
+3. 登录页上就有了用户名和密码框。用户名是飞书 `user_id`，登录后照常能批单。
+
+关回去：同一页改回「验证码」、关掉那三行、保存，登录页只剩飞书按钮。再清掉这些密码：
+
+```bash
+dc exec casdoor-db psql -U casdoor -c "update \"user\" set password='' where owner='company'"
 ```
 
 ### 接飞书多维表格
@@ -193,7 +244,7 @@ dc up -d --wait
 
 - 审批要公司账号登录或飞书审批，只配令牌登录时审批页只读；集成用调用者令牌的租户配不了公司账号登录，只能在飞书里批。没有能批单的接口，工具凭证批不了。
 - `pageOnly` 的工具在没有公司账号登录的租户里也会起单时，服务起不来，报 `configuration rejected: feishuApproval.pageOnly.<序号>: page_unreachable`；`systems-check` 只读系统配置、查不出这项，以 serve 启动为准；feishu-approval 里 `pageOnly` 的配置样例只适用于有公司账号登录的租户。
-- 审批人能登录的任何 Casdoor 应用（含共享应用）一律不开设备码授权和设备登录方式，开了访问令牌就能冒充输过密码的登录。
+- 审批人能登录的任何 Casdoor 应用（含共享应用）一律不开设备码授权和设备登录方式，组织 `company` 的动态注册也一直关着，开了访问令牌就能冒充刚登录过的人。
 - 调用者令牌租户能起单、却既没有公司账号登录也没配飞书审批时，服务照常起来，但写操作没人能批，只能等过期；部署前自己核对。
 
 ### 改飞书的设置之前
@@ -269,3 +320,5 @@ pnpm demo-data:feishu config --app-token <编号> --template skill-packs/manufac
 - 2026-12-12 · 加「改名后重建库」，角色名换成新名 · 对外名字换成 mortise 一族 · drop-biz-prefix
 - 2026-12-13 · 加首次装机、发版和部署、回滚、备份和恢复、撤掉隧道、告警怎么处理；「配置和密钥」加本机配置目录的文件表 · 上线用的 compose、setup 和备份做好了 · deploy-tunnel
 - 2026-12-13 · 飞书应用标识和钥匙串服务名改用本机配置，避免公开本机参数 · [PR #51](https://github.com/yiongq/mortise/pull/51)
+- 2026-12-13 · 加「飞书登录」一节（建登录应用、新同事加角色、停用、应急）；首次装机、发版和换服务域名跟着改 · 上线的公司账号登录改用飞书 · feishu-login
+- 2026-12-14 · 「飞书登录」加不建别的客户端、只禁用不删账号；首次装机第 7 步加 Cloudflare 拦截规则；登录应用的钥匙串服务名改用本机配置 · 安全评审的账号改绑和删账号两条（feishu-login D7、deploy-tunnel D11） · feishu-login
