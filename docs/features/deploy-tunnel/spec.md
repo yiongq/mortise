@@ -94,7 +94,7 @@ ingress:
 
 - 只有这两条主机规则，最后一条是兜底 404。
 - 隧道编号取自本机配置目录 `cloudflared/` 里凭证文件的名字；还没有凭证时 setup 不写隧道配置。`path` 还是占位、或带 `--local-login` 时，setup 去掉登录域名那一条；`path` 不锚定、或放行了验收 4 的反例时，setup 报错退出。
-- 登录域名的放行清单写在仓库模板里（它不是密钥），正则首尾都锚定；不含 `/`、`/login`、`/login/built-in` 这类会落到内置组织密码登录页的路径，不含 `/api/signup`、管理接口、`/api/login/oauth/introspect` 这类登录用不到的接口。具体路径由探针 P3 定。
+- 登录域名的放行清单写在仓库模板里（它不是密钥），正则首尾都锚定；不含 `/`、`/login`、`/login/built-in` 这类会落到内置组织密码登录页的路径，不含 `/api/signup`、管理接口、`/api/login/oauth/introspect` 这类登录用不到的接口。具体路径由探针 P3 定；要含跳过登录页的跳转脚本 `/ProviderHintRedirect.js`（feishu-login「接口」第 4 节）。
 - 第二层：只按路径挡不住管理员——飞书登录和管理员密码登录走的是同一个 `/api/login`，用哪个应用是请求体里自报的（evidence E5）。所以 Casdoor 内置组织（管理员所在）设 IP 白名单（内置组织是 Casdoor 自己建的，初始化文件改不到它，由 `deploy:setup --casdoor-hardening` 在 Casdoor 起来后经本机端口的管理接口设上，白名单的值写在本机配置里），只放行从 Mac 本机 `127.0.0.1:<登录端口>` 进来时 Casdoor 看到的那个来源地址，不放行 cloudflared 容器的地址；Casdoor 在隧道后面看到的到底是哪个地址，由探针 P3 实测后定（看 cloudflared 带不带 `X-Forwarded-For`）。实测这一层立不住就停下出卡。
 - 第三层：Cloudflare 给登录域名加一条拦截规则，请求带 `Authorization` 头、或查询串里有 `accessToken`、`access_token` 的，在边缘就拦掉，到不了 Casdoor（D11，防 feishu-login D7 的账号改绑）。Casdoor 还会不会从别处收令牌（它用的 beego v2.3.8 读参数时带不带表单 POST 的请求体），没核实，P3 前查清；会的话规则照着加条件，加不了就停下出卡。规则在 owner 的 Cloudflare 账号里，不在仓库；开放登录域名时和隧道一起设，按 P3 实测正常登录不被误拦。
 - feishu-login 的登录配置落地之前，setup 生成的隧道配置不带登录域名那一条：外网打不开登录页，审批页登录只能在 Mac 本机用；这段时间不把 Casdoor 的密码登录开到外网。过渡期服务配置里的登录地址和 Casdoor 的 `origin` 用 `http://127.0.0.1:<登录端口>`；换成登录域名时签发方随之改变，过渡期里建的账号和审批记录只当测试数据，切换前清掉两个库重来（这时还没有真实用户）。
@@ -185,3 +185,4 @@ ingress:
 2026-12-13 · 「给你看的一页」、「接口」第 5 节、「防谁和怎么定级」的资源预算、验收 8 · 放宽：原来到 14 天一律删，改成备份失败的库先不删旧备份，下次成功再按 14 天清；代价是失败期间多占点硬盘，含个人信息的旧备份会一直留到下次备份成功，没有上限（提问里只说了硬盘，没说这一点，写进 plan「需要你」告诉 owner）。主会话问 owner「备份失败时不删旧备份」，owner 答「都选 A，推上去开 PR」（全文见 decisions.md「owner 原话」） · aaddbc01
 2026-12-14 · 「接口」第 3 节、验收 16 · 新增登录域名的 Cloudflare 边缘拦截（第三层），防 feishu-login 安全评审报的账号改绑；owner 2026-12-14 点名同意（D11，原话「按 1+2 来」） · a9f3e9c6
 2026-12-14 · 「接口」第 3 节、验收 16、「给你看的一页」 · 复审后：Casdoor 还从哪里收令牌写成 P3 前核实、核实出来的也要拦；验收 16 指定打放行的路径、加对照请求和更多带法；补上这一层的代价。都是收紧或照实写 · 55e050f9、e95ef6cd
+2026-12-15 · 「接口」第 3 节 · feishu-login 新增跳过登录页，放行清单要多放 `/ProviderHintRedirect.js`；owner 2026-12-15 点名批准（问句和原话「批准两份都改」见 decisions.md「owner 原话」） · 分支 `claude/feishu-provider-hint`

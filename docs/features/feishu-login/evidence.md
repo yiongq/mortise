@@ -69,6 +69,15 @@
 核查：核实（源码加实跑），实现会话 2026-12-13。
 什么时候重核：升级 Casdoor 时。
 
+### E10 · Casdoor 的 `provider_hint` 能跳过登录页
+结论：
+- 授权地址 `/login/oauth/authorize` 带 `provider_hint=<登录方式的名字>` 时，Casdoor 不回登录页，回一个跳转页（`routers.serveProviderHintRedirectPage`），它加载 `/ProviderHintRedirect.js`，用 `/api/get-app-login` 读应用，找到同名、可用于登录的 OAuth 登录方式（飞书是 `Lark` 类型），直接换到飞书授权页。
+- 不带这个参数时照常回登录页。名字对不上、应用读不到、出任何错，脚本都把 `provider_hint` 去掉、退回原来的登录页。
+- 跳转页用 Casdoor 自己的响应头，不受 Mortise 的 CSP 管。
+一手来源：本机 `casbin/casdoor:v4.30.0` 镜像里的 `/web/build/ProviderHintRedirect.js`（`run` 函数）和服务端二进制里的 `serveProviderHintRedirectPage`；本机上线环境实测，同一个授权地址加 `provider_hint=feishu` 回的是加载 `/ProviderHintRedirect.js` 的跳转页，不加回登录页。
+核查：核实（读镜像里的脚本加实跑），主会话 2026-12-15；整条跳到飞书再回来由验收 2 实走。
+什么时候重核：升级 Casdoor 时。
+
 ## 探针
 
 ### P1 · 用复用的飞书应用在 Casdoor 里登录

@@ -340,7 +340,20 @@ test("deploy-tunnel 验收 7: 生成的服务配置每一项都用传进来的�
   expect(config.oauth.web).toEqual({
     authorizationEndpoint: `https://${LOGIN}/login/oauth/authorize`,
     tokenEndpoint: "http://casdoor:8000/api/login/oauth/access_token",
+    providerHint: "feishu",
   });
+  // feishu-login 验收 14：跳过登录页用的名字就是模板里网页客户端唯一的飞书登录方式。
+  const casdoorInit = JSON.parse(
+    readFileSync(
+      join(repository, "packages/server/deploy/casdoor/init-data.template.json"),
+      "utf8",
+    ),
+  );
+  const web = casdoorInit.applications.find((app: { name: string }) => app.name === "mortise-web");
+  expect(web.providers.map((item: { name: string }) => item.name)).toEqual(["feishu"]);
+  expect(
+    casdoorInit.providers.filter((item: { name: string }) => item.name === "feishu"),
+  ).toMatchObject([{ type: "Lark", category: "OAuth" }]);
   // 空的系统配置能起来；换成样例以后，工具和角色都从它来。
   const check = async () => {
     const out: string[] = [];

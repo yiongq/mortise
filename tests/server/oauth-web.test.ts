@@ -267,6 +267,28 @@ const CASES: readonly Change[] = [
 ];
 
 describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () => {
+  test("feishu-login 验收 14: 设了 providerHint 时跳转带 provider_hint，其余参数不变；值不合规加载失败", async () => {
+    const plain = new URL((await startLogin()).location);
+    expect(plain.searchParams.has("provider_hint")).toBe(false);
+    const value = raw();
+    (value.oauth.web as { providerHint?: unknown }).providerHint = "feishu";
+    const hinted = new URL((await startLogin(ORG_A, "/approvals", serve(load(value)))).location);
+    expect(hinted.searchParams.get("provider_hint")).toBe("feishu");
+    expect(`${hinted.origin}${hinted.pathname}`).toBe(`${plain.origin}${plain.pathname}`);
+    const keys = (url: URL) => [...url.searchParams.keys()].sort();
+    expect(keys(hinted)).toEqual([...keys(plain), "provider_hint"].sort());
+    for (const name of ["response_type", "client_id", "redirect_uri", "scope", "prompt"])
+      expect(hinted.searchParams.get(name), name).toBe(plain.searchParams.get(name));
+    for (const bad of ["", "fei shu", "feishu&x=1", "飞书", "a".repeat(65), 1, null]) {
+      const broken = raw();
+      (broken.oauth.web as { providerHint?: unknown }).providerHint = bad;
+      expect(() => load(broken), String(bad)).toThrow();
+    }
+    const ok = raw();
+    (ok.oauth.web as { providerHint?: unknown }).providerHint = "Lark_login-2";
+    expect(load(ok).oauth?.web?.providerHint).toBe("Lark_login-2");
+  });
+
   test("12 验收 15: start 只发 Cookie 和 303，参数照 spec；HEAD 回 405；登录页只有链接", async () => {
     const before = await login();
     expect(before.status).toBe(303);

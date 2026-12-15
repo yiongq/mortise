@@ -420,6 +420,8 @@ function derivedFiles(dir, options, secrets, systems, loginApp) {
         web: {
           authorizationEndpoint: `${login}/login/oauth/authorize`,
           tokenEndpoint: "http://casdoor:8000/api/login/oauth/access_token",
+          // 模板里飞书登录方式的名字；Casdoor 据此跳过登录页直接去飞书（feishu-login 第 4 节）。
+          providerHint: "feishu",
         },
       },
     }),
