@@ -882,3 +882,4 @@ owner 说「开始第 7 步」后照手册做完：隧道模板的登录路径�
 - nit（取来源地址的说法）：改准确了。nit（plan 没更新）：重写了「当前」和「交接」。
 
 单点核对：53101170 · Opus 子 agent 看了 53101170 和 origin/main...53101170 的真实域名扫描、手册规则表达式对照 getUsernameByClientIdSecret、evidence P3 改正与新增几行、plan Open 与交接、log 评审记录；它报的两处措辞（plan 交接、手册 multipart）在 b1d7ebd2 照改 · 通过
+单点核对：b1d7ebd2 · Opus 子 agent 看了 `git show b1d7ebd2`：plan 「当前」「交接」改成评审已处理完、`clientSecret` 已由 owner 同意改进 Cloudflare 并外网复测，运维手册第 7 步第 4 小步补上 multipart 表单体；`git grep -i yiongspace b1d7ebd2` 没有结果 · 通过
