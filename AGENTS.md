@@ -67,6 +67,12 @@ spec 怎么写、怎么改、怎么评审，见 docs/spec-driven-dev.md。各阶
 - Codex 桌面版里技能脚本要连本机服务时，对话要选 Full access；`~/.codex/config.toml` 的 `[sandbox_workspace_write] network_access = true` 对桌面版的对话不管用。
 - 踩过的坑写在这一节：实施中发现、下个会话还要用的事实（工具的怪脾气、命令的顺序、密钥在钥匙串里叫什么），一条一行，写成能直接照做的话；不要只写在 log、交接或 auto memory 里。版本约束不写在这里，写进 docs/architecture/overview.md 技术栈表的「为什么选」一列。这个文件快到 200 行时，把踩过的坑拆到 docs/architecture/dev-notes.md，这里留一行链接。
 
+## 代码规范试用
+
+- 暂存后查看现有 lint 钩子和 PR 的代码规范提醒。单独复查用 `python3 .sdd/code-health/check.py --staged`。源码、测试的阈值见 `.sdd/code-health/limits.json`。标为重点评审时，说明拆分方式或保留理由。不要为达行数改无关代码。
+- 改动相关代码时看每周重复报告，确认职责相同再考虑提取。取数脚本的两份分发副本依规格保持一致，仅从重复报告排除。启用两周后回看误报和耗时，不自动转为阻断。
+- 外部资料位置和原文不写入仓库、日志、提交说明或 PR。按本机已授权映射定位，缺失时只暂停依赖该资料的步骤，不猜路径。
+
 ## 多个 agent 一起干活
 任何两个会话都互不记得对方：换了一个 agent，或者同一个 agent 开了新窗口。所以要紧的事都落在文件里。
 - 工作区要么已提交，要么是干净、说得清的 diff。不要把跑不过的构建、临时探针、调试输出留给下一个 agent。

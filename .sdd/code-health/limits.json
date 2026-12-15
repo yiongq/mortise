@@ -1,0 +1,24 @@
+{
+  "source": {
+    "lines": 500,
+    "review": 800,
+    "function": 80,
+    "depth": 4,
+    "params": 5,
+    "complexity": 15
+  },
+  "test": {
+    "lines": 1000,
+    "review": 1600,
+    "function": 160,
+    "depth": 6,
+    "params": 8,
+    "complexity": 20
+  },
+  "exclude": [],
+  "duplicate_lines": 20,
+  "duplicate_exclude": [
+    "skill-packs/manufacturing/skills/breakdown-diagnosis/scripts/mortise_fetch.py",
+    "skill-packs/manufacturing/skills/morning-plant-pulse/scripts/mortise_fetch.py"
+  ]
+}
