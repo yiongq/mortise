@@ -244,38 +244,6 @@ function companyLogin(companies: NonNullable<LoginView["companies"]>): Html | ""
     <p class="company-hint">在公司登录页登录后回到这里，最长 15 分钟有效。</p>`;
 }
 
-function brandPanel(): Html {
-  return html`<aside class="brandside">
-    <div>
-      <p>AI 动手之前，先过你这一关</p>
-      <h2>让 AI 读写企业系统，<br />每一步都按人的权限来。</h2>
-      <ul>
-        <li>
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z" /></svg
-          >按调用者本人的权限判定
-        </li>
-        <li>
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6L9 17l-5-5" /></svg
-          >写操作先审批
-        </li>
-        <li>
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01" /></svg
-          >每一步进签名审计链
-        </li>
-      </ul>
-      <div class="card example" aria-hidden="true">
-        <div class="example-title">更新工单状态<span class="status wait">等待审批</span></div>
-        <div class="example-change">WO-20261215-0042 · 状态 → 已完成</div>
-        <div class="example-actions">
-          <span class="danger">拒绝</span><span class="primary">批准</span>
-        </div>
-      </div>
-    </div>
-  </aside>`;
-}
-
 export function renderLogin(v: LoginView): Html {
   const companies = v.companies ?? [];
   const showToken = companies.length === 0 || v.error !== undefined;
@@ -320,7 +288,7 @@ export function renderLogin(v: LoginView): Html {
           </div>
         </div>
         <p class="privacy">Mortise 只记录员工编号，不记录姓名、邮箱和手机号。</p>
-      </section>${brandPanel()}`,
+      </section>`,
     "login",
   );
 }
@@ -704,12 +672,12 @@ button.primary:hover,.company:hover{background:var(--highlight);color:var(--ink)
 .message .card{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:24px;max-width:520px;margin:48px auto}
 .message .hint{margin:0;font-size:13px}
 
-/* 登录与品牌区 */
-.login{max-width:none;padding:0;min-height:100vh;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-.signin{display:flex;flex-direction:column;padding:32px 40px}
+/* 登录 */
+.login{max-width:none;padding:0;min-height:100vh;display:flex}
+.signin{flex:1;display:flex;flex-direction:column;padding:32px 40px}
 .signin .brand{gap:10px;font-size:17px}
 .signin .logo{width:24px;height:24px}
-.login-center,.brandside{display:flex;justify-content:center;align-items:center}
+.login-center{display:flex;justify-content:center;align-items:center}
 .login-center{flex:1;padding:48px 0}
 .login-center>div{width:100%;max-width:360px;min-width:0}
 .signin h1{font-size:28px;line-height:1.25}
@@ -731,20 +699,6 @@ input{height:40px;width:100%;min-width:0;font-size:14px;padding:0 12px}
 .stack button{height:40px;font-weight:600;background:var(--inner)}
 .stack button:hover{background:var(--line)}
 .stack .hint{margin:0;font-size:12px}
-.brandside{padding:72px 64px;border-left:1px solid var(--line);background-color:var(--hover);background-image:radial-gradient(circle at 70% 30%,rgba(62,207,142,.1),transparent 55%),radial-gradient(rgba(255,255,255,.06) 1px,transparent 1px);background-size:auto,22px 22px}
-.brandside>div{width:100%;max-width:380px;min-width:0}
-.brandside p{margin-bottom:12px;font-size:13px;font-weight:600;color:var(--accent);letter-spacing:.04em}
-.brandside h2{margin-bottom:40px;font-size:26px;line-height:1.35;font-weight:650}
-.brandside ul{display:grid;gap:18px;margin-bottom:56px}
-.brandside li{display:flex;gap:12px;font-size:15px;font-weight:500;color:var(--soft)}
-.brandside .icon{width:20px;height:20px;margin-top:1px}
-.example{padding:14px 16px;box-shadow:0 12px 32px rgba(0,0,0,.4)}
-.example-title,.example-actions{display:flex;gap:12px;align-items:center;justify-content:space-between;font-weight:600}
-.example .status{padding:2px 9px;font-size:12px}
-.example .status::before{width:6px;height:6px}
-.example-change{font-size:12px;color:var(--muted);margin-top:4px}
-.example-actions{gap:8px;margin-top:12px;font-size:13px}
-.example-actions span{flex:1;text-align:center;padding:6px 0;border-radius:8px}
 
 @media(max-width:900px){
   .layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}
@@ -752,8 +706,7 @@ input{height:40px;width:100%;min-width:0;font-size:14px;padding:0 12px}
   .info dl div{display:flex;justify-content:space-between;gap:12px;padding:11px 0}
   .info dt{font-size:14px;margin:0;flex:none}
   .info dd{text-align:right;min-width:0}
-  .signin,.brandside{padding-inline:24px}
-  .brandside h2{font-size:clamp(17px,2.9vw,26px)}
+  .signin{padding-inline:24px}
 }
 @media(max-width:600px){
   .bar,main{padding-inline:16px}
@@ -787,10 +740,5 @@ input{height:40px;width:100%;min-width:0;font-size:14px;padding:0 12px}
   .decision p{font-size:12px;margin:4px 0 14px;line-height:1.6}
   .actions form{flex:1}
   .actions button{width:100%;height:46px}
-}
-@media(max-width:480px){
-  .login{grid-template-columns:minmax(0,1fr)}
-  .brandside{border-left:0;border-top:1px solid var(--line);padding-block:48px}
-  .brandside h2{font-size:26px}
 }
 `;
