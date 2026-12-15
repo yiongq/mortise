@@ -103,7 +103,8 @@ ingress:
 ### 4. 本机配置目录和 setup
 - 目录默认 `~/.mortise/deploy/`（环境变量 `DEPLOY_DIR` 可改），0700，里面的文件 0600。放：各进程的环境文件、服务配置（真实域名）、系统配置文件、审计签名私钥、Casdoor 配置和初始化文件、隧道配置和凭证文件、备份目录。
 - 命令 `pnpm deploy:setup --service-host <服务域名> --login-host <登录域名>`：生成上面这些文件里能随机生成的密钥（各库密码、Casdoor 管理员密码、审计签名钥匙、防跨站钥匙、Casdoor 签名证书），密钥文件（各库密码、管理员密码、各把钥匙、隧道凭证）已经存在的一律不覆盖，只在没有时生成一次；带域名的配置文件（服务配置、Casdoor 配置、隧道配置）每次按传进来的域名重新生成。两个域名另写进 `${DEPLOY_DIR}/hosts`，一行一个，给提交钩子用。缺参数、环境变量没设时报错退出，什么都不写。Casdoor 管理员密码是 32 字节随机数编码的，不是 Casdoor 的默认密码 `123`。过渡期加 `--local-login`：登录地址和 Casdoor 的 `origin` 用 `http://127.0.0.1:<登录端口>`（第 3 节）。
-- 服务配置里（键名按 00-baseline「10. 服务的配置文件」）：`allowedHosts` 含 `<服务域名>` 和健康检查用的 `127.0.0.1:8000`；`allowedOrigins` 含 `https://<服务域名>`；`web.origin` 是 `https://<服务域名>`，`web.csrfKeyFile` 指向 setup 生成的钥匙；`approvalBaseUrl` 是 `https://<服务域名>/approvals`（现有校验要求它等于 `web.origin` 加 `/approvals`）；OAuth 的 `resource` 是 `https://<服务域名>/mcp`、`issuer` 是 `https://<登录域名>`；`oauth.web.authorizationEndpoint` 是 `https://<登录域名>/login/oauth/authorize`，`tokenEndpoint` 仍走 compose 里的 `http://casdoor:8000`，`providerHint` 是 `feishu`（feishu-login「接口」第 4 节）。Casdoor 配置的 `origin` 是 `https://<登录域名>`。过渡期见第 3 节。mcp-consent 落地时，它要的两把钥匙也由 setup 生成。
+- 服务配置里（键名按 00-baseline「10. 服务的配置文件」）：`allowedHosts` 含 `<服务域名>` 和健康检查用的 `127.0.0.1:8000`；`allowedOrigins` 含 `https://<服务域名>`；`web.origin` 是 `https://<服务域名>`，`web.csrfKeyFile` 指向 setup 生成的钥匙；`approvalBaseUrl` 是 `https://<服务域名>/approvals`（现有校验要求它等于 `web.origin` 加 `/approvals`）。
+- 服务配置里的 OAuth：`resource` 是 `https://<服务域名>/mcp`、`issuer` 是 `https://<登录域名>`；`oauth.web.authorizationEndpoint` 是 `https://<登录域名>/login/oauth/authorize`，`tokenEndpoint` 仍走 compose 里的 `http://casdoor:8000`，`providerHint` 是 `feishu`（feishu-login「接口」第 4 节）。Casdoor 配置的 `origin` 是 `https://<登录域名>`。过渡期见第 3 节。mcp-consent 落地时，它要的两把钥匙也由 setup 生成。
 - 后台进程配置的 `authorities` 用 decisions.md 里自定的公共时间戳服务。
 - 系统配置文件 `systems.json` 和飞书的环境文件 `env/feishu.env` 归人改，setup 只在没有时放一份空的。公司账号能用的工具是 `systems.json` 登记的全部工具（还要过它自己的权限表）；Casdoor 的角色和它里面同名的角色对应，没有同名角色的人什么都做不了。
 
@@ -158,7 +159,7 @@ ingress:
 7. 生成的服务配置里，第 4 节列的每一项都换成了传进去的两个域名（登录地址指 `oauth.web.authorizationEndpoint`；不带 `--local-login` 时），`oauth.web.providerHint` 是 `feishu`；`systems-check` 和服务启动的配置校验都通过；带 `Host: <服务域名>`、`Origin: https://<服务域名>` 的审批页 POST 不被来源检查拦下。
 8. 两个库各自的最新备份超过 24 小时就各跑一次，各出一个文件，文件 0600；文件名时间早于 14 天前的被删掉，但这一轮备份失败的库旧文件都留着，有了 24 小时内的好备份再删；把一个库的密码改错，那个库的日志里有一行 `backup_failed db=<库名>`，另一个库照样备份，日志里没有密码和连接串。
 9. 用一份 Mortise 库的备份恢复到新库，服务连上新库能起来，`audit-export` 导出、离线校验通过，恢复前写进去的审批单还在；用一份 Casdoor 库的备份恢复到新库，同一个账号在用户表里的编号（`sub`）不变；新库名已存在时恢复被拒。
-10. （live）从外网（手机流量）打开 `https://<服务域名>/health/ready` 返回 200；从审批页点登录，跳到登录域名上带「用飞书登录」按钮的页面；登录域名的 `/`、`/login`，服务域名上一个不存在的路径，都是 404。
+10. （live）从外网（手机流量）打开 `https://<服务域名>/health/ready` 返回 200；从审批页点登录，经登录域名直接跳到飞书授权页（跳转出错时停在登录域名上带「用飞书登录」按钮的页面）；登录域名的 `/`、`/login`，服务域名上一个不存在的路径，都是 404。
 11. （live）从外网打开 Casdoor 管理后台首页、调 `/api/get-organizations`、用管理员账号 `POST /api/login`（请求体 `application` 填 `app-built-in`，分别带和不带伪造的 `X-Forwarded-For`）、`POST /api/signup`，都拿不到会话或令牌；在 Mac 本机的 `127.0.0.1:<登录端口>` 能用管理员账号进后台。数据库外网够不着由验收 3 守着，不另测。
 12. （live）飞书审批回调用固定域名走通：发起一张演示单，在飞书里同意，审批页上这张单 1 分钟内变成已批；Mac 睡眠 30 分钟后唤醒，不改任何配置，5 分钟内外网又能打开 `/health/ready`，再同意一张也走通。
 13. （live）后台进程用线上时间戳服务给审计链盖上时间戳：等过一个 `anchorIntervalMs`，`audit-export` 导出里至少有一条带线上时间戳服务回执的锚定记录，离线校验通过。
