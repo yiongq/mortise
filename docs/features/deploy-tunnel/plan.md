@@ -1,7 +1,7 @@
 # deploy-tunnel · plan
 
 ## 当前 / 需要你
-当前：两个实现 PR 都合进 `main` 了（PR #42、PR #46，后一个 2026-12-13 合，bb74658f）；验收 5 的命令行测试拆成逐条计时，也合了（PR #48）。剩下的步骤都要在 owner 的 Mac 上真跑，等 feishu-login 的实现合进来。
+当前：2026-12-15 在 owner 的 Mac 上照手册做完首次装机第 7 步，登录域名开放，P3 记进 evidence；登录路径定稿和测试改动在 PR #59，评审意见已处理完，等 CI 和 owner 合（squash）。
 需要你：定 D10（飞书密钥能不能放本机文件，接飞书之前定）；上线前定 D8（飞书回调要不要只收飞书的地址）；告诉主会话 P1、P4、P5 能不能跑（要动你的 Cloudflare 和飞书账号、真调时间戳服务）。
 
 ## 步骤
@@ -17,12 +17,10 @@
 - [ ] 9. owner 验收 → 改 Status
 
 ## 交接
-2026-12-13：步骤 3、4、5 的代码、测试和文档做完，用假域名在本机一次性试跑过整套（不含 cloudflared），跑完已全删；D9 和「备份失败时不删旧备份」owner 已定，都做了；旧代码验证和突变重放看 CI（owner 定）。结果见 log.md。
-还是占位、等别的事：隧道模板里登录域名的 `path` 等 P3；Casdoor 内置组织白名单的值等 P3；`casdoor/init-data.template.json` 是过渡版，最后的内容由 feishu-login 定；定稿在分支 `claude/impl-feishu-login` 上。登录域名开放之前 setup 都带 `--local-login`。
-没验过：cloudflared 用真凭证起来（P1），真时间戳服务（P4），飞书回调（P5），Mac 重启后自己起来。
-PR #46 合的是 CI 全绿的 78a29dea，50 个突变分三组全杀。备份失败时旧备份里的个人信息会留到下次成功：主会话 2026-12-13 说已转告 owner，owner 没提出要改（没有逐字原话）。
-验收 5 拆分（PR #48）的结果见 log.md。
-下一步：feishu-login 的实现合进 `main` 后，回来做步骤 6。
+2026-12-15：步骤 6 做了一部分。首次装机第 7 步走完：登录路径定稿（模板和 setup 的测试改动在 PR #59），飞书登录应用加了公网回调，清库后去掉 `--local-login` 重跑，白名单 `172.27.0.1/32`，起了隧道。外网实测验收 10、16 和 P3 的结果记在 evidence；验收 11 只测了错密码那一半，正确密码从外网会不会被拒没测。Casdoor 的三个角色和 owner 的 `supervisor` 是直接写库的。
+PR #59 的评审意见：真实域名已从 log 里删掉，合并用 squash；边缘规则补了查询串里的 `clientSecret`（owner 同意后改了 Cloudflare、外网复测过）。
+没做：P1、P4、P5 和验收 12、13、15；Mac 重启后自己起来。
+下一步：PR #59 合进 `main` 后，接着做步骤 6 剩下的。
 
 ## Open
 - 既有问题（评审 2026-12-12，`main` 上就有）：`ci.yml` 的 `permissions: contents: read` 没有测试守，多加一行 `packages: write` 测试照样绿。restore-hooks-ci 只写了这条，没有验收管它；收尾时挪进「以后再说」，或 owner 说现在补就加一条断言。
@@ -31,7 +29,8 @@ PR #46 合的是 CI 全绿的 78a29dea，50 个突变分三组全杀。备份失
 - 「以后再说」里两条到这时该处理：飞书回调要不要只收飞书出口 IP（那条写的时间是「回调地址上线到固定域名之前」）；`biz` 前缀改名已定上线前做（D5，drop-biz-prefix）。前者写成了 decisions.md D8，第 6 步上线前要 owner 定。
 - 提交钩子只查暂存的文件：提交说明里写了真实域名、`git merge` 带进来的、只写根域名的、提交时没设自定义 `DEPLOY_DIR` 的，都拦不到。要拦提交说明得在 `lefthook.yml` 多加一步，owner 要的话另做。
 - 收尾的 PR 里把这条写进 AGENTS.md「开发」：`git grep` 会跳过符号链接。（colima 只挂了 `$HOME` 那条，feishu-login 的分支已经写进去了。）
-- P3 要多看两件事（evidence E7）：外网伪造 `X-Forwarded-For` 能不能绕过 Casdoor 的白名单；白名单要填的 Docker 网关地址，删网络重建后会变，要么在 compose 里固定网段，要么写进手册。
+- 白名单要填的 Docker 网关地址，删网络重建后可能会变（伪造 `X-Forwarded-For` 那半已在 P3 测过）：要么在 compose 里固定网段，要么写进手册。2026-12-15 `dc down -v` 重建后还是 `172.27.0.1`。
+- `assertLoginPath` 不查 `..`：以后有人把 `/assets/` 放宽成 `/assets/.*`，`/assets/../api/...` 经 Casdoor 的 `path.Clean` 会落到别的接口上，setup 也照样放行（评审 2026-12-15）。现在的模板只许一层、没有这个问题；要不要在 setup 里加穿越的反例，收尾时定。
 - Casdoor 库第一次备份可能赶在它建表之前，几乎是空的；24 小时后的下一份才完整，急的话手动 `--now` 一次。
 
 ## 验收矩阵

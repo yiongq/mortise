@@ -860,3 +860,26 @@ CI（运行 49512621431）的 mutants 报这四个存活：新加的「少一条
 测试改动：tests/server/deploy-setup.test.ts ·「deploy-tunnel 验收 4」反例列表 · 每条反例都放行跳转要的三条路径，只因注释里那个原因被拒；反例的种类和条数不变。本机逐个打上 M19、M20、M21、M50，这条用例都变红，复原后全绿。
 
 单点核对：97f454e5 · Opus 评审子 agent 看了 `git diff 54457cf6 97f454e5`（011fbaf2 反例都放行三条必需路径、97f454e5 验收 14 按 unknown 读回），只动了测试和 log、plan；本机跑两个测试文件 59 条全过，cast 在旧类型下 `tsc --strict` 能编过；四个突变和 red-on-base 复现没重跑，靠作者本机和 CI · 通过
+
+## 实施 · 2026-12-15 · D11 边缘规则
+owner 说「开始做」后，主会话经 owner 的 Chrome（owner 自己登录 Cloudflare）在登录域名所在的区域下加了自定义规则 `mortise-login-block-credentials`，动作阻止。查源码发现 Casdoor 收凭证的地方比 D11 写的三处多（`accessKey`+`accessSecret`、`username`+`password`、urlencoded 表单体），规则一并拦了，属于 P3 写明的「照 P3 的结论加条件」。外网实测 8 种带法全是 403、对照照常过，记在 evidence P3「实际结果」；写法记进运维手册第 7 步第 4 小步。
+
+## 实施 · 2026-12-15 · 开放登录域名（首次装机第 7 步）
+owner 说「开始第 7 步」后照手册做完：隧道模板的登录路径正则按 P3 定稿；在飞书开放平台给登录应用加了 `https://<登录域名>/callback`（内置浏览器，owner 的会话）；`dc down -v` 清库，去掉 `--local-login` 重跑 setup、`migrate`、起服务；白名单 `172.27.0.1/32` 加 `--casdoor-hardening`；起 cloudflared 后从外网逐项试，结果记在 evidence P3。系统配置用工厂演示表格（`demo-data:feishu config` 生成，租户改 `company`，去掉还是占位的 `feishuApproval`）；Casdoor 的三个角色和 owner 的 `supervisor` 是在 Casdoor 库里直接写的（后台网页要管理员密码，主会话不代输）。owner 最后一次飞书登录进了待批列表。
+测试改动：tests/server/deploy-setup.test.ts ·「deploy-tunnel 验收 4」隧道配置那条 · 原来按「路径还是占位」写，模板定稿后前提不成立；改成三种情况都测：`--local-login` 只有服务域名、平时带登录域名那条且路径照模板、路径换回占位时只有服务域名；拒绝放开 `/login` 和缺 `path` 两条照旧。
+踩坑：测白名单时用错密码打了 4 次内置管理员，Casdoor 先查密码，测不出白名单，还差一次就会临时锁号。
+
+## 评审 · 2026-12-15 · 审过 038909d7
+结论：通过（按下面处置后）    评审：Opus 子 agent，新上下文，只读；处置后的改动另做单点核对
+突变：无新增；模板改的是放行路径，`assertLoginPath` 的 M19、M20、M21、M50、M54 照旧由 CI 重放
+新上下文 Opus 评审 PR #59。放行正则、`/api/get-account` 和 `/api/login`、规则语法、测试改写都没问题。处置：
+- blocker（真实根域名写进了本 log 的「D11 边缘规则」一节）：改成「登录域名所在的区域」。旧提交已推，owner 定合并时用 squash，原话「合并时用 squash (Recommended)」。
+- major（规则漏了查询串里的 `clientId`+`clientSecret`）：owner 同意「加上 (Recommended)」后在 Cloudflare 加了条件，外网复测记在 evidence P3，手册第 7 步同步。
+- major（evidence 说 multipart 不读，错）：按 beego `ControllerRegister.serveHttp` 改正，规则结论不变。
+- minor（畸形转义可能绕过）：外网实测 403，记进 evidence。
+- minor（`assertLoginPath` 不查 `..`）：现在的模板没问题，记进 plan Open，收尾时定。
+- minor（退回的登录页没经隧道试过）：外网试了，页面和请求都正常，记进 evidence。
+- nit（取来源地址的说法）：改准确了。nit（plan 没更新）：重写了「当前」和「交接」。
+
+单点核对：53101170 · Opus 子 agent 看了 53101170 和 origin/main...53101170 的真实域名扫描、手册规则表达式对照 getUsernameByClientIdSecret、evidence P3 改正与新增几行、plan Open 与交接、log 评审记录；它报的两处措辞（plan 交接、手册 multipart）在 b1d7ebd2 照改 · 通过
+单点核对：b1d7ebd2 · Opus 子 agent 看了 `git show b1d7ebd2`：plan 「当前」「交接」改成评审已处理完、`clientSecret` 已由 owner 同意改进 Cloudflare 并外网复测，运维手册第 7 步第 4 小步补上 multipart 表单体；`git grep -i yiongspace b1d7ebd2` 没有结果 · 通过
