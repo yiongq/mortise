@@ -58,7 +58,7 @@ test("03 验收 11: 真库非空失败列表呈现五字段和上限提示，隔
       rows[0].operation,
       "<dd>7</dd>",
       `datetime="${createdAt}"`,
-      "2026-11-15 01:02:03 UTC",
+      "2026-11-15 09:02",
       "仅显示最近 100 条",
     ])
       expect(html).toContain(value);

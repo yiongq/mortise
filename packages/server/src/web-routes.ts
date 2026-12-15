@@ -174,7 +174,9 @@ export function createWebRoutes(options: {
     const session = await auth.authenticate(c.req.raw);
     if (!session) return c.redirect(loginLocation("/approvals"), 303);
     const items = await approvals.listPending(session.principal, { approversOnly: true });
-    return c.html(renderPendingList({ items, logoutCsrf: auth.issueFormCsrf(session, "/logout") }));
+    return c.html(
+      renderPendingList({ items, now: now(), logoutCsrf: auth.issueFormCsrf(session, "/logout") }),
+    );
   });
   app.get("/approvals/:id", async (c) => {
     const session = await auth.authenticate(c.req.raw);
