@@ -121,26 +121,31 @@ test("deploy-tunnel 验收 4: 隧道配置模板只转发两个主机名，最�
   if (!path.startsWith("<")) (await setupModule()).assertLoginPath(path);
 });
 
-test("deploy-tunnel 验收 4: 登录域名的放行正则不锚定或放行了登录用不到的路径，setup 拒绝", async () => {
+test("deploy-tunnel 验收 4: 登录域名的放行正则不锚定、放行了登录用不到的路径或漏了跳转要用的路径，setup 拒绝", async () => {
   const { assertLoginPath } = await setupModule();
-  const good = "^(?:/login/oauth/authorize|/api/login|/static/[A-Za-z0-9._/-]+)$";
+  const required = "/login/oauth/authorize|/api/get-app-login|/ProviderHintRedirect\\.js";
+  const good = `^(?:${required}|/api/login|/static/[A-Za-z0-9._/-]+)$`;
   expect(() => assertLoginPath(good)).not.toThrow();
+  // 跳过登录页要的三条少一条都不行（feishu-login 第 4 节）。
+  for (const path of required.split("|"))
+    expect(() => assertLoginPath(good.replace(`${path}|`, "")), path).toThrow();
+  // 每条都放行跳转要的三条路径，保证只因为注释里那个原因被拒。
   const refused = [
-    "/login/oauth/authorize", // 不锚定
-    "^(?:/login/oauth/authorize)", // 尾巴不锚定
-    "(?:/login/oauth/authorize)$",
-    "^/login/oauth/authorize|/api/login$", // 竖线在锚外面，两头都漏
-    "^(?:/api/login)|(?:/callback)$",
-    "^(?:/static/)|(?:/callback)$", // 同上，但没碰到下面任何一条禁止的路径
-    "^(?:/api/(?!signup).*)$", // Go 正则没有前瞻
-    "^(?:/api/login$", // 不是合法的正则
+    required, // 不锚定
+    `^(?:${required})`, // 尾巴不锚定
+    `(?:${required})$`,
+    `^${required}|/api/login$`, // 竖线在锚外面，两头都漏
+    `^(?:${required}|/api/login)|(?:/callback)$`,
+    `^(?:${required}|/static/)|(?:/callback)$`, // 同上，但没碰到下面任何一条禁止的路径
+    `^(?:${required}|/api/(?!signup).*)$`, // Go 正则没有前瞻
+    `^(?:${required}|/api/login$`, // 不是合法的正则
     "^(?:.*)$",
     // 复现：这几条 JavaScript 和 Go 认得不一样，按 Go 会放行 /、/login、/api/signup。
-    "^(?:/[[:alpha:]]*)$",
-    "^(?:/api/[[:alpha:]]+)$",
-    "^(?:/\\pL+)$",
-    "^(?:/[]a-z]+)$",
-    "^(?:/[^]a]+)$",
+    `^(?:${required}|/[[:alpha:]]*)$`,
+    `^(?:${required}|/api/[[:alpha:]]+)$`,
+    `^(?:${required}|/\\pL+)$`,
+    `^(?:${required}|/[]a-z]+)$`,
+    `^(?:${required}|/[^]a]+)$`,
   ];
   for (const path of [
     "/",
@@ -152,7 +157,7 @@ test("deploy-tunnel 验收 4: 登录域名的放行正则不锚定或放行了�
     "/api/device-auth",
     "/api/login/oauth/introspect",
   ])
-    refused.push(`^(?:/callback|${path})$`);
+    refused.push(`^(?:${required}|/callback|${path})$`);
   for (const path of refused) expect(() => assertLoginPath(path), path).toThrow();
 });
 
@@ -177,7 +182,8 @@ test("deploy-tunnel 验收 4: 登录配置落地前生成的隧道配置只有�
   // 换成定稿的正则以后：平时带登录域名这条，--local-login（Casdoor 开着密码登录）时仍不带。
   const { tunnelConfig } = await setupModule();
   const template = readTemplate();
-  const path = "^(?:/login/oauth/authorize|/api/login)$";
+  const path =
+    "^(?:/login/oauth/authorize|/api/get-app-login|/ProviderHintRedirect\\.js|/api/login)$";
   const final = template.replace(/path: <.*>/, () => `path: '${path}'`);
   expect(final).not.toBe(template);
   const options = { serviceHost: SERVICE, loginHost: LOGIN, tunnelId: TUNNEL };
@@ -340,7 +346,20 @@ test("deploy-tunnel 验收 7: 生成的服务配置每一项都用传进来的�
   expect(config.oauth.web).toEqual({
     authorizationEndpoint: `https://${LOGIN}/login/oauth/authorize`,
     tokenEndpoint: "http://casdoor:8000/api/login/oauth/access_token",
+    providerHint: "feishu",
   });
+  // feishu-login 验收 14：跳过登录页用的名字就是模板里网页客户端唯一的飞书登录方式。
+  const casdoorInit = JSON.parse(
+    readFileSync(
+      join(repository, "packages/server/deploy/casdoor/init-data.template.json"),
+      "utf8",
+    ),
+  );
+  const web = casdoorInit.applications.find((app: { name: string }) => app.name === "mortise-web");
+  expect(web.providers.map((item: { name: string }) => item.name)).toEqual(["feishu"]);
+  expect(
+    casdoorInit.providers.filter((item: { name: string }) => item.name === "feishu"),
+  ).toMatchObject([{ type: "Lark", category: "OAuth" }]);
   // 空的系统配置能起来；换成样例以后，工具和角色都从它来。
   const check = async () => {
     const out: string[] = [];

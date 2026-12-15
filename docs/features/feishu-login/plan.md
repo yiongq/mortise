@@ -15,10 +15,13 @@
 - [x] 6. 同一个 PR 里更新运维手册、`.env.example`、overview「信任边界」的说法（验收 12）
 - [ ] 7. 在 owner 的 Mac 上真跑：探针 P1、P2、P3、P5，验收 2、3、7、13（每次改飞书后台前问 owner）
 - [ ] 8. 跑 `pnpm check`、`pnpm test:oauth`、`pnpm test:pg` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审，带证据的问题按细则分类处置
-- [ ] 9. 准备走查：场景是验收 1、2、3、7、12、13；确认验收 4、5、6、8、9、10、11 有自动测试守着；agent 先自己录制走通一遍
+- [ ] 9. 准备走查：场景是验收 1、2、3、7、12、13；确认验收 4、5、6、8、9、10、11、14 有自动测试守着；agent 先自己录制走通一遍
 - [ ] 10. owner 验收 → 改 Status
 
 ## 交接
+2026-12-15（主会话，跳过登录页）：owner 在本机上线环境从审批页走了一遍飞书登录，到「你的账号还没有权限」（符合验收 4，账号是第一次登录建的、没角色），登录主机用到的路径记在主会话本机笔记，P3 写放行清单时用。owner 嫌 Casdoor 登录页多一跳，点名批准加「跳过登录页」：服务配置可选键 `oauth.web.providerHint`、setup 写 `feishu`、新增验收 14，deploy-tunnel 放行清单必须含跳转要用的三条路径；独立评审报的应急登录绕不过跳转已修（手册和第 5 节先关「可登录」）。分支 `claude/feishu-provider-hint`。
+下一步不变：P2、P3、P5 和验收 2、3、7、13；P3 的放行清单要含 `/login/oauth/authorize`、`/api/get-app-login`、`/ProviderHintRedirect.js`，setup 少一条会拒绝。
+
 2026-12-15（主会话）：#53 合进 `main`，`main` 上 CI 全绿。在飞书后台建了「Mortise 登录」并发布；本机一次性 Casdoor 上 owner 用飞书登录一次，账号用户名是 `user_id`、没有邮箱和手机号，和「Mortise」应用看到的 `user_id` 相同；探针跑完已删。探针脚本在仓库外（上一个分支会话的笔记目录），钥匙串服务名写死，和本机映射里的一致。
 下一步：P5 可以不等飞书；P2 等 owner 借到账号；P3 和验收 2、3、7、13 要整套服务，按 deploy-tunnel 的上线步骤在本机起。
 
@@ -47,3 +50,4 @@
 | 11 | 集成 | feishu-login 验收 11: 内置管理员能用密码登录 | test:oauth | —（同 5） |
 | 12 | live | （人工）运维手册的飞书应用、加角色、应急几节 | 人工 | — |
 | 13 | live | （live）Casdoor 账号上没有邮箱、手机号 | 人工 | — |
+| 14 | 单元 | feishu-login 验收 14: 设了 providerHint 时跳转带 provider_hint，其余参数不变；值不合规加载失败；deploy-setup「服务配置」里 providerHint 和模板一致 | test | M21 |

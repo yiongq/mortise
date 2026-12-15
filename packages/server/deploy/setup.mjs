@@ -60,6 +60,12 @@ const FORBIDDEN_LOGIN_PATHS = [
   "/api/device-auth",
   "/api/login/oauth/introspect",
 ];
+/** 跳过登录页那一跳要用的路径，放行正则必须都放行（feishu-login 第 4 节，deploy-tunnel 验收 4）。 */
+const REQUIRED_LOGIN_PATHS = [
+  "/login/oauth/authorize",
+  "/api/get-app-login",
+  "/ProviderHintRedirect.js",
+];
 
 /** 只有这类错误的文字会打印出来；别的错误可能带上文件内容，只打印类型。 */
 class SetupError extends Error {}
@@ -287,6 +293,7 @@ export function assertLoginPath(path) {
     refuse();
   }
   if (FORBIDDEN_LOGIN_PATHS.some((forbidden) => pattern.test(forbidden))) refuse();
+  if (!REQUIRED_LOGIN_PATHS.every((required) => pattern.test(required))) refuse();
 }
 
 /** 登录域名那条只在路径定稿、而且不是 --local-login（登录只在本机试）时才写。 */
@@ -420,6 +427,8 @@ function derivedFiles(dir, options, secrets, systems, loginApp) {
         web: {
           authorizationEndpoint: `${login}/login/oauth/authorize`,
           tokenEndpoint: "http://casdoor:8000/api/login/oauth/access_token",
+          // 模板里飞书登录方式的名字；Casdoor 据此跳过登录页直接去飞书（feishu-login 第 4 节）。
+          providerHint: "feishu",
         },
       },
     }),

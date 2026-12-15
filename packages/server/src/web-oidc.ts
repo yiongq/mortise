@@ -78,7 +78,7 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
     throw new Error("Company login disabled.");
   const resource: LoadedOAuthResource = oauth;
   const { origin, csrfKey } = web;
-  const { authorizationEndpoint, tokenEndpoint } = endpoints;
+  const { authorizationEndpoint, tokenEndpoint, providerHint } = endpoints;
   const redirectUri = `${origin}${OIDC_CALLBACK_PATH}`;
   const seconds = () => Math.floor(options.now().getTime() / 1000);
   const client = (organization: string): string => {
@@ -115,6 +115,8 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
       code_challenge_method: "S256",
       prompt: "login",
     });
+    // Skips Casdoor's sign-in page; Casdoor falls back to it when the name does not match.
+    if (providerHint !== undefined) query.set("provider_hint", providerHint);
     return {
       location: `${authorizationEndpoint}?${query.toString()}`,
       setCookie: setWebCookie(

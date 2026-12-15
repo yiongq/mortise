@@ -824,3 +824,39 @@ owner 回复：D9 两样新增和备份失败时旧备份怎么办 · 「都选 
 - [建议] 「给你看的一页」里还有代号 D11，`shape` 仍警 · 证据：`.sdd/spec-check.py` 的 `shape` 警告（对照规格视角单点核对） · 不修：只警不拦，作者可在收尾 PR 里删掉
 
 单点核对：549d3bdb · 看了 `git diff 9dd8bb8b 549d3bdb`：没动 deploy-tunnel 的 spec、plan、log、部署文件和生产代码，只是同一分支上 feishu-login 的测试和文档改动（`oauth-token.test.ts` 加验收 6 的单元用例，M17 撤销、按门禁 test 重新登记成 M20）；评审本机打上 M20 只跑这个文件，新用例红、其余 10 条绿，恢复后 11 条全绿；deploy-tunnel 的验收、突变和测试都不受影响 · 通过
+
+
+## 实施 · 2026-12-15 · 放行清单要含跳转路径
+随 feishu-login 跳过登录页，owner 点名批准「批准两份都改」。fed04c1c：`packages/server/deploy/setup.mjs` → `assertLoginPath` 要求放行正则对 `/login/oauth/authorize`、`/api/get-app-login`、`/ProviderHintRedirect.js` 都放行，少一条拒绝；「接口」第 3、4 节和验收 4、7 跟着改；54457cf6 改验收 10（点登录直接到飞书授权页）。
+测试改动：tests/server/deploy-setup.test.ts ·「deploy-tunnel 验收 4」两条用例 · 合格正则示例加上三条必需路径，否则新规则会拒；没有删断言，另加少一条即拒的断言。
+本机验了新突变 M54：改成后「deploy-tunnel 验收 4」那条变红，复原后全绿。
+
+### 突变 M54 · deploy-tunnel 验收 4 · 门禁 test
+文件：packages/server/deploy/setup.mjs
+测试：tests/server/deploy-setup.test.ts
+原文：
+```
+  if (!REQUIRED_LOGIN_PATHS.every((required) => pattern.test(required))) refuse();
+```
+改成：
+```
+  if (!REQUIRED_LOGIN_PATHS.some((required) => pattern.test(required))) refuse();
+```
+
+## 评审 · 2026-12-15 · 审过 54457cf6
+结论：通过    评审：和 feishu-login 同一次（见那份 log 同日的评审记录），Opus 子 agent，新上下文，只读；首审 b661861d，单点核对 fed04c1c；54457cf6 是单点核对报的三条，作者照改，没再审
+没人独立看过的：P3 还没跑，放行清单的真实路径只在作者本机笔记里；`/api/get-app-login` 是读跳转脚本源码得来的，P3 时实测
+突变：M54 作者本机打的，评审没重放；重放看 CI
+发现：
+- [major] 放行清单漏了跳转路径时，跳转页卡住、也退不回登录页，却没有验收或检查守着 · 证据：Casdoor `ProviderHintRedirect.js` 的退回逻辑在脚本里；原验收 4 只列必须拦的路径 · 已修 fed04c1c：setup 拒绝缺三条路径中任一条的正则，验收 4 写明，测试逐条去掉一条都拒
+- [minor] 服务配置那条和验收 7 没提 `providerHint` · 已修 fed04c1c
+- [minor] 验收 10 仍写落到带飞书按钮的登录页 · 已修 54457cf6
+- [nit] decisions.md 那句「本份只多一条」过时 · 已修 54457cf6
+- [nit] 「接口」第 4 节服务配置那行超过 600 字 · 已修 54457cf6：拆成两行
+- [nit] 修订记录没标「放宽」 · 已修 fed04c1c
+
+## 实施 · 2026-12-15 · CI 突变 M19、M20、M21、M50 存活
+CI（运行 49512621431）的 mutants 报这四个存活：新加的「少一条跳转路径就拒」把反例也拒了，盖住了它们各自要测的检查。
+测试改动：tests/server/deploy-setup.test.ts ·「deploy-tunnel 验收 4」反例列表 · 每条反例都放行跳转要的三条路径，只因注释里那个原因被拒；反例的种类和条数不变。本机逐个打上 M19、M20、M21、M50，这条用例都变红，复原后全绿。
+
+单点核对：97f454e5 · Opus 评审子 agent 看了 `git diff 54457cf6 97f454e5`（011fbaf2 反例都放行三条必需路径、97f454e5 验收 14 按 unknown 读回），只动了测试和 log、plan；本机跑两个测试文件 59 条全过，cast 在旧类型下 `tsc --strict` 能编过；四个突变和 red-on-base 复现没重跑，靠作者本机和 CI · 通过

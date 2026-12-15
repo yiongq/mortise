@@ -392,3 +392,40 @@ yiongq/mortise#53 的 CI `mutants (1)` 中止：M17 的门禁是 `test:pg`，CI 
 
 撤销突变 M17：CI 的 mutants job 没有数据库，它的门禁 test:pg 在基线上一条测试都跑不出来，这个突变在 CI 里没法重放；原文、改成原样不动，改由单元测试 `tests/server/oauth-token.test.ts` 的「feishu-login 验收 6」守，用 M20 按门禁 test 重新登记，整库和审计导出那一半仍由 `oauth-web.pg.test.ts` 在 pg job 守
 单点核对：549d3bdb · 看了 `git diff 9dd8bb8b 549d3bdb`：`oauth-token.test.ts` 新用例守验收 6 的同一条规矩（令牌带来的姓名、邮箱、手机号不进解出来的身份），没删改已有断言；M20 的文件、原文、改成和 M17 逐字一致，原文在 `token.ts` 里正好一次，评审本机打上 M20 只跑这个文件，新用例红、其余 10 条绿，恢复后 11 条全绿；plan 矩阵第 6 行、log.md 实施记录与事实相符 · 通过
+
+
+## 实施 · 2026-12-15 · 跳过登录页
+owner 点名批准「批准两份都改」（decisions.md「owner 原话」2026-12-15）。b661861d：服务配置可选键 `oauth.web.providerHint`（`packages/server/src/config.ts` 校验，1 到 64 个字母、数字、`-`、`_`），`packages/server/src/web-oidc.ts` → `createWebOidc` 的 `start` 设了就加 `provider_hint`；setup 写 `feishu`；新增验收 14 和 evidence E10。fed04c1c、54457cf6：按评审补应急步骤（先关「可登录」）、00-baseline 页头、放行清单必含三条路径。
+测试改动：tests/server/deploy-setup.test.ts ·「deploy-tunnel 验收 4」两条用例 · 合格正则示例加上跳转必需的三条路径（setup 现在要求它们），并新增少一条即拒的断言；没有删断言。
+本机验了新突变 M21：改成后「feishu-login 验收 14」变红，复原后全绿。
+
+### 突变 M21 · feishu-login 验收 14 · 门禁 test
+文件：packages/server/src/web-oidc.ts
+测试：tests/server/oauth-web.test.ts
+原文：
+```
+    if (providerHint !== undefined) query.set("provider_hint", providerHint);
+```
+改成：
+```
+    if (providerHint !== undefined) query.set("provider_hint", "feishu");
+```
+
+## 评审 · 2026-12-15 · 审过 54457cf6
+结论：通过    评审：heavy，一个视角（对照规格加突变、安全），Opus 子 agent，新上下文，只读，没看过作者对话；首审 b661861d，单点核对 fed04c1c（`git diff b661861d fed04c1c`）；54457cf6 只改了 deploy-tunnel 的验收 10、decisions.md 一句和拆一行，是单点核对时报的三条，作者照改，没再审。评审本机跑了 `oauth-web`、`deploy-setup`、`oauth-config` 三个文件 66 条全过。未开自动合并：等 owner 合
+没人独立看过的：`test:oauth`（真 Casdoor）、`test:pg` 没跑；E10 的「真跑过」评审只对照了上游脚本源码；跳过登录页整条链路只有 live 的验收 2 守着
+突变：评审静态推理了常量写死、总是加、从不加、去锚点、去长度上限、去类型检查，只有「写死 feishu」原测试测不出，已改测试值；M21 是作者本机打的，评审没重放。重放看 CI 的 `mutants` 和 `red-on-base`
+发现：
+- [major] 应急密码登录绕不过跳转：Casdoor 的跳转脚本只看「可登录」，藏按钮挡不住，飞书坏了时人落到飞书的错误页 · 证据：Casdoor v4.30.0 `ProviderHintRedirect.js` → `isProviderVisibleForSignIn`（作者另看了本机拉下的同一文件）；`docs/ops/runbook.md`「飞书登录坏了（应急）」 · 已修 fed04c1c：手册第一步关 `feishu` 的「可登录」、关回去时打开；第 4、5 节写明，另写删 `providerHint` 重启 serve 的关法；不加 setup 开关（作者定：重跑 setup 少见，Casdoor 那边的开关够用）
+- [major] 00-baseline 已 implemented，§10 的 `oauth.web` 多了键却没挂页头 · 证据：细则第 4 条；`docs/architecture/00-baseline/spec.md` §10 · 已修 fed04c1c：本份 `Changes` 加 00-baseline §10（增补）、新增「对 00-baseline 的增补」一节，00-baseline 加 `Changed by`
+- [minor] 写死 `"feishu"` 的突变测不出 · 已修 fed04c1c：URL 用例改用 `Lark_login-2`，登记 M21
+- [minor] 第 5 节说代码只改第 2 节、验收 14 没写 64 字上限 · 已修 fed04c1c
+- [nit] 正则多放 `.`、`/`、`%`、`+` 测不出 · 已修 fed04c1c：反例加了四条
+- [nit] 修订记录行尾写的是分支名 · 不修：提交号记在本 log
+- [nit] `docs-sync` 警 overview.md · 不修：overview 不列 `oauth.web` 的键，不用改
+
+## 实施 · 2026-12-15 · CI red-on-base 报测试进程异常
+CI（运行 49512621431、49514756459）的 red-on-base 在旧代码上跑新测试时报「测试进程异常」：「feishu-login 验收 14」直接读 `load(ok).oauth?.web?.providerHint`，旧代码的类型里没有这个键，Vitest 的类型检查把它报成未处理的错误。本机把三个源文件换回 7dbef7d2 跑单元全量复现了，改成按 `unknown` 读以后旧代码上只剩 3 条普通断言失败、没有未处理的错误，新代码上全过。
+测试改动：tests/server/oauth-web.test.ts ·「feishu-login 验收 14」· 读回 `providerHint` 时先转成 `{ providerHint?: unknown }`，断言不变。
+
+单点核对：97f454e5 · Opus 评审子 agent 看了 `git diff 54457cf6 97f454e5`（011fbaf2 反例都放行三条必需路径、97f454e5 验收 14 按 unknown 读回），只动了测试和 log、plan；本机跑两个测试文件 59 条全过，cast 在旧类型下 `tsc --strict` 能编过；四个突变和 red-on-base 复现没重跑，靠作者本机和 CI · 通过

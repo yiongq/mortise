@@ -69,7 +69,8 @@ export interface OAuthResourceConfig {
   /** Keyed by Casdoor organization name; looked up by own property only. */
   organizations: Record<string, OAuthOrganization>;
   tools: string[];
-  web?: { authorizationEndpoint: string; tokenEndpoint: string };
+  /** providerHint names the Casdoor login method to jump to straight away (feishu-login §4). */
+  web?: { authorizationEndpoint: string; tokenEndpoint: string; providerHint?: string };
 }
 export interface RequestConfig {
   integrations: IntegrationConfig[];
@@ -268,8 +269,13 @@ function parseOAuth(
   let web: OAuthResourceConfig["web"];
   if (value.web !== undefined) {
     if (!object(value.web)) throw new Error();
-    strictKeys(value.web, ["authorizationEndpoint", "tokenEndpoint"]);
-    const { authorizationEndpoint, tokenEndpoint } = value.web;
+    strictKeys(value.web, ["authorizationEndpoint", "tokenEndpoint", "providerHint"]);
+    const { authorizationEndpoint, tokenEndpoint, providerHint } = value.web;
+    if (
+      providerHint !== undefined &&
+      (typeof providerHint !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(providerHint))
+    )
+      throw new Error();
     assertIdentifier(authorizationEndpoint);
     assertIdentifier(tokenEndpoint);
     const authorization = endpoint(authorizationEndpoint);
@@ -290,6 +296,7 @@ function parseOAuth(
     )
       throw new Error();
     web = { authorizationEndpoint, tokenEndpoint };
+    if (providerHint !== undefined) web.providerHint = providerHint;
   }
   return {
     id,
