@@ -423,3 +423,7 @@ owner 点名批准「批准两份都改」（decisions.md「owner 原话」2026-
 - [nit] 正则多放 `.`、`/`、`%`、`+` 测不出 · 已修 fed04c1c：反例加了四条
 - [nit] 修订记录行尾写的是分支名 · 不修：提交号记在本 log
 - [nit] `docs-sync` 警 overview.md · 不修：overview 不列 `oauth.web` 的键，不用改
+
+## 实施 · 2026-12-15 · CI red-on-base 报测试进程异常
+CI（运行 49512621431、49514756459）的 red-on-base 在旧代码上跑新测试时报「测试进程异常」：「feishu-login 验收 14」直接读 `load(ok).oauth?.web?.providerHint`，旧代码的类型里没有这个键，Vitest 的类型检查把它报成未处理的错误。本机把三个源文件换回 7dbef7d2 跑单元全量复现了，改成按 `unknown` 读以后旧代码上只剩 3 条普通断言失败、没有未处理的错误，新代码上全过。
+测试改动：tests/server/oauth-web.test.ts ·「feishu-login 验收 14」· 读回 `providerHint` 时先转成 `{ providerHint?: unknown }`，断言不变。

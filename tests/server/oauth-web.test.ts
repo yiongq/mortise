@@ -298,7 +298,9 @@ describe("12 验收 15: 网页 OIDC 登录的失败路径和会话期限", () =>
     }
     const ok = raw();
     (ok.oauth.web as { providerHint?: unknown }).providerHint = "a".repeat(64);
-    expect(load(ok).oauth?.web?.providerHint).toBe("a".repeat(64));
+    // 按 unknown 读：旧代码的类型里没有这个键，red-on-base 的类型检查不该报错。
+    const loaded = load(ok).oauth?.web as { providerHint?: unknown } | undefined;
+    expect(loaded?.providerHint).toBe("a".repeat(64));
   });
 
   test("12 验收 15: start 只发 Cookie 和 303，参数照 spec；HEAD 回 405；登录页只有链接", async () => {
