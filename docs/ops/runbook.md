@@ -51,7 +51,7 @@ dc() { docker compose --env-file ~/.mortise/deploy/compose.env -f compose.deploy
       ```
       (http.host eq "<登录域名>") and (len(http.request.headers["authorization"]) > 0 or lower(url_decode(http.request.uri.query)) contains "access_token" or lower(url_decode(http.request.uri.query)) contains "accesstoken" or lower(url_decode(http.request.uri.query)) contains "accesskey" or lower(url_decode(http.request.uri.query)) contains "accesssecret" or lower(url_decode(http.request.uri.query)) contains "clientsecret" or lower(url_decode(http.request.uri.query)) contains "password" or any(lower(http.request.headers["content-type"][*])[*] contains "form"))
       ```
-      Casdoor 除了 `Authorization` 头和 `accessToken`、`access_token`，还认 `accessKey` 加 `accessSecret`、`clientId` 加 `clientSecret`（也可放 HTTP Basic 头）、`username` 加 `password` 三组参数；正常登录的查询串里本来就带 `clientId`，所以只按 `clientsecret` 拦；参数放查询串或 urlencoded 表单体都读（deploy-tunnel evidence P3）。正常登录用不到这些，也不发表单体（`/api/login` 发的是 `text/plain` 的 JSON）。已经加过就不用重加；换了登录域名要改表达式里的主机名。
+      Casdoor 除了 `Authorization` 头和 `accessToken`、`access_token`，还认 `accessKey` 加 `accessSecret`、`clientId` 加 `clientSecret`（也可放 HTTP Basic 头）、`username` 加 `password` 三组参数；正常登录的查询串里本来就带 `clientId`，所以只按 `clientsecret` 拦；参数放查询串、urlencoded 或 multipart 表单体都读（deploy-tunnel evidence P3）。正常登录用不到这些，也不发表单体（`/api/login` 发的是 `text/plain` 的 JSON）。已经加过就不用重加；换了登录域名要改表达式里的主机名。
    5. 确认后台还能从本机登录，再 `dc up -d --wait` 把 cloudflared 起来；从外网照 deploy-tunnel 验收 16 只试拦截那几种请求（验收 16 里「飞书登录照常走通」要等第 6 小步给了角色才算），再用飞书登录一次：这时还没有角色，看到「你的账号还没有权限，请找管理员」就说明登录没被规则拦（账号也建出来了）。
    6. 清库把角色和账号都删了：照上面首次装机第 6 步重建角色，大家重新用飞书登录一次，再给角色；给完再登录一次，进得去审批页、看得到待批列表，开放才算完。
 
