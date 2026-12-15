@@ -121,10 +121,14 @@ test("deploy-tunnel 验收 4: 隧道配置模板只转发两个主机名，最�
   if (!path.startsWith("<")) (await setupModule()).assertLoginPath(path);
 });
 
-test("deploy-tunnel 验收 4: 登录域名的放行正则不锚定或放行了登录用不到的路径，setup 拒绝", async () => {
+test("deploy-tunnel 验收 4: 登录域名的放行正则不锚定、放行了登录用不到的路径或漏了跳转要用的路径，setup 拒绝", async () => {
   const { assertLoginPath } = await setupModule();
-  const good = "^(?:/login/oauth/authorize|/api/login|/static/[A-Za-z0-9._/-]+)$";
+  const required = "/login/oauth/authorize|/api/get-app-login|/ProviderHintRedirect\\.js";
+  const good = `^(?:${required}|/api/login|/static/[A-Za-z0-9._/-]+)$`;
   expect(() => assertLoginPath(good)).not.toThrow();
+  // 跳过登录页要的三条少一条都不行（feishu-login 第 4 节）。
+  for (const path of required.split("|"))
+    expect(() => assertLoginPath(good.replace(`${path}|`, "")), path).toThrow();
   const refused = [
     "/login/oauth/authorize", // 不锚定
     "^(?:/login/oauth/authorize)", // 尾巴不锚定
@@ -177,7 +181,8 @@ test("deploy-tunnel 验收 4: 登录配置落地前生成的隧道配置只有�
   // 换成定稿的正则以后：平时带登录域名这条，--local-login（Casdoor 开着密码登录）时仍不带。
   const { tunnelConfig } = await setupModule();
   const template = readTemplate();
-  const path = "^(?:/login/oauth/authorize|/api/login)$";
+  const path =
+    "^(?:/login/oauth/authorize|/api/get-app-login|/ProviderHintRedirect\\.js|/api/login)$";
   const final = template.replace(/path: <.*>/, () => `path: '${path}'`);
   expect(final).not.toBe(template);
   const options = { serviceHost: SERVICE, loginHost: LOGIN, tunnelId: TUNNEL };

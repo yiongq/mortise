@@ -13,6 +13,7 @@ Changed by: systems-config（§11. 环境变量和后台进程的配置）；sys
 Changed by: approval-decision-channel（§接口）
 Changed by: drop-biz-prefix（§接口）
 Changed by: write-row-check（§接口）
+Changed by: feishu-login（§10. 服务的配置文件）
 
 ## 给你看的一页
 做什么：记下这个项目现在的样子，和已经被别处依赖的格式；不提新设计
