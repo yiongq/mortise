@@ -129,22 +129,23 @@ test("deploy-tunnel 验收 4: 登录域名的放行正则不锚定、放行了�
   // 跳过登录页要的三条少一条都不行（feishu-login 第 4 节）。
   for (const path of required.split("|"))
     expect(() => assertLoginPath(good.replace(`${path}|`, "")), path).toThrow();
+  // 每条都放行跳转要的三条路径，保证只因为注释里那个原因被拒。
   const refused = [
-    "/login/oauth/authorize", // 不锚定
-    "^(?:/login/oauth/authorize)", // 尾巴不锚定
-    "(?:/login/oauth/authorize)$",
-    "^/login/oauth/authorize|/api/login$", // 竖线在锚外面，两头都漏
-    "^(?:/api/login)|(?:/callback)$",
-    "^(?:/static/)|(?:/callback)$", // 同上，但没碰到下面任何一条禁止的路径
-    "^(?:/api/(?!signup).*)$", // Go 正则没有前瞻
-    "^(?:/api/login$", // 不是合法的正则
+    required, // 不锚定
+    `^(?:${required})`, // 尾巴不锚定
+    `(?:${required})$`,
+    `^${required}|/api/login$`, // 竖线在锚外面，两头都漏
+    `^(?:${required}|/api/login)|(?:/callback)$`,
+    `^(?:${required}|/static/)|(?:/callback)$`, // 同上，但没碰到下面任何一条禁止的路径
+    `^(?:${required}|/api/(?!signup).*)$`, // Go 正则没有前瞻
+    `^(?:${required}|/api/login$`, // 不是合法的正则
     "^(?:.*)$",
     // 复现：这几条 JavaScript 和 Go 认得不一样，按 Go 会放行 /、/login、/api/signup。
-    "^(?:/[[:alpha:]]*)$",
-    "^(?:/api/[[:alpha:]]+)$",
-    "^(?:/\\pL+)$",
-    "^(?:/[]a-z]+)$",
-    "^(?:/[^]a]+)$",
+    `^(?:${required}|/[[:alpha:]]*)$`,
+    `^(?:${required}|/api/[[:alpha:]]+)$`,
+    `^(?:${required}|/\\pL+)$`,
+    `^(?:${required}|/[]a-z]+)$`,
+    `^(?:${required}|/[^]a]+)$`,
   ];
   for (const path of [
     "/",
@@ -156,7 +157,7 @@ test("deploy-tunnel 验收 4: 登录域名的放行正则不锚定、放行了�
     "/api/device-auth",
     "/api/login/oauth/introspect",
   ])
-    refused.push(`^(?:/callback|${path})$`);
+    refused.push(`^(?:${required}|/callback|${path})$`);
   for (const path of refused) expect(() => assertLoginPath(path), path).toThrow();
 });
 
