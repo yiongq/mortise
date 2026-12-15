@@ -427,3 +427,5 @@ owner 点名批准「批准两份都改」（decisions.md「owner 原话」2026-
 ## 实施 · 2026-12-15 · CI red-on-base 报测试进程异常
 CI（运行 49512621431、49514756459）的 red-on-base 在旧代码上跑新测试时报「测试进程异常」：「feishu-login 验收 14」直接读 `load(ok).oauth?.web?.providerHint`，旧代码的类型里没有这个键，Vitest 的类型检查把它报成未处理的错误。本机把三个源文件换回 7dbef7d2 跑单元全量复现了，改成按 `unknown` 读以后旧代码上只剩 3 条普通断言失败、没有未处理的错误，新代码上全过。
 测试改动：tests/server/oauth-web.test.ts ·「feishu-login 验收 14」· 读回 `providerHint` 时先转成 `{ providerHint?: unknown }`，断言不变。
+
+单点核对：97f454e5 · Opus 评审子 agent 看了 `git diff 54457cf6 97f454e5`（011fbaf2 反例都放行三条必需路径、97f454e5 验收 14 按 unknown 读回），只动了测试和 log、plan；本机跑两个测试文件 59 条全过，cast 在旧类型下 `tsc --strict` 能编过；四个突变和 red-on-base 复现没重跑，靠作者本机和 CI · 通过
