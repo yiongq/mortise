@@ -37,6 +37,7 @@ export interface OidcFailureView {
 }
 
 export interface PendingListView extends WebChrome {
+  now: Date;
   items: ApprovalView[];
 }
 
@@ -137,17 +138,82 @@ const STAGE_TEXT: Record<ApprovalStage, { label: string; note: string; tone: str
   },
 };
 
+const minute = 60_000;
+
 export function formatTime(iso: string): string {
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return iso;
-  return `${new Date(t).toISOString().slice(0, 19).replace("T", " ")} UTC`;
+  return new Date(t + 8 * 60 * minute).toISOString().slice(0, 16).replace("T", " ");
 }
 
-function time(iso: string): Html {
-  return html`<time datetime="${iso}">${formatTime(iso)}</time>`;
+function time(iso: string, text = formatTime(iso)): Html {
+  return html`<time datetime="${iso}">${text}</time>`;
 }
 
-function page(title: string, chrome: WebChrome, body: Html): Html {
+function duration(minutes: number): string {
+  if (minutes < 60) return `${minutes} 分钟`;
+  const rest = minutes % 60;
+  return `${Math.floor(minutes / 60)} 小时${rest ? ` ${rest} 分` : ""}`;
+}
+
+function createdAgo(iso: string, now: Date): string {
+  const minutes = Math.floor((now.getTime() - Date.parse(iso)) / minute);
+  if (!Number.isFinite(minutes)) return iso;
+  return minutes < 1 ? "刚刚" : `${duration(minutes)}前`;
+}
+
+function expiry(iso: string, now: Date) {
+  const ms = Date.parse(iso) - now.getTime();
+  if (!Number.isFinite(ms)) return { tone: "done", text: iso };
+  const tone = ms < 30 * minute ? "stop" : ms < 120 * minute ? "wait" : "done";
+  const text =
+    ms <= 0
+      ? "已过期"
+      : ms < minute
+        ? "还剩不到 1 分钟"
+        : `还剩 ${duration(Math.floor(ms / minute))}`;
+  return { tone, text };
+}
+
+const logo = html`<svg class="logo" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path fill-rule="evenodd" d="M1.5 6 6 1.5H22.5V18L18 22.5H1.5Z M6 9H13.5V19.5H6Z" />
+  <path fill-opacity=".4" d="M6 9H9V16.5H13.5V19.5H6Z" />
+</svg>`;
+
+function page(
+  title: string,
+  chrome: WebChrome,
+  body: Html,
+  current?: "pending" | "detail" | "failed" | "login",
+): Html {
+  const header =
+    current === "login"
+      ? ""
+      : html`<header>
+          <div class="bar">
+            <div class="brand">${logo}Mortise<span>审批台</span></div>
+            ${
+              chrome.logoutCsrf === undefined
+                ? ""
+                : html`<nav>
+                      <a
+                        href="/approvals"
+                        aria-current="${current === "pending" ? "page" : current === "detail" ? "location" : "false"}"
+                        >待审批</a
+                      >
+                      <a
+                        href="/deliveries/failed"
+                        aria-current="${current === "failed" ? "page" : "false"}"
+                        >失败写回</a
+                      >
+                    </nav>
+                    <form method="post" action="/logout" class="inline">
+                      <input type="hidden" name="csrf" value="${chrome.logoutCsrf}" />
+                      <button type="submit" class="link">退出</button>
+                    </form>`
+            }
+          </div>
+        </header>`;
   return html`<!doctype html>
     <html lang="zh-CN">
       <head>
@@ -158,66 +224,105 @@ function page(title: string, chrome: WebChrome, body: Html): Html {
         <link rel="stylesheet" href="${WEB_CSS_PATH}" />
       </head>
       <body>
-        <header class="bar">
-          <span class="brand">审批台</span>
-          ${
-            chrome.logoutCsrf === undefined
-              ? ""
-              : html`<nav>
-                  <a href="/approvals">待审批</a>
-                  <a href="/deliveries/failed">失败写回</a>
-                  <form method="post" action="/logout" class="inline">
-                    <input type="hidden" name="csrf" value="${chrome.logoutCsrf}" />
-                    <button type="submit" class="link">退出</button>
-                  </form>
-                </nav>`
-          }
-        </header>
-        <main>${body}</main>
+        ${header}
+        <main class="${current ?? "message"}">${body}</main>
       </body>
     </html>`;
 }
 
+function companyLogin(companies: NonNullable<LoginView["companies"]>): Html | "" {
+  if (!companies.length) return "";
+  return html`${companies.map(
+      (c) =>
+        html`<a class="company" href="${c.href}">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" />
+          </svg>
+          用公司账号登录 <span>· ${c.organization}</span>
+        </a>`,
+    )}
+    <p class="company-hint">在公司登录页登录后回到这里，最长 15 分钟有效。</p>`;
+}
+
+function brandPanel(): Html {
+  return html`<aside class="brandside">
+    <div>
+      <p>AI 动手之前，先过你这一关</p>
+      <h2>让 AI 读写企业系统，<br />每一步都按人的权限来。</h2>
+      <ul>
+        <li>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z" /></svg
+          >按调用者本人的权限判定
+        </li>
+        <li>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6L9 17l-5-5" /></svg
+          >写操作先审批
+        </li>
+        <li>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01" /></svg
+          >每一步进签名审计链
+        </li>
+      </ul>
+      <div class="card example" aria-hidden="true">
+        <div class="example-title">更新工单状态<span class="status wait">等待审批</span></div>
+        <div class="example-change">WO-20261215-0042 · 状态 → 已完成</div>
+        <div class="example-actions">
+          <span class="danger">拒绝</span><span class="primary">批准</span>
+        </div>
+      </div>
+    </div>
+  </aside>`;
+}
+
 export function renderLogin(v: LoginView): Html {
+  const companies = v.companies ?? [];
+  const showToken = companies.length === 0 || v.error !== undefined;
   const error =
     v.error === undefined ? "" : html`<p class="alert" role="alert">${LOGIN_ERRORS[v.error]}</p>`;
   return page(
     "登录",
     {},
-    html`<h1>登录审批台</h1>
-      ${error}
-      ${v.traceId === undefined ? "" : html`<p class="hint">追踪编号：<code>${v.traceId}</code></p>`}
-      <form method="post" action="/login" class="card stack" autocomplete="off">
-        <input type="hidden" name="csrf" value="${v.csrf}" />
-        <input type="hidden" name="returnTo" value="${v.returnTo}" />
-        <label
-          >集成
-          <input name="integrationId" required spellcheck="false" autocapitalize="off" />
-        </label>
-        <label
-          >用户令牌
-          <input
-            name="actorToken"
-            type="password"
-            required
-            spellcheck="false"
-            autocapitalize="off"
-          />
-        </label>
-        <button type="submit">登录</button>
-        <p class="hint">令牌由所在平台签发，最长 15 分钟有效；退出或到期后需要重新登录。</p>
-      </form>
-      ${companyLogin(v.companies ?? [])}`,
+    html`<section class="signin">
+        <div class="brand">${logo}Mortise</div>
+        <div class="login-center">
+          <div>
+            <h1>登录审批台</h1>
+            <p class="intro">处理 AI 发起的写操作：看清要改什么，再决定批准或拒绝。</p>
+            ${companyLogin(companies)}
+            <div class="divider">接入方调试</div>
+            <details${showToken ? " open" : ""}>
+              <summary>用集成令牌登录（只能查看）</summary>
+              ${error}
+              ${v.traceId === undefined ? "" : html`<p class="hint">追踪编号：<code>${v.traceId}</code></p>`}
+              <form method="post" action="/login" class="stack" autocomplete="off">
+                <input type="hidden" name="csrf" value="${v.csrf}" />
+                <input type="hidden" name="returnTo" value="${v.returnTo}" />
+                <label
+                  >集成
+                  <input name="integrationId" required spellcheck="false" autocapitalize="off" />
+                </label>
+                <label
+                  >用户令牌
+                  <input
+                    name="actorToken"
+                    type="password"
+                    required
+                    spellcheck="false"
+                    autocapitalize="off"
+                  />
+                </label>
+                <button type="submit">登录</button>
+                <p class="hint">令牌由所在平台签发，最长 15 分钟有效；退出或到期后需要重新登录。</p>
+              </form>
+            </details>
+          </div>
+        </div>
+        <p class="privacy">Mortise 只记录员工编号，不记录姓名、邮箱和手机号。</p>
+      </section>${brandPanel()}`,
+    "login",
   );
-}
-
-function companyLogin(companies: readonly { organization: string; href: string }[]): Html | "" {
-  if (companies.length === 0) return "";
-  return html`<section class="card stack">
-    <h2>用公司账号登录</h2>
-    ${companies.map((c) => html`<a href="${c.href}">用公司账号登录 · ${c.organization}</a>`)}
-    <p class="hint">在公司登录页登录后回到这里，最长 15 分钟有效。</p>
-  </section>`;
 }
 
 /** The page every company-login failure gets; apart from the two reasons it says nothing more. */
@@ -226,40 +331,55 @@ export function renderOidcFailure(v: OidcFailureView): Html {
   return page(
     "登录失败",
     {},
-    html`<h1>登录失败</h1>
+    html`<section class="card">
+      <h1>登录失败</h1>
       <p class="alert" role="alert">${v.reason ? text[v.reason] : WEB_TEXT.oidcFailed}</p>
       <p class="hint">追踪编号：<code>${v.traceId}</code></p>
-      <p><a href="/login">回到登录页</a></p>`,
+      <p><a href="/login">回到登录页</a></p>
+    </section>`,
   );
+}
+
+function empty(text: string): Html {
+  return html`<div class="empty">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6L9 17l-5-5" /></svg>
+    ${text}
+  </div>`;
+}
+
+function initiator(a: ApprovalView, age: string): Html {
+  return html`<span>由 <code>${a.initiatorId}</code> 发起 · ${time(a.createdAt, age)}</span>`;
 }
 
 export function renderPendingList(v: PendingListView): Html {
   const body =
     v.items.length === 0
-      ? html`<p class="empty">${WEB_TEXT.emptyPending}</p>`
-      : html`<ul class="list">
-          ${v.items.map(
-            (a) =>
-              html`<li class="card">
-                <a href="/approvals/${a.id}" class="title">${a.tool}</a>
-                <dl class="meta">
-                  <dt>系统</dt>
-                  <dd>${a.system}</dd>
-                  <dt>发起人</dt>
-                  <dd>${a.initiatorId}</dd>
-                  <dt>创建时间</dt>
-                  <dd>${time(a.createdAt)}</dd>
-                  <dt>有效期至</dt>
-                  <dd>${time(a.expiresAt)}</dd>
-                </dl>
-              </li>`,
-          )}
+      ? empty(WEB_TEXT.emptyPending)
+      : html`<ul class="card list">
+          ${v.items.map((a) => {
+            const left = expiry(a.expiresAt, v.now);
+            return html`<li class="row">
+              <div>
+                <div class="row-title">
+                  <a href="/approvals/${a.id}" class="title">${a.tool}</a>
+                  <span class="tag">${a.system}</span>
+                </div>
+                ${initiator(a, createdAgo(a.createdAt, v.now))}
+              </div>
+              <span class="status ${left.tone}">${time(a.expiresAt, left.text)}</span>
+            </li>`;
+          })}
         </ul>`;
   return page(
     "待审批",
     v,
-    html`<h1>待审批</h1>
+    html`<div class="heading">
+        <h1>待审批</h1>
+        ${v.items.length ? html`<span>${v.items.length} 张等你处理</span>` : ""}
+      </div>
+      <p class="hint">时间均为北京时间。</p>
       ${body}`,
+    "pending",
   );
 }
 
@@ -274,93 +394,186 @@ function decisionForm(id: string, decision: "approved" | "denied", csrf: string)
   </form>`;
 }
 
+function changes(a: ApprovalView): Html {
+  return html`<section class="card changes">
+    <div class="section-title">
+      <h2>要做的改动</h2>
+      <span>系统 ${a.system}</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">字段</th>
+          <th scope="col">值</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${Object.entries(a.args).map(([key, value]) => {
+          const display =
+            value !== null && typeof value === "object"
+              ? html`<code>${JSON.stringify(value)}</code>`
+              : String(value);
+          return html`<tr>
+            <th scope="row"><code>${key}</code></th>
+            <td>${display}</td>
+          </tr>`;
+        })}
+      </tbody>
+    </table>
+    <details>
+      <summary>查看参数原文（JSON）</summary>
+      <pre class="args" tabindex="0">${JSON.stringify(a.args, null, 2)}</pre>
+    </details>
+  </section>`;
+}
+
+function info(
+  a: ApprovalView,
+  stage: ApprovalStage,
+  age: string,
+  left: ReturnType<typeof expiry>,
+): Html {
+  return html`<aside class="card info">
+    <dl>
+      <div>
+        <dt>系统</dt>
+        <dd>${a.system}</dd>
+      </div>
+      <div>
+        <dt>发起人</dt>
+        <dd><code>${a.initiatorId}</code></dd>
+      </div>
+      <div>
+        <dt>创建时间</dt>
+        <dd>${time(a.createdAt)} · ${age}</dd>
+      </div>
+      <div>
+        <dt>有效期至</dt>
+        <dd>${time(a.expiresAt)} <span class="${left.tone}">· ${left.text}</span></dd>
+      </div>
+      ${
+        a.decidedAt === undefined
+          ? ""
+          : html`<div>
+              <dt>决定时间</dt>
+              <dd>${time(a.decidedAt)}</dd>
+            </div>`
+      }
+      ${
+        a.approverId === undefined
+          ? ""
+          : html`<div>
+              <dt>决定人</dt>
+              <dd><code>${a.approverId}</code></dd>
+            </div>`
+      }
+      ${
+        a.consumedAt === undefined
+          ? ""
+          : html`<div>
+              <dt>${stage === "executed" ? "核心执行时间" : "发起人重试时间"}</dt>
+              <dd>${time(a.consumedAt)}</dd>
+            </div>`
+      }
+      <div>
+        <dt>单号</dt>
+        <dd><code>${a.id}</code></dd>
+      </div>
+    </dl>
+    <p>时间均为北京时间</p>
+  </aside>`;
+}
+
 export function renderApprovalDetail(v: ApprovalDetailView): Html {
   const a = v.approval;
   const stage = approvalStage(a, v.now);
   const s = STAGE_TEXT[stage];
+  const age = createdAgo(a.createdAt, v.now);
+  const left = expiry(a.expiresAt, v.now);
   const actions =
     stage === "pending" && v.decisionCsrf !== undefined
-      ? html`<div class="actions">
-          ${decisionForm(a.id, "approved", v.decisionCsrf.approved)}
-          ${decisionForm(a.id, "denied", v.decisionCsrf.denied)}
-        </div>`
+      ? html`<section class="card decision">
+          <div>
+            <h2>你的决定</h2>
+            <p>看完上面的改动再决定。</p>
+          </div>
+          <div class="actions">
+            ${decisionForm(a.id, "denied", v.decisionCsrf.denied)}
+            ${decisionForm(a.id, "approved", v.decisionCsrf.approved)}
+          </div>
+        </section>`
       : "";
   return page(
     "审批详情",
     v,
-    html`<h1>${a.tool}</h1>
-      <section class="status ${s.tone}">
-        <strong>${s.label}</strong>
-        <p>${s.note}</p>
-      </section>
-      ${v.notice === undefined ? "" : html`<p class="alert" role="alert">${v.notice}</p>`}
-      ${actions}
-      <dl class="fields card">
-        <dt>系统</dt>
-        <dd>${a.system}</dd>
-        <dt>工具</dt>
-        <dd><code>${a.tool}</code></dd>
-        <dt>发起人</dt>
-        <dd>${a.initiatorId}</dd>
-        <dt>创建时间</dt>
-        <dd>${time(a.createdAt)}</dd>
-        <dt>有效期至</dt>
-        <dd>${time(a.expiresAt)}</dd>
-        ${
-          a.decidedAt === undefined
-            ? ""
-            : html`<dt>决定时间</dt>
-                <dd>${time(a.decidedAt)}</dd>`
-        }
-        ${
-          a.approverId === undefined
-            ? ""
-            : html`<dt>决定人</dt>
-                <dd>${a.approverId}</dd>`
-        }
-        ${
-          a.consumedAt === undefined
-            ? ""
-            : html`<dt>${stage === "executed" ? "核心执行时间" : "发起人重试时间"}</dt>
-                <dd>${time(a.consumedAt)}</dd>`
-        }
-      </dl>
-      <h2>参数原文</h2>
-      <pre class="args">${JSON.stringify(a.args, null, 2)}</pre>
-      <p><a href="/approvals">返回待审批列表</a></p>`,
+    html`<div class="crumb"><a href="/approvals">待审批</a> <span>/</span> 单号 ${a.id}</div>
+      <div class="heading">
+        <h1>${a.tool}</h1>
+        <strong class="status ${s.tone}">${s.label}</strong>
+      </div>
+      <div class="meta">
+        <code class="tag">${a.system}</code>
+        ${initiator(a, age)}
+        <span class="${left.tone}">${left.text}</span>
+      </div>
+      <div class="layout">
+        <div class="review">
+          <div class="note">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 11v5M12 8h.01" />
+            </svg>
+            ${s.note}
+          </div>
+          ${v.notice === undefined ? "" : html`<p class="alert" role="alert">${v.notice}</p>`}
+          ${changes(a)}
+        </div>
+        ${info(a, stage, age, left)} ${actions}
+      </div>
+      <p class="back"><a href="/approvals">返回待审批列表</a></p>`,
+    "detail",
   );
 }
 
 export function renderFailedList(v: FailedListView): Html {
   const body =
     v.items.length === 0
-      ? html`<p class="empty">${WEB_TEXT.emptyFailed}</p>`
-      : html`<p class="hint">
-            仅显示最近 ${v.limit} 条，按创建时间从新到旧排列；此页只读，不提供重试。
-          </p>
-          <ul class="list">
-            ${v.items.map(
-              (d) =>
-                html`<li class="card">
-                  <span class="title">${d.operation}</span>
-                  <dl class="meta">
+      ? empty(WEB_TEXT.emptyFailed)
+      : html`<ul class="card list">
+          ${v.items.map(
+            (d) =>
+              html`<li class="row">
+                <span class="title">${d.operation}</span>
+                <dl>
+                  <div>
                     <dt>系统</dt>
                     <dd>${d.system}</dd>
+                  </div>
+                  <div>
                     <dt>尝试次数</dt>
                     <dd>${d.attempts}</dd>
+                  </div>
+                  <div>
                     <dt>创建时间</dt>
                     <dd>${time(d.createdAt)}</dd>
+                  </div>
+                  <div>
                     <dt>消息编号</dt>
                     <dd><code>${d.outboxId}</code></dd>
-                  </dl>
-                </li>`,
-            )}
-          </ul>`;
+                  </div>
+                </dl>
+              </li>`,
+          )}
+        </ul>`;
   return page(
     "失败写回",
     v,
     html`<h1>失败写回</h1>
+      <p class="hint">
+        ${v.items.length ? html`仅显示最近 ${v.limit} 条，按创建时间从新到旧排列；此页只读，不提供重试。` : ""}时间均为北京时间。
+      </p>
       ${body}`,
+    "failed",
   );
 }
 
@@ -368,45 +581,216 @@ export function renderMessage(v: MessageView): Html {
   return page(
     v.title,
     v,
-    html`<h1>${v.title}</h1>
+    html`<section class="card">
+      <h1>${v.title}</h1>
       <p class="alert" role="alert">${v.message}</p>
       ${v.traceId === undefined ? "" : html`<p class="hint">追踪编号：<code>${v.traceId}</code></p>`}
-      <p><a href="/approvals">返回待审批列表</a></p>`,
+      <p><a href="/approvals">返回待审批列表</a></p>
+    </section>`,
   );
 }
 
-export const WEB_CSS = `:root{color-scheme:light dark;--bg:#f6f7f9;--fg:#1c1f24;--muted:#5d6570;--card:#fff;--line:#dde1e6;--accent:#1f5fbf;--ok:#1d7a46;--stop:#b3261e;--wait:#8a5a00;--done:#4a4f57}
-@media (prefers-color-scheme:dark){:root{--bg:#121417;--fg:#e8eaed;--muted:#a0a7b1;--card:#1b1e22;--line:#2e333a;--accent:#7fb0ff;--ok:#6fd39b;--stop:#ff8a80;--wait:#f2c46d;--done:#c3c8cf}}
+export const WEB_CSS = `:root{
+  color-scheme:dark;
+  --bg:#121212;--card:#1A1A1A;--hover:#171717;--line:#2E2E2E;--inner:#242424;--input:#3A3A3A;
+  --fg:#EDEDED;--soft:#D4D4D4;--sub:#BDBDBD;--muted:#A1A1A1;--dim:#707070;--gray:#262626;
+  --accent:#3ECF8E;--highlight:#7EE2B0;--green-bg:rgba(62,207,142,.14);--ink:#0A0A0A;
+  --wait:#F2C46D;--wait-bg:#3A2A0B;--danger:#FF8A80;--danger-bg:#3D1715;--danger-line:#5C2A27;
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
-.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card)}
-.brand{font-weight:600}
-nav{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
-a{color:var(--accent)}
-main{max-width:760px;margin:0 auto;padding:16px}
-h1{font-size:1.4rem;margin:8px 0 16px;overflow-wrap:anywhere}
-h2{font-size:1.05rem;margin:24px 0 8px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 16px}
-.list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
-.title{font-weight:600;overflow-wrap:anywhere}
-.meta,.fields{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:8px 0 0}
-.meta dt,.fields dt{color:var(--muted)}
-.meta dd,.fields dd{margin:0;overflow-wrap:anywhere}
-.stack{display:grid;gap:12px;max-width:420px}
-label{display:grid;gap:4px;color:var(--muted)}
-input{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
-button{font:inherit;padding:8px 18px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
-button.primary,.stack button{background:var(--accent);border-color:var(--accent);color:#fff}
-button.danger{border-color:var(--stop);color:var(--stop)}
-button.link{border:0;background:none;padding:0;color:var(--accent);text-decoration:underline}
-form.inline{display:inline}
-.actions{display:flex;gap:12px;margin:0 0 16px}
-.status{border-left:4px solid var(--done);padding:8px 12px;margin:0 0 16px;background:var(--card);border-radius:0 8px 8px 0}
-.status p{margin:4px 0 0;color:var(--muted)}
-.status.ok{border-color:var(--ok)}.status.stop{border-color:var(--stop)}.status.wait{border-color:var(--wait)}
-.alert{border-left:4px solid var(--stop);padding:8px 12px;background:var(--card);border-radius:0 8px 8px 0}
-.empty,.hint{color:var(--muted)}
-.args{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9rem}
-code{font-size:.9em}
-@media (max-width:480px){.meta,.fields{grid-template-columns:1fr;gap:0}.meta dd,.fields dd{margin-bottom:6px}}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2,p,dl,dd,ul,pre{margin:0}
+ul{padding:0;list-style:none}
+h1{font-size:26px;line-height:1.3;font-weight:650;letter-spacing:-.01em}
+h2{font-size:15px;font-weight:600}
+code,pre{font-family:var(--mono);font-size:13px}
+a{color:var(--accent);text-decoration:none}
+a:hover{color:var(--highlight);text-decoration:underline}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button,input{font:inherit;border:1px solid var(--input);background:var(--card);border-radius:8px;color:var(--fg)}
+button,summary{cursor:pointer}
+summary{list-style:none;color:var(--sub)}
+summary::-webkit-details-marker{display:none}
+summary:hover{color:var(--fg)}
+.icon,.logo{flex:none;width:18px;height:18px;color:var(--accent)}
+.icon{fill:none;stroke:currentColor;stroke-width:2}
+.logo{width:22px;height:22px}
+header{background:var(--card);border-bottom:1px solid var(--line)}
+.bar,main{max-width:1120px;margin:0 auto;padding:0 24px}
+.bar,.brand,nav,.heading,.row-title,.meta,.section-title,.decision,.actions{display:flex;align-items:center}
+.bar{min-height:56px;gap:24px;flex-wrap:wrap}
+.brand{gap:8px;font-size:16px;font-weight:650;letter-spacing:-.01em}
+.brand span{color:var(--muted);font-size:14px;font-weight:400;letter-spacing:normal}
+nav{gap:4px;flex:auto}
+nav a{padding:6px 12px;color:var(--sub);border-radius:8px}
+nav a:hover,.link:hover{background:var(--hover);color:var(--fg);text-decoration:none}
+nav a[aria-current="page"],nav a[aria-current="location"]{background:var(--green-bg);color:var(--highlight);font-weight:600}
+.link{padding:6px 10px;border-color:var(--line);font-size:13px;color:var(--soft)}
+main{padding-block:32px 48px}
+.card,.note,.alert,.empty{border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.heading{gap:12px;flex-wrap:wrap;color:var(--muted)}
+.heading h1{color:var(--fg)}
+.hint{color:var(--muted);margin:4px 0 20px}
+.wait{color:var(--wait);--tint:var(--wait-bg)}
+.stop{color:var(--danger);--tint:var(--danger-bg)}
+.ok{color:var(--accent);--tint:var(--green-bg)}
+.done{color:var(--sub);--tint:var(--gray)}
+.status{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--tint);font-size:13px;font-weight:600}
+.status::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:currentColor}
+.status.done::before{background:var(--dim)}
+.status.stop::before{background:#FF6B5E}
+.empty{margin-top:32px;text-align:center;padding:40px 24px;border:1px dashed var(--input);background:none;color:var(--soft);font-size:15px;font-weight:600}
+.empty svg{display:block;width:28px;height:28px;color:var(--dim);margin:0 auto 8px;stroke-width:1.8}
+
+/* 单据列表 */
+.list{overflow:clip}
+.row{padding:16px 20px;font-size:13px;color:var(--muted)}
+.row+.row{border-top:1px solid var(--inner)}
+.pending .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;position:relative}
+.pending .row:hover,.pending .row:focus-within{background:var(--hover)}
+.pending .row>div{flex:1 1 420px;min-width:0}
+.row-title{gap:10px;flex-wrap:wrap;margin-bottom:4px}
+.title{font-size:16px;font-weight:600;color:var(--fg)}
+.row a::after{content:"";position:absolute;inset:0}
+.row:hover a{color:var(--highlight)}
+.tag{padding:1px 8px;background:var(--gray);color:var(--sub);border-radius:6px;font-size:12px}
+.row .status{margin-left:auto}
+.failed dl,.failed dl div{display:flex;flex-wrap:wrap;gap:4px 16px}
+.failed dl{margin-top:4px}
+.failed dl div{gap:6px}
+.failed dd{color:var(--soft);min-width:0}
+
+/* 审批详情 */
+.detail{padding-top:24px}
+.crumb,.back{font-size:13px;color:var(--muted)}
+.crumb{margin-bottom:16px}
+.crumb span{margin:0 6px}
+.back{margin-top:20px}
+.meta{flex-wrap:wrap;gap:6px 16px;margin-top:8px;color:var(--sub)}
+.meta .tag{font-size:13px;color:var(--soft);padding-inline:6px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 260px;grid-template-rows:auto 1fr;gap:16px 24px;align-items:start;margin-top:24px}
+.review{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.note,.alert{display:flex;gap:10px;padding:12px 16px;color:var(--soft);line-height:1.6;background:rgba(255,255,255,.04)}
+.note .icon{margin-top:2px}
+.alert{color:var(--danger);background:var(--danger-bg);border-color:var(--danger-line)}
+.section-title{padding:14px 16px;border-bottom:1px solid var(--line);justify-content:space-between;gap:12px;font-size:13px;color:var(--muted)}
+.section-title h2{color:var(--fg);flex:none}
+table{width:100%;table-layout:fixed;border-spacing:0}
+th,td{padding:12px 16px;text-align:left;vertical-align:top;line-height:1.6;border-bottom:1px solid var(--inner);white-space:pre-wrap;overflow-wrap:anywhere}
+th{font-weight:500;color:var(--sub)}
+thead th{font-size:13px;background:var(--hover);color:var(--muted)}
+thead th:first-child{width:28%}
+tbody tr:last-child>*{border:0}
+.changes details{border-top:1px solid var(--line)}
+.changes summary{padding:12px 16px;font-size:13px}
+.changes summary::before{content:"▸";display:inline-block;margin-right:6px}
+.changes details[open] summary::before{transform:rotate(90deg)}
+.args{margin:0 16px 16px;padding:14px;border-radius:8px;border:1px solid var(--inner);background:var(--bg);font-size:12.5px;line-height:1.6;overflow-x:auto;color:var(--soft)}
+.info{grid-column:2;grid-row:1/3;padding:4px 16px}
+.info dl div{padding:12px 0}
+.info dl div+div{border-top:1px solid var(--inner)}
+.info dt,.info p{font-size:12px;color:var(--muted)}
+.info dt{margin-bottom:2px}
+.info p{padding-bottom:12px}
+.decision{padding:16px;justify-content:space-between;gap:16px}
+.decision p{font-size:13px;color:var(--muted);margin-top:2px}
+.actions{gap:12px}
+.actions button{font-size:15px;font-weight:600;width:112px;height:44px;border-radius:10px}
+.danger{border:1px solid var(--danger-line);color:var(--danger)}
+button.danger:hover{background:var(--danger-bg)}
+.primary,.company{background:var(--accent);color:var(--ink);border-color:var(--accent)}
+button.primary:hover,.company:hover{background:var(--highlight);color:var(--ink);text-decoration:none}
+.message .card{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:24px;max-width:520px;margin:48px auto}
+.message .hint{margin:0;font-size:13px}
+
+/* 登录与品牌区 */
+.login{max-width:none;padding:0;min-height:100vh;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.signin{display:flex;flex-direction:column;padding:32px 40px}
+.signin .brand{gap:10px;font-size:17px}
+.signin .logo{width:24px;height:24px}
+.login-center,.brandside{display:flex;justify-content:center;align-items:center}
+.login-center{flex:1;padding:48px 0}
+.login-center>div{width:100%;max-width:360px;min-width:0}
+.signin h1{font-size:28px;line-height:1.25}
+.intro{margin:10px 0 32px;font-size:15px;line-height:1.6;color:var(--muted)}
+.company{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 10px;min-height:48px;padding:8px 12px;border-radius:10px;font-size:15px;font-weight:650}
+.company+.company{margin-top:10px}
+.company .icon{color:inherit;stroke-width:2.2}
+.company span{opacity:.72;font-weight:500}
+.company-hint{margin-top:12px;font-size:13px;color:var(--muted);text-align:center}
+.divider,.privacy{font-size:12px;color:var(--dim)}
+.divider{display:flex;align-items:center;gap:12px;margin:32px 0 8px}
+.divider::before,.divider::after{content:"";flex:1;height:1px;background:var(--line)}
+.signin summary{padding:8px 0;text-align:center}
+.signin .alert{margin-top:12px}
+.stack,label{display:flex;flex-direction:column}
+.stack{gap:14px;margin-top:12px}
+label{gap:6px;font-size:13px;color:var(--soft)}
+input{height:40px;width:100%;min-width:0;font-size:14px;padding:0 12px}
+.stack button{height:40px;font-weight:600;background:var(--inner)}
+.stack button:hover{background:var(--line)}
+.stack .hint{margin:0;font-size:12px}
+.brandside{padding:72px 64px;border-left:1px solid var(--line);background-color:var(--hover);background-image:radial-gradient(circle at 70% 30%,rgba(62,207,142,.1),transparent 55%),radial-gradient(rgba(255,255,255,.06) 1px,transparent 1px);background-size:auto,22px 22px}
+.brandside>div{width:100%;max-width:380px;min-width:0}
+.brandside p{margin-bottom:12px;font-size:13px;font-weight:600;color:var(--accent);letter-spacing:.04em}
+.brandside h2{margin-bottom:40px;font-size:26px;line-height:1.35;font-weight:650}
+.brandside ul{display:grid;gap:18px;margin-bottom:56px}
+.brandside li{display:flex;gap:12px;font-size:15px;font-weight:500;color:var(--soft)}
+.brandside .icon{width:20px;height:20px;margin-top:1px}
+.example{padding:14px 16px;box-shadow:0 12px 32px rgba(0,0,0,.4)}
+.example-title,.example-actions{display:flex;gap:12px;align-items:center;justify-content:space-between;font-weight:600}
+.example .status{padding:2px 9px;font-size:12px}
+.example .status::before{width:6px;height:6px}
+.example-change{font-size:12px;color:var(--muted);margin-top:4px}
+.example-actions{gap:8px;margin-top:12px;font-size:13px}
+.example-actions span{flex:1;text-align:center;padding:6px 0;border-radius:8px}
+
+@media(max-width:900px){
+  .layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}
+  .info{grid-area:auto}
+  .info dl div{display:flex;justify-content:space-between;gap:12px;padding:11px 0}
+  .info dt{font-size:14px;margin:0;flex:none}
+  .info dd{text-align:right;min-width:0}
+  .signin,.brandside{padding-inline:24px}
+  .brandside h2{font-size:clamp(17px,2.9vw,26px)}
+}
+@media(max-width:600px){
+  .bar,main{padding-inline:16px}
+  .bar{min-height:52px;gap:4px}
+  .brand{font-size:15px;gap:8px}
+  .brand span{display:none}
+  .logo{width:20px;height:20px}
+  nav{justify-content:end;gap:2px;font-size:13px}
+  nav a,.link{padding:6px 8px}
+  main,.detail{padding-block:16px 32px}
+  h1{font-size:22px}
+  h2{font-size:14px}
+  .heading{gap:10px}
+  .status{padding:2px 9px;font-size:12px}
+  .status::before{width:6px;height:6px}
+  .row{padding:14px}
+  .meta{display:block;line-height:1.7;font-size:13px;color:var(--muted)}
+  .meta .tag{font-size:12px}
+  .meta .tag+span::before{content:"";display:block}
+  .meta span+span::before{content:" · ";color:var(--muted)}
+  .layout{margin-top:16px}
+  .note,.alert,.section-title,th,td,.changes summary{padding:12px 14px}
+  .note{font-size:13px}
+  .note .icon{width:16px;height:16px;margin-top:3px}
+  .section-title span{display:none}
+  thead th{font-size:12px}
+  thead th:first-child{width:32%}
+  .info{padding-inline:14px}
+  .info p{text-align:center}
+  .decision{display:block;padding:14px}
+  .decision p{font-size:12px;margin:4px 0 14px;line-height:1.6}
+  .actions form{flex:1}
+  .actions button{width:100%;height:46px}
+}
+@media(max-width:480px){
+  .login{grid-template-columns:minmax(0,1fr)}
+  .brandside{border-left:0;border-top:1px solid var(--line);padding-block:48px}
+  .brandside h2{font-size:26px}
+}
 `;
