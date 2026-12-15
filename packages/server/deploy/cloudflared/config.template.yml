@@ -6,9 +6,9 @@ protocol: http2
 ingress:
   - hostname: <服务域名>
     service: http://serve:8000
-  # path 还是占位时 setup 不写这一条，外网打不开登录页。等 feishu-login 的登录配置落地、探针 P3 记下
-  # 登录要用的路径，再换成一行单引号括起来的正则，整个包在 ^(?:…)$ 里。
+  # 只放行飞书登录要用的路径（探针 P3，2026-12-15 照真登录记下）：登录页和它的前端文件、飞书回调、
+  # 跳过登录页的跳转脚本，以及这几页调的三个接口。/assets/ 下只许一层、不许 ..（Casdoor 的前端文件都平铺）。
   - hostname: <登录域名>
-    path: <登录要用的路径的正则，等探针 P3>
+    path: '^(?:/login/oauth/authorize|/assets/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*|/api/get-account|/api/get-app-login|/callback|/AuthCallbackHandler\.js|/api/login|/ProviderHintRedirect\.js)$'
     service: http://casdoor:8000
   - service: http_status:404

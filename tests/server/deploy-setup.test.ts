@@ -161,13 +161,12 @@ test("deploy-tunnel 验收 4: 登录域名的放行正则不锚定、放行了�
   for (const path of refused) expect(() => assertLoginPath(path), path).toThrow();
 });
 
-test("deploy-tunnel 验收 4: 登录配置落地前生成的隧道配置只有服务域名，--local-login 时也不带登录域名", async () => {
+test("deploy-tunnel 验收 4: 隧道配置平时带登录域名那条，--local-login 或路径还是占位时只有服务域名", async () => {
   const dir = join(emptyParent(), "deploy");
   mkdirSync(join(dir, "cloudflared"), { recursive: true });
   // 凭证是建隧道时 cloudflared 给的，setup 只认文件名里的隧道编号，不改内容。
   const credentials = join(dir, "cloudflared", `${TUNNEL}.json`);
   writeFileSync(credentials, "{}", { mode: 0o644 });
-  expect(run(dir, hosts()).status).toBe(0);
   const onlyService = {
     tunnel: TUNNEL,
     "credentials-file": `/etc/cloudflared/${TUNNEL}.json`,
@@ -175,25 +174,31 @@ test("deploy-tunnel 验收 4: 登录配置落地前生成的隧道配置只有�
     ingress: [{ hostname: SERVICE, service: "http://serve:8000" }, { service: "http_status:404" }],
   };
   const file = join(dir, "cloudflared/config.yml");
+  // --local-login（Casdoor 开着密码登录）时不带登录域名。
+  expect(run(dir, [...hosts(), "--local-login"]).status).toBe(0);
   expect(parse(readFileSync(file, "utf8"))).toEqual(onlyService);
   expect(readFileSync(credentials, "utf8")).toBe("{}");
   expect(statSync(credentials).mode & 0o777).toBe(0o600);
-
-  // 换成定稿的正则以后：平时带登录域名这条，--local-login（Casdoor 开着密码登录）时仍不带。
-  const { tunnelConfig } = await setupModule();
+  // 模板里的路径已按 P3 定稿：平时带登录域名这条，路径照模板。
   const template = readTemplate();
-  const path =
-    "^(?:/login/oauth/authorize|/api/get-app-login|/ProviderHintRedirect\\.js|/api/login)$";
-  const final = template.replace(/path: <.*>/, () => `path: '${path}'`);
-  expect(final).not.toBe(template);
-  const options = { serviceHost: SERVICE, loginHost: LOGIN, tunnelId: TUNNEL };
-  expect(parse(tunnelConfig(final, { ...options, localLogin: false })).ingress).toEqual([
+  const path = /^ {4}path: '([^'\n]+)'$/m.exec(template)![1]!;
+  expect(run(dir, hosts()).status).toBe(0);
+  expect(parse(readFileSync(file, "utf8")).ingress).toEqual([
     { hostname: SERVICE, service: "http://serve:8000" },
     { hostname: LOGIN, path, service: "http://casdoor:8000" },
     { service: "http_status:404" },
   ]);
-  expect(parse(tunnelConfig(final, { ...options, localLogin: true }))).toEqual(onlyService);
-  const open = template.replace(/path: <.*>/, () => "path: '^(?:/login)$'");
+
+  // 路径换回占位（P3 之前的样子）时，setup 不写登录域名那条。
+  const { tunnelConfig } = await setupModule();
+  const options = { serviceHost: SERVICE, loginHost: LOGIN, tunnelId: TUNNEL };
+  const placeholder = template.replace(
+    /^ {4}path: .*$/m,
+    () => "    path: <登录要用的路径的正则，等探针 P3>",
+  );
+  expect(placeholder).not.toBe(template);
+  expect(parse(tunnelConfig(placeholder, { ...options, localLogin: false }))).toEqual(onlyService);
+  const open = template.replace(/^ {4}path: .*$/m, () => "    path: '^(?:/login)$'");
   expect(() => tunnelConfig(open, { ...options, localLogin: false })).toThrow();
   // 模板里少了 path，cloudflared 会把整个登录域名放出去，所以也拒绝。
   const missing = template.replace(/^ +path: .*\n/m, "");
