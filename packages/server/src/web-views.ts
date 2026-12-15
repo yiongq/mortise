@@ -1,13 +1,13 @@
+import { createHash } from "node:crypto";
 import type { ApprovalView } from "@mortise/core";
 import { html } from "hono/html";
 
 // 审批台的服务端渲染模板：纯函数，只把视图数据变成 HTML。
 // 不加载客户端脚本或第三方资源；插值一律经 hono/html 转义，业务参数按纯文本呈现。
 // 样式只能走同源文件（CSP 为 style-src 'self'），由路由在 WEB_CSS_PATH 提供 WEB_CSS。
+// 路径带内容哈希，样式一变地址就变，所以样式表可以长期缓存。
 
 type Html = ReturnType<typeof html>;
-
-export const WEB_CSS_PATH = "/assets/web.css";
 
 export interface WebChrome {
   /** 已登录时传入，用于页头的退出表单；未登录页面不传。 */
@@ -742,3 +742,5 @@ input{height:40px;width:100%;min-width:0;font-size:14px;padding:0 12px}
   .actions button{width:100%;height:46px}
 }
 `;
+
+export const WEB_CSS_PATH = `/assets/web.${createHash("sha256").update(WEB_CSS).digest("hex").slice(0, 12)}.css`;
