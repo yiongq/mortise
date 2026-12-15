@@ -47,6 +47,8 @@ export const WEB_HEADERS = {
   "x-content-type-options": "nosniff",
 } as const;
 
+export const WEB_CSS_CACHE = "public, max-age=31536000, immutable";
+
 /** Only fixed route labels may enter tracing; IDs and query strings never do. */
 export function webRoute(path: string, oidc = false): string | undefined {
   path = path.split("?", 1)[0];
@@ -83,6 +85,8 @@ export function webResponseBoundary(
         c.res = await webErrorResponse(c.res.status >= 500 ? 503 : c.res.status, c.get("traceId")!);
       }
       for (const [name, value] of Object.entries(WEB_HEADERS)) c.header(name, value);
+      // The stylesheet path carries a content hash, so a successful response never goes stale.
+      if (route === WEB_CSS_PATH && c.res.status === 200) c.header("cache-control", WEB_CSS_CACHE);
       c.header("x-trace-id", c.get("traceId")!);
     } finally {
       span.setAttribute("http.status_code", c.res.status);

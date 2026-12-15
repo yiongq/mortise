@@ -3,8 +3,8 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { createTestDatabase } from "../../packages/core/test/pglite.js";
 import { createHttpApp, createHttpServer } from "../../packages/server/src/http.js";
 import { createWebAuth } from "../../packages/server/src/web-auth.js";
-import { WEB_HEADERS } from "../../packages/server/src/web-routes.js";
-import { WEB_CSS, WEB_TEXT } from "../../packages/server/src/web-views.js";
+import { WEB_CSS_CACHE, WEB_HEADERS } from "../../packages/server/src/web-routes.js";
+import { WEB_CSS, WEB_CSS_PATH, WEB_TEXT } from "../../packages/server/src/web-views.js";
 import { companyWebFixture, formFields, origin, webFixture } from "./web-route-fixture.js";
 
 let db: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -438,10 +438,16 @@ describe("03 验收 8: 网页安全头、CSRF、Cookie 隔离与跳转", () => {
   });
 
   test("CSS 和空失败列表可用，web 关闭时所有网页路由均不存在", async () => {
-    const css = await f.request("/assets/web.css");
+    expect(WEB_CSS_PATH).toMatch(/^\/assets\/web\.[0-9a-f]{12}\.css$/);
+    const page = await f.request("/login");
+    expect(await page.text()).toContain(`href="${WEB_CSS_PATH}"`);
+    const css = await f.request(WEB_CSS_PATH);
     expect(css.headers.get("content-type")).toBe("text/css; charset=utf-8");
     expect(await css.text()).toBe(WEB_CSS);
-    secure(css);
+    // 地址带内容哈希，可以长期缓存；其余安全头照旧。
+    for (const [key, value] of Object.entries(WEB_HEADERS))
+      expect(css.headers.get(key)).toBe(key === "cache-control" ? WEB_CSS_CACHE : value);
+    expect((await f.request("/assets/web.css")).status).toBe(404);
     const user = await f.login();
     const failed = await f.request("/deliveries/failed", { headers: { cookie: user.cookie } });
     expect(await failed.text()).toContain(WEB_TEXT.emptyFailed);
@@ -456,7 +462,7 @@ describe("03 验收 8: 网页安全头、CSRF、Cookie 隔离与跳转", () => {
       ["GET", `/approvals/${randomUUID()}`],
       ["POST", `/approvals/${randomUUID()}/decision`],
       ["GET", "/deliveries/failed"],
-      ["GET", "/assets/web.css"],
+      ["GET", WEB_CSS_PATH],
     ])
       expect(
         (
