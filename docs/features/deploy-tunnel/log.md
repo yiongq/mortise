@@ -880,3 +880,5 @@ owner 说「开始第 7 步」后照手册做完：隧道模板的登录路径�
 - minor（`assertLoginPath` 不查 `..`）：现在的模板没问题，记进 plan Open，收尾时定。
 - minor（退回的登录页没经隧道试过）：外网试了，页面和请求都正常，记进 evidence。
 - nit（取来源地址的说法）：改准确了。nit（plan 没更新）：重写了「当前」和「交接」。
+
+单点核对：53101170 · Opus 子 agent 看了 53101170 和 origin/main...53101170 的真实域名扫描、手册规则表达式对照 getUsernameByClientIdSecret、evidence P3 改正与新增几行、plan Open 与交接、log 评审记录；它报的两处措辞（plan 交接、手册 multipart）在 b1d7ebd2 照改 · 通过
