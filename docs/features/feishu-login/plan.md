@@ -50,4 +50,4 @@
 | 11 | 集成 | feishu-login 验收 11: 内置管理员能用密码登录 | test:oauth | —（同 5） |
 | 12 | live | （人工）运维手册的飞书应用、加角色、应急几节 | 人工 | — |
 | 13 | live | （live）Casdoor 账号上没有邮箱、手机号 | 人工 | — |
-| 14 | 单元 | feishu-login 验收 14: 设了 providerHint 时跳转带 provider_hint，其余参数不变；值不合规加载失败；deploy-setup「服务配置」里 providerHint 和模板一致 | test | — |
+| 14 | 单元 | feishu-login 验收 14: 设了 providerHint 时跳转带 provider_hint，其余参数不变；值不合规加载失败；deploy-setup「服务配置」里 providerHint 和模板一致 | test | M21 |
