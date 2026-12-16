@@ -19,7 +19,6 @@ export function discovery(resource: string) {
     token_endpoint_auth_methods_supported: ["none"],
     grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"],
-    client_id_metadata_document_supported: true,
   };
 }
 

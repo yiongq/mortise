@@ -225,7 +225,7 @@ dc exec casdoor-db psql -U casdoor -c "update \"user\" set password='' where own
      "personalTokenDays": 30
    }
    ```
-3. 运行 `dc up -d --wait --force-recreate serve worker`。检查 `/.well-known/oauth-protected-resource/mcp` 中的授权地址是服务自己的源。客户端填 `https://<服务域名>/mcp`，登录后核对客户端来历、跳回地址和工具再点允许。授权请求在该进程内保存 10 分钟，重启后重新发起。用户可在 `/oauth/grants` 撤销授权，到 `/oauth/personal-token` 生成或作废个人取数令牌。个人令牌只显示一次，只交给脚本所在进程，不能查审批状态或登录审批台。
+3. 运行 `dc up -d --wait --force-recreate serve worker`。检查 `/.well-known/oauth-protected-resource/mcp` 中的授权地址是服务自己的源。再查 `/.well-known/oauth-authorization-server`，确认 `registration_endpoint` 指向同源的 `/oauth/register`，没有 `client_id_metadata_document_supported` 字段。客户端填 `https://<服务域名>/mcp`，登录后核对客户端来历、跳回地址和工具再点允许。授权请求在该进程内保存 10 分钟，重启后重新发起。用户可在 `/oauth/grants` 撤销授权，到 `/oauth/personal-token` 生成或作废个人取数令牌。个人令牌只显示一次，只交给脚本所在进程，不能查审批状态或登录审批台。
 4. 续期遇到 503 可稍后重试，避免并行续期。已用的授权码或续期令牌再用会撤销整条授权。若 Casdoor 已轮换但响应丢失，下次续期被拒时请重新授权。个人令牌每满 15 分钟在下一次取数前核对一次公司权限。
 
 **换钥匙与回退**

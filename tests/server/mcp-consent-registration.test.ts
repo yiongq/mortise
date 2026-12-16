@@ -48,8 +48,8 @@ test("mcp-consent 验收 1: 发现和元数据", async () => {
     authorization_endpoint: `${mcpConsentOrigin}/oauth/authorize`,
     token_endpoint: `${mcpConsentOrigin}/oauth/token`,
     code_challenge_methods_supported: ["S256"],
-    client_id_metadata_document_supported: true,
   });
+  expect(body).not.toHaveProperty("client_id_metadata_document_supported");
   expect(body.grant_types_supported).toHaveLength(2);
   expect(body.grant_types_supported).toEqual(
     expect.arrayContaining(["authorization_code", "refresh_token"]),

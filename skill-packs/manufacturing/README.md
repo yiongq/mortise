@@ -40,7 +40,20 @@
 
 ## 用浏览器授权接入
 
-服务端启用 `oauth.authorizationServer` 后，在支持 OAuth 的 MCP 客户端里只填服务地址，例如 `https://mortise.example.com/mcp`。首次连接时，在浏览器里登录，核对客户端、跳回地址和工具权限后再点「允许」完成授权。不要给这个连接再填旧的两个请求头。
+服务端启用 `oauth.authorizationServer` 后，支持动态注册的客户端只需填写 Mortise 的 `/mcp` 地址。首次连接时，在浏览器里登录并确认授权。
+
+选一组命令，把示例地址换成你的服务地址。新连接取名 `mortise-oauth`，和插件内置的 `mortise` 区分开，不要给新连接加旧的两个请求头。
+
+```bash
+# Claude Code
+claude mcp add --transport http mortise-oauth https://mortise.example.com/mcp
+claude mcp login mortise-oauth
+
+# Codex
+codex mcp add mortise-oauth --url https://mortise.example.com/mcp
+```
+
+Codex 添加时会发起授权。如果终端显示登录链接，请在浏览器里打开它。已添加连接但尚未登录时，可运行 `codex mcp login mortise-oauth`。在浏览器里登录后，核对客户端名称、跳回地址和工具权限再点「允许」。跳回本机时会标「自称」，只批准自己刚发起的连接。拒绝后如果 Codex 再次请求授权，可以继续拒绝或退出命令。已允许的连接可在服务的 `/oauth/grants` 页面撤销。
 
 晨报和保养工单的 Python 脚本单独取数。在服务的 `/oauth/personal-token` 页面生成个人取数令牌，在启动客户端前设置 `MORTISE_URL`（不带 `/mcp`）和 `MORTISE_PERSONAL_TOKEN`。个人令牌只能查询允许读取的表，不能发起写入或查询审批状态。它非空时脚本只发送这一项凭据，失效后也不会切换到旧凭据。不要把令牌发给 AI 或写进仓库。
 
