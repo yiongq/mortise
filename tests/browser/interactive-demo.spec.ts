@@ -63,7 +63,7 @@ function loadDemo(directory: string, output: string, interactive: boolean) {
         query,
       ])
     ).trim();
-  return { output, directory, project, password, file, leaks, sql };
+  return { output, directory, project, password, file, leaks, sql, interactive };
 }
 
 type Demo = Awaited<ReturnType<typeof start>>;
@@ -124,6 +124,14 @@ async function login(page: Page, demo: Demo) {
   const field = form.locator("input[type=password]");
   await expect(field).toBeVisible();
   expect(new URL(page.url()).origin).toBe("http://127.0.0.1:18081");
+  if (demo.interactive) {
+    await expect(page.getByRole("heading", { name: "登录审批台" })).toBeVisible();
+    await expect(page.getByText("mgr-a", { exact: true })).toBeVisible();
+    await expect(page.getByText("reviewer-password", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "登录并查看待审批单" })).toBeVisible();
+  } else {
+    await expect(page.getByText("reviewer-password", { exact: true })).toHaveCount(0);
+  }
   // Keep both fields out of Playwright step titles, and notify Casdoor's controlled inputs.
   const enter = (target: Locator, text: string) =>
     target.evaluate((input, value) => {

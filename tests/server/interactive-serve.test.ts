@@ -136,3 +136,29 @@ test("interactive-demo 验收 10 复现: 初始化库的管理员和所有者地
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("interactive-demo 验收 2、10 复现: 只有演示主管登录页提供中文指引和深浅色标识", async () => {
+  const demo = new URL("../../packages/server/demo/", import.meta.url);
+  const { setupDemo } = await import(new URL("setup.mjs", demo).href);
+  const directory = setupDemo();
+  try {
+    writeFileSync(join(directory, "interactive"), "");
+    execFileSync(process.execPath, [
+      fileURLToPath(new URL("casdoor.mjs", demo)),
+      "setup",
+      directory,
+    ]);
+    const { applications } = JSON.parse(
+      readFileSync(join(directory, "casdoor-conf/init_data.json"), "utf8"),
+    );
+    const reviewer = applications.find((app: { name: string }) => app.name === "mortise-web-a");
+    expect(typeof reviewer.logoDark).toBe("string");
+    expect(reviewer.logoDark).not.toBe(reviewer.logo);
+    expect(JSON.stringify(reviewer.signinItems)).toContain("reviewer-password");
+    for (const app of applications) {
+      if (app !== reviewer) expect(JSON.stringify(app).includes("reviewer-password")).toBe(false);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
