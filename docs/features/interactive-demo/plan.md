@@ -1,8 +1,8 @@
 # interactive-demo · plan
 
 ## 当前 / 需要你
-当前：#61、#62 已合入 main。独立分支 codex/interactive-demo 已实现两张样例的审批、写入核对和审计回看。本轮只做本地验证，规格仍为 ready。
-需要你：按验收 1–12 现场走查并逐项确认。验收 12 请按 README 从启动操作到清理。
+当前：#61、#62 已合入 main。codex/interactive-demo 已实现两张样例的审批、写入核对和审计回看。按现场反馈优化了本机主管登录页。规格仍为 ready。
+需要你：先在内置浏览器试用新版登录页，按 README 完成一批一拒、回看及清理。验收 1–12 待现场逐项确认。
 授权：本机隔离容器、合成账号和浏览器 · 本轮试跑与复测结束清理 · 「允许本轮隔离试跑和复测」
 
 ## 步骤
@@ -17,7 +17,7 @@
 - [ ] 8. owner 验收 → 改 Status
 
 ## 交接
-2026-12-16 · 实现从 ef52a57e 起，原主工作树未改。#61、#62 和各自合入提交检查通过。实现尚未推送，未开 PR，CI 的旧代码验证和三组突变重放待核实。本地验证见 log.md，尚无 owner 验收结论。现场用干净源码运行 `pnpm demo:web`，按 README 在浏览器一批一拒并回看，最后执行终端给出的 `node packages/server/demo/oauth-demo.mjs down <演示目录>`。勿录入临时密码，不调飞书或线上服务。
+2026-12-16 · 实现从 ef52a57e 起，原主工作树未改。#61、#62 和各自合入提交检查通过。实现尚未推送，未开 PR，CI 的旧代码验证和三组突变重放待核实。本地验证见 log.md，尚无 owner 验收结论。owner 已要求本人操作。继续前先核实这轮 `pnpm demo:web` 是否仍在运行，勿重复占用端口。选择 demo-org，用 mgr-a 和本轮 reviewer-password 登录。试用后执行启动终端给出的 `node packages/server/demo/oauth-demo.mjs down <演示目录>`。勿录入临时密码，不调飞书或线上服务。
 
 ## Open
 （无）
