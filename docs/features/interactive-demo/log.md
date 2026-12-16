@@ -58,3 +58,150 @@
 - 启动中断测试在原脚本缺少手动清理提示处失败。浏览器首次启动因原代码没有 demo:web 失败。服务配置和真库契约测试在新模块缺失处失败。测试与对应实现分开编写。
 - f56a9c0c 接入本机交互入口、审批决定后的原请求再提交、逐单业务行与审计摘要、两份 README。验收 12 留给 owner 现场走查。
 - 真库首轮 11/12，权限场景在给冻结的租户数组追加测试数据时失败。仅在测试夹具内复制租户列表，结束恢复原引用，所有断言保留。
+
+## 评审 · 2026-12-16 · 审过 e8250197
+
+结论：不通过    评审：第 1 轮，独立上下文对照规格与时序（GPT-6）、权限及数据（GPT-6）、突变（GPT-6），另由 GPT-6 独立汇总。核对 ef52a57e 至 e8250197 的评审包、各视角原文和本轮测试记录。未开自动合并。
+突变：9 条基线用例通过，11 个突变首跑全部检出，0 个存活。逐个核对退出码和测试报告，登记 M1–M11。验收 1、2、11 只覆盖单测和真库可见部分，验收 9 只覆盖拒绝后的跳转。
+
+门禁：真库 149/149 通过。pnpm check 单测 1335/1337 通过，失败项为 `tests/repo/browser-secrets.test.ts` 的浏览器认证值检查和 `tests/server/web-views.test.ts` 的详情状态标签。浏览器 9/13 通过，含本规格验收 1、2、10、11。失败项为 `tests/browser/security.spec.ts` 的 3 例和 `tests/browser/workflow.spec.ts` 的 1 例。两处测试改动标记均为夹具调整，未见断言放宽。当前提交的 CI 旧代码验证和三组突变重放未核实。验收 12 待人工走查。
+
+发现：
+
+- [major] **验收 5、6**。`web-views.ts` 的 `renderPendingList` 用首次查询的 `items.length` 算待批数量，演示区用后续查询的状态。两次查询之间拒绝最后一单，页面会同时显示两单已决定和「1 张等你处理」。 · 证据：对照规格与时序，`tests/server/interactive-demo.pg.test.ts`「读取列表期间另一页决定最后一单，数量与状态一致」失败。按定级表「显示错误结论」。 · 未处置
+- [major] **验收 6**。`approvalStage` 对 `pending` 直接返回待批。读取详情期间恰好到期，`expiry` 显示「已过期」，结果仍为「等待审批，未写入」，批准和拒绝按钮仍可见。 · 证据：对照规格与时序、权限及数据均报告。`web-routes.ts` 在读取审批单后等待详情查询，再取当前时间。`web-views.ts` 的 `approvalStage` 对 `pending` 直接返回待批。查询期间恰好到期，页面同时显示「已过期」「等待审批，未写入」和决定按钮。`tests/server/interactive-demo.pg.test.ts`「读取详情期间恰好到期，状态与决定按钮一致」失败。按定级表「显示错误结论」。 · 未处置
+- [major] **验收 7**。`demoOutcome` 只在核实成功时提示自动再提交。待批单缺少发起事件时，决定按钮仍可用，用户却看不到批准会触发自动写入的说明。 · 证据：对照规格与时序、权限及数据均报告。另在待批详情查询超时时，`demoOutcome` 隐藏了批准后自动再提交的说明，按钮仍可操作。`tests/server/interactive-demo.pg.test.ts`「待批摘要无法核实时仍说明批准会自动再提交」失败。按定级表「显示错误结论」。 · 未处置
+- [major] **验收 10，初始化数据库地址未逐项校验。** `interactive-launch.mjs` 只校验 worker，`interactive-serve.ts` 校验应用连接。`oauth-demo.mjs` 直接运行 bootstrap，其 `bootstrap.mjs` 只比较管理员地址的主机和库名，未检查端口及所有者地址。违反专用入口对每个数据库目标的要求，按验收底线定为 major。 · 证据：权限及数据，`tests/server/interactive-serve.test.ts`「初始化库的管理员和所有者地址分别限定本轮主机与端口」失败。管理员和所有者各自替换主机或端口，四项断言均未见预期拒绝。 · 未处置
+- [建议] `interactive-launch.test.ts` 使用假 Docker，但仍探测本机真实端口。若演示在运行，测试会在发信号前因端口占用退出。 · 证据：对照规格与时序，`packages/server/demo/interactive-launch.mjs` 的 `prepareInteractive` 在 Docker 检查前调用 `portInUse`。未实测端口占用下的这条单测。 · 未处置
+
+### 突变 M1 · interactive-demo 验收 1 · 门禁 test
+文件：packages/server/demo/oauth-demo.mjs
+测试：tests/server/interactive-launch.test.ts
+原文：
+```
+  return `Stop and remove everything: node packages/server/demo/oauth-demo.mjs down ${argument}`;
+```
+改成：
+```
+  return `Stop and remove everything: node packages/server/demo/oauth-demo.mjs stop ${argument}`;
+```
+
+### 突变 M2 · interactive-demo 验收 2 · 门禁 test:pg
+文件：packages/server/src/interactive-demo.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+  { id: "WO-1002", value: "更换 2 号线过滤器" },
+```
+改成：
+```
+  { id: "WO-1002", value: "更换 3 号线过滤器" },
+```
+
+### 突变 M3 · interactive-demo 验收 3 · 门禁 test:pg
+文件：packages/server/src/interactive-demo.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+      await submit(sample).catch(() => undefined);
+```
+改成：
+```
+      await submit({ ...sample, idempotencyKey: randomUUID() }).catch(() => undefined);
+```
+
+### 突变 M4 · interactive-demo 验收 4 · 门禁 test:pg
+文件：packages/server/src/web-views.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+  denied: "已拒绝，未写入",
+```
+改成：
+```
+  denied: "已过期，未写入",
+```
+
+### 突变 M5 · interactive-demo 验收 5 · 门禁 test:pg
+文件：packages/server/src/interactive-demo.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+       ORDER BY r.seq LIMIT 4`,
+```
+改成：
+```
+       ORDER BY r.seq::text LIMIT 4`,
+```
+
+### 突变 M6 · interactive-demo 验收 6 · 门禁 test:pg
+文件：packages/server/src/interactive-demo.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+        Date.parse(a.expiresAt) <= now().getTime()
+```
+改成：
+```
+        Date.parse(a.expiresAt) < now().getTime()
+```
+
+### 突变 M7 · interactive-demo 验收 7 · 门禁 test:pg
+文件：packages/server/src/interactive-demo.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+       ORDER BY r.seq LIMIT 4`,
+```
+改成：
+```
+       ORDER BY r.seq LIMIT 3`,
+```
+
+### 突变 M8 · interactive-demo 验收 8 · 门禁 test:pg
+文件：packages/server/src/interactive-demo.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+      if (!sample) return;
+```
+改成：
+```
+      if (!sample) return unavailable;
+```
+
+### 突变 M9 · interactive-demo 验收 9 · 门禁 test:pg
+文件：packages/server/src/web-routes.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+    return c.redirect(path, 303);
+```
+改成：
+```
+    return c.redirect(result.kind === "refusal" ? "/approvals" : path, 303);
+```
+
+### 突变 M10 · interactive-demo 验收 10 · 门禁 test
+文件：packages/server/src/cli/interactive-serve.ts
+测试：tests/server/interactive-serve.test.ts
+原文：
+```
+    env.SERVER_PORT !== "8000" ||
+```
+改成：
+```
+    env.SERVER_PORT !== "18080" ||
+```
+
+### 突变 M11 · interactive-demo 验收 11 · 门禁 test
+文件：packages/server/demo/oauth-demo.mjs
+测试：tests/server/interactive-launch.test.ts
+原文：
+```
+        else if (down(directory).status !== 0)
+```
+改成：
+```
+        else if (down(directory).status === null)
+```
