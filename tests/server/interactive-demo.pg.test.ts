@@ -1,5 +1,6 @@
 // 真应用、治理和 Postgres；授权端沿用 oidc-fixture.ts 的签名 ID 令牌与一次性授权码。
 // 只在 invoke 边界模拟请求未送达、返回丢失或时间推进，按进入调用的次数统计重提。
+import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { createAdminPool, installForTest, Pool } from "../../packages/core/test/postgres.js";
@@ -622,4 +623,343 @@ test("interactive-demo 验收 13: 来源错误只对演示入口提示恢复，�
   expect(await status(first)).toBe("pending");
   expect(await records()).toEqual([]);
   expect(invoke).toHaveBeenCalledTimes(2);
+});
+
+const sensor = { id: "WO-1003", value: "校准 1 号线温度传感器" };
+const startPath = "/approvals/demo/start";
+const retryPath = (id: string) => `/approvals/${id}/retry`;
+
+function exerciseForm(html: string, path: string) {
+  const fields = formFields(html, path);
+  expect(Object.keys(fields)).toEqual(["csrf"]);
+  expect(!!fields.csrf).toBe(true);
+  return fields;
+}
+
+async function beginExercise() {
+  const fields = exerciseForm(await page(), startPath);
+  const response = await request(startPath, cookie, fields);
+  expect(response.status).toBe(303);
+  const { rows } = await admin.query<{ id: string }>(
+    "SELECT id FROM mortise.approvals WHERE args->>'id'=$1",
+    [sensor.id],
+  );
+  expect(rows).toHaveLength(1);
+  expect(response.headers.get("location")).toBe(`/approvals/${rows[0].id}`);
+  return rows[0].id;
+}
+
+// 无按钮的页面也要单测资格判断，因此用对应会话、目标路径签发有效表单。
+async function exerciseCsrf(path: string, session = cookie) {
+  const auth = createWebAuth({ config: f.config, ...f.web });
+  const login = await auth.authenticate(new Request(origin, { headers: { cookie: session } }));
+  expect(login).not.toBeNull();
+  return { csrf: auth.issueFormCsrf(login!, path) };
+}
+
+test("interactive-demo 验收 15、17: 拒绝练习单只留发起和拒绝，待批与拒绝都不能重试", async () => {
+  const { invoke } = await round();
+  const id = await beginExercise();
+  const list = await page();
+  expect(list).toMatch(/3\s*张等你处理/);
+  expect(list).not.toContain(startPath);
+  const path = retryPath(id);
+  const fields = await exerciseCsrf(path);
+  expect(await page(id)).not.toContain(path);
+  await request(path, cookie, fields);
+  expect(await status(id)).toBe("pending");
+  const html = await decide(id, "denied");
+  expect(html).toContain("已拒绝，未写入");
+  expect(html.replace(/<[^>]*>/g, " ")).toMatch(/\b0\s*行|行数\D*\b0\b/);
+  const summary = html.split("审计摘要").at(-1)!;
+  expect(summary).toMatch(/发起申请[\s\S]*拒绝/);
+  expect(summary.match(/<time\b/g)).toHaveLength(2);
+  expect(html).not.toMatch(/写入成功|重试同一请求|\/retry|replayed/);
+  await request(path, cookie, fields);
+  expect(await page()).toContain(`href="/approvals/${id}"`);
+  expect(await records()).toEqual([]);
+  expect(invoke).toHaveBeenCalledTimes(3);
+});
+
+test("interactive-demo 验收 16: 并发发起和重试各调用一次，只展示本次真实重放", async () => {
+  const { invoke, original } = await round();
+  const fields = exerciseForm(await page(), startPath);
+  const twice = async (path: string, body: Record<string, string>) => {
+    const post = () => request(path, cookie, body);
+    const responses = await Promise.all([post(), post()]);
+    await post();
+    return responses.find((r) => r.status === 303)?.headers.get("location");
+  };
+  const location = await twice(startPath, fields);
+  const { rows } = await admin.query<{ id: string }>(
+    "SELECT id FROM mortise.approvals ORDER BY args->>'id'",
+  );
+  expect(rows).toHaveLength(3);
+  const id = rows[2].id;
+  expect(location).toBe(`/approvals/${id}`);
+  expect(invoke).toHaveBeenCalledTimes(3);
+  const retry = retryPath(id);
+  f.setTime(new Date(startTime.getTime() + 10_000));
+  const approved = await decide(id);
+  const body = exerciseForm(approved, retry);
+  const before = await records();
+  expect(before).toEqual([{ tenant_id: tenantId, owner: requester.userId, ...sensor }]);
+  expect(invoke).toHaveBeenCalledTimes(4);
+  // 旁路发起同参同键的真实重放。它没有审批号，也不属于演示台的重试。
+  const [connector, principal, write] = invoke.mock.calls[3];
+  f.setTime(new Date(startTime.getTime() + 20_000));
+  expect((await original(connector, principal, { ...write, traceId: randomUUID() })).kind).toBe(
+    "replayed",
+  );
+  expect(await page(id)).not.toMatch(/重试复用结果|replayed/);
+  f.setTime(new Date(startTime.getTime() + 30_000));
+  expect(await twice(retry, body)).toBe(location);
+  const html = await page(id);
+  await page();
+  await page(id);
+  expect(await records()).toEqual(before);
+  expect(invoke).toHaveBeenCalledTimes(5);
+  const calls = invoke.mock.calls;
+  const key = calls[2][2].idempotencyKey!;
+  expect(key).toBeTruthy();
+  expect(new Set(calls.map(([, , c]) => c.traceId)).size).toBe(5);
+  expect(calls.slice(0, 2).map(([, , c]) => c.idempotencyKey)).not.toContain(key);
+  for (const [c, p, call] of calls.slice(2)) {
+    expect(c).toBe(f.connectors[0]);
+    expect(p).toEqual(requester);
+    expect(call.traceId).toBeTruthy();
+    expect(call).toMatchObject({ tool: "demo_write", args: sensor, idempotencyKey: key });
+    expect(call.args).toEqual(sensor);
+  }
+  expect(await invoke.mock.results[4].value).toMatchObject({ kind: "replayed" });
+  const trace = calls[4][2].traceId;
+  const audit = await admin.query(
+    `SELECT seq, event, sig, hash FROM mortise.audit_records
+    WHERE event->>'approval_id'=$1 OR event->>'trace_id'=$2 ORDER BY seq`,
+    [id, trace],
+  );
+  expect(audit.rows.map((r) => r.event.decision)).toEqual([
+    "PENDING",
+    "approved",
+    "ALLOW",
+    "REPLAYED",
+  ]);
+  const { event, sig, hash, seq } = audit.rows[3];
+  expect(event.approval_id).toBeFalsy();
+  expect(event).toMatchObject({
+    kind: "tool_call",
+    tenant_id: tenantId,
+    user_id: requester.userId,
+    system: "demo",
+    tool: "demo_write",
+    args_hash: createHash("sha256").update(JSON.stringify(sensor)).digest("hex"),
+    idempotency_key_hash: createHash("sha256").update(key).digest("hex"),
+  });
+  const summary = html.split("审计摘要").at(-1)!;
+  expect([...summary.matchAll(/<time\b[^>]*datetime="([^"]+)"/g)].map((m) => m[1])).toEqual(
+    audit.rows.map((r) => r.event.ts),
+  );
+  expect(summary).toMatch(/发起申请[\s\S]*批准[\s\S]*写入成功[\s\S]*重试复用结果/);
+  expect(summary.replace(/<[^>]*>/g, " ")).toMatch(new RegExp(`\\b${seq}\\b`));
+  expect(html).toContain("replayed");
+  expect(html).not.toContain(retry);
+  for (const secret of [key, trace, event.args_hash, event.idempotency_key_hash, sig, hash])
+    expect(html.includes(secret)).toBe(false);
+});
+
+test("interactive-demo 验收 16: 重放审计缺失、串单、摘要不符或顺序错误均不报成功", async () => {
+  const { invoke } = await round();
+  const id = await beginExercise();
+  const path = retryPath(id);
+  const fields = exerciseForm(await decide(id), path);
+  await request(path, cookie, fields);
+  expect(await page(id)).toContain("重试复用结果");
+  const {
+    rows: [{ seq, event }],
+  } = await admin.query(
+    "SELECT seq,event FROM mortise.audit_records WHERE event->>'decision'='REPLAYED'",
+  );
+  async function unverified() {
+    const detail = await page(id);
+    expect(detail).toContain("无法核实");
+    expect(detail).not.toMatch(/重试复用结果|replayed|重试同一请求|\/retry/);
+  }
+  for (const field of [
+    "tenant_id",
+    "user_id",
+    "system",
+    "tool",
+    "args_hash",
+    "idempotency_key_hash",
+    "decision",
+    "trace_id",
+  ]) {
+    await admin.query("UPDATE mortise.audit_records SET event=$1 WHERE seq=$2", [
+      { ...event, [field]: "other" },
+      seq,
+    ]);
+    await unverified();
+  }
+  await admin.query("UPDATE mortise.audit_records SET event=$1 WHERE seq=$2", [event, seq]);
+  await admin.query("UPDATE mortise.audit_records SET seq=90 WHERE event->>'decision'='ALLOW'");
+  await unverified();
+  await admin.query("UPDATE mortise.audit_records SET seq=$1 WHERE seq=90", [Number(seq) - 1]);
+  expect(await page(id)).toContain("重试复用结果");
+  await admin.query(
+    `INSERT INTO mortise.audit_records
+    SELECT tenant_id,90,prev_hash,hash,key_id,sig,event FROM mortise.audit_records WHERE seq=$1`,
+    [seq],
+  );
+  await unverified();
+  await admin.query("DELETE FROM mortise.audit_records WHERE seq=$1 OR seq=90", [seq]);
+  await unverified();
+  await request(path, cookie, fields);
+  expect(invoke).toHaveBeenCalledTimes(5);
+});
+
+test("interactive-demo 验收 16: 已记录重放但调用返回丢失时不宣称重试成功，不再补发", async () => {
+  const { invoke, original } = await round();
+  const id = await beginExercise();
+  const path = retryPath(id);
+  const fields = exerciseForm(await decide(id), path);
+  invoke.mockImplementationOnce(async (...args) => {
+    await original(...args);
+    throw new Error("synthetic-lost-reply");
+  });
+  await request(path, cookie, fields);
+  expect(
+    (await admin.query("SELECT seq FROM mortise.audit_records WHERE event->>'decision'='REPLAYED'"))
+      .rows,
+  ).toHaveLength(1);
+  const html = await page(id);
+  expect(html).toContain("已写入");
+  expect(html).toMatch(/重试[\s\S]*?(失败|未成功|无法|未确认)/);
+  expect(html).not.toMatch(/replayed|重试复用结果|重试同一请求|\/retry|synthetic-lost-reply/);
+  await request(path, cookie, fields);
+  await page(id);
+  expect(invoke).toHaveBeenCalledTimes(5);
+  expect(await records()).toEqual([{ tenant_id: tenantId, owner: requester.userId, ...sensor }]);
+});
+
+test("interactive-demo 验收 17: 两个新增入口复核公司主管、来源、表单路径、参数和时效", async () => {
+  const { invoke } = await round();
+  const integration = f.config.integrations.find((i) => i.id === "integration-b")!;
+  const originalTenants = integration.tenantIds;
+  integration.tenantIds = [...originalTenants, tenantId];
+  try {
+    const others = [
+      await f.companyLogin(SUB_A, "employee"),
+      await f.companyLogin(SUB_A, "approver", ORG_B),
+      await f.companyLogin(SUB_B),
+      await f.login(SUB_A, "reviewer", tenantId),
+    ];
+    for (const user of others)
+      expect(await page(undefined, user.cookie)).not.toMatch(/交互演示台|\/demo\/start/);
+    const ordinary = await f.request("/approvals", { headers: { cookie } });
+    expect(ordinary.status).toBe(200);
+    expect(await ordinary.text()).not.toMatch(/交互演示台|\/demo\/start/);
+
+    const checkBlocked = async (path: string, fields: Record<string, string>, expected: number) => {
+      await request(path, "", fields);
+      for (const user of others)
+        await request(path, user.cookie, await exerciseCsrf(path, user.cookie));
+      await f.post(path, fields, cookie);
+      await request(path, cookie, fields, "https://invalid.example");
+      await request(path, cookie, { csrf: "invalid" });
+      await request(path, cookie, await exerciseCsrf("/logout"));
+      for (const name of ["id", "args", "tool", "userId", "idempotencyKey"])
+        await request(path, cookie, { ...fields, [name]: "other" });
+      f.setTime(new Date(startTime.getTime() + 301_000));
+      await request(path, cookie, fields);
+      f.setTime(startTime);
+      expect(invoke).toHaveBeenCalledTimes(expected);
+    };
+    await checkBlocked(startPath, exerciseForm(await page(), startPath), 2);
+    const id = await beginExercise();
+    await admin.query("UPDATE mortise.approvals SET expires_at=$1 WHERE id=$2", [
+      new Date(startTime.getTime() + 900_000),
+      id,
+    ]);
+    const path = retryPath(id);
+    const fields = exerciseForm(await decide(id), path);
+    for (const user of others)
+      expect(await (await request(`/approvals/${id}`, user.cookie)).text()).not.toMatch(
+        /重试同一请求|\/retry/,
+      );
+    await checkBlocked(path, fields, 4);
+    await request(path, cookie, fields);
+    expect(invoke).toHaveBeenCalledTimes(5);
+    expect(await page(id)).toContain("重试复用结果");
+  } finally {
+    integration.tenantIds = originalTenants;
+  }
+});
+
+test("interactive-demo 验收 17: 预置单和他人决定的练习单即使已写入也不能重试", async () => {
+  const { first, second, invoke, original } = await round();
+  for (const sample of [first, second]) {
+    const detail = await decide(sample);
+    expect(detail).toContain("已写入");
+    expect(detail).not.toMatch(/重试同一请求|\/retry/);
+    const path = retryPath(sample);
+    await request(path, cookie, await exerciseCsrf(path));
+  }
+  expect(invoke).toHaveBeenCalledTimes(4);
+  const id = await beginExercise();
+  const other = await f.companyLogin(SUB_B);
+  await decide(id, "approved", other.cookie);
+  expect(invoke).toHaveBeenCalledTimes(5);
+  const [connector, principal, call] = invoke.mock.calls[4];
+  expect((await original(connector, principal, { ...call, traceId: randomUUID() })).kind).toBe(
+    "ok",
+  );
+  expect(await page(id)).not.toMatch(/重试同一请求|\/retry/);
+  const path = retryPath(id);
+  await request(path, cookie, await exerciseCsrf(path));
+  expect(invoke).toHaveBeenCalledTimes(5);
+});
+
+test("interactive-demo 验收 17: 打开重试表单后重新核实业务行、审计、消费和到期时间", async () => {
+  const { invoke } = await round();
+  const id = await beginExercise();
+  const path = retryPath(id);
+  const fields = exerciseForm(await decide(id), path);
+  async function blocked() {
+    await request(path, cookie, fields);
+    expect(invoke).toHaveBeenCalledTimes(4);
+    expect(await page(id)).not.toContain(path);
+  }
+  await admin.query("UPDATE demo.records SET value='other'");
+  await blocked();
+  await admin.query("UPDATE demo.records SET value=$1", [sensor.value]);
+  const {
+    rows: [{ seq, event }],
+  } = await admin.query(
+    "SELECT seq,event FROM mortise.audit_records WHERE event->>'decision'='ALLOW'",
+  );
+  await admin.query("UPDATE mortise.audit_records SET event=$1 WHERE seq=$2", [
+    { ...event, user_id: "other" },
+    seq,
+  ]);
+  await blocked();
+  await admin.query("UPDATE mortise.audit_records SET event=$1 WHERE seq=$2", [event, seq]);
+  await admin.query("UPDATE mortise.approvals SET consumed_at=NULL WHERE id=$1", [id]);
+  await blocked();
+  await admin.query("UPDATE mortise.approvals SET consumed_at=decided_at WHERE id=$1", [id]);
+  expect(await page(id)).toContain(path);
+  f.setTime(expiry);
+  await blocked();
+});
+
+test("interactive-demo 验收 17: 练习单获批但首次执行未送达，不能通过重试补写", async () => {
+  const { invoke } = await round();
+  const id = await beginExercise();
+  invoke.mockRejectedValueOnce(new Error("not submitted"));
+  const html = await decide(id);
+  expect(html).toContain("已批准，尚未确认写入");
+  expect(html).not.toMatch(/重试同一请求|\/retry/);
+  const path = retryPath(id);
+  await request(path, cookie, await exerciseCsrf(path));
+  expect(invoke).toHaveBeenCalledTimes(4);
+  expect(await records()).toEqual([]);
 });

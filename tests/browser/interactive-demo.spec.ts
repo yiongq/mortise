@@ -260,6 +260,53 @@ test.describe("首次启动、处理、清理和重开共用一轮环境", () =>
     await pending(page, demo);
     await check();
   });
+
+  test("interactive-demo 验收 15: 主管发起练习、批准、重试并回看四步时间线", async ({ page }) => {
+    const check = await login(page, demo);
+    const exercise = page.getByRole("region", { name: "交互演示台" });
+    const start = exercise.getByRole("button", { name: "发起申请", exact: true });
+    await start.click();
+    const detail = page.url();
+    expect(detail).toMatch(/\/approvals\/[a-f0-9-]{36}$/);
+    const result = page.getByRole("region", { name: "写入结果" });
+    const audit = page.getByRole("region", { name: "审计摘要" }).locator("li");
+    const retry = page.getByRole("button", { name: "重试同一请求", exact: true });
+    const rows = "SELECT id, value FROM demo.records";
+    for (const text of ["WO-1003", "校准 1 号线温度传感器"])
+      await expect(page.getByRole("cell", { name: text, exact: true })).toBeVisible();
+    await expect(audit).toHaveText([/发起申请/]);
+    await expect(retry).toHaveCount(0);
+    await page.getByRole("button", { name: "批准", exact: true }).click();
+    await expect(result).toContainText("已写入");
+    await expect(result).toContainText(/\b1\s*行|行数\D*\b1\b/);
+    await expect(audit).toHaveText([/发起申请/, /批准/, /写入成功/]);
+    expect(await demo.sql(rows)).toBe("WO-1003|校准 1 号线温度传感器");
+    await retry.click();
+    const verify = async () => {
+      expect(page.url()).toBe(detail);
+      await expect(page.locator("body")).toContainText("replayed");
+      await expect(result).toContainText(/\b1\s*行|行数\D*\b1\b/);
+      await expect(audit).toHaveText([/发起申请/, /批准/, /写入成功/, /重试复用结果/]);
+      await expect(retry).toHaveCount(0);
+    };
+    await verify();
+    await page.reload();
+    await verify();
+    await page.getByRole("link", { name: "返回待审批列表" }).click();
+    await expect(links(page)).toHaveText([/WO-1001/, /WO-1002/]);
+    await expect(page.getByText("2 张等你处理")).toBeVisible();
+    await expect(start).toHaveCount(0);
+    await exercise.getByRole("link", { name: /WO-1003/ }).click();
+    await verify();
+    expect(await demo.sql(rows)).toBe("WO-1003|校准 1 号线温度传感器");
+    expect(
+      await demo.sql(
+        "SELECT count(*) FROM mortise.audit_records WHERE event->>'decision'='REPLAYED'",
+      ),
+    ).toBe("1");
+    await check();
+    await checkLogs(demo);
+  });
 });
 
 test("interactive-demo 验收 10: 旧 OAuth 演示和自动演示独立通过", async ({ page }) => {
@@ -268,6 +315,8 @@ test("interactive-demo 验收 10: 旧 OAuth 演示和自动演示独立通过", 
     const check = await login(page, old);
     await expect(page.getByText("现在没有等你审批的单")).toBeVisible();
     await expect(page.getByRole("region", { name: "本轮演示" })).toHaveCount(0);
+    await expect(page.getByText("交互演示台")).toHaveCount(0);
+    await expect(page.locator('form[action="/approvals/demo/start"]')).toHaveCount(0);
     expect(await old.sql("SELECT count(*) FROM mortise.approvals")).toBe("0");
     await check();
   } finally {
