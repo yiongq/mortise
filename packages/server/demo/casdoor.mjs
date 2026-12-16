@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { demoCompose } from "./compose-command.mjs";
+import { styleInteractiveLogin } from "./casdoor/interactive-login.mjs";
 
 /** app.conf 里写死的 origin，也是令牌的 iss（E7）。 */
 const CASDOOR = "http://127.0.0.1:18081";
@@ -107,7 +108,7 @@ function certificate(scratch, name) {
 }
 
 function setup(directory) {
-  const { directory: dir } = demoCompose(directory, []);
+  const { directory: dir, interactive } = demoCompose(directory, []);
   if ((statSync(dir).mode & 0o777) !== 0o700) throw new DemoError("demo directory must be 0700");
   if (existsSync(join(dir, "casdoor-conf"))) throw new DemoError("Casdoor files already exist");
   const values = new Map();
@@ -135,6 +136,7 @@ function setup(directory) {
       throw new DemoError(`unknown template placeholder ${kind}`);
     };
     initData = fill(JSON.parse(readFileSync(template("init-data.template.json"), "utf8")), resolve);
+    if (interactive) styleInteractiveLogin(initData);
     appConf = readFileSync(template("app.conf.template"), "utf8").replace(
       /\{\{([A-Za-z]+)\}\}/g,
       (_, kind) => resolve(kind),
