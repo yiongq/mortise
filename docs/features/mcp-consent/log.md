@@ -32,3 +32,12 @@
 - 规矩 4（PKCE） · 怎么拒、哪些算缺 · 改了 spec：缺省、空串、`plain` 都算；跳回 `invalid_request`，客户端或跳回地址不对时显示错误页；换令牌缺 `code_verifier` 回 `invalid_grant`
 - 规矩「上线的 Casdoor 不开…客户端元数据网址」 · 配置项名 · 改了 spec：由 feishu-login 验收 9 守着；feishu-login 写明客户端元数据网址跟着 `dcrPolicy` 关
 - 规矩「新表里没有姓名」 · 表名、客户端名字列算不算 · 改了 spec：扫描时客户端表的名字列除外
+
+## 实施 · 2026-12-16
+
+测试作者提交：9beb3933
+测试作者提交：57edc559
+
+- owner「按建议，限制个人令牌，保留现有 CI」「允许本轮隔离测试和复测」「mcp-consent 保留 D2=A，增加事务保护」。仅临时本机合成环境，不触及真实客户端、飞书或线上。
+- 验收 14 的个人令牌优先、独立配置、README 在旧实现失败。修后取数与兼容测试 13 项通过。发现和授权旧配置报错，缺注册模块。新增客户端表和隔离注册空间后，发现、并发注册、过期清理、迁移兼容和存储约束定向 26 项通过。
+测试改动：tests/core/web-migration.pg.test.ts、tests/core/drop-biz-prefix.pg.test.ts、tests/core/drop-biz-prefix-pglite.test.ts、tests/support/rename-map.ts · 历史权限快照 · 对旧对象保留逐项精确比较，新增客户端表另测实际权限。迁移列表同步增加新迁移。

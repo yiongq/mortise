@@ -7,7 +7,7 @@
 ### E1 · MCP 授权规范对客户端注册和确认页的要求
 结论：MCP 规范 2025-11-25 版的授权一节：客户端和授权服务器「应当」支持客户端元数据网址（client_id 本身是一个 https 地址，授权服务器去取那里的说明文件），「可以」支持动态注册；授权服务器在元数据里用 `client_id_metadata_document_supported`、`registration_endpoint` 声明支持哪种。跳回地址只能是本机地址或 https。规范明说客户端元数据网址挡不住本机跳回地址的冒充（谁都能自称某客户端、在本机随便开个端口当跳回地址），所以授权服务器「必须」在授权时清楚显示跳回地址的主机名，「应当」对只跳回本机的客户端加额外提醒；用固定客户端编号去连上游授权服务器的 MCP 代理，「必须」对每个动态注册的客户端先征得用户同意。
 一手来源：https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization （「Client Registration Approaches」「Client ID Metadata Documents」「Redirect URI」相关的安全一节、「Localhost Redirect URI Risks」）
-核查：核实，起草会话 2026-12-12 读规范原文。
+核查：核实，2026-12-16 对照 2025-11-25 版和当前授权规范复核。
 什么时候重核：MCP 规范出新版本时；这份 spec 开工前。
 
 ### E2 · Casdoor 的动态注册：名字和跳回地址都是自报的，还会放出设备码
@@ -31,7 +31,7 @@
 ### E5 · Mortise 现在只认事先登记的客户端，取数脚本只认平台凭证加调用者令牌
 结论：OAuth 访问令牌的 `azp` 必须在服务配置 `oauth.organizations.<组织>.clients` 这张固定名单里（`packages/server/src/token.ts` → `verifyOAuthAccessToken`），动态注册的客户端每个编号都不同，进不了这张名单。HTTP 工具接口 `POST /api/v1/tools/{tool}` 只认平台凭证加调用者令牌（`packages/server/src/http.ts` → `createHttpApp` 里的 `authenticate`），不认 OAuth 访问令牌；技能包的取数脚本读 `MORTISE_PLATFORM_TOKEN`、`MORTISE_ACTOR_TOKEN`（`skill-packs/manufacturing/shared/scripts/mortise_fetch.py`）。所以用飞书登录接上 MCP 的同事，取数脚本没有凭据可用，晨报和保养工单的脚本跑不起来。
 一手来源：上面三个文件和函数。
-核查：核实，起草会话 2026-12-12 读代码。
+核查：核实，2026-12-16 对照 ef52a57e 的旧接入代码。
 什么时候重核：这份 spec 开工前。
 
 ### E6 · 开源库 `oidc-provider` 的现状
@@ -45,7 +45,7 @@
 ### P1 · 授权服务用现成库能不能接进 Mortise
 做什么：读 `oidc-provider` 的文档（`docs/README.md` 的挂载、交互、续期令牌几节），确认确认页能不能完全由我们自己渲染、续期令牌能不能每次换新并在复用时撤掉整条授权；再写一个小程序把它挂进 Hono 所在的同一个 Node 服务，过 Mortise 的主机白名单。只读和本机实验，不动 owner 账号，起草会话因用量没跑。
 结果是 X 就改什么：都行 → D2 照推荐，客户端元数据网址用它的实验功能并钉死小版本；挂不进或确认页不能自己做 → D2 改推荐手写最小子集。
-实际结果：（没跑。）
+实际结果：2026-12-16 用 Node 22 和 oidc-provider 9.16.1 做了本机实验。挂在 packages/server/src/http.ts 的 createHttpServer 原生请求检查之后，Hono 健康页和授权发现同端口返回 200，未允许的 Host 返回 403。关闭开发交互页后能跳转到自有确认地址；开启每次轮换，重用旧续期令牌后新令牌也不能续。另用合成授权码发现校验码错误后正确请求仍能成功。库在校验之后才消费授权码，须在调用库前用数据库事务保证只兑换一次。库版本依据见 [官方文档](https://github.com/panva/node-oidc-provider/blob/v9.16.1/docs/README.md) 和 [授权码处理函数](https://github.com/panva/node-oidc-provider/blob/v9.16.1/lib/actions/grants/authorization_code.js)。
 
 ### P2 · 各家客户端实际怎么注册、跳回到哪
 做什么：在 owner 的 Mac 上起一个本机的测试授权服务器（P1 的小程序），分别用 Claude Code、Codex、Cursor 连它，记下每家用动态注册还是元数据网址、报的名字、跳回地址长什么样、会不会用续期令牌、会不会同时发两个续期请求、拒绝后怎么提示。要用 owner 装的客户端，起草会话没跑。

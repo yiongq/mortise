@@ -15,6 +15,8 @@ import {
 } from "@modelcontextprotocol/server";
 import type { ApprovalDesk, Connector, Governance, ToolResult, ToolSpec } from "@mortise/core";
 import { IdempotencyConflictError } from "@mortise/core";
+import type { Pool } from "pg";
+import { discovery, DISCOVERY, REGISTER, registerOAuthClient } from "./oauth-registration.js";
 import { Hono, type Context } from "hono";
 import { authenticatePlatform, authenticateRequest } from "./principal.js";
 import { IdentityFailure } from "./token.js";
@@ -103,6 +105,8 @@ export function compileToolRegistry(connectors: readonly Connector[]): Map<strin
   return registry;
 }
 export interface HttpServiceOptions {
+  pool?: Pool;
+  oauthMetadata?: (url: string) => Promise<unknown>;
   config: LoadedRequestConfig;
   connectors: readonly Connector[];
   governance: Governance;
@@ -355,6 +359,14 @@ export function createHttpApp(options: HttpServiceOptions) {
       throw new Error(`reserved_name ${name}`);
   // Built and checked once, before any port opens; requests never shape it.
   const resource = config.oauth ? protectedResource(config.oauth) : undefined;
+  const authServer = config.oauth?.authorizationServer;
+  if (
+    authServer &&
+    (!options.pool ||
+      !config.web ||
+      authServer.readTools.some((name) => registry.get(name)?.spec.effect !== "read"))
+  )
+    throw new Error("Invalid authorization server configuration.");
   const oidc = oidcOrganizations(config).length > 0;
   const routeOf = (path: string | undefined) => route(path, resource !== undefined, oidc);
   // Build both dialects at startup so an unsupported conversion cannot fail only on GET.
@@ -436,11 +448,13 @@ export function createHttpApp(options: HttpServiceOptions) {
     const callback = options.feishuCallback !== undefined && c.req.path === FEISHU_CALLBACK_PATH;
     const body = await limitedBody(
       c.req.raw,
-      callback
-        ? FEISHU_CALLBACK_BYTES
-        : config.web && webRoute(c.req.path, oidc) && c.req.method === "POST"
-          ? 32 * 1024
-          : MAX_BODY,
+      authServer && c.req.path === REGISTER
+        ? 16384
+        : callback
+          ? FEISHU_CALLBACK_BYTES
+          : config.web && webRoute(c.req.path, oidc) && c.req.method === "POST"
+            ? 32 * 1024
+            : MAX_BODY,
     );
     if (!body && callback) {
       c.set("traceId", freshTraceId());
@@ -469,6 +483,23 @@ export function createHttpApp(options: HttpServiceOptions) {
   if (config.web && options.web)
     app.route("/", createWebRoutes({ config, approvals, web: options.web }));
 
+  if (authServer && resource && options.pool) {
+    const pool = options.pool;
+    app.all(DISCOVERY, (c) =>
+      c.req.method === "GET"
+        ? c.json(discovery(resource.oauth.resource))
+        : c.body(null, 405, { allow: "GET" }),
+    );
+    app.post(REGISTER, async (c) => {
+      const response = await registerOAuthClient(
+        pool,
+        c.get("body")!.bytes,
+        c.req.header("content-type"),
+      );
+      response.headers.set("cache-control", "no-store");
+      return response;
+    });
+  }
   if (resource)
     for (const path of [PRM_PATH, PRM_ROOT_PATH])
       app.all(path, (c) => {

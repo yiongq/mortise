@@ -1,13 +1,13 @@
 # mcp-consent · plan
 
 ## 当前 / 需要你
-当前：spec 已批 ready（2026-12-12）。6 张卡已定（2026-12-12）；补了 `Changes:` 页头和两份的 `Changed by`；挑刺评审和可测性试译做完、处置完，记在 log.md。
-需要你：P2 到时要用你装的客户端。
+当前：从 ef52a57e 在 codex/mcp-consent 实现。已核对依赖，完成 P1，正在对接浏览器确认、兑换、续期和撤销。
+需要你：本轮仅用隔离环境。真实客户端和飞书登录留到第 8 步另行确认。
 
 ## 步骤
 - [x] 1. 卡定完后：补 `Changes:` 页头和对方的 `Changed by`；挑刺评审、可测性试译，修进 spec
-- [ ] 1a. 跑探针 P1（只读和本机实验），不过就按 D2 改用自己写，出新卡前先问 owner；等 drop-biz-prefix 的实现合进 `main`
-- [ ] 2. 发现和注册（验收 1、2）
+- [x] 1a. 跑探针 P1（只读和本机实验），不过就按 D2 改用自己写，出新卡前先问 owner；等 drop-biz-prefix 的实现合进 `main`
+- [x] 2. 发现和注册（验收 1、2）
 - [ ] 3. 授权和确认页，含加载、为空、出错三种情况（验收 3、4、5、6、7）；上游登录复用 `packages/server/src/web-oidc.ts`
 - [ ] 4. 换令牌、续期、访问令牌在 `/mcp` 和 HTTP 工具接口上生效（验收 8、9、10、11）
 - [ ] 5. 已授权的客户端页、个人取数令牌（验收 12、13）
@@ -19,7 +19,7 @@
 - [ ] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-12：owner 批了 ready（「mcp-consent 改 ready」），spec PR #37 推上去等合；drop-biz-prefix 的 spec 已合进 main（PR #39）。没有代码改动。下一步：spec PR #37 和 drop-biz-prefix 的实现都合进 main 后，从 main 起实现分支，做 plan 里下一个没勾的步骤。
+2026-12-16 · #37、#41 已合入 main 并核对检查。owner 确认原授权库加事务保护、个人令牌限制、现有 CI 不变。演示台另行暂停。仅本地开发和隔离测试，未推送。
 
 ## Open
 - 依赖：feishu-login 的登录配置；真跑要 deploy-tunnel 上线。

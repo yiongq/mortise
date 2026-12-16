@@ -7,6 +7,7 @@ import {
   type TimestampAuthority,
 } from "@mortise/core";
 import type { Pool } from "pg";
+import { cleanupOAuthClients } from "./oauth-registration.js";
 import { assertDatabaseRole } from "./database-role.js";
 
 export type WorkerLoop = "delivery" | "anchor";
@@ -78,8 +79,15 @@ export async function startWorker(o: WorkerOptions): Promise<{
     ...(o.operations ? { operations: o.operations } : {}),
   });
   const anchor = createAnchorer({ pool: o.pool, authorities: o.authorities });
+  let nextCleanup = 0;
   return startWorkerLoops({
-    delivery: () => delivery.runOnce(),
+    delivery: async () => {
+      await delivery.runOnce();
+      if (Date.now() >= nextCleanup) {
+        await cleanupOAuthClients(o.pool);
+        nextCleanup = Date.now() + 60_000;
+      }
+    },
     anchor: () => anchor.runOnce(),
     deliveryIntervalMs,
     anchorIntervalMs,

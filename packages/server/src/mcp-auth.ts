@@ -30,7 +30,9 @@ export function protectedResource(oauth: LoadedOAuthResource): ProtectedResource
   const resource = new URL(oauth.resource);
   const metadata = buildOAuthProtectedResourceMetadata({
     // The SDK reads only `issuer` here (evidence E6); Casdoor's own metadata is never fetched.
-    oauthMetadata: { issuer: oauth.issuer } as OAuthMetadata,
+    oauthMetadata: {
+      issuer: oauth.authorizationServer ? resource.origin : oauth.issuer,
+    } as OAuthMetadata,
     resourceServerUrl: resource,
     scopesSupported: [oauth.requiredScope],
     resourceName: "mortise",
