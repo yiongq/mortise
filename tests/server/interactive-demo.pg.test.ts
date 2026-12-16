@@ -512,7 +512,7 @@ test("interactive-demo 验收 10: 启动拒绝接管已有审批或业务数据"
   expect(invoke).toHaveBeenCalledTimes(2);
 });
 
-test("interactive-demo 验收 6: 读取列表期间另一页决定最后一单，数量与状态一致", async () => {
+test("interactive-demo 验收 6 复现: 读取列表期间另一页决定最后一单，数量与状态一致", async () => {
   const { first, second } = await round();
   await decide(first);
   const no = form(await page(second), second, "denied");
@@ -529,7 +529,7 @@ test("interactive-demo 验收 6: 读取列表期间另一页决定最后一单�
   expect(list).toContain("现在没有等你审批的单");
 });
 
-test("interactive-demo 验收 6: 读取详情期间恰好到期，状态与决定按钮一致", async () => {
+test("interactive-demo 验收 6 复现: 读取详情期间恰好到期，状态与决定按钮一致", async () => {
   const { first } = await round();
   const original = f.governance.getApproval.bind(f.governance);
   vi.spyOn(f.governance, "getApproval").mockImplementationOnce(async (...args) => {
@@ -543,7 +543,7 @@ test("interactive-demo 验收 6: 读取详情期间恰好到期，状态与决�
   expect(detail).not.toContain(`action="/approvals/${first}/decision"`);
 });
 
-test("interactive-demo 验收 7: 待批摘要无法核实时仍说明批准会自动再提交", async () => {
+test("interactive-demo 验收 7 复现: 待批摘要无法核实时仍说明批准会自动再提交", async () => {
   const { first, invoke } = await round();
   await admin.query("DELETE FROM mortise.audit_records WHERE event->>'approval_id'=$1", [first]);
   const detail = await page(first);
