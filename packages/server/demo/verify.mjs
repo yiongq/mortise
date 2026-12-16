@@ -7,6 +7,11 @@ import { demoCompose } from "./compose-command.mjs";
 
 const script = (name) => fileURLToPath(new URL(name, import.meta.url));
 const timeout = 300_000;
+const showProgress = process.argv.includes("--progress");
+function progress(message) {
+  if (showProgress) process.stdout.write(`${message}\n`);
+}
+
 let stage = "setup";
 let directory;
 let project;
@@ -193,6 +198,7 @@ function cleanup() {
 }
 
 try {
+  progress("Preparing an isolated run with synthetic data and a local timestamp service.");
   openssl3();
   const output = command(process.execPath, [script("setup.mjs")]);
   const match = /^Demo files: (.+)\n$/.exec(output);
@@ -201,9 +207,11 @@ try {
   project = demoCompose(directory, []).project;
 
   stage = "build";
+  progress("[1/5] Building the demo image. The first build may take a few minutes.");
   compose("config", "--quiet");
   compose("build", "serve");
   stage = "install";
+  progress("[2/5] Starting PostgreSQL, the timestamp service, Mortise and its worker.");
   tool("stage-volumes.mjs");
   compose("up", "-d", "--wait", "--wait-timeout", "90", "db");
   compose("run", "--rm", "bootstrap");
@@ -211,10 +219,13 @@ try {
   await health();
 
   stage = "MCP closed loop";
+  progress("[3/5] Requesting a write over MCP. A local demo operator approves it automatically.");
   tool("issue-tokens.mjs");
   tool("smoke.mjs");
+  progress("      Write: pending -> approved -> ok. Retry: replayed. Read: secret field omitted.");
 
   stage = "audit export";
+  progress("[4/5] Exporting the audit trail and verifying signatures and timestamps offline.");
   await anchor();
   const baseline = sql(
     "SELECT seq::text || ':' || hash FROM mortise.audit_heads WHERE tenant_id='demo-tenant'",
@@ -250,7 +261,10 @@ try {
     env: { ...process.env, OPENSSL_BIN: openssl3() },
   });
 
+  progress(`      Verified the audit chain through record ${baseline.split(":")[0]}.`);
+
   stage = "failure logs";
+  progress("[5/5] Testing failure logs, graceful shutdown and restart. This takes a moment.");
   tool("check-logs.mjs");
   stage = "shutdown";
   tool("check-stop.mjs");
@@ -261,6 +275,15 @@ try {
 } catch {
   failed = true;
   process.stderr.write(`Synthetic demo verification failed at ${stage}.\n`);
+  if (showProgress) {
+    const hint = {
+      setup: "Check OpenSSL 3 (OPENSSL_BIN) and use a writable temp directory outside the repo.",
+      build:
+        "Check docker info, docker compose version and access to image and package registries.",
+      install: "Check that tar is available and 127.0.0.1:18080 is free.",
+    }[stage];
+    if (hint) process.stderr.write(`${hint}\n`);
+  }
 } finally {
   let clean = false;
   try {

@@ -166,7 +166,10 @@ test("02 验收 14: 一键验收传播构建与清理失败", () => {
       `#!/usr/bin/env node
 const { writeFileSync } = require("node:fs");
 const args = process.argv.slice(2);
-if (args[0] === "compose" && args.includes("config")) process.exit(1);
+if (args[0] === "compose" && args.includes("config")) {
+  process.stderr.write("synthetic-build-detail");
+  process.exit(1);
+}
 if (args[0] === "compose" && args.includes("down")) {
   writeFileSync(process.env.DEMO_FAKE_RUN_RECORD, process.env.DEMO_RUN_DIR);
   process.exit(process.env.DEMO_FAKE_DOWN_FAIL === "1" ? 1 : 0);
@@ -180,8 +183,8 @@ if (args[0] === "compose" && args.includes("down")) {
     chmodSync(docker, 0o700);
     chmodSync(openssl, 0o700);
     const verify = join(repository, "packages/server/demo/verify.mjs");
-    const run = (downFail: boolean) =>
-      spawnSync(process.execPath, [verify], {
+    const run = (downFail: boolean, publicEntry = false) =>
+      spawnSync(publicEntry ? "pnpm" : process.execPath, publicEntry ? ["demo"] : [verify], {
         cwd: repository,
         encoding: "utf8",
         timeout: 10_000,
@@ -197,6 +200,7 @@ if (args[0] === "compose" && args.includes("down")) {
     expect(buildFailure.error).toBeUndefined();
     expect(buildFailure.status).toBe(1);
     expect(buildFailure.stderr).toContain("Synthetic demo verification failed at build.");
+    expect(buildFailure.stdout).not.toContain("Building the demo image");
     expect(buildFailure.stdout).toContain(
       "Synthetic demo containers, volumes and local files removed.",
     );
@@ -206,6 +210,19 @@ if (args[0] === "compose" && args.includes("down")) {
     expect(cleanupFailure.error).toBeUndefined();
     expect(cleanupFailure.status).toBe(1);
     expect(cleanupFailure.stderr).toContain("Synthetic demo cleanup failed.");
+
+    // 新用户入口也要传播失败，不能回显构建输出或提前宣告成功。
+    rmSync(record);
+    const demo = run(false, true);
+    expect(demo.error).toBeUndefined();
+    expect(demo.status).toBe(1);
+    expect(demo.stdout).toContain("Building the demo image");
+    expect(demo.stderr).toContain("Synthetic demo verification failed at build.");
+    expect(demo.stderr).toContain("docker compose version");
+    expect(demo.stdout + demo.stderr).not.toContain("synthetic-build-detail");
+    expect(demo.stdout).not.toContain("replayed");
+    expect(demo.stdout).toContain("Synthetic demo containers, volumes and local files removed.");
+    expect(existsSync(readFileSync(record, "utf8"))).toBe(false);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

@@ -20,6 +20,30 @@ The name comes from the mortise-and-tenon joint (榫卯). Skill packs for each i
 > [!NOTE]
 > Mortise is pre-release. There are no published versions yet and interfaces may still change.
 
+## Run a local demo
+
+Watch an MCP client submit a write, retry it after approval, then read the result. The demo uses synthetic data, a scripted approver and a local timestamp service. You don't need an AI client, a Feishu account or API keys.
+
+Use Node.js 22.15+, pnpm 10.30.2, OpenSSL 3, `tar` and a running local Docker engine with `docker compose`. Keep `127.0.0.1:18080` free. The first run needs network access to download dependencies and images.
+
+```sh
+git clone https://github.com/yiongq/mortise.git
+cd mortise
+pnpm install --frozen-lockfile
+pnpm demo
+```
+
+Look for `pending -> approved -> ok`, then `replayed`. The retry returns the saved result. The read omits the secret field. Mortise exports the signed audit trail and verifies it offline, then tests shutdown and restart.
+
+Let the demo finish. A successful run ends with the two lines below and leaves no service running. Docker may retain the image and build cache. Interrupting the script can leave containers, volumes or temporary files behind.
+
+```text
+Synthetic image, MCP, audit and shutdown checks passed.
+Synthetic demo containers, volumes and local files removed.
+```
+
+If setup fails, check `openssl version` or set `OPENSSL_BIN` to your OpenSSL 3 executable. For build failures, check `docker info` and `docker compose version`. For the full deployment with Feishu, see the [operations guide (Chinese)](docs/ops/runbook.md).
+
 ## What it guarantees
 
 | | Guarantee | How |
@@ -117,11 +141,10 @@ An exported audit file can be checked without access to the running system: Node
 
 - More industry skills. The manufacturing pack, adapted from Anthropic's open-source Claude for Manufacturing for Chinese factories, has two skills so far: the morning brief (read-only) and breakdown diagnosis, which drafts a maintenance work order and writes it to Feishu only after approval.
 - Connectors beyond Feishu (Lark). The Feishu Bitable connector can query and add records; there is no update or delete, and no other business system is connected yet.
-- Installation and deployment docs.
 
 ## Development
 
-Requires Node 22.15 or later and pnpm 10.30.
+Requires Node 22.15 or later and pnpm 10.30.2.
 
 ```sh
 pnpm install

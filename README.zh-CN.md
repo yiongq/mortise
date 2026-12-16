@@ -20,6 +20,30 @@ AI 技能要读写企业系统时，都先经过 Mortise：按调用者本人的
 > [!NOTE]
 > Mortise 还没有发布版本，接口可能还会变。
 
+## 在本地跑一次演示
+
+看看一次 MCP 写入请求怎样经过审批、执行，再试一次会发生什么。演示用合成数据，由本地脚本扮演审批人，时间戳也由本地服务签发。无需 AI 客户端、飞书账号或 API 密钥。
+
+准备好 Node.js 22.15 以上、pnpm 10.30.2、OpenSSL 3 和 `tar`，启动支持 `docker compose` 的本机 Docker。确保 `127.0.0.1:18080` 空闲。第一次运行需要联网下载依赖和镜像。
+
+```sh
+git clone https://github.com/yiongq/mortise.git
+cd mortise
+pnpm install --frozen-lockfile
+pnpm demo
+```
+
+看到 `pending -> approved -> ok`，说明写入先等审批，通过后才执行。重试返回 `replayed`，复用上次结果。读回记录时，敏感字段已被移除。接着脚本会导出签名审计记录，离线校验，再测停机和重启。
+
+请等脚本运行结束。成功时最后两行如下，服务也会停止。Docker 可能保留镜像和构建缓存。中途强行退出可能留下容器、数据卷或临时文件。
+
+```text
+Synthetic image, MCP, audit and shutdown checks passed.
+Synthetic demo containers, volumes and local files removed.
+```
+
+如果卡在准备阶段，检查 `openssl version`，也可以用 `OPENSSL_BIN` 指定 OpenSSL 3 的可执行文件。构建失败时先检查 `docker info` 和 `docker compose version`。要接入真实飞书环境，另见[运维手册](docs/ops/runbook.md)。
+
 ## 它保证什么
 
 | | 保证 | 怎么做到 |
@@ -117,11 +141,10 @@ flowchart LR
 
 - 更多行业技能。制造业技能包以 Anthropic 开源的 Claude for Manufacturing 为底，按国内工厂改编，目前有两个技能：晨报（只读）和故障诊断（起草保养工单，批了才写进飞书）。
 - 飞书以外的连接器。飞书多维表格连接器能查、能新建记录，还不能改、不能删；别的业务系统还没接。
-- 安装和部署文档。
 
 ## 开发
 
-需要 Node 22.15 以上和 pnpm 10.30。
+需要 Node 22.15 以上和 pnpm 10.30.2。
 
 ```sh
 pnpm install
