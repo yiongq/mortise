@@ -67,6 +67,7 @@
 | `features/deploy-tunnel` | drop-biz-prefix（已 ready、spec 已合进 `main`）实现合进 `main` 之后才实现；登录域名的放行规则和外网验收要等 feishu-login（deploy-tunnel 决策卡 D1、D5，owner 2026-12-12 定） |
 | `features/feishu-login` | deploy-tunnel 的上线 compose 和 setup（所以也在 drop-biz-prefix 之后） |
 | `features/mcp-consent` | feishu-login；真跑要 deploy-tunnel；drop-biz-prefix 之后 |
+| `features/interactive-demo` | approval-decision-channel（已合入），本机演示环境 |
 
 ## 以后再说
 这一节记说好以后回来做的事，每条一行，格式是：什么事 · 谁做 · 什么时候做或挡着什么 · 出处。挡着上线的事，第三栏写「挡上线」，`--status` 会单独列出来。
