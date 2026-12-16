@@ -3,7 +3,13 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { LEGACY_SCHEMA } from "../../packages/core/src/legacy-names.js";
 import { createAdminPool, installForTest } from "../../packages/core/test/postgres.js";
 import { privilegeSnapshot, type PrivilegeSnapshot } from "../support/privilege-snapshot.js";
-import { fixture, NEW_ROLES, renamed, sorted } from "../support/rename-map.js";
+import {
+  fixture,
+  NEW_ROLES,
+  renamed,
+  sorted,
+  withoutOAuthRegistry,
+} from "../support/rename-map.js";
 
 let installed: Awaited<ReturnType<typeof installForTest>>;
 let admin: ReturnType<typeof createAdminPool>;
@@ -30,6 +36,7 @@ test("drop-biz-prefix 验收 1: 全新库只有 mortise 模式和角色", async 
     "audit_heads",
     "audit_records",
     "idempotency_records",
+    "oauth_clients",
     "outbox",
     "outbox_attempts",
     "schema_migrations",
@@ -55,5 +62,5 @@ test("drop-biz-prefix 验收 1: 全新库只有 mortise 模式和角色", async 
 test("drop-biz-prefix 验收 2: 授权和行级策略等于改名前快照", async () => {
   const before = JSON.parse(fixture("privileges.json")) as PrivilegeSnapshot;
   const after = await privilegeSnapshot(admin, { schemas: ["mortise", "demo"], roles: NEW_ROLES });
-  expect(sorted(after)).toEqual(sorted(renamed(before) as PrivilegeSnapshot));
+  expect(sorted(withoutOAuthRegistry(after))).toEqual(sorted(renamed(before) as PrivilegeSnapshot));
 });

@@ -7,7 +7,13 @@ import { migrate } from "../../packages/core/src/migrate.js";
 import { createTestDatabase, migrationsDirectory } from "../../packages/core/test/pglite.js";
 import { assertDatabaseRole } from "../../packages/server/src/database-role.js";
 import { privilegeSnapshot, type PrivilegeSnapshot } from "../support/privilege-snapshot.js";
-import { fixture, NEW_ROLES, renamed, sorted } from "../support/rename-map.js";
+import {
+  fixture,
+  NEW_ROLES,
+  renamed,
+  sorted,
+  withoutOAuthRegistry,
+} from "../support/rename-map.js";
 
 const PRE_RENAME = /^Pre-rename database or roles found/;
 let db: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -38,7 +44,7 @@ test("drop-biz-prefix 验收 2: pglite 上授权和行级策略等于改名前�
     schemas: ["mortise", "demo"],
     roles: NEW_ROLES,
   });
-  expect(sorted(after)).toEqual(sorted(renamed(before) as PrivilegeSnapshot));
+  expect(sorted(withoutOAuthRegistry(after))).toEqual(sorted(renamed(before) as PrivilegeSnapshot));
 });
 
 test("drop-biz-prefix 验收 3: pglite 上别的角色当服务角色用会被拒", async () => {
