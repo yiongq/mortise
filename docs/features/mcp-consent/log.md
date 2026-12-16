@@ -50,3 +50,208 @@
 测试改动：tests/server/mcp-consent-flow.pg.test.ts · 验收 12 · 跨会话表单按契约先回 403，另用本人有效表单核对别人的编号回 404。验收 9 自批场景改经 MCP 实际发起。
 测试改动：tests/browser/mcp-consent.spec.ts · 验收 7、8 · 只替代上游登录跳转，表单 POST 由浏览器直接提交。
 测试改动：tests/core/drop-biz-prefix-legacy.pg.test.ts、tests/core/install.pg.test.ts、tests/core/migrate-encoding.pg.test.ts、tests/core/web-migration.pg.test.ts、tests/core/drop-biz-prefix.pg.test.ts、tests/support/rename-map.ts · 迁移数与旧权限快照 · 增加到 5 份迁移，原对象保持精确对比，授权与凭据表另测强制行级隔离与每个角色的列权限。
+
+## 评审 · 2026-12-16 · 审过 b622a5c9
+结论：不通过    评审：对照 spec、突变各用独立上下文（均为 GPT-6.3 Astra high），汇总评审（GPT-6.3 Astra high）只读评审包和两份原文。基线为 origin/main ef52a57e。3 条 major 尚无处置，验收 15（live）及当前提交的 CI 旧代码和三组突变重放未核实。未开自动合并。
+突变：共 16 个，首跑已确认存活 0 个，另有 2 个待全量核实。M1–M14 每个均在独立工作树逐项改动、定向运行、还原，断言全部检出。M7 覆盖缺表单令牌的错误响应，M8 覆盖 60 秒失效，M10 覆盖未登录时的跳转状态，M11 覆盖上游暂不可用。M15、M16 定向仍绿，待核实，未登记检出文件。
+发现：
+- [major] 个人取数令牌首次核对的起点晚于上次公司登录。依据定级表「违反任何一条验收」，验收 13 和接口第 5 节要求自上次向 Casdoor 核对起满 15 分钟即复核。证据：在本机 PGlite 和 `tests/server/mcp-consent-flow-fixture.ts` 的 `startConsent` 上，正常登录并打开个人页，合成时钟前进 120 秒再生成，之后前进 780 秒首次读取本人演示行，返回 200，`upstream.calls` 仍为 0。再前进 120 秒读取才变成 1。`packages/server/src/oauth-grants.ts` 的 `insertGrant` 将 `checked_at` 和 `created_at` 同取为提交生成时刻，`authenticate` 按前者计时。现有验收 13 在登录和生成之间没有推进时钟。
+- [major] 元数据网址不变而客户端改名后，新授权在列表里仍显示首次授权的旧名字。依据定级表「违反任何一条验收」，验收 12 要列出每条授权的名字，接口第 2 节规定名字以说明文件为准。证据：同一本机夹具连续两次使用同一个合成元数据网址，名称依次为 Desktop、Desktop Pro。两次确认页各显示当次名称，两次允许返回 303，兑换返回 200。第二次打开 `/oauth/grants`，两行标题均为「Desktop（已核实：vendor.example）」。`packages/server/src/oauth-grants.ts` 的 `insertGrant` 对相同编号执行 `ON CONFLICT (tenant_id,id) DO NOTHING`，`list` 仅按编号取首次名称。
+- [major] 验收 13 的授权列表断言在没有任何个人授权时也成立。依据定级表「违反任何一条验收」的测试覆盖要求。证据：在上述本机夹具生成个人令牌之前，`/oauth/grants` 只有 Desktop 一行，`html.includes("个人取数令牌")` 已为 true。`packages/server/src/oauth-views.ts` 的 `renderGrants` 固定显示「管理个人取数令牌」链接。`tests/server/mcp-consent-flow.pg.test.ts` 的「个人取数令牌只显示一次」只检查这一子串，实际作废取自个人页，没有核对授权列表新增行及其撤销入口。
+  - 对照 spec 与突变视角都报告了验收 13 的列表断言问题。定级表里没有对应的行专门规定断言漏检，合并取较高的 major。验收 12 的最近使用时间仍按建议记录。突变视角原文如下。
+    [建议] 验收 12、13 的授权列表断言可能漏掉最近使用时间和个人取数令牌条目。证据：`tests/server/mcp-consent-flow.pg.test.ts` 在授权已成功使用后仅匹配「最近使用」标签，个人令牌列表仅匹配「个人取数令牌」，而 `packages/server/src/oauth-views.ts` 的 `renderGrants` 常驻「管理个人取数令牌」链接。分别将 `grantList` 的时间值固定为「尚未使用」、将 `renderGrants` 的列表改为 `grantList(items.filter((item) => !item.personal))` 时，该测试文件各 14/14 仍通过。仅定向验证，尚未核实全量，不计作存活。未发现原实现违反验收，按定级表建议级记录。
+- [建议] 验收 2 未直接验证「清掉后用原编号申请授权显示错误页」。`tests/server/mcp-consent-registration.pg.test.ts` 的「注册的限量和过期删除」只查清理后剩余编号，`tests/server/mcp-consent-flow.test.ts` 的「未知客户端和地址不符同一错误页」传入 `absent`，在 `packages/server/src/oauth-metadata.ts` 的 `authorization` 进入数据库查询前即被格式检查拒绝。可将已清理编号带回实际授权请求并核对 400、无跳转。
+- [建议] 带查询参数的合法跳回地址可能被重新编码。证据：本机按原地址 `https://client.example/callback?x=abc%20d&v=~v` 注册并授权，303 Location 在附加授权码之前的部分是 `https://client.example/callback?x=abc+d&v=%7Ev`。`packages/server/src/oauth-metadata.ts` 的 `clientLocation` 通过 `URL.searchParams` 重写了原查询串。注册与授权输入的逐字校验仍成立，只有依赖原查询字节的客户端会受影响。
+
+对照 spec 视角的核验范围：已读验收 1–15、迁移和回退说明、tamper 所列改动与测试断言。4 个定向合成测试文件共 18 项通过，含真实 Python 子进程和本机 HTTP。上述额外观察使用本机 HTTP、PGlite 与合成上游。未运行真 Postgres、真 Casdoor、浏览器、验收 15 或 CI，未核实 red-on-base 和三组 mutants。本视角未做突变。
+
+### 突变 M1 · mcp-consent 验收 1 · 门禁 test
+文件：packages/server/src/oauth-registration.ts
+测试：tests/server/mcp-consent-registration.test.ts
+原文：
+```
+registration_endpoint: issuer + REGISTER,
+```
+改成：
+```
+registration_endpoint: REGISTER,
+```
+
+### 突变 M2 · mcp-consent 验收 2 · 门禁 test:pg
+文件：packages/server/src/oauth-registration.ts
+测试：tests/server/mcp-consent-registration.pg.test.ts
+原文：
+```
+authorized_at IS NULL) < 500 AND
+```
+改成：
+```
+authorized_at IS NULL) <= 500 AND
+```
+
+### 突变 M3 · mcp-consent 验收 3 · 门禁 test
+文件：packages/server/src/oauth-consent.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+expires = now() + 600_000
+```
+改成：
+```
+expires = now() + 900_000
+```
+
+### 突变 M4 · mcp-consent 验收 4 · 门禁 test
+文件：packages/server/src/oauth-views.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+<code class="redirect">${client.redirectUri}</code>
+```
+改成：
+```
+<code class="redirect">${new URL(client.redirectUri).origin}</code>
+```
+
+### 突变 M5 · mcp-consent 验收 5 · 门禁 test
+文件：packages/server/src/oauth-consent.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+!tools.length
+```
+改成：
+```
+!tools
+```
+
+### 突变 M6 · mcp-consent 验收 6 · 门禁 test
+文件：packages/server/src/oauth-views.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+说明文件来自 ${domain}
+```
+改成：
+```
+说明文件来自 ${host}
+```
+
+### 突变 M7 · mcp-consent 验收 7 · 门禁 test
+文件：packages/server/src/oauth-consent.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+const form = await parseWebForm(c.req.raw, ["csrf", "request", "decision"]);
+```
+改成：
+```
+const form = await parseWebForm(c.req.raw, ["csrf", "request", "decision"]);
+    if (!form.csrf) return invalid(c);
+```
+
+### 突变 M8 · mcp-consent 验收 8 · 门禁 test:pg
+文件：packages/server/src/oauth-grants.ts
+测试：tests/server/mcp-consent-flow.pg.test.ts
+原文：
+```
+new Date(now().getTime() + 60000)
+```
+改成：
+```
+new Date(now().getTime() + 90000)
+```
+
+### 突变 M9 · mcp-consent 验收 9 · 门禁 test:pg
+文件：packages/core/src/call-audit.ts
+测试：tests/server/mcp-consent-flow.pg.test.ts
+原文：
+```
+{ clientId: o.principal.clientId }
+```
+改成：
+```
+{ client_id: o.principal.clientId }
+```
+
+### 突变 M10 · mcp-consent 验收 10 · 门禁 test
+文件：packages/server/src/web-routes.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+if (!session) return c.redirect(loginLocation("/approvals"), 303);
+```
+改成：
+```
+if (!session) return c.redirect(loginLocation("/approvals"), 302);
+```
+
+### 突变 M11 · mcp-consent 验收 11 · 门禁 test:pg
+文件：packages/server/src/oauth-grants.ts
+测试：tests/server/mcp-consent-flow.pg.test.ts
+原文：
+```
+if (result === "unavailable") return failure("temporarily_unavailable");
+```
+改成：
+```
+if (result === "unavailable") return failure();
+```
+
+### 突变 M12 · mcp-consent 验收 12 · 门禁 test:pg
+文件：packages/server/src/oauth-consent.ts
+测试：tests/server/mcp-consent-flow.pg.test.ts
+原文：
+```
+renderMessage({ title: "找不到授权", message: "找不到这条授权。" }), 404
+```
+改成：
+```
+renderMessage({ title: "找不到授权", message: "找不到这条授权。" }), 403
+```
+
+### 突变 M13 · mcp-consent 验收 13 · 门禁 test:pg
+文件：packages/server/src/oauth-grants.ts
+测试：tests/server/mcp-consent-flow.pg.test.ts
+原文：
+```
+grant.checked_at.getTime() >= 900000
+```
+改成：
+```
+grant.checked_at.getTime() >= 600000
+```
+
+### 突变 M14 · mcp-consent 验收 14 · 门禁 test
+文件：skill-packs/manufacturing/skills/morning-plant-pulse/scripts/mortise_fetch.py
+测试：tests/skill-packs/manufacturing/mcp-consent-fetch.test.ts
+原文：
+```
+if actor_token:
+```
+改成：
+```
+if actor_token is not None:
+```
+
+### 突变 M15 · mcp-consent 验收 12 · 门禁 test:pg
+文件：packages/server/src/oauth-views.ts
+原文：
+```
+${item.lastUsedAt ? formatTime(item.lastUsedAt.toISOString()) : "尚未使用"}
+```
+改成：
+```
+尚未使用
+```
+
+### 突变 M16 · mcp-consent 验收 13 · 门禁 test:pg
+文件：packages/server/src/oauth-views.ts
+原文：
+```
+${grantList(items)}
+```
+改成：
+```
+${grantList(items.filter((item) => !item.personal))}
+```
