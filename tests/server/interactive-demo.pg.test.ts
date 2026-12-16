@@ -552,3 +552,42 @@ test("interactive-demo 验收 7 复现: 待批摘要无法核实时仍说明批�
   expect(detail).toContain("自动再提交");
   expect(invoke).toHaveBeenCalledTimes(2);
 });
+
+test("interactive-demo 验收 13 复现: 表单过期无副作用，重新打开后只写一行", async () => {
+  const { first, invoke } = await round();
+  // 夹具默认 60 秒即过单。只延长该单，使提交时过期的是表单。
+  await admin.query("UPDATE mortise.approvals SET expires_at=$1 WHERE id=$2", [
+    new Date(startTime.getTime() + 15 * 60_000),
+    first,
+  ]);
+  const detail = await page(first);
+  const fields = form(detail, first, "approved");
+  const audit = async () =>
+    (await admin.query("SELECT seq, hash FROM mortise.audit_records ORDER BY seq")).rows;
+  const before = await audit();
+  f.setTime(new Date(startTime.getTime() + 301_000));
+  const path = `/approvals/${first}`;
+  const response = await request(`${path}/decision`, cookie, fields);
+  expect(response.status).toBe(403);
+  expect(await status(first)).toBe("pending");
+  expect(await records()).toEqual([]);
+  expect(await audit()).toEqual(before);
+  expect(invoke).toHaveBeenCalledTimes(2);
+
+  const html = await response.text();
+  expect(html).toContain("表单可能已过期");
+  expect(html).toContain(response.headers.get("x-trace-id"));
+  expect(html.includes(fields.csrf)).toBe(false);
+  expect(html).not.toMatch(/(?:请|建议|尝试)刷新|\/decision|name="decision"/);
+  expect(html).toContain('href="/approvals"');
+  const reopen = /<a\b[^>]*href="([^"]+)"[^>]*>\s*重新打开审批单\s*<\/a>/.exec(html);
+  expect(reopen?.[1]).toBe(path);
+  expect(detail).toMatch(/表单[^。]*5\s*分钟/);
+  expect(detail).toContain("刷新");
+  const fresh = await request(reopen![1]);
+  expect(fresh.status).toBe(200);
+  await submit(first, form(await fresh.text(), first, "approved"));
+  expect(await status(first)).toBe("approved");
+  expect(await records()).toEqual([{ tenant_id: tenantId, owner: requester.userId, ...pump }]);
+  expect(invoke).toHaveBeenCalledTimes(3);
+});

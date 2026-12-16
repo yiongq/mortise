@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, lstatSync, readFileSync, readdirSync, statSync, unlinkSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import { visitPublicPage } from "./helpers.js";
 
@@ -273,13 +273,63 @@ test("interactive-demo 验收 10: 旧 OAuth 演示和自动演示独立通过", 
   } finally {
     await down(old);
   }
+  const before = reportFiles();
   for (const output of [
     await command(process.execPath, ["packages/server/demo/verify.mjs"]),
     await command("pnpm", ["demo"]),
   ]) {
+    expect(/^Report:/m.test(output)).toBe(false);
     expect(output.includes("Synthetic image, MCP, audit and shutdown checks passed.")).toBe(true);
     expect(output.includes("Synthetic demo containers, volumes and local files removed.")).toBe(
       true,
     );
+  }
+  expect(reportFiles()).toEqual(before);
+});
+
+const reports = resolve("reports");
+function reportFiles() {
+  return existsSync(reports)
+    ? readdirSync(reports)
+        .filter((name) => name.endsWith(".html"))
+        .sort()
+    : [];
+}
+
+test("interactive-demo 验收 14: 离线打开本轮自动演示报告", async ({ page }) => {
+  const before = reportFiles();
+  const output = await command("pnpm", ["demo:report"]);
+  const paths = [...output.matchAll(/^Report: (.+)$/gm)];
+  expect(paths).toHaveLength(1);
+  const path = paths[0][1];
+  const name = reportFiles().find((file) => !before.includes(file) && join(reports, file) === path);
+  const id = name && /^(demo-\d+)\.html$/.exec(name)?.[1];
+  if (!id || !lstatSync(path).isFile()) throw new Error("缺少本轮自动演示的 HTML 文件");
+  try {
+    const verified = /Verified the audit chain through record ([1-9]\d*)\./.exec(output)?.[1];
+    if (!verified) throw new Error("缺少本轮验签终点");
+    const cleanup = output.indexOf("Synthetic demo containers, volumes and local files removed.");
+    expect(cleanup).toBeGreaterThanOrEqual(0);
+    expect(paths[0].index).toBeGreaterThan(cleanup);
+    const html = readFileSync(path, "utf8");
+    expect(
+      /<(?:script|form|iframe)\b|\son\w+=|synthetic-demo-secret|idempotency_key|trace_id/i.test(
+        html,
+      ),
+    ).toBe(false);
+    await page.context().setOffline(true);
+    let requests = 0;
+    page.on("request", () => requests++);
+    await page.setContent(html);
+    expect(requests).toBe(0);
+    const text = await page.locator("body").innerText();
+    expect(text).toContain("自动演示");
+    expect(text).toContain(id);
+    expect(text).toMatch(/首次[\s\S]*?\bok\b/);
+    expect(text).toMatch(/(?:重试|重发|再次提交)[\s\S]*?\breplayed\b/);
+    expect(text).toMatch(/\b1\s*行|行数\D*\b1\b/);
+    expect(text).toMatch(new RegExp(`验签\\D*\\b${verified}\\b`));
+  } finally {
+    unlinkSync(path);
   }
 });
