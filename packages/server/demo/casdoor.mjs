@@ -365,9 +365,15 @@ function down(directory) {
     mine(list(["network", "ls", "--format", "{{.Name}}"])),
   ];
   if (left.some((names) => names === undefined || names.length > 0)) clean = false;
+  // 仅交互演示在启动前核对过镜像标签未占用。保留其他标签及共用的基础镜像。
+  if (clean && command.interactive) {
+    const image = `mortise-demo:${project}`;
+    const built = list(["image", "ls", "-q", image]);
+    if (!built || (built.length && !list(["image", "rm", "--no-prune", image]))) clean = false;
+  }
   if (!clean)
     throw new DemoError(
-      `compose project ${project} may have left containers, volumes or networks; kept ${dir} for another down`,
+      `compose project ${project} may have left containers, volumes, networks or image; kept ${dir} for another down`,
     );
   rmSync(dir, { recursive: true, force: true });
   process.stdout.write(`Removed compose project ${project} and ${dir}\n`);

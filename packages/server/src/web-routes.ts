@@ -1,6 +1,7 @@
 import type { ApprovalDesk, FailedDeliveryReader, WebSessionStore } from "@mortise/core";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import type { LoadedRequestConfig } from "./config.js";
+import type { InteractiveDemo } from "./interactive-demo.js";
 import type { HttpEnv } from "./http.js";
 import { freshTraceId } from "./safe-log.js";
 import type { Telemetry } from "./telemetry.js";
@@ -34,6 +35,7 @@ import {
 } from "./web-views.js";
 
 export interface WebRouteDependencies {
+  interactiveDemo?: InteractiveDemo;
   sessions: WebSessionStore;
   failedDeliveries: FailedDeliveryReader;
   now?: () => Date;
@@ -178,8 +180,17 @@ export function createWebRoutes(options: {
     const session = await auth.authenticate(c.req.raw);
     if (!session) return c.redirect(loginLocation("/approvals"), 303);
     const items = await approvals.listPending(session.principal, { approversOnly: true });
+    const demo = web.interactiveDemo;
+    const samples = demo?.eligible(session.principal)
+      ? await demo.list(session.principal).catch(() => null)
+      : undefined;
     return c.html(
-      renderPendingList({ items, now: now(), logoutCsrf: auth.issueFormCsrf(session, "/logout") }),
+      renderPendingList({
+        items,
+        samples,
+        now: now(),
+        logoutCsrf: auth.issueFormCsrf(session, "/logout"),
+      }),
     );
   });
   app.get("/approvals/:id", async (c) => {
@@ -202,6 +213,7 @@ export function createWebRoutes(options: {
     return c.html(
       renderApprovalDetail({
         approval,
+        demo: await web.interactiveDemo?.detail(session.principal, approval),
         now: now(),
         logoutCsrf,
         ...(selfApproval ? { notice: WEB_TEXT.selfApproval } : {}),
@@ -236,7 +248,9 @@ export function createWebRoutes(options: {
       throw new WebAuthFailure(400);
     const path = `/approvals/${id}`;
     auth.verifyFormCsrf(c.req.raw, session, `${path}/decision`, form.csrf, form.decision);
-    await approvals.decide(session.principal, id, form.decision);
+    const result = await approvals.decide(session.principal, id, form.decision);
+    if (result.kind === "decided" && result.approval.status === "approved")
+      await web.interactiveDemo?.afterApproval(session.principal, result.approval);
     return c.redirect(path, 303);
   });
   if (oidc) {

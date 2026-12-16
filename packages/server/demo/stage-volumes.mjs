@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { demoCompose } from "./compose-command.mjs";
 
@@ -26,7 +25,7 @@ if (compose(["create", "db", "tsa", "serve", "worker"]).status !== 0)
   throw new Error("demo containers could not be created");
 
 function stage(volume, names) {
-  const scratch = mkdtempSync(join(tmpdir(), "mortise-stage-"));
+  const scratch = mkdtempSync(join(directory, "mortise-stage-"));
   const archive = join(scratch, "secrets.tar");
   try {
     writeFileSync(archive, "", { flag: "wx", mode: 0o600 });

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ApprovalView } from "@mortise/core";
 import { html } from "hono/html";
+import type { DemoResult } from "./interactive-demo.js";
 
 // 审批台的服务端渲染模板：纯函数，只把视图数据变成 HTML。
 // 不加载客户端脚本或第三方资源；插值一律经 hono/html 转义，业务参数按纯文本呈现。
@@ -39,9 +40,11 @@ export interface OidcFailureView {
 export interface PendingListView extends WebChrome {
   now: Date;
   items: ApprovalView[];
+  samples?: ApprovalView[] | null;
 }
 
 export interface ApprovalDetailView extends WebChrome {
+  demo?: DemoResult;
   approval: ApprovalView;
   now: Date;
   /** 当前状态允许提交决定时由路由给出两份绑定决定的表单令牌；最终权限仍由核心在提交时判断。 */
@@ -319,25 +322,62 @@ function initiator(a: ApprovalView, age: string): Html {
   return html`<span>由 <code>${a.initiatorId}</code> 发起 · ${time(a.createdAt, age)}</span>`;
 }
 
+function sampleList(samples: ApprovalView[] | null, now: Date): Html {
+  const title = html`<div class="section-title">
+    <h2>本轮演示</h2>
+    <span>合成数据 · 仅本机</span>
+  </div>`;
+  return html`<section class="card list demo-list" aria-label="本轮演示">
+    ${title}
+    ${
+      samples === null
+        ? html`<p class="demo-outcome">暂时无法核实，请<a href="/approvals">刷新</a></p>`
+        : html`<ul>
+            ${samples.map((a) => {
+              const { tone, label } = STAGE_TEXT[approvalStage(a, now)];
+              return html`<li class="row">
+                <div>
+                  <div class="row-title">
+                    <a class="title" href="/approvals/${a.id}"
+                      >${String(a.args.id)} · ${String(a.args.value)}</a
+                    >
+                  </div>
+                  ${a.status === "pending" ? html`<span>等待决定 · ${expiry(a.expiresAt, now).text}</span>` : "查看写入结果和审计摘要"}
+                </div>
+                <span class="status ${a.status === "approved" ? "ok" : tone}"
+                  >${a.status === "approved" ? "已批准" : label}</span
+                >
+                <span aria-hidden="true" class="arrow">›</span>
+              </li>`;
+            })}
+          </ul>`
+    }
+  </section>`;
+}
+
 export function renderPendingList(v: PendingListView): Html {
+  // In the demo each sample already links to its detail, including after it leaves the queue.
+  const rest = v.items.filter((item) => !v.samples?.some((sample) => sample.id === item.id));
   const body =
     v.items.length === 0
       ? empty(WEB_TEXT.emptyPending)
-      : html`<ul class="card list">
-          ${v.items.map((a) => {
-            const left = expiry(a.expiresAt, v.now);
-            return html`<li class="row">
-              <div>
-                <div class="row-title">
-                  <a href="/approvals/${a.id}" class="title">${a.tool}</a>
-                  <span class="tag">${a.system}</span>
+      : !rest.length
+        ? ""
+        : html`<ul class="card list">
+            ${rest.map((a) => {
+              const left = expiry(a.expiresAt, v.now);
+              return html`<li class="row">
+                <div>
+                  <div class="row-title">
+                    <a href="/approvals/${a.id}" class="title">${a.tool}</a>
+                    <span class="tag">${a.system}</span>
+                  </div>
+                  ${initiator(a, createdAgo(a.createdAt, v.now))}
                 </div>
-                ${initiator(a, createdAgo(a.createdAt, v.now))}
-              </div>
-              <span class="status ${left.tone}">${time(a.expiresAt, left.text)}</span>
-            </li>`;
-          })}
-        </ul>`;
+                <span class="status ${left.tone}">${time(a.expiresAt, left.text)}</span>
+              </li>`;
+            })}
+          </ul>`;
   return page(
     "待审批",
     v,
@@ -346,6 +386,7 @@ export function renderPendingList(v: PendingListView): Html {
         ${v.items.length ? html`<span>${v.items.length} 张等你处理</span>` : ""}
       </div>
       <p class="hint">时间均为北京时间。</p>
+      ${v.samples === undefined || v.samples?.length === 0 ? "" : sampleList(v.samples, v.now)}
       ${body}`,
     "pending",
   );
@@ -362,10 +403,10 @@ function decisionForm(id: string, decision: "approved" | "denied", csrf: string)
   </form>`;
 }
 
-function changes(a: ApprovalView): Html {
+function changes(a: ApprovalView, demo = false): Html {
   return html`<section class="card changes">
     <div class="section-title">
-      <h2>要做的改动</h2>
+      <h2>${demo ? "申请内容" : "要做的改动"}</h2>
       <span>系统 ${a.system}</span>
     </div>
     <table>
@@ -452,6 +493,55 @@ function info(
   </aside>`;
 }
 
+const demoStatus: Record<ApprovalStage, string> = {
+  pending: "等待审批，未写入",
+  denied: "已拒绝，未写入",
+  expired: "已过期，未写入",
+  approved_waiting: "已批准，尚未确认写入",
+  approved_expired: "已批准但已过期，未写入",
+  executed: "已写入",
+};
+
+function demoOutcome(a: ApprovalView, stage: ApprovalStage, result: DemoResult): Html {
+  return html`<section class="card" aria-label="写入结果">
+    <div class="section-title">
+      <h2>写入结果</h2>
+      <a href="/approvals/${a.id}">刷新</a>
+    </div>
+    ${
+      result.kind === "unavailable"
+        ? html`<p class="demo-outcome" role="alert">暂时无法核实，请刷新</p>`
+        : html`<div class="demo-outcome">
+            <strong class="${result.row ? "ok" : STAGE_TEXT[stage].tone}"
+              >${demoStatus[stage]}</strong
+            >
+            ${result.row ? html`<p><code>${result.row.id}</code> · ${result.row.value}</p>` : ""}
+            ${stage === "pending" ? html`<p>批准后，原发起程序会自动再提交一次。拒绝后不会写入。</p>` : ""}
+          </div>`
+    }
+  </section>`;
+}
+
+function demoAudit(result: DemoResult): Html | string {
+  if (result.kind === "unavailable") return "";
+  return html`<section class="card demo-audit" aria-label="审计摘要">
+    <div class="section-title">
+      <h2>审计摘要</h2>
+      <span>北京时间</span>
+    </div>
+    <ol>
+      ${result.events.map(
+        (e) =>
+          html`<li>
+            <strong>${e.action}</strong><code>#${e.seq}</code>
+            ${time(e.ts, formatTime(e.ts) + e.ts.slice(16, 19))}
+          </li>`,
+      )}
+    </ol>
+    <p>仅列出本单的申请、决定和写入记录。此处未校验签名。</p>
+  </section>`;
+}
+
 export function renderApprovalDetail(v: ApprovalDetailView): Html {
   const a = v.approval;
   const stage = approvalStage(a, v.now);
@@ -463,7 +553,7 @@ export function renderApprovalDetail(v: ApprovalDetailView): Html {
       ? html`<section class="card decision">
           <div>
             <h2>你的决定</h2>
-            <p>看完上面的改动再决定。</p>
+            <p>${v.demo ? "请核对维修记录的编号和内容。" : "看完上面的改动再决定。"}</p>
           </div>
           <div class="actions">
             ${decisionForm(a.id, "denied", v.decisionCsrf.denied)}
@@ -476,28 +566,39 @@ export function renderApprovalDetail(v: ApprovalDetailView): Html {
     v,
     html`<div class="crumb"><a href="/approvals">待审批</a> <span>/</span> 单号 ${a.id}</div>
       <div class="heading">
-        <h1>${a.tool}</h1>
-        <strong class="status ${s.tone}">${s.label}</strong>
+        <h1>${v.demo ? "新增维修记录 · " + String(a.args.id) : a.tool}</h1>
+        <strong class="status ${v.demo && a.status === "approved" ? "ok" : s.tone}"
+          >${v.demo && a.status === "approved" ? "已批准" : s.label}</strong
+        >
       </div>
       <div class="meta">
-        <code class="tag">${a.system}</code>
+        <code class="tag">${v.demo ? "合成数据 · " + a.tool : a.system}</code>
         ${initiator(a, age)}
         <span class="${left.tone}">${left.text}</span>
       </div>
-      <div class="layout">
-        <div class="review">
-          <div class="note">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 11v5M12 8h.01" />
-            </svg>
-            ${s.note}
-          </div>
-          ${v.notice === undefined ? "" : html`<p class="alert" role="alert">${v.notice}</p>`}
-          ${changes(a)}
-        </div>
-        ${info(a, stage, age, left)} ${actions}
-      </div>
+      ${
+        v.demo
+          ? html`<div class="demo-layout">
+              <div class="review">
+                ${changes(a, true)} ${actions} ${demoOutcome(a, stage, v.demo)}
+              </div>
+              ${demoAudit(v.demo)}
+            </div>`
+          : html`<div class="layout">
+              <div class="review">
+                <div class="note">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 11v5M12 8h.01" />
+                  </svg>
+                  ${s.note}
+                </div>
+                ${v.notice === undefined ? "" : html`<p class="alert" role="alert">${v.notice}</p>`}
+                ${changes(a)}
+              </div>
+              ${info(a, stage, age, left)} ${actions}
+            </div>`
+      }
       <p class="back"><a href="/approvals">返回待审批列表</a></p>`,
     "detail",
   );
@@ -671,6 +772,24 @@ button.danger:hover{background:var(--danger-bg)}
 button.primary:hover,.company:hover{background:var(--highlight);color:var(--ink);text-decoration:none}
 .message .card{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:24px;max-width:520px;margin:48px auto}
 .message .hint{margin:0;font-size:13px}
+
+/* 本轮演示 */
+.demo-list{margin-bottom:20px}
+.demo-list .arrow{color:var(--sub);font-size:22px}
+.demo-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start;margin-top:24px}
+.demo-outcome{padding:16px}
+.demo-outcome p{margin-top:6px;color:var(--sub)}
+.demo-audit ol{list-style:none;margin:0;padding:22px 16px}
+.demo-audit li{display:grid;position:relative;padding-left:24px;grid-template-columns:1fr auto;gap:3px}
+.demo-audit li:not(:last-child){padding-bottom:24px}
+.demo-audit li:not(:last-child)::before{content:"";position:absolute;top:12px;bottom:-12px;left:5px;border-left:1px solid var(--input)}
+.demo-audit li::after{content:"";position:absolute;top:6px;left:1px;width:7px;height:7px;border-radius:50%;border:1px solid var(--accent);background:var(--card)}
+.demo-audit li:last-child::after{background:var(--accent)}
+.demo-audit code,.demo-audit time,.demo-audit p{color:var(--muted);font-size:13px}
+.demo-audit time{grid-column:1/-1;font-variant-numeric:tabular-nums}
+.demo-audit p{border-top:1px solid var(--line);padding:12px 16px}
+@media(max-width:900px){.demo-layout{grid-template-columns:minmax(0,1fr);gap:16px}}
+@media(max-width:600px){.demo-list .arrow{display:none}.demo-list .row .status{margin-left:0}}
 
 /* 登录 */
 .login{max-width:none;padding:0;min-height:100vh;display:flex}

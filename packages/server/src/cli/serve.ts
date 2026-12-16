@@ -21,6 +21,7 @@ import { createFeishuApprovalBridge } from "../../../connectors/src/feishu-appro
 import { createApprovalSync, createFeishuCallback } from "../feishu-approval.js";
 import { createRuntimeSystems } from "../systems.js";
 import { createTelemetry } from "../telemetry.js";
+import type { startInteractiveDemo } from "../interactive-demo.js";
 
 async function roleAvailable(pool: Pool): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -86,11 +87,17 @@ export async function startServe(
     createDatabasePool({ connectionString: url, ...SERVE_POOL }, () =>
       logEvent("database_connection_lost"),
     ),
+  interactive?: {
+    reviewer(env: NodeJS.ProcessEnv, config: LoadedRequestConfig): string;
+    start: typeof startInteractiveDemo;
+  },
 ): Promise<{ server: Server; ready(): Promise<boolean>; stop(): Promise<boolean> }> {
   const runtime = parseServeRuntimeConfig(env);
   const raw = await readFile(runtime.configFile);
   parseRequestConfig(raw); // Reject shape errors before loading keys or opening a connection.
   const signer = await loadAuditSigner(env);
+  if (interactive && env.SYSTEMS_CONFIG_FILE !== undefined)
+    throw new Error("unexpected systems config");
   const systemsConfig = readSystemsConfigFile(env);
   const systems = createRuntimeSystems({
     demoEnabled: runtime.demoEnabled,
@@ -104,6 +111,7 @@ export async function startServe(
     systems: connectors.map((connector) => connector.system),
     baseDirectory: dirname(runtime.configFile),
   });
+  const reviewerId = interactive?.reviewer(env, config);
   const unreachable = pageOnlyProblems(config, systems.feishuApproval, registry);
   if (unreachable.length > 0) throw new Error(`configuration rejected: ${unreachable.join("; ")}`);
   let pool: Pool | undefined;
@@ -131,6 +139,10 @@ export async function startServe(
           }
         : {}),
     });
+    const interactiveDemo =
+      interactive && reviewerId
+        ? await interactive.start({ pool, governance, connector: connectors[0], reviewerId })
+        : undefined;
     // createRuntimeSystems has checked the four variables and the approval code by now.
     const feishuCallback = approval
       ? createFeishuCallback({
@@ -156,6 +168,7 @@ export async function startServe(
         ? {
             web: {
               sessions: createWebSessionStore({ pool }),
+              interactiveDemo,
               failedDeliveries: createFailedDeliveryReader({ pool, systems }),
             },
           }

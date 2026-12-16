@@ -1,16 +1,24 @@
 // spec 12：本机一条命令起 Casdoor（钉死版本、合成账号）和服务（带 oauth 配置块），留着给人用。
 //   node packages/server/demo/oauth-demo.mjs              起，最后打印演示目录和地址
+//   pnpm demo:web                                        起交互演示，等待使用者审批
 //   node packages/server/demo/oauth-demo.mjs down <演示目录>   删掉本轮的容器、卷、网络和演示目录
 // 步骤和 verify.mjs 相同（生成、构建、装卷、装库、起服务），多了 casdoor.mjs 的 setup / up，
 // 再由 writeServeConfig 改写 serve-config.json（oauth 配置块、03 的 web、桌面第一步的集成）。
 // 中途失败或被 Ctrl-C、SIGTERM 打断就整个删掉；演示目录一建好就先把路径打到 stderr
 // （被 SIGKILL 时照它手动 down）。输出不含任何生成的值。
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { chmodSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { demoCompose } from "./compose-command.mjs";
+import {
+  checkEmptyDemo,
+  checkInteractiveWorker,
+  configureReviewer,
+  prepareInteractive,
+} from "./interactive-launch.mjs";
+import { setupDemo } from "./setup.mjs";
 
 /** 审批网页的源，就是服务发布的地址；Casdoor 的 `mortise-web-*` 只登记了它的 `/login/oidc/callback`。 */
 export const WEB_ORIGIN = "http://127.0.0.1:18080";
@@ -77,90 +85,145 @@ const script = (name) => fileURLToPath(new URL(name, import.meta.url));
 const timeout = 900_000;
 const invoked = process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
 
-// spawnSync 期间信号处理跑不了；每步之后让出一次事件循环，收到过信号就当失败、去清理。
+const interactive = process.argv[2] === "--interactive";
 let interrupted;
+let cancel;
+
 if (invoked)
-  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => (interrupted ??= signal));
-async function checkpoint() {
-  await new Promise((resolve) => setImmediate(resolve));
-  if (interrupted) throw new Error(`interrupted by ${interrupted}`);
+  for (const signal of ["SIGINT", "SIGTERM"])
+    process.on(signal, () => {
+      interrupted ??= signal;
+      cancel?.();
+    });
+
+// 子步骤（含调用 docker 的脚本）独占进程组。先等本步退出再 down，防止清理期间继续建容器。
+async function run(bin, args, env = process.env, capture = true) {
+  if (interrupted) throw new Error("interrupted");
+  const child = spawn(bin, args, {
+    env,
+    detached: true,
+    stdio: ["ignore", capture ? "pipe" : "ignore", "ignore"],
+  });
+  let output = "";
+  child.stdout?.setEncoding("utf8").on("data", (chunk) => {
+    output += chunk;
+  });
+  let cancelled = false;
+  cancel = () => {
+    cancelled = true;
+    if (child.pid) {
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {
+        // 子进程可能已退出；无论如何本步算失败。
+      }
+    }
+  };
+  const timer = setTimeout(cancel, timeout);
+  try {
+    const code = await new Promise((resolve, reject) => {
+      child.once("error", reject);
+      child.once("close", resolve);
+    });
+    if (code !== 0 || cancelled || interrupted) throw new Error("demo step failed");
+    return output;
+  } finally {
+    clearTimeout(timer);
+    cancel = undefined;
+  }
 }
 
-function tool(name, ...args) {
-  const result = spawnSync(process.execPath, [script(name), ...args], {
-    encoding: "utf8",
-    maxBuffer: 1024 * 1024,
+const tool = (name, ...args) => run(process.execPath, [script(name), ...args], process.env, false);
+const down = (directory) =>
+  spawnSync(process.execPath, [script("casdoor.mjs"), "down", directory], {
     timeout,
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: "inherit",
   });
-  if (result.status !== 0 || result.error) throw new Error(`${name} failed`);
-  return result.stdout;
-}
-function compose(directory, ...args) {
-  const command = demoCompose(directory, args);
-  const result = spawnSync("docker", command.args, {
-    env: command.env,
-    stdio: "ignore",
-    timeout,
-  });
-  if (result.status !== 0 || result.error) throw new Error(`docker compose ${args[0]} failed`);
-}
+const stopCommand = (directory) => {
+  const argument = /^[A-Za-z0-9_./-]+$/.test(directory)
+    ? directory
+    : "'" + directory.replaceAll("'", "'\\''") + "'";
+  return `Stop and remove everything: node packages/server/demo/oauth-demo.mjs down ${argument}`;
+};
 
 if (invoked && process.argv[2] === "down") {
-  const result = spawnSync(
-    process.execPath,
-    [script("casdoor.mjs"), "down", process.argv[3] ?? ""],
-    {
-      stdio: "inherit",
-    },
-  );
-  process.exitCode = result.status ?? 1;
+  process.exitCode = down(process.argv[3] ?? "").status ?? 1;
 } else if (invoked) {
   let stage = "setup";
   let directory;
+  let mayRemoveProject = !interactive;
+  const progress = (message) => {
+    if (interactive) process.stdout.write(message + "\n");
+  };
   try {
-    const match = /^Demo files: (.+)\n$/.exec(tool("setup.mjs"));
-    if (!match) throw new Error("demo setup failed");
-    directory = realpathSync(resolve(match[1]));
+    directory = setupDemo();
+    const compose = (...args) => {
+      const command = demoCompose(directory, args);
+      return run("docker", command.args, command.env, args[0] === "exec");
+    };
     process.stderr.write(
       `Demo files (removed again if this run fails or is interrupted): ${directory}\n`,
     );
-    await checkpoint();
-    tool("casdoor.mjs", "setup", directory);
-    await checkpoint();
+    if (interactive) {
+      stage = "Docker project and ports 18080/18081";
+      await prepareInteractive(directory, run);
+      mayRemoveProject = true;
+      process.stderr.write(stopCommand(directory) + "\n");
+    }
+    stage = "Casdoor setup";
+    await tool("casdoor.mjs", "setup", directory);
     stage = "build";
-    compose(directory, "config", "--quiet");
-    compose(directory, "build", "serve");
-    await checkpoint();
+    progress("[1/4] Building the demo image. The first build may take a few minutes.");
+    await compose("config", "--quiet");
+    await compose("build", "serve");
     stage = "Casdoor";
-    tool("casdoor.mjs", "up", directory);
-    await checkpoint();
+    progress("[2/4] Starting Casdoor with synthetic accounts.");
+    await tool("casdoor.mjs", "up", directory);
     stage = "serve config";
     writeServeConfig(directory);
+    if (interactive) {
+      await configureReviewer(directory, compose);
+      checkInteractiveWorker(directory);
+    }
     stage = "install";
-    tool("stage-volumes.mjs", directory);
-    compose(directory, "up", "-d", "--wait", "--wait-timeout", "90", "db");
-    await checkpoint();
-    compose(directory, "run", "--rm", "bootstrap");
-    await checkpoint();
-    compose(directory, "up", "-d", "--wait", "--wait-timeout", "90", "tsa", "serve", "worker");
-    await checkpoint();
+    progress("[3/4] Preparing PostgreSQL and the local timestamp service.");
+    await tool("stage-volumes.mjs", directory);
+    await compose("up", "-d", "--wait", "--wait-timeout", "90", "db");
+    await compose("run", "--rm", "bootstrap");
+    if (interactive) await checkEmptyDemo(compose);
+    stage = "serve";
+    progress("[4/4] Starting Mortise and submitting two synthetic repair requests.");
+    await compose("up", "-d", "--wait", "--wait-timeout", "90", "tsa", "serve", "worker");
+    await new Promise((resolve) => setImmediate(resolve));
+    if (interrupted) throw new Error("interrupted");
+    const instructions = interactive
+      ? [
+          `Open ${WEB_ORIGIN}/approvals`,
+          "Choose demo-org for company login. Username: mgr-a",
+          `Password file: ${join(directory, "reviewer-password")}`,
+        ]
+      : [
+          "Casdoor: http://127.0.0.1:18081 (global admin built-in/admin, password in casdoor-admin-password)",
+          "Synthetic users and their passwords: casdoor-users.json; client ids: casdoor-clients.json",
+          "MCP resource: http://127.0.0.1:18080/mcp",
+          `Approval web: ${WEB_ORIGIN}/login (company login for demo-org and demo-org-b)`,
+          `Desktop step 1: integration ${DESKTOP_INTEGRATION}, credential in desktop-credential (docs/ops/desktop-clients.md)`,
+        ];
     process.stdout.write(
-      [
-        `Demo files: ${directory}`,
-        "Casdoor: http://127.0.0.1:18081 (global admin built-in/admin, password in casdoor-admin-password)",
-        "Synthetic users and their passwords: casdoor-users.json; client ids: casdoor-clients.json",
-        "MCP resource: http://127.0.0.1:18080/mcp",
-        `Approval web: ${WEB_ORIGIN}/login (company login for demo-org and demo-org-b)`,
-        `Desktop step 1: integration ${DESKTOP_INTEGRATION}, credential in desktop-credential (docs/ops/desktop-clients.md)`,
-        `Stop and remove everything: node packages/server/demo/oauth-demo.mjs down ${directory}`,
-        "",
-      ].join("\n"),
+      [`Demo files: ${directory}`, ...instructions, stopCommand(directory), ""].join("\n"),
     );
   } catch {
-    process.stderr.write(`OAuth demo ${interrupted ? "interrupted" : "failed"} at ${stage}.\n`);
-    if (directory)
-      spawnSync(process.execPath, [script("casdoor.mjs"), "down", directory], { stdio: "inherit" });
+    const name = interactive ? "Interactive demo" : "OAuth demo";
+    process.stderr.write(`${name} ${interrupted ? "interrupted" : "failed"} at ${stage}.\n`);
+    if (directory) {
+      try {
+        if (!mayRemoveProject) rmSync(directory, { recursive: true, force: true });
+        else if (down(directory).status !== 0)
+          process.stderr.write(`${name} cleanup failed.\n${stopCommand(directory)}\n`);
+      } catch {
+        process.stderr.write(`${name} cleanup failed removing local files in ${directory}.\n`);
+      }
+    }
     process.exitCode = { SIGINT: 130, SIGTERM: 143 }[interrupted] ?? 1;
   }
 }

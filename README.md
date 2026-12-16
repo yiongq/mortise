@@ -44,6 +44,16 @@ Synthetic demo containers, volumes and local files removed.
 
 If setup fails, check `openssl version` or set `OPENSSL_BIN` to your OpenSSL 3 executable. For build failures, check `docker info` and `docker compose version`. For the full deployment with Feishu, see the [operations guide (Chinese)](docs/ops/runbook.md).
 
+## Approve a write yourself
+
+After installing dependencies as above, run `pnpm demo:web` from the repository root. You can skip `pnpm demo`. Run only one demo at a time. The interactive demo also needs `127.0.0.1:18081` for local Casdoor sign-in. The approval page is in Chinese.
+
+1. Once startup finishes, open [Approvals](http://127.0.0.1:18080/approvals) and choose **用公司账号登录 · demo-org**. Sign in as `mgr-a`. Open the `reviewer-password` file named in the terminal in a local text editor to get the temporary password. Use a trusted machine and keep the directory private.
+2. Under **本轮演示**, open `WO-1001` and approve it (**批准**). The original requester automatically resubmits the write. Look for **已写入**, compare the stored ID and text with the request, and check the three audit entries for the request, approval and write.
+3. Return to the list and deny (**拒绝**) `WO-1002`. No row is written and its audit history ends at denial. Either decision works on either sample. Both links remain after the queue empties. Refreshing (**刷新**) only reads the result. The page shows a per-request summary. Run the automated demo for offline signature verification.
+
+Closing the browser leaves the services running. Copy the printed `node packages/server/demo/oauth-demo.mjs down <demo-directory>` command to remove this run's containers, volumes, networks and temporary files. Starting again creates fresh requests and a new password. If cleanup fails after interruption, retry the same command.
+
 ## What it guarantees
 
 | | Guarantee | How |
