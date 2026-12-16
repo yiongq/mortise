@@ -205,6 +205,35 @@ Casdoor 后台打开他的账号，开「被禁用」，保存；从各个角色
 dc exec casdoor-db psql -U casdoor -c "update \"user\" set password='' where owner='company'"
 ```
 
+### 开启 MCP 客户端授权
+
+这是可选配置。先备份，按「首次装机」运行 `dc run --rm migrate`，确认已应用 `0004_oauth_clients.sql` 和 `0005_oauth_grants.sql`。保留审批页的公司登录配置，`web.origin` 要和 `oauth.resource` 的源一致。Casdoor 的网页应用开启授权码和续期，启用轮换，续期有效期至少 720 小时。动态注册只在 Mortise 开放。
+
+1. 在仓库外的部署目录 `serve/` 里以服务用户生成两把专用钥匙。先确认下面两个文件名都没有使用，权限设为 0600。把它们随配置单独加密备份，和数据库备份分开存放。不要复用审计、登录或其他签名钥匙。
+   ```bash
+   (umask 077 && set -C && openssl genpkey -algorithm ED25519 > oauth-sign.pem &&
+     node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))' > oauth-grant.key)
+   ```
+2. 在 `SERVER_CONFIG_FILE` 指向的 JSON 的 `oauth` 对象内添加以下成员。文件路径相对配置文件，`readTools` 只填 `oauth.tools` 中真实存在的读工具名，空数组关闭个人令牌生成。没有旧接入时各组织的 `clients` 可设为 `[]`，保留 `webClientId`。部署脚本重新生成配置后须核对这一段。
+   ```json
+   "authorizationServer": {
+     "signingKeyFile": "oauth-sign.pem",
+     "grantKeyFile": "oauth-grant.key",
+     "readTools": [],
+     "accessTokenSeconds": 900,
+     "refreshTokenDays": 30,
+     "personalTokenDays": 30
+   }
+   ```
+3. 运行 `dc up -d --wait --force-recreate serve worker`。检查 `/.well-known/oauth-protected-resource/mcp` 中的授权地址是服务自己的源。客户端填 `https://<服务域名>/mcp`，登录后核对客户端来历、跳回地址和工具再点允许。授权请求在该进程内保存 10 分钟，重启后重新发起。用户可在 `/oauth/grants` 撤销授权，到 `/oauth/personal-token` 生成或作废个人取数令牌。个人令牌只显示一次，只交给脚本所在进程，不能查审批状态或登录审批台。
+4. 续期遇到 503 可稍后重试，避免并行续期。已用的授权码或续期令牌再用会撤销整条授权。若 Casdoor 已轮换但响应丢失，下次续期被拒时请重新授权。个人令牌每满 15 分钟在下一次取数前核对一次公司权限。
+
+**换钥匙与回退**
+
+用新文件名按第 1 步生成新钥匙，更新对应的文件名并重启服务。更换签名钥匙使旧访问令牌失效，仍有效的续期令牌可换新。更换加密钥匙前先让用户撤销授权，换后旧授权无法续期，个人令牌须重新生成，已签发的访问令牌在未撤销时最长还能使用 15 分钟。恢复旧备份需配套钥匙。
+
+回退时移除 `oauth.authorizationServer`，还原各组织非空的旧 `clients` 配置，再重启。新路由关闭，Mortise 令牌不再受理，资源发现指向 Casdoor，五张表保留。重新启用同一组钥匙前要考虑仍有效的授权。部署模板预留的旧客户端编号没有对应应用时只能使用审批页。要恢复旧 MCP 接入，在 Casdoor 后台为对应组织单独新建公开 MCP 应用，选择该组织的证书，配置实际回调地址和授权码、PKCE，将它的客户端编号填进该组织的 `clients`，重启服务。网页客户端编号不能放进此名单。
+
 ### 接飞书多维表格
 
 要做四件事，前三件在飞书里，最后一件在 Mortise 这边。

@@ -41,3 +41,12 @@
 - owner「按建议，限制个人令牌，保留现有 CI」「允许本轮隔离测试和复测」「mcp-consent 保留 D2=A，增加事务保护」。仅临时本机合成环境，不触及真实客户端、飞书或线上。
 - 验收 14 的个人令牌优先、独立配置、README 在旧实现失败。修后取数与兼容测试 13 项通过。发现和授权旧配置报错，缺注册模块。新增客户端表和隔离注册空间后，发现、并发注册、过期清理、迁移兼容和存储约束定向 26 项通过。
 测试改动：tests/core/web-migration.pg.test.ts、tests/core/drop-biz-prefix.pg.test.ts、tests/core/drop-biz-prefix-pglite.test.ts、tests/support/rename-map.ts · 历史权限快照 · 对旧对象保留逐项精确比较，新增客户端表另测实际权限。迁移列表同步增加新迁移。
+
+测试作者提交：4dac931a
+
+- 旧授权入口缺失时，授权流程的 6 条用例返回 404。集成后本机确认页与说明文件 10 项通过，Chrome 拒绝、允许、缺防跨站凭据 3 项通过。隔离的真 Casdoor 28 项通过，含合成账号重新登录、续期与重用、并发、更换角色、移除角色、停用。此项不代替飞书和真实客户端走查。
+- 真库首轮发现注册用数据库时钟、确认用可注入时钟，模拟 30 天后注册的新客户端误报过期。确认改用注册表同一时钟。全套真库首次 157/159，新增授权表跨注册空间的外键不符合每个键都带本租户的约束，去掉该外键，保留事务内锁定注册与更新，凭据到授权的外键都包含租户。另一个是旧库测试仍按 3 个迁移计数。修复后重测 4 文件 28 项通过，含经 MCP 请求写工具再用同一个人登录时自批被拒、同事可以批准。
+测试改动：tests/server/mcp-consent-flow.test.ts · 验收 10 · 按已有会话契约将非法 Cookie 精确断言为 400，不要求按缺少 Cookie 的 303 处理。
+测试改动：tests/server/mcp-consent-flow.pg.test.ts · 验收 12 · 跨会话表单按契约先回 403，另用本人有效表单核对别人的编号回 404。验收 9 自批场景改经 MCP 实际发起。
+测试改动：tests/browser/mcp-consent.spec.ts · 验收 7、8 · 只替代上游登录跳转，表单 POST 由浏览器直接提交。
+测试改动：tests/core/drop-biz-prefix-legacy.pg.test.ts、tests/core/install.pg.test.ts、tests/core/migrate-encoding.pg.test.ts、tests/core/web-migration.pg.test.ts、tests/core/drop-biz-prefix.pg.test.ts、tests/support/rename-map.ts · 迁移数与旧权限快照 · 增加到 5 份迁移，原对象保持精确对比，授权与凭据表另测强制行级隔离与每个角色的列权限。

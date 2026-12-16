@@ -2,6 +2,7 @@ import type { ApprovalDesk, FailedDeliveryReader, WebSessionStore } from "@morti
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import type { LoadedRequestConfig } from "./config.js";
 import type { HttpEnv } from "./http.js";
+import { consentRoute, mountOAuthConsent, type OAuthConsentDependencies } from "./oauth-consent.js";
 import { freshTraceId } from "./safe-log.js";
 import type { Telemetry } from "./telemetry.js";
 import { createWebAuth } from "./web-auth.js";
@@ -50,7 +51,7 @@ export const WEB_HEADERS = {
 export const WEB_CSS_CACHE = "public, max-age=31536000, immutable";
 
 /** Only fixed route labels may enter tracing; IDs and query strings never do. */
-export function webRoute(path: string, oidc = false): string | undefined {
+export function webRoute(path: string, oidc = false, consent = false): string | undefined {
   path = path.split("?", 1)[0];
   if (["/login", "/logout", "/approvals", "/deliveries/failed", WEB_CSS_PATH].includes(path))
     return path;
@@ -58,7 +59,7 @@ export function webRoute(path: string, oidc = false): string | undefined {
   if (oidc && (path === OIDC_START_PATH || path === OIDC_CALLBACK_PATH)) return path;
   if (/^\/approvals\/[^/]+\/decision$/.test(path)) return "/approvals/{id}/decision";
   if (/^\/approvals\/[^/]+$/.test(path)) return "/approvals/{id}";
-  return undefined;
+  return consent ? consentRoute(path) : undefined;
 }
 
 export async function webErrorResponse(status: number, traceId: string): Promise<Response> {
@@ -73,9 +74,10 @@ export async function webErrorResponse(status: number, traceId: string): Promise
 export function webResponseBoundary(
   telemetry: Telemetry,
   oidc = false,
+  consent = false,
 ): MiddlewareHandler<HttpEnv> {
   return async (c, next) => {
-    const route = webRoute(c.req.path, oidc);
+    const route = webRoute(c.req.path, oidc, consent);
     if (!route) return next();
     const span = telemetry.startRequest(route, c.req.header("traceparent"));
     c.set("traceId", span.spanContext().traceId);
@@ -84,7 +86,16 @@ export function webResponseBoundary(
       if (c.res.status >= 400 && !c.res.headers.get("content-type")?.startsWith("text/html")) {
         c.res = await webErrorResponse(c.res.status >= 500 ? 503 : c.res.status, c.get("traceId")!);
       }
-      for (const [name, value] of Object.entries(WEB_HEADERS)) c.header(name, value);
+      for (const [name, value] of Object.entries(WEB_HEADERS)) {
+        // Only the consent page may add the verified redirect origin to form-action.
+        if (
+          route === "/oauth/continue" &&
+          name === "content-security-policy" &&
+          c.res.headers.has(name)
+        )
+          continue;
+        c.header(name, value);
+      }
       // The stylesheet path carries a content hash, so a successful response never goes stale.
       if (route === WEB_CSS_PATH && c.res.status === 200) c.header("cache-control", WEB_CSS_CACHE);
       c.header("x-trace-id", c.get("traceId")!);
@@ -99,6 +110,7 @@ export function createWebRoutes(options: {
   config: LoadedRequestConfig;
   approvals: ApprovalDesk;
   web: WebRouteDependencies;
+  oauthConsent?: OAuthConsentDependencies;
 }): Hono<HttpEnv> {
   const { config, approvals, web } = options;
   const auth = createWebAuth({ config, sessions: web.sessions, now: web.now });
@@ -108,6 +120,17 @@ export function createWebRoutes(options: {
     `/login?returnTo=${encodeURIComponent(safeReturnTo(path))}`;
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   const oidc = oidcOrganizations(config).length > 0 ? createWebOidc({ config, now }) : undefined;
+  const consent =
+    options.oauthConsent && oidc && config.oauth?.authorizationServer
+      ? mountOAuthConsent(app, {
+          dependencies: options.oauthConsent,
+          resource: config.oauth,
+          auth,
+          oidc,
+          now,
+          csp: WEB_HEADERS["content-security-policy"],
+        })
+      : undefined;
   // A company-login session is the only kind that decides (approval-decision-channel): the
   // principal came from this OAuth resource's ID token. Token-login sessions only look.
   const companyResource = oidc ? config.oauth?.id : undefined;
@@ -179,7 +202,12 @@ export function createWebRoutes(options: {
     if (!session) return c.redirect(loginLocation("/approvals"), 303);
     const items = await approvals.listPending(session.principal, { approversOnly: true });
     return c.html(
-      renderPendingList({ items, now: now(), logoutCsrf: auth.issueFormCsrf(session, "/logout") }),
+      renderPendingList({
+        items,
+        now: now(),
+        logoutCsrf: auth.issueFormCsrf(session, "/logout"),
+        grants: !!consent && canDecide(session.principal),
+      }),
     );
   });
   app.get("/approvals/:id", async (c) => {
@@ -273,15 +301,21 @@ export function createWebRoutes(options: {
       if (c.req.method !== "GET") return notAllowed(c);
       let previous;
       let result;
+      let resume;
       try {
         // Before the code is spent: a session cookie that does not parse is no session.
         previous = auth.oidcPreviousSession(c.req.raw);
         result = await oidc.callback(c.req.raw);
+        if (result.consent) {
+          if (!consent) return failed(c);
+          resume = consent.resume(result.consent);
+        }
       } catch (error) {
         return failed(c, error instanceof OidcNoRole ? "noRole" : undefined);
       }
       try {
         const login = await auth.loginOidc(previous, result.verified);
+        resume?.(login.session);
         c.header("set-cookie", clearWebCookie(WEB_OIDC_COOKIE));
         c.header("set-cookie", login.setCookie, { append: true });
         return c.redirect(result.returnTo, 303);

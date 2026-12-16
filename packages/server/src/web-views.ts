@@ -12,6 +12,7 @@ type Html = ReturnType<typeof html>;
 export interface WebChrome {
   /** 已登录时传入，用于页头的退出表单；未登录页面不传。 */
   logoutCsrf?: string;
+  grants?: boolean;
 }
 
 export interface LoginView {
@@ -180,18 +181,19 @@ const logo = html`<svg class="logo" viewBox="0 0 24 24" fill="currentColor" aria
   <path fill-opacity=".4" d="M6 9H9V16.5H13.5V19.5H6Z" />
 </svg>`;
 
-function page(
+export function page(
   title: string,
   chrome: WebChrome,
   body: Html,
-  current?: "pending" | "detail" | "failed" | "login",
+  current?: "pending" | "detail" | "failed" | "login" | "oauth",
 ): Html {
+  const section = current === "oauth" ? "客户端授权" : "审批台";
   const header =
     current === "login"
       ? ""
       : html`<header>
           <div class="bar">
-            <div class="brand">${logo}Mortise<span>审批台</span></div>
+            <div class="brand">${logo}Mortise<span>${section}</span></div>
             ${
               chrome.logoutCsrf === undefined
                 ? ""
@@ -206,6 +208,7 @@ function page(
                         aria-current="${current === "failed" ? "page" : "false"}"
                         >失败写回</a
                       >
+                      ${chrome.grants ? html`<a href="/oauth/grants">已授权的客户端</a>` : ""}
                     </nav>
                     <form method="post" action="/logout" class="inline">
                       <input type="hidden" name="csrf" value="${chrome.logoutCsrf}" />
@@ -220,7 +223,7 @@ function page(
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="referrer" content="same-origin" />
-        <title>${title} · 审批台</title>
+        <title>${title} · ${section}</title>
         <link rel="stylesheet" href="${WEB_CSS_PATH}" />
       </head>
       <body>
@@ -671,6 +674,24 @@ button.danger:hover{background:var(--danger-bg)}
 button.primary:hover,.company:hover{background:var(--highlight);color:var(--ink);text-decoration:none}
 .message .card{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:24px;max-width:520px;margin:48px auto}
 .message .hint{margin:0;font-size:13px}
+
+/* 客户端授权 */
+.oauth{max-width:684px}
+.oauth .card:not(.list){display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding:24px}
+.oauth .hint{margin:6px 0 0}
+.oauth .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center}
+.oauth .row h2,.oauth code{color:var(--fg)}
+.oauth .row form{grid-area:1/2/4}
+.oauth .row button{padding:7px 14px}
+.oauth .actions{justify-content:end}
+.oauth .redirect,.oauth .token{display:block;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.oauth .redirect{direction:ltr;unicode-bidi:isolate;white-space:pre-wrap}
+.oauth .token{user-select:all}
+.oauth .notice{margin-top:8px;color:var(--wait)}
+.oauth .tools{margin-top:8px;line-height:1.8}
+.oauth .tools li{list-style:disc;margin-left:20px}
+.oauth h1,.oauth h2{unicode-bidi:isolate}
+.oauth .list,.oauth .empty{margin-top:16px}
 
 /* 登录 */
 .login{max-width:none;padding:0;min-height:100vh;display:flex}

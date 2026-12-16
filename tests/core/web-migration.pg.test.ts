@@ -53,11 +53,11 @@ describe("03 验收 13: 迁移回退兼容与浏览器门禁（核心迁移部�
         tables: (
           await owner.query(`SELECT relname, relowner, relacl, relrowsecurity, relforcerowsecurity
           FROM pg_class WHERE relnamespace='mortise'::regnamespace AND relkind='r'
-          AND relname NOT IN ('web_sessions','schema_migrations','oauth_clients') ORDER BY relname`)
+          AND relname NOT IN ('web_sessions','schema_migrations','oauth_clients','oauth_authorization_codes','oauth_grants','oauth_personal_tokens','oauth_refresh_tokens') ORDER BY relname`)
         ).rows,
         policies: (
           await owner.query(`SELECT * FROM pg_policies WHERE schemaname='mortise'
-          AND tablename NOT IN ('web_sessions','oauth_clients') ORDER BY tablename,policyname`)
+          AND tablename NOT IN ('web_sessions','oauth_clients','oauth_authorization_codes','oauth_grants','oauth_personal_tokens','oauth_refresh_tokens') ORDER BY tablename,policyname`)
         ).rows,
         roles: (
           await owner.query(`SELECT rolname,rolsuper,rolcreaterole,rolcreatedb,rolcanlogin,rolbypassrls
@@ -71,6 +71,7 @@ describe("03 验收 13: 迁移回退兼容与浏览器门禁（核心迁移部�
         "0002_web_sessions.sql",
         "0003_worker_approval_status.sql",
         "0004_oauth_clients.sql",
+        "0005_oauth_grants.sql",
       ]);
       expect(await migrate(owner, directory)).toEqual([]);
       expect(await business()).toEqual(before);

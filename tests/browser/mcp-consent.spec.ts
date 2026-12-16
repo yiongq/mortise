@@ -35,6 +35,7 @@ async function choose(page: Page, choice: "允许" | "拒绝", omitCsrf = false)
     await page.route(
       (url) => url.origin === f.origin && url.pathname === "/oauth/authorize",
       async (route) => {
+        if (route.request().method() !== "GET") return route.continue();
         const start = await route.fetch({ maxRedirects: 0 });
         const location = start.headers().location ?? "";
         if (start.status() !== 303 || !location.startsWith(`${ISSUER}/login/oauth/authorize?`))

@@ -20,10 +20,17 @@ export function renamed(value: unknown): unknown {
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, renamed(v)]));
   return value;
 }
-/** The registry was added after the rename. Its permissions are tested by mcp-consent 验收 2. */
+/** OAuth tables were added after the rename. Their permissions are tested by mcp-consent 验收 2. */
 export function withoutOAuthRegistry(snapshot: PrivilegeSnapshot): PrivilegeSnapshot {
   const keep = (row: Record<string, unknown>) =>
-    row.schema !== "mortise" || row.name !== "oauth_clients";
+    row.schema !== "mortise" ||
+    ![
+      "oauth_clients",
+      "oauth_authorization_codes",
+      "oauth_grants",
+      "oauth_personal_tokens",
+      "oauth_refresh_tokens",
+    ].includes(String(row.name));
   return {
     ...snapshot,
     tables: snapshot.tables.filter(keep),

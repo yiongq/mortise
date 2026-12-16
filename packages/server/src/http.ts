@@ -13,12 +13,20 @@ import {
   type CallToolResult,
   type Tool,
 } from "@modelcontextprotocol/server";
-import type { ApprovalDesk, Connector, Governance, ToolResult, ToolSpec } from "@mortise/core";
+import type {
+  ApprovalDesk,
+  Connector,
+  Governance,
+  Principal,
+  ToolResult,
+  ToolSpec,
+} from "@mortise/core";
 import { IdempotencyConflictError } from "@mortise/core";
 import type { Pool } from "pg";
 import { discovery, DISCOVERY, REGISTER, registerOAuthClient } from "./oauth-registration.js";
 import { Hono, type Context } from "hono";
-import { authenticatePlatform, authenticateRequest } from "./principal.js";
+import { createOAuthGrants } from "./oauth-grants.js";
+import { authenticatePlatform, authenticateRequest, bearerToken } from "./principal.js";
 import { IdentityFailure } from "./token.js";
 import { normalizeHost, normalizeOrigin, type LoadedRequestConfig } from "./config.js";
 import {
@@ -139,7 +147,7 @@ function method(value: string | undefined): RequestLog["method"] {
   return value === "GET" || value === "POST" || value === "DELETE" ? value : "UNKNOWN";
 }
 
-function route(value: string | undefined, oauth: boolean, oidc: boolean): string {
+function route(value: string | undefined, oauth: boolean, oidc: boolean, consent: boolean): string {
   if (!value) return "unmatched";
   const path = value.split("?", 1)[0];
   if (path === "/mcp" || path === "/health/live" || path === "/health/ready") return path;
@@ -148,7 +156,8 @@ function route(value: string | undefined, oauth: boolean, oidc: boolean): string
   if (/^\/api\/v1\/tools\/[^/]+$/.test(path)) return "/api/v1/tools/{tool}";
   if (/^\/api\/v1\/approvals\/[^/]+$/.test(path)) return "/api/v1/approvals/{id}";
   if (path === FEISHU_CALLBACK_PATH) return path;
-  return webRoute(path, oidc) ?? "unmatched";
+  if (consent && (path === DISCOVERY || path === REGISTER || path === "/oauth/token")) return path;
+  return webRoute(path, oidc, consent) ?? "unmatched";
 }
 
 function rawHeaderCount(req: IncomingMessage, name: string): number {
@@ -368,7 +377,8 @@ export function createHttpApp(options: HttpServiceOptions) {
   )
     throw new Error("Invalid authorization server configuration.");
   const oidc = oidcOrganizations(config).length > 0;
-  const routeOf = (path: string | undefined) => route(path, resource !== undefined, oidc);
+  const consent = !!config.oauth?.authorizationServer;
+  const routeOf = (path: string | undefined) => route(path, resource !== undefined, oidc, consent);
   // Build both dialects at startup so an unsupported conversion cannot fail only on GET.
   const documents = new Map<string, ReturnType<typeof buildOpenApi>>();
   for (const integration of config.integrations)
@@ -413,7 +423,7 @@ export function createHttpApp(options: HttpServiceOptions) {
 
   if (config.web) {
     if (!options.web) throw new Error("Web dependencies unavailable.");
-    app.use("*", webResponseBoundary(telemetry, oidc));
+    app.use("*", webResponseBoundary(telemetry, oidc, consent));
   }
 
   app.use("*", async (c, next) => {
@@ -448,11 +458,11 @@ export function createHttpApp(options: HttpServiceOptions) {
     const callback = options.feishuCallback !== undefined && c.req.path === FEISHU_CALLBACK_PATH;
     const body = await limitedBody(
       c.req.raw,
-      authServer && c.req.path === REGISTER
+      authServer && (c.req.path === REGISTER || c.req.path === "/oauth/token")
         ? 16384
         : callback
           ? FEISHU_CALLBACK_BYTES
-          : config.web && webRoute(c.req.path, oidc) && c.req.method === "POST"
+          : config.web && webRoute(c.req.path, oidc, consent) && c.req.method === "POST"
             ? 32 * 1024
             : MAX_BODY,
     );
@@ -480,10 +490,48 @@ export function createHttpApp(options: HttpServiceOptions) {
     await next();
   });
 
-  if (config.web && options.web)
-    app.route("/", createWebRoutes({ config, approvals, web: options.web }));
+  const grants =
+    authServer && resource && options.pool
+      ? createOAuthGrants(
+          options.pool,
+          resource.oauth,
+          options.web?.now ?? options.now ?? (() => new Date()),
+        )
+      : undefined;
+  if (config.web && options.web) {
+    const oauthConsent =
+      grants && resource && options.pool
+        ? {
+            grants,
+            pool: options.pool,
+            metadata: options.oauthMetadata,
+            allowedTools(principal: Principal) {
+              return resource.oauth.tools.flatMap((name) => {
+                const { connector, spec } = registry.get(name)!;
+                return governance
+                  .allowedTools(connector, principal)
+                  .some((tool) => tool.name === name)
+                  ? [{ name, effect: spec.effect }]
+                  : [];
+              });
+            },
+          }
+        : undefined;
+    app.route("/", createWebRoutes({ config, approvals, web: options.web, oauthConsent }));
+  }
 
-  if (authServer && resource && options.pool) {
+  if (grants && resource && options.pool) {
+    app.post("/oauth/token", async (c) => {
+      if (
+        c.req.header("authorization") !== undefined ||
+        !/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(c.req.header("content-type") ?? "")
+      )
+        return Response.json(
+          { error: "invalid_request" },
+          { status: 400, headers: { "cache-control": "no-store" } },
+        );
+      return grants.exchange(new URLSearchParams(await c.req.text()));
+    });
     const pool = options.pool;
     app.all(DISCOVERY, (c) =>
       c.req.method === "GET"
@@ -547,6 +595,21 @@ export function createHttpApp(options: HttpServiceOptions) {
     return apiJson({ status: healthy ? "ok" : "unavailable" }, status, traceId);
   });
 
+  async function authorized(c: AppContext, personalAllowed: boolean) {
+    if (!authServer || !resource || !grants || c.req.header("x-actor-token") !== undefined) return;
+    const token = bearerToken(c.req.header("authorization"));
+    if (!token) return;
+    const identity = await grants.authenticate(token, personalAllowed);
+    if (!identity) return;
+    const { clientId, personal, principal } = identity;
+    c.set("integrationId", resource.oauth.id);
+    return {
+      principal: { ...principal, clientId },
+      integrationId: resource.oauth.id,
+      tools: personal ? authServer.readTools : resource.oauth.tools,
+    };
+  }
+
   const authenticate = (c: AppContext) => {
     const auth = authenticateRequest(config, {
       authorization: c.req.header("authorization"),
@@ -596,7 +659,10 @@ export function createHttpApp(options: HttpServiceOptions) {
     c.set("traceId", traceId);
     let response: Response;
     try {
-      const auth = authenticate(c);
+      const identity = await authorized(c, true);
+      const auth = identity
+        ? { principal: identity.principal, integration: identity }
+        : authenticate(c);
       const name = c.req.param("tool") ?? "";
       const item = registry.get(name);
       if (
@@ -676,10 +742,12 @@ export function createHttpApp(options: HttpServiceOptions) {
     const httpTrace = c.req.header("traceparent");
     let auth: ReturnType<typeof authenticateMcp>;
     try {
-      auth = authenticateMcp(config, resource, {
-        authorization: c.req.header("authorization"),
-        actorToken: c.req.header("x-actor-token"),
-      });
+      auth =
+        (await authorized(c, false)) ??
+        authenticateMcp(config, resource, {
+          authorization: c.req.header("authorization"),
+          actorToken: c.req.header("x-actor-token"),
+        });
       c.set("integrationId", auth.integrationId);
     } catch (error) {
       const span = telemetry.startRequest("/mcp", httpTrace);
@@ -927,17 +995,18 @@ export function createHttpServer(options: HttpServiceOptions): HttpServer {
   const telemetry = options.telemetry ?? createTelemetry();
   const app = createHttpApp({ ...options, telemetry });
   const oidc = oidcOrganizations(config).length > 0;
+  const consent = !!config.oauth?.authorizationServer;
   const listener = getRequestListener(app.fetch, {
     errorHandler: () => errorBody("internal_error", 500, freshTraceId()),
   });
   const server = createServer({ maxHeaderSize: MAX_HEADERS }, (req, res) => {
     function reject(status: number, code?: string) {
       const span = telemetry.startRequest(
-        route(req.url, config.oauth !== undefined, oidc),
+        route(req.url, config.oauth !== undefined, oidc, consent),
         req.headers.traceparent,
       );
       const traceId = span.spanContext().traceId;
-      if (config.web && webRoute(req.url ?? "", oidc)) {
+      if (config.web && webRoute(req.url ?? "", oidc, consent)) {
         void webErrorResponse(status >= 500 ? 503 : status, traceId).then(async (response) => {
           const body = await response.text();
           res.writeHead(response.status, Object.fromEntries(response.headers));
@@ -947,7 +1016,7 @@ export function createHttpServer(options: HttpServiceOptions): HttpServer {
       logRequest({
         time: new Date().toISOString(),
         method: method(req.method),
-        route: route(req.url, config.oauth !== undefined, oidc),
+        route: route(req.url, config.oauth !== undefined, oidc, consent),
         status,
         durationMs: 0,
         traceId,

@@ -41,7 +41,7 @@ async function issue(input?: Awaited<ReturnType<Consent["client"]>>) {
       }),
   };
 }
-function mcp(access: string, id = "own") {
+function mcp(access: string, id = "own", write = false) {
   return f.request("/mcp", {
     method: "POST",
     headers: {
@@ -53,12 +53,14 @@ function mcp(access: string, id = "own") {
       jsonrpc: "2.0",
       id: 1,
       method: "tools/call",
-      params: { name: "demo_read", arguments: { id } },
+      params: write
+        ? { name: "demo_write", arguments: { id, value: "draft" } }
+        : { name: "demo_read", arguments: { id } },
     }),
   });
 }
-async function readMcp(access: string, id = "own") {
-  const response = await mcp(access, id);
+async function callMcp(access: string, id = "own", write = false) {
+  const response = await mcp(access, id, write);
   expect(response.status).toBe(200);
   const text = await response.text();
   const json = response.headers.get("content-type")?.includes("text/event-stream")
@@ -107,13 +109,13 @@ test("mcp-consent 验收 9: MCP 和 HTTP 都按本人行权限，审计含客户
   expect(payload["urn:mortise:tenant"]).toBe(tenant);
   expect(payload["urn:mortise:role"]).toBe("requester");
   expect(payload.exp - payload.iat).toBe(900);
-  const mine = await readMcp(access);
+  const mine = await callMcp(access);
   expect(mine.kind).toBe("ok");
   expect(mine.data.value).toBe("my-row");
   await ownRow(await tool(access));
   const other = await tool(access, "demo_read", { id: "other" });
   expect(other.status).toBe(200);
-  for (const body of [await other.json(), await readMcp(access, "other")]) {
+  for (const body of [await other.json(), await callMcp(access, "other")]) {
     expect(body.kind).toBe("refusal");
     expect(body.reason).toBe("row_denied");
   }
@@ -136,9 +138,11 @@ test("mcp-consent 验收 9: MCP 和 HTTP 都按本人行权限，审计含客户
 });
 
 test("mcp-consent 验收 9: 本人发起后以同一公司账号登录为审批人，页面拒绝自批", async () => {
-  const { ticket, login, page } = flow(f);
+  const { login, page } = flow(f);
   const { access } = await issue();
-  const id = await ticket(access);
+  const pending = await callMcp(access, "self-approval", true);
+  expect(pending.kind).toBe("pending");
+  const id = required(pending.approvalId);
   const path = `/approvals/${id}`;
   async function review(sub: string) {
     const done = await login(await f.request(`/login/oidc/start?org=${ORG_A}`), {
@@ -297,7 +301,10 @@ test("mcp-consent 验收 12: 只列本人授权，撤别人的回 404，撤自�
   const list = await grants(session);
   expect(list.html.includes("Workstation")).toBe(false);
   expect(list.actions.includes(grant.revoke)).toBe(false);
-  expect((await f.submit(grant.revoke, grant.fields, session)).status).toBe(404);
+  expect((await f.submit(grant.revoke, grant.fields, session)).status).toBe(403);
+  const viewer = await f.auth.authenticate(new Request(f.origin, { headers: { cookie: session } }));
+  const valid = { csrf: f.auth.issueFormCsrf(viewer!, "/oauth/grants/{id}/revoke") };
+  expect((await f.submit(grant.revoke, valid, session)).status).toBe(404);
   expect((await f.submit(grant.revoke, {}, grant.session)).status).toBe(403);
   await ownRow(await tool(grant.access));
   expect((await f.submit(grant.revoke, grant.fields, grant.session)).status).toBe(303);

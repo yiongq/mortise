@@ -27,7 +27,8 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 | 迁移与事务 | 数据库迁移（含运行时建的 `mortise.schema_migrations`）、租户事务、限制连接器能跑的 SQL | 连接池 | `packages/core/src/migrate.ts` → `migrate`；`packages/core/src/tenant-tx.ts` → `withTenantTx`；`packages/core/src/tx.ts` → `createTx` |
 | 网页会话存储 | 会话记录的存取 | Cookie、表单校验 | `packages/core/src/web-session.ts` → `createWebSessionStore` |
 | HTTP 与 MCP 入口 | 路由、工具注册、参数校验、OpenAPI 文档、MCP 端点（写工具可带防重值 `idempotency_key`；内置只读工具 `mortise_approval_status` 查审批单状态） | 审批和幂等的状态 | `packages/server/src/http.ts` → `createHttpApp`；`packages/server/src/openapi.ts` → `buildOpenApi` |
-| 身份与令牌 | 调用者令牌、OAuth 访问令牌的验证，映射出租户和角色 | 发放 OAuth 令牌（由 Casdoor 做） | `packages/server/src/token.ts` → `verifyActorIdentity`、`verifyOAuthAccessToken`；`packages/server/src/config.ts` → `loadRequestConfig` |
+| 身份与令牌 | 调用者令牌、OAuth 访问令牌的验证，映射出租户和角色 | 客户端授权与撤销 | `packages/server/src/token.ts` → `verifyActorIdentity`、`verifyOAuthAccessToken`；`packages/server/src/config.ts` → `loadRequestConfig` |
+| 客户端授权 | 可选的 Mortise 授权入口。注册或核实客户端，复用公司登录，员工确认后签发令牌，按授权轮换和撤销。个人令牌仅供 HTTP 取数 | 公司身份和角色的来源仍是 Casdoor，审批决定由核心处理 | `packages/server/src/oauth-consent.ts` → `mountOAuthConsent`、`packages/server/src/oauth-grants.ts` → `createOAuthGrants` |
 | 审批网页 | 登录、待批列表、审批详情、失败投递 | 审批决定本身（调核心） | `packages/server/src/web-routes.ts`、`web-views.ts`、`web-auth.ts`、`web-oidc.ts` |
 | 后台进程 | 循环跑发件箱重试和锚定 | 重试策略的判定（在核心） | `packages/server/src/worker.ts`；入口 `packages/server/src/cli/worker.ts` |
 | 系统配置 | 接哪些系统、每个系统的权限，以及可选的 `feishuApproval`（飞书审批的应用、定义编号、审批人名单、只能在审批页批的工具；配了就要四个飞书环境变量）：演示开关打开时接写死的演示系统；设了 `SYSTEMS_CONFIG_FILE` 时再照文件接，文件有错就不启动。每个系统可以带一份 `settings`，原样交给那种连接器自己检查；连接器种类可以声明必需的环境变量，启动时缺了就不启动（检查命令不查）。服务和后台进程读同一个文件，启动时读一次 | 从文件加载代码（连接器种类只有编进程序的那几种）；把密钥写进文件（密钥走环境变量）；不重启就生效 | `packages/server/src/systems.ts` → `loadSystemsConfig`、`createRuntimeSystems`、`builtinConnectorTypes`、`ConnectorType`；`packages/server/src/runtime-config.ts` → `readSystemsConfigFile` |
@@ -55,6 +56,7 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 对外的入口：`POST /api/v1/tools/{tool}`、`/mcp`、两份 OpenAPI 文档（`/api/openapi-3.1.json`、`/api/openapi-3.0.json`）、审批单的只读接口（`GET /api/v1/approvals/{id}`）和审批网页（`/approvals`、`/login`；批准和拒绝只在公司账号登录的会话里）、健康检查（`/health/live`、`/health/ready`）、飞书审批回调（`/feishu/approval/callback`，配了 `feishuApproval` 才有）。
 
 ## 信任边界
+- 每次授权都向 Casdoor 重新登录。确认页区分客户端自称的名字和来自已核实域名的说明，跳回地址逐字核对。客户端仅持有 Mortise 令牌，工具调用按上游用户编号核对有效授权，审批页对同一编号禁止自批。上游续期令牌逐条加密，授权码、个人令牌和本地续期令牌只存摘要，审计只加客户端编号。
 - 调用方到服务入口：请求里的一切都不可信，包括经 AI 转述的内容。入口验明身份，参数按工具的模式严格校验。
 - 权限、行规则、抹字段、审批、防重放都在核心，连接器不做这些。连接器是编进同一个进程的代码，没有机制拦它绕过核心，靠评审。
 - 连接器给的前像要和它真正写的内容一致，核心不核对这一点；前像核过的写不再查写完的结果，所以有前像的更新工具能把调用者本人的行改到行规则之外，现在没有更新工具，做第一个时处理（write-row-check spec「防谁和怎么定级」）。
@@ -97,6 +99,7 @@ PostgreSQL：每租户一条审计链 ──► 锚定 ──► connectors ─�
 | @modelcontextprotocol/server | 2.4.0 | MCP 端点 | 沿用原仓库 |
 | zod | 4.6.7 | 参数和配置校验 | 沿用原仓库 |
 | OpenTelemetry（api / sdk-trace） | 1.10.0 / 3.1.1 | 链路追踪 | 沿用原仓库 |
+| oidc-provider | 9.16.1 | 处理授权码、PKCE、令牌签发与轮换。固定版本以便核对适配器行为，首次兑换在调用库之前由数据库事务标记，验证失败也作废 | mcp-consent |
 | Casdoor | v4.30.0（演示 compose 里的镜像） | OAuth 登录的身份提供方 | 沿用原仓库 |
 | vitest | 5.1.0 | 单元测试和真库测试 | 沿用原仓库 |
 | Playwright | 1.65.0 | 浏览器测试 | 沿用原仓库 |

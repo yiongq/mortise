@@ -33,12 +33,12 @@ export function mcpConsentFixture(pool: Pool) {
   });
   writeFileSync(join(dir, "csrf.key"), randomBytes(32), { mode: 0o600 });
 
-  function start(authorizationServerEnabled = true) {
+  function start(authorizationServerEnabled = true, readTools = ["demo_read"]) {
     const approvalBaseUrl = `${mcpConsentOrigin}/approvals`;
     const authorizationServer = {
       signingKeyFile: "mortise-signing.pem",
       grantKeyFile: "mortise-grants.key",
-      readTools: ["demo_read"],
+      readTools,
       accessTokenSeconds: 900,
       refreshTokenDays: 30,
       personalTokenDays: 30,

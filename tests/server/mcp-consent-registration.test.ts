@@ -67,3 +67,9 @@ test("mcp-consent 验收 1: 旧配置仍发现 Casdoor", async () => {
   });
   expect((await request(authorizationServerPath)).status).toBe(404);
 });
+
+test("mcp-consent 验收 13: 个人令牌名单只能含已注册的读工具，可以为空", () => {
+  for (const name of ["demo_write", "mortise_approval_status", "absent"])
+    expect(() => fixture.start(true, [name])).toThrow();
+  expect(() => fixture.start(true, [])).not.toThrow();
+});

@@ -130,6 +130,11 @@ export function clearWebCookie(name: string): string {
   return `${name}=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax`;
 }
 
+/** Only internal company login may select this target, never the public login form. */
+export function consentRequestId(path: string): string | undefined {
+  return /^\/oauth\/continue\?request=([a-zA-Z0-9_-]{43})$/.exec(path)?.[1];
+}
+
 /** Accept an already once-decoded URL query/form value; never decode again here. */
 export function safeReturnTo(value: string | null | undefined): string {
   if (value === "/approvals" || value === "/deliveries/failed") return value;
@@ -252,7 +257,7 @@ export function openOidcLogin(key: Buffer, origin: string, value: string, now: n
   }
   if (
     !identifier(login.organization) ||
-    safeReturnTo(login.returnTo) !== login.returnTo ||
+    (!consentRequestId(login.returnTo) && safeReturnTo(login.returnTo) !== login.returnTo) ||
     !equal(mac, oidcMac(key, origin, login))
   )
     throw new WebAuthFailure(403);

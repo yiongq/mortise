@@ -254,25 +254,61 @@ test("mcp-consent 验收 2: 注册表只能由限定的角色在注册空间访�
     ["mortise_worker", ["DELETE"], ["SELECT:created_at", "SELECT:authorized_at"]],
     ["mortise_importer", [], []],
   ] as const) {
-    const grants = await admin.query<{ privilege: string }>(
-      `SELECT privilege
+    await expectPermissions(table, role, tableGrants, columnGrants);
+  }
+});
+
+test("mcp-consent 验收 8、11、13: 授权与凭据表强制租户隔离，只给服务所需的列权限", async () => {
+  for (const [name, columns] of [
+    [
+      "oauth_grants",
+      ["principal", "encrypted_refresh", "checked_at", "last_used_at", "revoked_at"],
+    ],
+    ["oauth_authorization_codes", ["consumed_at"]],
+    ["oauth_refresh_tokens", ["consumed_at"]],
+    ["oauth_personal_tokens", []],
+  ] as const) {
+    const table = "mortise." + name;
+    const policy = await admin.query(
+      "SELECT relrowsecurity AND relforcerowsecurity AS enforced FROM pg_class WHERE oid=$1::regclass",
+      [table],
+    );
+    expect(policy.rows).toEqual([{ enforced: true }]);
+    await expectPermissions(
+      table,
+      "mortise_app",
+      ["INSERT", "SELECT"],
+      columns.map((c) => "UPDATE:" + c),
+    );
+    for (const role of ["mortise_worker", "mortise_importer"])
+      await expectPermissions(table, role, [], []);
+  }
+});
+
+async function expectPermissions(
+  table: string,
+  role: string,
+  tableGrants: readonly string[],
+  columnGrants: readonly string[],
+) {
+  const grants = await admin.query<{ privilege: string }>(
+    `SELECT privilege
         FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN'])
         AS p(privilege)
         WHERE has_table_privilege($1::name, $2::regclass, privilege)
         ORDER BY privilege`,
-      [role, table],
-    );
-    expect(grants.rows.map((row) => row.privilege)).toEqual([...tableGrants].sort());
-    const columns = await admin.query<{ column_grant: string }>(
-      `SELECT privilege || ':' || attname AS column_grant
+    [role, table],
+  );
+  expect(grants.rows.map((row) => row.privilege)).toEqual([...tableGrants].sort());
+  const columns = await admin.query<{ column_grant: string }>(
+    `SELECT privilege || ':' || attname AS column_grant
         FROM pg_attribute
         CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) AS p(privilege)
         WHERE attrelid = $2::regclass AND attnum > 0 AND NOT attisdropped
           AND has_column_privilege($1::name, $2::regclass, attnum, privilege)
           AND NOT has_table_privilege($1::name, $2::regclass, privilege)
         ORDER BY 1`,
-      [role, table],
-    );
-    expect(columns.rows.map((row) => row.column_grant)).toEqual([...columnGrants].sort());
-  }
-});
+    [role, table],
+  );
+  expect(columns.rows.map((row) => row.column_grant)).toEqual([...columnGrants].sort());
+}

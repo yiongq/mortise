@@ -91,5 +91,5 @@ test("drop-biz-prefix 验收 8: 迁移运行器拒绝改名前的旧库", async 
   await expect(migrate(pool("mortise_app"), migrations)).rejects.toThrow(
     "Migrations require current_user mortise_owner",
   );
-  await expect(migrate(pool("mortise_owner"), migrations)).resolves.toHaveLength(3);
+  await expect(migrate(pool("mortise_owner"), migrations)).resolves.toHaveLength(5);
 });

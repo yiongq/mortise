@@ -41,6 +41,7 @@ test("01 验收 27: 只跑过 bootstrap 后以 mortise_owner 迁移成功，回�
     { name: "0002_web_sessions.sql" },
     { name: "0003_worker_approval_status.sql" },
     { name: "0004_oauth_clients.sql" },
+    { name: "0005_oauth_grants.sql" },
   ]);
   const before = installed.publicTempBefore;
   await installed.cleanup();
