@@ -20,7 +20,23 @@ export async function prepareInteractive(directory, run) {
   writeFileSync(join(directory, "interactive"), "", { flag: "wx", mode: 0o600 });
 }
 
-export function checkInteractiveWorker(directory) {
+export function checkInteractiveConfig(directory) {
+  const bootstrap = readFileSync(join(directory, "bootstrap.env"), "utf8").split("\n");
+  if (
+    bootstrap.length !== 6 ||
+    !/^ADMIN_DATABASE_URL=postgresql:\/\/postgres:[0-9a-f]{64}@db:5432\/mortise_demo$/.test(
+      bootstrap[0],
+    ) ||
+    !/^OWNER_DATABASE_URL=postgresql:\/\/mortise_owner:[0-9a-f]{64}@db:5432\/mortise_demo$/.test(
+      bootstrap[1],
+    ) ||
+    !/^OWNER_DB_PASSWORD=[0-9a-f]{64}$/.test(bootstrap[2]) ||
+    !/^APP_DB_PASSWORD=[0-9a-f]{64}$/.test(bootstrap[3]) ||
+    !/^WORKER_DB_PASSWORD=[0-9a-f]{64}$/.test(bootstrap[4]) ||
+    bootstrap[5] !== ""
+  )
+    throw new Error("invalid demo bootstrap");
+
   const config = JSON.parse(readFileSync(join(directory, "worker-config.json"), "utf8"));
   const env = readFileSync(join(directory, "worker.env"), "utf8").split("\n");
   if (

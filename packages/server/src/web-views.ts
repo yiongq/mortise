@@ -322,6 +322,13 @@ function initiator(a: ApprovalView, age: string): Html {
   return html`<span>由 <code>${a.initiatorId}</code> 发起 · ${time(a.createdAt, age)}</span>`;
 }
 
+// A sample may have expired while the additional reads were in flight.
+function demoStage(a: ApprovalView, now: Date): ApprovalStage {
+  return a.status === "pending" && Date.parse(a.expiresAt) <= now.getTime()
+    ? "expired"
+    : approvalStage(a, now);
+}
+
 function sampleList(samples: ApprovalView[] | null, now: Date): Html {
   const title = html`<div class="section-title">
     <h2>本轮演示</h2>
@@ -334,7 +341,8 @@ function sampleList(samples: ApprovalView[] | null, now: Date): Html {
         ? html`<p class="demo-outcome">暂时无法核实，请<a href="/approvals">刷新</a></p>`
         : html`<ul>
             ${samples.map((a) => {
-              const { tone, label } = STAGE_TEXT[approvalStage(a, now)];
+              const stage = demoStage(a, now);
+              const { tone, label } = STAGE_TEXT[stage];
               return html`<li class="row">
                 <div>
                   <div class="row-title">
@@ -342,7 +350,7 @@ function sampleList(samples: ApprovalView[] | null, now: Date): Html {
                       >${String(a.args.id)} · ${String(a.args.value)}</a
                     >
                   </div>
-                  ${a.status === "pending" ? html`<span>等待决定 · ${expiry(a.expiresAt, now).text}</span>` : "查看写入结果和审计摘要"}
+                  ${stage === "pending" ? html`<span>等待决定 · ${expiry(a.expiresAt, now).text}</span>` : "查看写入结果和审计摘要"}
                 </div>
                 <span class="status ${a.status === "approved" ? "ok" : tone}"
                   >${a.status === "approved" ? "已批准" : label}</span
@@ -358,8 +366,10 @@ function sampleList(samples: ApprovalView[] | null, now: Date): Html {
 export function renderPendingList(v: PendingListView): Html {
   // In the demo each sample already links to its detail, including after it leaves the queue.
   const rest = v.items.filter((item) => !v.samples?.some((sample) => sample.id === item.id));
+  const count =
+    rest.length + (v.samples?.filter((a) => demoStage(a, v.now) === "pending").length ?? 0);
   const body =
-    v.items.length === 0
+    count === 0
       ? empty(WEB_TEXT.emptyPending)
       : !rest.length
         ? ""
@@ -383,7 +393,7 @@ export function renderPendingList(v: PendingListView): Html {
     v,
     html`<div class="heading">
         <h1>待审批</h1>
-        ${v.items.length ? html`<span>${v.items.length} 张等你处理</span>` : ""}
+        ${count ? html`<span>${count} 张等你处理</span>` : ""}
       </div>
       <p class="hint">时间均为北京时间。</p>
       ${v.samples === undefined || v.samples?.length === 0 ? "" : sampleList(v.samples, v.now)}
@@ -516,7 +526,6 @@ function demoOutcome(a: ApprovalView, stage: ApprovalStage, result: DemoResult):
               >${demoStatus[stage]}</strong
             >
             ${result.row ? html`<p><code>${result.row.id}</code> · ${result.row.value}</p>` : ""}
-            ${stage === "pending" ? html`<p>批准后，原发起程序会自动再提交一次。拒绝后不会写入。</p>` : ""}
           </div>`
     }
   </section>`;
@@ -544,8 +553,11 @@ function demoAudit(result: DemoResult): Html | string {
 
 export function renderApprovalDetail(v: ApprovalDetailView): Html {
   const a = v.approval;
-  const stage = approvalStage(a, v.now);
-  const s = STAGE_TEXT[stage];
+  const stage = v.demo ? demoStage(a, v.now) : approvalStage(a, v.now);
+  const s =
+    v.demo && a.status === "approved"
+      ? { tone: "ok", label: "已批准", note: "" }
+      : STAGE_TEXT[stage];
   const age = createdAgo(a.createdAt, v.now);
   const left = expiry(a.expiresAt, v.now);
   const actions =
@@ -553,7 +565,9 @@ export function renderApprovalDetail(v: ApprovalDetailView): Html {
       ? html`<section class="card decision">
           <div>
             <h2>你的决定</h2>
-            <p>${v.demo ? "请核对维修记录的编号和内容。" : "看完上面的改动再决定。"}</p>
+            <p>
+              ${v.demo ? "批准后，原发起程序会自动再提交一次。拒绝后不会写入。" : "看完上面的改动再决定。"}
+            </p>
           </div>
           <div class="actions">
             ${decisionForm(a.id, "denied", v.decisionCsrf.denied)}
@@ -567,14 +581,12 @@ export function renderApprovalDetail(v: ApprovalDetailView): Html {
     html`<div class="crumb"><a href="/approvals">待审批</a> <span>/</span> 单号 ${a.id}</div>
       <div class="heading">
         <h1>${v.demo ? "新增维修记录 · " + String(a.args.id) : a.tool}</h1>
-        <strong class="status ${v.demo && a.status === "approved" ? "ok" : s.tone}"
-          >${v.demo && a.status === "approved" ? "已批准" : s.label}</strong
-        >
+        <strong class="status ${s.tone}">${s.label}</strong>
       </div>
       <div class="meta">
         <code class="tag">${v.demo ? "合成数据 · " + a.tool : a.system}</code>
         ${initiator(a, age)}
-        <span class="${left.tone}">${left.text}</span>
+        ${!v.demo || stage === "pending" ? html`<span class="${left.tone}">${left.text}</span>` : ""}
       </div>
       ${
         v.demo
@@ -851,6 +863,7 @@ input{height:40px;width:100%;min-width:0;font-size:14px;padding:0 12px}
   .note{font-size:13px}
   .note .icon{width:16px;height:16px;margin-top:3px}
   .section-title span{display:none}
+  .demo-audit .section-title span,.demo-list .section-title span{display:inline}
   thead th{font-size:12px}
   thead th:first-child{width:32%}
   .info{padding-inline:14px}

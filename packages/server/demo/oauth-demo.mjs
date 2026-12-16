@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { demoCompose } from "./compose-command.mjs";
 import {
   checkEmptyDemo,
-  checkInteractiveWorker,
+  checkInteractiveConfig,
   configureReviewer,
   prepareInteractive,
 } from "./interactive-launch.mjs";
@@ -183,7 +183,7 @@ if (invoked && process.argv[2] === "down") {
     writeServeConfig(directory);
     if (interactive) {
       await configureReviewer(directory, compose);
-      checkInteractiveWorker(directory);
+      checkInteractiveConfig(directory);
     }
     stage = "install";
     progress("[3/4] Preparing PostgreSQL and the local timestamp service.");

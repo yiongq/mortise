@@ -113,12 +113,12 @@ test("interactive-demo 验收 10: 普通入口不启用且错误配置拒绝启�
 test("interactive-demo 验收 10 复现: 初始化库的管理员和所有者地址分别限定本轮主机与端口", async () => {
   const demo = new URL("../../packages/server/demo/", import.meta.url);
   const { setupDemo } = await import(new URL("setup.mjs", demo).href);
-  const { checkInteractiveWorker } = await import(new URL("interactive-launch.mjs", demo).href);
+  const { checkInteractiveConfig } = await import(new URL("interactive-launch.mjs", demo).href);
   const directory = setupDemo();
   try {
     const file = join(directory, "bootstrap.env");
     const original = readFileSync(file, "utf8");
-    expect(() => checkInteractiveWorker(directory)).not.toThrow();
+    expect(() => checkInteractiveConfig(directory)).not.toThrow();
     for (const key of ["ADMIN_DATABASE_URL", "OWNER_DATABASE_URL"]) {
       for (const address of ["db:5433", "other:5432"]) {
         const changed = original
@@ -129,7 +129,7 @@ test("interactive-demo 验收 10 复现: 初始化库的管理员和所有者地
           .join("\n");
         expect(changed !== original, key).toBe(true);
         writeFileSync(file, changed);
-        expect.soft(() => checkInteractiveWorker(directory), key + " " + address).toThrow();
+        expect.soft(() => checkInteractiveConfig(directory), key + " " + address).toThrow();
       }
     }
   } finally {
