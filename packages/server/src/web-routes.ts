@@ -77,7 +77,7 @@ export async function webErrorResponse(
       : null;
   const reopenId = decision && uuid.test(decision[1]) ? decision[1].toLowerCase() : undefined;
   const message = decision
-    ? "表单可能已过期。请重新打开审批单，核对最新状态。"
+    ? "表单可能已过期。请先核对审批单的最新状态。"
     : status === 503
       ? WEB_TEXT.serviceError
       : "请求未能完成，请刷新页面后重试。";
