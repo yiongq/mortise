@@ -3,7 +3,13 @@
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { fetchOAuthMetadata } from "../../packages/server/src/oauth-fetch.js";
+
+// 在断言前加载真实模块。旧版本缺少它时，按用例报错，不让导入失败被当成预期的请求失败。
+function loadMetadataClient() {
+  return vi.importActual<{
+    fetchOAuthMetadata(id: string): Promise<unknown>;
+  }>("../../packages/server/src/oauth-fetch.js");
+}
 
 const { lookup, request } = vi.hoisted(() => ({ lookup: vi.fn(), request: vi.fn() }));
 vi.mock("node:dns/promises", () => ({ lookup, default: { lookup } }));
@@ -54,6 +60,7 @@ afterEach(() => {
 });
 
 test("mcp-consent 验收 6: 不取非 HTTPS、回环、私网或链路本地，解析结果有一个不允许也不连接", async () => {
+  const { fetchOAuthMetadata } = await loadMetadataClient();
   for (const url of [
     "http://vendor.example/client",
     "https://127.0.0.1/client",
@@ -82,6 +89,7 @@ test("mcp-consent 验收 6: 不取非 HTTPS、回环、私网或链路本地，�
 });
 
 test("mcp-consent 验收 6: 实际建连用已核过的 IP，域名解析改变不影响这次连接", async () => {
+  const { fetchOAuthMetadata } = await loadMetadataClient();
   await expect(fetchOAuthMetadata(id)).resolves.toMatchObject(doc);
   expect(lookup).toHaveBeenCalledWith("vendor.example", expect.objectContaining({ all: true }));
   expect(request).toHaveBeenCalledTimes(1);
@@ -103,6 +111,7 @@ test("mcp-consent 验收 6: 实际建连用已核过的 IP，域名解析改变�
 });
 
 test("mcp-consent 验收 6: 不跟随跳转，分块 JSON 恰好 16 KiB 能取、多一字节拒绝", async () => {
+  const { fetchOAuthMetadata } = await loadMetadataClient();
   reply(302);
   await expect(fetchOAuthMetadata(id)).rejects.toThrow();
   expect(request).toHaveBeenCalledTimes(1);
@@ -113,6 +122,7 @@ test("mcp-consent 验收 6: 不跟随跳转，分块 JSON 恰好 16 KiB 能取�
 });
 
 test("mcp-consent 验收 6: 说明文件超过五秒不回话就停止等待", async () => {
+  const { fetchOAuthMetadata } = await loadMetadataClient();
   vi.useFakeTimers();
   reply(0);
   let result = "pending";

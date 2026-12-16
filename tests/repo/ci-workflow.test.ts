@@ -59,7 +59,7 @@ test("restore-hooks-ci 验收 5 · ci-replay 验收 1: spec-check 那一步不�
   });
 });
 
-test("ci-replay 验收 2: 两个重放任务独立检出，固定事件基线，三组都必须成功", async () => {
+test("ci-replay 验收 2、4: 复现突变分组缺少真库，固定事件基线并独立检出", async () => {
   const { jobs } = await workflow();
   const setup = [
     { uses: "actions/checkout@v7", with: { "fetch-depth": 0 } },
@@ -74,13 +74,27 @@ test("ci-replay 验收 2: 两个重放任务独立检出，固定事件基线，
       { env: { BASE }, run: 'python3 .sdd/spec-check.py --red-on-base --base "$BASE"' },
     ],
   });
+  const database = "postgresql://postgres@127.0.0.1:5432/postgres";
   expect(jobs.mutants).toEqual({
     "runs-on": "ubuntu-latest",
+    services: {
+      postgres: {
+        image: "postgres:18.6",
+        env: { POSTGRES_HOST_AUTH_METHOD: "trust" },
+        ports: ["5432:5432"],
+        options: expect.stringContaining("pg_isready -U postgres -d postgres"),
+      },
+    },
     strategy: { "fail-fast": false, matrix: { slot: [1, 2, 3] } },
     steps: [
       ...setup,
       {
-        env: { BASE, INDEX: "${{ strategy.job-index }}", TOTAL: "${{ strategy.job-total }}" },
+        env: {
+          BASE,
+          INDEX: "${{ strategy.job-index }}",
+          TOTAL: "${{ strategy.job-total }}",
+          TEST_DATABASE_URL: database,
+        },
         run: 'python3 .sdd/spec-check.py --mutants --shard "$((INDEX + 1))/$TOTAL" --base "$BASE"',
       },
     ],

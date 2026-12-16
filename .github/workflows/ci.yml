@@ -45,7 +45,7 @@ jobs:
   pg:
     name: pg
     runs-on: ubuntu-24.04
-    services:
+    services: &pg_services
       postgres:
         image: postgres:18.6
         env:
@@ -113,6 +113,8 @@ jobs:
 
   mutants:
     runs-on: ubuntu-latest
+    # 每个分组在独立的 runner 上启动自己的临时库，供 test:pg 基线和突变共用。
+    services: *pg_services
     strategy:
       fail-fast: false
       matrix:
@@ -127,6 +129,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           INDEX: ${{ strategy.job-index }}
           TOTAL: ${{ strategy.job-total }}
+          TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
         run: python3 .sdd/spec-check.py --mutants --shard "$((INDEX + 1))/$TOTAL" --base "$BASE"
 
   # 汇总检查。GitHub 把被跳过的 job 当成通过，所以这里要求前面每个 job 都真的成功。

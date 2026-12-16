@@ -1,7 +1,6 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { withTenantTx } from "../../packages/core/src/tenant-tx.js";
 import { createAdminPool, installForTest, Pool } from "../../packages/core/test/postgres.js";
-import { cleanupOAuthClients } from "../../packages/server/src/oauth-registration.js";
 import { mcpConsentFixture } from "./mcp-consent-fixture.js";
 
 let installed: Awaited<ReturnType<typeof installForTest>>;
@@ -221,6 +220,10 @@ test("mcp-consent 验收 2: 注册的限量和过期删除", async () => {
     [previouslyAuthorized],
   );
 
+  // 旧代码没有注册模块，单元门禁检查全项目类型时不应依赖它。
+  const { cleanupOAuthClients } = await vi.importActual<{
+    cleanupOAuthClients(pool: Pool): Promise<void>;
+  }>("../../packages/server/src/oauth-registration.js");
   await cleanupOAuthClients(installed.pools.mortise_worker);
 
   const query = new URLSearchParams({

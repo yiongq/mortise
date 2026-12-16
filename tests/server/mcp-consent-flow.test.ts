@@ -9,12 +9,22 @@ import { employee, startConsent, tenant, type Consent } from "./mcp-consent-flow
 import { ORG_A } from "./oauth-fixture.js";
 import { formFields } from "./web-route-fixture.js";
 
-let f: Consent;
+// 建库属于环境准备，能否用授权配置启动服务则是被测行为。
+// 首次使用时启动，同一文件共用结果。旧版本拒绝配置时每条用例都能报告失败。
+let database: Awaited<ReturnType<typeof createTestDatabase>>;
+let starting: Promise<Consent> | undefined;
+let running: Consent | undefined;
 beforeAll(async () => {
-  f = await startConsent(await createTestDatabase());
+  database = await createTestDatabase();
 }, 30_000);
+async function consent() {
+  starting ??= startConsent(database);
+  running = await starting;
+  return running;
+}
 afterAll(async () => {
-  await f?.close();
+  if (running) await running.close();
+  else if (!starting) await database?.close();
 });
 
 const pathFor = (query: Record<string, string>) => `/oauth/authorize?${new URLSearchParams(query)}`;
@@ -26,6 +36,7 @@ async function localError(response: Response) {
 }
 
 test("mcp-consent 验收 3: 已有公司或调用者登录也重新登录，回跳编号一次有效且十分钟失效", async () => {
+  const f = await consent();
   const { login, confirmation, page, target } = flow(f);
   const client = await f.client();
   const form = await f.request("/login?returnTo=%2Fapprovals");
@@ -54,6 +65,7 @@ test("mcp-consent 验收 3: 已有公司或调用者登录也重新登录，回�
 });
 
 test("mcp-consent 验收 4、7: 客户端名字只当文字，列本人读写权限和完整地址，两种选择都校验防跨站令牌", async () => {
+  const f = await consent();
   const client = await f.client("http://127.0.0.1:53210/back?tab=1", "<b>Desktop</b>");
   const { confirmation, decision } = flow(f);
   const { session, html } = await confirmation(client);
@@ -84,6 +96,7 @@ test("mcp-consent 验收 4、7: 客户端名字只当文字，列本人读写权
 });
 
 test("mcp-consent 验收 5: 没有实际可用工具不出现允许，未知客户端和地址不符同一错误页", async () => {
+  const f = await consent();
   const client = await f.client();
   const { html } = await flow(f).confirmation(client, "", {
     ...employee,
@@ -100,6 +113,7 @@ test("mcp-consent 验收 5: 没有实际可用工具不出现允许，未知客�
 });
 
 test("mcp-consent 验收 5: 缺 PKCE、plain 或资源不符只向已登记地址返回 invalid_request", async () => {
+  const f = await consent();
   const { params } = await f.client();
   for (const field of ["code_challenge", "code_challenge_method", "plain", "resource"]) {
     const q: Record<string, string> = { ...params };
@@ -115,6 +129,7 @@ test("mcp-consent 验收 5: 缺 PKCE、plain 或资源不符只向已登记地�
 });
 
 test("mcp-consent 验收 6: 登录后才取说明文件，核实 https 地址，本机只标自称，文件不符或取不到不跳回", async () => {
+  const f = await consent();
   const { params } = await f.client();
   const { login, target, page } = flow(f);
   const id = "https://vendor.example/client.json";
@@ -147,6 +162,7 @@ test("mcp-consent 验收 6: 登录后才取说明文件，核实 https 地址，
 });
 
 test("mcp-consent 验收 10: 三种令牌当 Bearer 或会话 Cookie 均不能打开审批页或批准，单子不变", async () => {
+  const f = await consent();
   const { allow, tokens, ticket, personal, target } = flow(f);
   const { client, code } = await allow();
   const { access, refresh } = await tokens(await client.exchange(code));
