@@ -30,4 +30,24 @@ for actions in permutations(("approve", "approve2", "deny", "expire", "execute",
     assert writes == int(decision == "approved" and actions.index("execute") < actions.index("expire"))
     cases[decision, writes] += 1
 print(sum(cases.values()), cases)
+
+# 在调用开始和消费之间再插入到期，模拟核心重新起单后的处理。
+for expiry in ("before_call", "during_call", "after_commit"):
+    samples = ("original", "other")
+    calls = int(expiry != "before_call")
+    writes = int(expiry == "after_commit")
+    pending = {"other"}
+    if expiry == "during_call":
+        pending.add("replacement")
+    for order in permutations(("refresh", "approve_replacement", "refresh_again")):
+        visible = pending.copy()
+        followups = 0
+        for action in order:
+            if action == "approve_replacement" and "replacement" in visible:
+                visible.remove("replacement")
+                followups += int("replacement" in samples)
+            assert samples == ("original", "other")
+        assert followups == 0 and visible == {"other"}
+        assert (calls, writes) == {"before_call": (0, 0), "during_call": (1, 0), "after_commit": (1, 1)}[expiry]
+print("expiry and replacement: 18 passed")
 ```
