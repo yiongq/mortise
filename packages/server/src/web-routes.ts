@@ -63,18 +63,42 @@ export function webRoute(path: string, oidc = false): string | undefined {
   return undefined;
 }
 
-export async function webErrorResponse(status: number, traceId: string): Promise<Response> {
-  const message = status === 503 ? WEB_TEXT.serviceError : "请求未能完成，请刷新页面后重试。";
-  return new Response(String(await renderMessage({ title: "请求失败", message, traceId })), {
-    status,
-    headers: { ...WEB_HEADERS, "content-type": "text/html; charset=utf-8", "x-trace-id": traceId },
-  });
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export async function webErrorResponse(
+  status: number,
+  traceId: string,
+  demoPostPath?: string,
+): Promise<Response> {
+  // 来源检查可能在路由前就拒绝请求。只用路径中的合法单号构造普通详情链接。
+  const decision =
+    status === 403 && demoPostPath
+      ? /^\/approvals\/([^/]+)\/decision$/.exec(demoPostPath.split("?", 1)[0])
+      : null;
+  const reopenId = decision && uuid.test(decision[1]) ? decision[1].toLowerCase() : undefined;
+  const message = decision
+    ? "表单可能已过期。请重新打开审批单，核对最新状态。"
+    : status === 503
+      ? WEB_TEXT.serviceError
+      : "请求未能完成，请刷新页面后重试。";
+  return new Response(
+    String(await renderMessage({ title: "请求失败", message, traceId, reopenId })),
+    {
+      status,
+      headers: {
+        ...WEB_HEADERS,
+        "content-type": "text/html; charset=utf-8",
+        "x-trace-id": traceId,
+      },
+    },
+  );
 }
 
 /** Runs before shared HTTP boundaries so early errors also have web headers and safe HTML. */
 export function webResponseBoundary(
   telemetry: Telemetry,
   oidc = false,
+  interactive = false,
 ): MiddlewareHandler<HttpEnv> {
   return async (c, next) => {
     const route = webRoute(c.req.path, oidc);
@@ -84,7 +108,11 @@ export function webResponseBoundary(
     try {
       await next();
       if (c.res.status >= 400 && !c.res.headers.get("content-type")?.startsWith("text/html")) {
-        c.res = await webErrorResponse(c.res.status >= 500 ? 503 : c.res.status, c.get("traceId")!);
+        c.res = await webErrorResponse(
+          c.res.status >= 500 ? 503 : c.res.status,
+          c.get("traceId")!,
+          interactive && c.req.method === "POST" ? c.req.path : undefined,
+        );
       }
       for (const [name, value] of Object.entries(WEB_HEADERS)) c.header(name, value);
       // The stylesheet path carries a content hash, so a successful response never goes stale.
@@ -108,7 +136,6 @@ export function createWebRoutes(options: {
   const app = new Hono<HttpEnv>();
   const loginLocation = (path: string) =>
     `/login?returnTo=${encodeURIComponent(safeReturnTo(path))}`;
-  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   const oidc = oidcOrganizations(config).length > 0 ? createWebOidc({ config, now }) : undefined;
   // A company-login session is the only kind that decides (approval-decision-channel): the
   // principal came from this OAuth resource's ID token. Token-login sessions only look.
@@ -127,7 +154,11 @@ export function createWebRoutes(options: {
       const path = c.req.path.replace(/\/decision$/, "");
       return c.redirect(loginLocation(path), 303);
     }
-    return webErrorResponse(status, c.get("traceId") ?? freshTraceId());
+    return webErrorResponse(
+      status,
+      c.get("traceId") ?? freshTraceId(),
+      web.interactiveDemo && c.req.method === "POST" ? c.req.path : undefined,
+    );
   });
 
   app.get("/login", (c) => {

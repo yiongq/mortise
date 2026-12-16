@@ -401,7 +401,7 @@ export function createHttpApp(options: HttpServiceOptions) {
 
   if (config.web) {
     if (!options.web) throw new Error("Web dependencies unavailable.");
-    app.use("*", webResponseBoundary(telemetry, oidc));
+    app.use("*", webResponseBoundary(telemetry, oidc, !!options.web.interactiveDemo));
   }
 
   app.use("*", async (c, next) => {
@@ -907,11 +907,15 @@ export function createHttpServer(options: HttpServiceOptions): HttpServer {
       );
       const traceId = span.spanContext().traceId;
       if (config.web && webRoute(req.url ?? "", oidc)) {
-        void webErrorResponse(status >= 500 ? 503 : status, traceId).then(async (response) => {
-          const body = await response.text();
-          res.writeHead(response.status, Object.fromEntries(response.headers));
-          res.end(req.method === "HEAD" ? undefined : body);
-        });
+        const demoPostPath =
+          options.web?.interactiveDemo && req.method === "POST" ? req.url : undefined;
+        void webErrorResponse(status >= 500 ? 503 : status, traceId, demoPostPath).then(
+          async (response) => {
+            const body = await response.text();
+            res.writeHead(response.status, Object.fromEntries(response.headers));
+            res.end(req.method === "HEAD" ? undefined : body);
+          },
+        );
       } else safeNodeResponse(res, status, traceId, code);
       logRequest({
         time: new Date().toISOString(),

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import { demoCompose } from "./compose-command.mjs";
 const script = (name) => fileURLToPath(new URL(name, import.meta.url));
 const timeout = 300_000;
 const showProgress = process.argv.includes("--progress");
+const reportRequested = process.argv.includes("--report");
 function progress(message) {
   if (showProgress) process.stdout.write(`${message}\n`);
 }
@@ -16,6 +17,7 @@ let stage = "setup";
 let directory;
 let project;
 let failed = false;
+let report;
 
 function command(bin, args, options = {}) {
   const result = spawnSync(bin, args, {
@@ -34,8 +36,8 @@ function compose(...args) {
   return command("docker", instruction.args, { env: instruction.env });
 }
 
-function tool(name) {
-  const result = spawnSync(process.execPath, [script(name), directory], {
+function tool(name, ...args) {
+  const result = spawnSync(process.execPath, [script(name), directory, ...args], {
     encoding: "utf8",
     maxBuffer: 1024 * 1024,
     timeout,
@@ -221,7 +223,12 @@ try {
   stage = "MCP closed loop";
   progress("[3/5] Requesting a write over MCP. A local demo operator approves it automatically.");
   tool("issue-tokens.mjs");
-  tool("smoke.mjs");
+  if (reportRequested) {
+    const { id, first, retry, rows } = JSON.parse(tool("smoke.mjs", "--report"));
+    report = { id, first, retry, rows };
+  } else {
+    tool("smoke.mjs");
+  }
   progress("      Write: pending -> approved -> ok. Retry: replayed. Read: secret field omitted.");
 
   stage = "audit export";
@@ -261,7 +268,9 @@ try {
     env: { ...process.env, OPENSSL_BIN: openssl3() },
   });
 
-  progress(`      Verified the audit chain through record ${baseline.split(":")[0]}.`);
+  const verifiedThrough = baseline.split(":")[0];
+  if (reportRequested) report.verifiedThrough = verifiedThrough;
+  progress(`      Verified the audit chain through record ${verifiedThrough}.`);
 
   stage = "failure logs";
   progress("[5/5] Testing failure logs, graceful shutdown and restart. This takes a moment.");
@@ -298,4 +307,20 @@ try {
     process.stdout.write("Synthetic demo containers, volumes and local files removed.\n");
   }
   if (failed) process.exitCode = 1;
+}
+
+if (reportRequested && !failed) {
+  try {
+    const { renderReport } = await import("./report.mjs");
+    const html = renderReport(report);
+    const reports = script("../../../reports");
+    mkdirSync(reports, { recursive: true, mode: 0o700 });
+    if (realpathSync(reports) !== reports) throw new Error("unexpected report directory");
+    const filename = `${report.id}.html`;
+    save(reports, filename, html);
+    process.stdout.write(`Report: ${join(reports, filename)}\n`);
+  } catch {
+    process.stderr.write("Synthetic demo report failed.\n");
+    process.exitCode = 1;
+  }
 }

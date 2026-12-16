@@ -70,6 +70,7 @@ export interface MessageView extends WebChrome {
   title: string;
   message: string;
   traceId?: string;
+  reopenId?: string;
 }
 
 export const WEB_TEXT = {
@@ -568,6 +569,7 @@ export function renderApprovalDetail(v: ApprovalDetailView): Html {
             <p>
               ${v.demo ? "批准后，原发起程序会自动再提交一次。拒绝后不会写入。" : "看完上面的改动再决定。"}
             </p>
+            ${v.demo ? html`<p>表单最多有效 5 分钟。停留过久，请先刷新详情。</p>` : ""}
           </div>
           <div class="actions">
             ${decisionForm(a.id, "denied", v.decisionCsrf.denied)}
@@ -666,6 +668,7 @@ export function renderMessage(v: MessageView): Html {
       <h1>${v.title}</h1>
       <p class="alert" role="alert">${v.message}</p>
       ${v.traceId === undefined ? "" : html`<p class="hint">追踪编号：<code>${v.traceId}</code></p>`}
+      ${v.reopenId ? html`<p><a href="/approvals/${v.reopenId}">重新打开审批单</a></p>` : ""}
       <p><a href="/approvals">返回待审批列表</a></p>
     </section>`,
   );

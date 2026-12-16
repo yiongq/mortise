@@ -591,3 +591,35 @@ test("interactive-demo 验收 13 复现: 表单过期无副作用，重新打开
   expect(await records()).toEqual([{ tenant_id: tenantId, owner: requester.userId, ...pump }]);
   expect(invoke).toHaveBeenCalledTimes(3);
 });
+
+test("interactive-demo 验收 13: 来源错误只对演示入口提示恢复，链接只含合法单号", async () => {
+  const { first, invoke } = await round();
+  const fields = form(await page(first), first, "approved");
+  const source = "https://invalid.example";
+  const path = (id: string) => `/approvals/${id}/decision?from=private-query-marker`;
+  const original = await f.post(path(first), fields, cookie, { origin: source });
+  expect(original.status).toBe(403);
+  const ordinary = await original.text();
+  expect(ordinary).toContain("请求未能完成，请刷新页面后重试。");
+  expect(ordinary).not.toMatch(/表单可能已过期|重新打开审批单/);
+
+  for (const id of [first, `${first}-bad-id`]) {
+    const response = await request(path(id), cookie, fields, source);
+    expect(response.status).toBe(403);
+    const html = await response.text();
+    expect(html).toContain("表单可能已过期");
+    expect(html).toContain(response.headers.get("x-trace-id"));
+    expect(html).toContain('href="/approvals"');
+    expect(html).not.toMatch(/请刷新页面后重试|private-query-marker|bad-id|\/decision/);
+    expect(html.includes(fields.csrf)).toBe(false);
+    if (id === first) {
+      expect(html).toContain("重新打开审批单");
+      expect(html).toContain(`href="/approvals/${first}"`);
+    } else {
+      expect(html).not.toMatch(/重新打开审批单|href="\/approvals\//);
+    }
+  }
+  expect(await status(first)).toBe("pending");
+  expect(await records()).toEqual([]);
+  expect(invoke).toHaveBeenCalledTimes(2);
+});
