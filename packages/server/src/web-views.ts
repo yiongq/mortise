@@ -41,10 +41,12 @@ export interface PendingListView extends WebChrome {
   now: Date;
   items: ApprovalView[];
   samples?: ApprovalView[] | null;
+  exercise?: { startCsrf: string } | { approval: ApprovalView } | null;
 }
 
 export interface ApprovalDetailView extends WebChrome {
   demo?: DemoResult;
+  retryCsrf?: string;
   approval: ApprovalView;
   now: Date;
   /** 当前状态允许提交决定时由路由给出两份绑定决定的表单令牌；最终权限仍由核心在提交时判断。 */
@@ -364,11 +366,53 @@ function sampleList(samples: ApprovalView[] | null, now: Date): Html {
   </section>`;
 }
 
+function exerciseCard(exercise: PendingListView["exercise"], now: Date): Html | string {
+  if (exercise === undefined) return "";
+  const approval = exercise && "approval" in exercise ? exercise.approval : undefined;
+  const pending = approval && demoStage(approval, now) === "pending";
+  return html`<section class="card exercise" aria-label="交互演示台">
+    <div>
+      <h2>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 4h14v16H5zM8 9l3 3-3 3m5 0h4" stroke-linejoin="round" /></svg
+        >交互演示台
+      </h2>
+      ${
+        exercise === null
+          ? html`<p>暂时无法核实，请<a href="/approvals">刷新</a></p>`
+          : html`<strong>校准 1 号线温度传感器</strong>
+              <p>
+                ${
+                  approval
+                    ? pending
+                      ? "申请已发起。打开练习单，决定是否写入。"
+                      : "已结束审批。打开练习单，查看写入结果和审计记录。"
+                    : "发起一张独立练习单，亲自审批。写入后可以重试，看看记录会不会重复。"
+                }
+              </p>`
+      }
+    </div>
+    ${
+      exercise && "startCsrf" in exercise
+        ? html`<form method="post" action="/approvals/demo/start">
+            <input type="hidden" name="csrf" value="${exercise.startCsrf}" />
+            <button type="submit" class="primary exercise-button">发起申请</button>
+          </form>`
+        : approval
+          ? html`<a class="exercise-button" href="/approvals/${approval.id}"
+              >打开 WO-1003 <span aria-hidden="true">→</span></a
+            >`
+          : ""
+    }
+  </section>`;
+}
+
 export function renderPendingList(v: PendingListView): Html {
   // In the demo each sample already links to its detail, including after it leaves the queue.
-  const rest = v.items.filter((item) => !v.samples?.some((sample) => sample.id === item.id));
-  const count =
-    rest.length + (v.samples?.filter((a) => demoStage(a, v.now) === "pending").length ?? 0);
+  const linked = [...(v.samples ?? [])];
+  if (v.exercise && "approval" in v.exercise) linked.push(v.exercise.approval);
+  const rest = v.items.filter((item) => !linked.some((sample) => sample.id === item.id));
+  const count = rest.length + linked.filter((a) => demoStage(a, v.now) === "pending").length;
   const body =
     count === 0
       ? empty(WEB_TEXT.emptyPending)
@@ -397,6 +441,7 @@ export function renderPendingList(v: PendingListView): Html {
         ${count ? html`<span>${count} 张等你处理</span>` : ""}
       </div>
       <p class="hint">时间均为北京时间。</p>
+      ${exerciseCard(v.exercise, v.now)}
       ${v.samples === undefined || v.samples?.length === 0 ? "" : sampleList(v.samples, v.now)}
       ${body}`,
     "pending",
@@ -513,7 +558,50 @@ const demoStatus: Record<ApprovalStage, string> = {
   executed: "已写入",
 };
 
-function demoOutcome(a: ApprovalView, stage: ApprovalStage, result: DemoResult): Html {
+function retryOutcome(
+  a: ApprovalView,
+  result: Extract<DemoResult, { kind: "verified" }>,
+  csrf?: string,
+): Html | string {
+  if (!result.exercise) return "";
+  const count = result.row ? 1 : 0;
+  const action = () => {
+    switch (result.exercise) {
+      case "ready":
+        if (csrf && result.row)
+          return html`<form method="post" action="/approvals/${a.id}/retry">
+            <div>
+              <strong>如果再发一次呢？</strong>
+              <p>用相同的请求重试一次，对照行数和审计摘要。</p>
+            </div>
+            <input type="hidden" name="csrf" value="${csrf}" />
+            <button type="submit" class="primary exercise-button">重试同一请求</button>
+          </form>`;
+        return "";
+      case "replayed":
+        return html`<p class="replayed">
+          <code>replayed</code> 重试返回了首次结果，没有新增记录。
+        </p>`;
+      case "running":
+        return html`<p>正在核实重试结果，请稍后刷新。</p>`;
+      case "failed":
+        return html`<p role="alert">重试结果未确认。本轮不会再次发送请求。</p>`;
+      case "locked":
+        return result.row ? html`<p>本单不再接受重试。</p>` : "";
+    }
+  };
+  return html`<div class="exercise-result">
+    <div>本单实际写入 <strong>${count} 行</strong></div>
+    ${action()}
+  </div>`;
+}
+
+function demoOutcome(
+  a: ApprovalView,
+  stage: ApprovalStage,
+  result: DemoResult,
+  retryCsrf?: string,
+): Html {
   return html`<section class="card" aria-label="写入结果">
     <div class="section-title">
       <h2>写入结果</h2>
@@ -527,6 +615,7 @@ function demoOutcome(a: ApprovalView, stage: ApprovalStage, result: DemoResult):
               >${demoStatus[stage]}</strong
             >
             ${result.row ? html`<p><code>${result.row.id}</code> · ${result.row.value}</p>` : ""}
+            ${retryOutcome(a, result, retryCsrf)}
           </div>`
     }
   </section>`;
@@ -548,7 +637,9 @@ function demoAudit(result: DemoResult): Html | string {
           </li>`,
       )}
     </ol>
-    <p>仅列出本单的申请、决定和写入记录。此处未校验签名。</p>
+    <p>
+      ${result.exercise ? "仅列出本单已核实的操作。" : "仅列出本单的申请、决定和写入记录。"}此处未校验签名。
+    </p>
   </section>`;
 }
 
@@ -594,7 +685,7 @@ export function renderApprovalDetail(v: ApprovalDetailView): Html {
         v.demo
           ? html`<div class="demo-layout">
               <div class="review">
-                ${changes(a, true)} ${actions} ${demoOutcome(a, stage, v.demo)}
+                ${changes(a, true)} ${actions} ${demoOutcome(a, stage, v.demo, v.retryCsrf)}
               </div>
               ${demoAudit(v.demo)}
             </div>`
@@ -789,6 +880,26 @@ button.primary:hover,.company:hover{background:var(--highlight);color:var(--ink)
 .message .hint{margin:0;font-size:13px}
 
 /* 本轮演示 */
+.exercise{display:flex;align-items:center;justify-content:space-between;gap:22px;padding:24px;margin-bottom:20px;border-color:#355143;background:linear-gradient(110deg,#1b2b23,var(--card) 80%)}
+.exercise h2{display:flex;align-items:center;gap:7px;color:var(--highlight);margin-bottom:10px;font-size:14px}
+.exercise strong{font-size:21px;letter-spacing:-.02em}
+.exercise p,.exercise-result p{color:var(--sub);margin-top:5px}
+.exercise-button{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:44px;padding:10px 22px;font-size:15px;font-weight:600;white-space:nowrap;border-radius:9px}
+.exercise a.exercise-button{border:1px solid #395846;background:var(--green-bg)}
+.exercise a.exercise-button:hover{border-color:var(--accent);text-decoration:none}
+.exercise-result{margin-top:16px;padding-top:16px;border-top:1px solid var(--line);color:var(--soft)}
+.exercise-result>div strong{margin-left:6px;color:var(--fg);font-size:18px}
+.exercise-result form{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:18px}
+.exercise-result form p{font-size:13px}
+.exercise-result .replayed{margin-top:14px;color:var(--soft)}
+.replayed code{display:inline-block;padding:3px 8px;margin-right:6px;border-radius:6px;background:#263143;color:#b1cdff}
+@media(max-width:650px){
+  .exercise{padding:18px}
+  .exercise,.exercise-result form{flex-direction:column;align-items:stretch;gap:14px}
+  .exercise-button{width:100%}
+  .exercise strong{font-size:18px}
+}
+
 .demo-list{margin-bottom:20px}
 .demo-list .arrow{color:var(--sub);font-size:22px}
 .demo-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start;margin-top:24px}

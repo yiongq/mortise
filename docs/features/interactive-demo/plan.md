@@ -45,3 +45,7 @@
 | 13 | 集成 | interactive-demo 验收 13: 来源错误只对演示入口提示恢复，链接只含合法单号 | test:pg | — |
 | 14 | 单元 | interactive-demo 验收 14: 自动演示报告只接受核实过的字段 | test | M13 |
 | 14 | e2e | interactive-demo 验收 14: 离线打开本轮自动演示报告 | test:browser | — |
+| 15 | e2e | interactive-demo 验收 15: 主管发起练习、批准、重试并回看四步时间线 | test:browser | — |
+| 15 | 集成 | interactive-demo 验收 15、17: 拒绝练习单只留发起和拒绝，待批与拒绝都不能重试 | test:pg | M14 |
+| 16 | 集成 | interactive-demo 验收 16: 并发发起和重试各调用一次，只展示本次真实重放 | test:pg | M15 |
+| 17 | 集成 | interactive-demo 验收 17: 两个新增入口复核公司主管、来源、表单路径、参数和时效 | test:pg | M16 |

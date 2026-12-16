@@ -801,9 +801,23 @@ test("interactive-demo 验收 16: 重放审计缺失、串单、摘要不符或�
     await unverified();
   }
   await admin.query("UPDATE mortise.audit_records SET event=$1 WHERE seq=$2", [event, seq]);
-  await admin.query("UPDATE mortise.audit_records SET seq=90 WHERE event->>'decision'='ALLOW'");
+  // 写入和重放之间还会有其他事件，恢复时要用本单原序号。
+  const allowed = await admin.query<{ seq: string }>(
+    `SELECT seq FROM mortise.audit_records WHERE tenant_id=$1 AND event->>'approval_id'=$2
+    AND event->>'kind'='tool_call' AND event->>'decision'='ALLOW'`,
+    [tenantId, id],
+  );
+  expect(allowed.rows).toHaveLength(1);
+  const originalSeq = allowed.rows[0].seq;
+  await admin.query("UPDATE mortise.audit_records SET seq=90 WHERE tenant_id=$1 AND seq=$2", [
+    tenantId,
+    originalSeq,
+  ]);
   await unverified();
-  await admin.query("UPDATE mortise.audit_records SET seq=$1 WHERE seq=90", [Number(seq) - 1]);
+  await admin.query("UPDATE mortise.audit_records SET seq=$2 WHERE tenant_id=$1 AND seq=90", [
+    tenantId,
+    originalSeq,
+  ]);
   expect(await page(id)).toContain("重试复用结果");
   await admin.query(
     `INSERT INTO mortise.audit_records
@@ -863,14 +877,19 @@ test("interactive-demo 验收 17: 两个新增入口复核公司主管、来源�
       await request(path, "", fields);
       for (const user of others)
         await request(path, user.cookie, await exerciseCsrf(path, user.cookie));
-      await f.post(path, fields, cookie);
+      expect((await f.post(path, fields, cookie)).status).toBe(404);
+      const query = await request(`${path}?id=other`, cookie, fields);
+      expect(query.status).toBeGreaterThanOrEqual(400);
+      expect(query.status).toBeLessThan(500);
       await request(path, cookie, fields, "https://invalid.example");
       await request(path, cookie, { csrf: "invalid" });
       await request(path, cookie, await exerciseCsrf("/logout"));
       for (const name of ["id", "args", "tool", "userId", "idempotencyKey"])
         await request(path, cookie, { ...fields, [name]: "other" });
       f.setTime(new Date(startTime.getTime() + 301_000));
-      await request(path, cookie, fields);
+      const expired = await request(path, cookie, fields);
+      expect(expired.status).toBe(403);
+      expect(await expired.text()).not.toMatch(/(?:请|建议|尝试)刷新|刷新(?:当前|本|此)?页面/);
       f.setTime(startTime);
       expect(invoke).toHaveBeenCalledTimes(expected);
     };

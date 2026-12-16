@@ -135,7 +135,12 @@ function method(value: string | undefined): RequestLog["method"] {
   return value === "GET" || value === "POST" || value === "DELETE" ? value : "UNKNOWN";
 }
 
-function route(value: string | undefined, oauth: boolean, oidc: boolean): string {
+function route(
+  value: string | undefined,
+  oauth: boolean,
+  oidc: boolean,
+  interactive: boolean,
+): string {
   if (!value) return "unmatched";
   const path = value.split("?", 1)[0];
   if (path === "/mcp" || path === "/health/live" || path === "/health/ready") return path;
@@ -144,7 +149,7 @@ function route(value: string | undefined, oauth: boolean, oidc: boolean): string
   if (/^\/api\/v1\/tools\/[^/]+$/.test(path)) return "/api/v1/tools/{tool}";
   if (/^\/api\/v1\/approvals\/[^/]+$/.test(path)) return "/api/v1/approvals/{id}";
   if (path === FEISHU_CALLBACK_PATH) return path;
-  return webRoute(path, oidc) ?? "unmatched";
+  return webRoute(path, oidc, interactive) ?? "unmatched";
 }
 
 function rawHeaderCount(req: IncomingMessage, name: string): number {
@@ -356,7 +361,9 @@ export function createHttpApp(options: HttpServiceOptions) {
   // Built and checked once, before any port opens; requests never shape it.
   const resource = config.oauth ? protectedResource(config.oauth) : undefined;
   const oidc = oidcOrganizations(config).length > 0;
-  const routeOf = (path: string | undefined) => route(path, resource !== undefined, oidc);
+  const interactive = !!options.web?.interactiveDemo;
+  const routeOf = (path: string | undefined) =>
+    route(path, resource !== undefined, oidc, interactive);
   // Build both dialects at startup so an unsupported conversion cannot fail only on GET.
   const documents = new Map<string, ReturnType<typeof buildOpenApi>>();
   for (const integration of config.integrations)
@@ -401,7 +408,7 @@ export function createHttpApp(options: HttpServiceOptions) {
 
   if (config.web) {
     if (!options.web) throw new Error("Web dependencies unavailable.");
-    app.use("*", webResponseBoundary(telemetry, oidc, !!options.web.interactiveDemo));
+    app.use("*", webResponseBoundary(telemetry, oidc, interactive));
   }
 
   app.use("*", async (c, next) => {
@@ -438,7 +445,7 @@ export function createHttpApp(options: HttpServiceOptions) {
       c.req.raw,
       callback
         ? FEISHU_CALLBACK_BYTES
-        : config.web && webRoute(c.req.path, oidc) && c.req.method === "POST"
+        : config.web && webRoute(c.req.path, oidc, interactive) && c.req.method === "POST"
           ? 32 * 1024
           : MAX_BODY,
     );
@@ -896,19 +903,17 @@ export function createHttpServer(options: HttpServiceOptions): HttpServer {
   const telemetry = options.telemetry ?? createTelemetry();
   const app = createHttpApp({ ...options, telemetry });
   const oidc = oidcOrganizations(config).length > 0;
+  const interactive = !!options.web?.interactiveDemo;
   const listener = getRequestListener(app.fetch, {
     errorHandler: () => errorBody("internal_error", 500, freshTraceId()),
   });
   const server = createServer({ maxHeaderSize: MAX_HEADERS }, (req, res) => {
     function reject(status: number, code?: string) {
-      const span = telemetry.startRequest(
-        route(req.url, config.oauth !== undefined, oidc),
-        req.headers.traceparent,
-      );
+      const label = route(req.url, config.oauth !== undefined, oidc, interactive);
+      const span = telemetry.startRequest(label, req.headers.traceparent);
       const traceId = span.spanContext().traceId;
-      if (config.web && webRoute(req.url ?? "", oidc)) {
-        const demoPostPath =
-          options.web?.interactiveDemo && req.method === "POST" ? req.url : undefined;
+      if (config.web && webRoute(req.url ?? "", oidc, interactive)) {
+        const demoPostPath = interactive && req.method === "POST" ? req.url : undefined;
         void webErrorResponse(status >= 500 ? 503 : status, traceId, demoPostPath).then(
           async (response) => {
             const body = await response.text();
@@ -920,7 +925,7 @@ export function createHttpServer(options: HttpServiceOptions): HttpServer {
       logRequest({
         time: new Date().toISOString(),
         method: method(req.method),
-        route: route(req.url, config.oauth !== undefined, oidc),
+        route: label,
         status,
         durationMs: 0,
         traceId,

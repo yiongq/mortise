@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { ApprovalDesk, ApprovalView, Connector, Governance, Principal } from "@mortise/core";
 import type { Pool } from "pg";
@@ -18,13 +18,20 @@ const samples = [
 type RecordValue = (typeof samples)[number];
 type Sample = { args: RecordValue; idempotencyKey: string };
 type Summary = { seq: string; ts: string; action: string };
-export type DemoResult =
+type Retry =
+  | { state: "running" | "failed" | "inconsistent" }
+  | { state: "replayed"; traceId: string };
+export type DemoResult = (
   | { kind: "unavailable" }
-  | { kind: "verified"; row?: RecordValue; events: Summary[] };
+  | { kind: "verified"; row?: RecordValue; events: Summary[] }
+) & { exercise?: "locked" | "ready" | "running" | "failed" | "replayed" };
 
 export interface InteractiveDemo {
   eligible(p: Principal): boolean;
   list(p: Principal): Promise<ApprovalView[]>;
+  exercise(p: Principal): Promise<ApprovalView | null | undefined>;
+  startExercise(p: Principal): Promise<string | undefined>;
+  retryExercise(p: Principal, id: string): Promise<void>;
   detail(p: Principal, approval: ApprovalView): Promise<DemoResult | undefined>;
   afterApproval(p: Principal, approval: ApprovalView): Promise<void>;
 }
@@ -33,28 +40,25 @@ const unavailable = { kind: "unavailable" } as const;
 
 // One snapshot for the approved request, stored record and bounded event set. Do not select
 // the business secret, audit payloads or signatures. A changed approval fails closed.
-async function readResult(pool: Pool, a: ApprovalView, args: RecordValue): Promise<DemoResult> {
+async function readResult(
+  pool: Pool,
+  a: ApprovalView,
+  { args, idempotencyKey }: Sample,
+  replayTrace?: string,
+): Promise<DemoResult> {
   return withTenantTx(
     pool,
     requester.tenantId,
     async (client) => {
       await client.query("SET LOCAL statement_timeout = '2s'");
-      const { rows } = await client.query<{
-        id: string | null;
-        value: string | null;
-        owned: boolean;
-        seq: string;
-        ts: string;
-        kind: string;
-        decision: string;
-        matches: boolean;
-      }>(
-        `SELECT d.id, d.value, d.owner = a.initiator_id AS owned,
+      const original = {
+        text: `SELECT d.id, d.value, d.owner = a.initiator_id AS owned,
               r.seq::text, r.event->>'ts' AS ts, r.event->>'kind' AS kind,
               r.event->>'decision' AS decision,
               (r.event->>'system' = a.system AND r.event->>'tool' = a.tool
-               AND r.event->>'args_hash' = a.args_hash AND
+               AND r.event->>'tenant_id' = a.tenant_id AND r.event->>'args_hash' = a.args_hash AND
                CASE WHEN r.event->>'kind' = 'tool_call' THEN r.event->>'user_id' = a.initiator_id
+                 AND r.event->>'idempotency_key_hash' = $10
                ELSE r.event->>'initiator_id' = a.initiator_id AND r.event->>'approver_id' = a.approver_id END) AS matches
        FROM mortise.approvals a
        JOIN mortise.audit_records r ON r.tenant_id = a.tenant_id AND r.event->>'approval_id' = a.id::text
@@ -63,10 +67,11 @@ async function readResult(pool: Pool, a: ApprovalView, args: RecordValue): Promi
          AND a.system = 'demo' AND a.tool = 'demo_write' AND a.args_hash = $6
          AND (a.status = $7 OR ($7 = 'expired' AND a.status = 'pending'))
          AND a.approver_id IS NOT DISTINCT FROM $8 AND (a.consumed_at IS NOT NULL) = $9
+         AND a.expires_at = $11
          AND ((r.event->>'kind' = 'tool_call' AND r.event->>'decision' IN ('PENDING','ALLOW'))
            OR (r.event->>'kind' = 'approval_decision' AND r.event->>'decision' IN ('approved','denied')))
        ORDER BY r.seq LIMIT 4`,
-        [
+        values: [
           requester.tenantId,
           a.id,
           args.id,
@@ -76,13 +81,48 @@ async function readResult(pool: Pool, a: ApprovalView, args: RecordValue): Promi
           a.status,
           a.approverId ?? null,
           a.consumedAt !== undefined,
+          createHash("sha256").update(idempotencyKey).digest("hex"),
+          a.expiresAt,
         ],
-      );
+      };
+      // A replay has no approval id. Include every event with our fresh trace, even a
+      // contradictory one, so an extra event cannot silently pass as a unique match.
+      const query = replayTrace
+        ? {
+            text: `SELECT * FROM (
+              (${original.text})
+              UNION ALL
+              SELECT NULL, NULL, NULL, r.seq::text, r.event->>'ts', r.event->>'kind',
+                     r.event->>'decision',
+                     (r.event->>'kind' = 'tool_call' AND r.event->>'decision' = 'REPLAYED'
+                      AND NOT (r.event ? 'approval_id') AND r.event->>'tenant_id' = $1
+                      AND r.event->>'user_id' = $4 AND r.event->>'system' = 'demo'
+                      AND r.event->>'tool' = 'demo_write' AND r.event->>'args_hash' = $6
+                      AND r.event->>'idempotency_key_hash' = $10)
+              FROM mortise.audit_records r
+              WHERE r.tenant_id = $1 AND r.event->>'trace_id' = $12
+            ) timeline ORDER BY timeline.seq::bigint LIMIT 5`,
+            values: [...original.values, replayTrace],
+          }
+        : original;
+      const { rows } = await client.query<{
+        id: string | null;
+        value: string | null;
+        owned: boolean | null;
+        seq: string;
+        ts: string;
+        decision: string;
+        matches: boolean;
+      }>(query);
       const expected = [["PENDING", "发起申请"]];
       if (a.status === "approved") expected.push(["approved", "批准"]);
       if (a.status === "denied") expected.push(["denied", "拒绝"]);
       const written = a.status === "approved" && a.consumedAt !== undefined;
       if (written) expected.push(["ALLOW", "写入成功"]);
+      if (replayTrace) {
+        if (!written) return unavailable;
+        expected.push(["REPLAYED", "重试复用结果"]);
+      }
       if (rows.length !== expected.length) return unavailable;
       const events: Summary[] = [];
       for (const [i, r] of rows.entries()) {
@@ -130,20 +170,28 @@ export async function startInteractiveDemo(o: {
   );
 
   const requests = new Map<string, Sample>();
-  const submit = ({ args, idempotencyKey }: Sample) =>
+  const submit = ({ args, idempotencyKey }: Sample, traceId = randomUUID()) =>
     governance.invoke(connector, requester, {
       tool: "demo_write",
       args: { ...args },
       idempotencyKey,
-      traceId: randomUUID(),
+      traceId,
     });
-  for (const args of samples) {
-    const sample = { args, idempotencyKey: randomUUID() };
+  async function register(sample: Sample) {
     const result = await submit(sample);
     if (result.kind !== "pending" || requests.has(result.approvalId))
       throw new Error("demo request not pending");
     requests.set(result.approvalId, sample);
+    return result.approvalId;
   }
+  for (const args of samples) await register({ args, idempotencyKey: randomUUID() });
+  const presetIds = [...requests.keys()];
+  const practice: Sample = {
+    args: { id: "WO-1003", value: "校准 1 号线温度传感器" },
+    idempotencyKey: randomUUID(),
+  };
+  let started: Promise<string | null> | undefined;
+  let retry: Retry | undefined;
 
   const eligible = (p: Principal) =>
     p.via === "casdoor-mcp" &&
@@ -161,12 +209,62 @@ export async function startInteractiveDemo(o: {
     const sample = requests.get(a.id);
     return sample && isDeepStrictEqual(sample.args, a.args) ? sample : undefined;
   }
+  async function exercise(p: Principal) {
+    if (!eligible(p)) return null;
+    if (!started) return;
+    const id = await started;
+    if (!id) return null;
+    const a = await governance.getApproval(p, id, { approversOnly: true }).catch(() => null);
+    return a && match(p, a) === practice ? a : null;
+  }
+  function ready(p: Principal, a: ApprovalView, result: DemoResult) {
+    return (
+      result.kind === "verified" &&
+      result.row !== undefined &&
+      a.approverId === p.userId &&
+      Date.parse(a.expiresAt) > now().getTime()
+    );
+  }
   return {
     eligible,
+    exercise,
+    async startExercise(p) {
+      if (!eligible(p)) return;
+      // Keep even a failed attempt. A lost reply may already have created the approval.
+      started ??= register(practice).catch(() => null);
+      return (await exercise(p))?.id;
+    },
+    async retryExercise(p, id) {
+      if (retry || requests.get(id) !== practice) return;
+      const a = await exercise(p);
+      if (!a) return;
+      const result = await readResult(pool, a, practice).catch(() => unavailable);
+      // Another POST may have won during either read. Claim the only retry before yielding.
+      if (retry || !ready(p, a, result)) return;
+      const traceId = randomUUID();
+      retry = { state: "running" };
+      const reply = await submit(practice, traceId).catch(() => undefined);
+      if (reply?.kind !== "replayed") {
+        retry = { state: "failed" };
+        return;
+      }
+      const data = reply.data;
+      retry =
+        data &&
+        typeof data === "object" &&
+        "id" in data &&
+        data.id === practice.args.id &&
+        "owner" in data &&
+        data.owner === requester.userId &&
+        "value" in data &&
+        data.value === practice.args.value
+          ? { state: "replayed", traceId }
+          : { state: "inconsistent" };
+    },
     async list(p) {
       const visible: ApprovalView[] = [];
       if (!eligible(p)) return visible;
-      for (const id of requests.keys()) {
+      for (const id of presetIds) {
         const a = await governance.getApproval(p, id, { approversOnly: true });
         if (a && match(p, a)) visible.push(a);
       }
@@ -175,7 +273,17 @@ export async function startInteractiveDemo(o: {
     async detail(p, a) {
       const sample = match(p, a);
       if (!sample) return;
-      return readResult(pool, a, sample.args).catch(() => unavailable);
+      if (sample !== practice) return readResult(pool, a, sample).catch(() => unavailable);
+      const attempt = retry;
+      if (attempt?.state === "inconsistent" || (attempt && a.approverId !== p.userId))
+        return { ...unavailable, exercise: "locked" };
+      const trace = attempt?.state === "replayed" ? attempt.traceId : undefined;
+      const result = await readResult(pool, a, sample, trace).catch(() => unavailable);
+      if (result.kind === "unavailable") return { ...result, exercise: "locked" };
+      return {
+        ...result,
+        exercise: attempt?.state ?? (ready(p, a, result) ? "ready" : "locked"),
+      };
     },
     async afterApproval(p, a) {
       const sample = match(p, a);
