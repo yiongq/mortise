@@ -12,13 +12,13 @@ import {
 } from "../server/mcp-consent-flow-fixture.js";
 import { ISSUER } from "../server/oauth-fixture.js";
 
-let f: Consent;
+let service: Consent;
 test.beforeAll(async () => {
   await checkTestDatabase(process.env.TEST_DATABASE_URL);
-  f = await startConsent();
+  service = await startConsent();
 });
 test.afterAll(async () => {
-  await f?.close();
+  await service?.close();
 });
 
 async function choose(page: Page, choice: "允许" | "拒绝", omitCsrf = false) {
@@ -31,23 +31,34 @@ async function choose(page: Page, choice: "允许" | "拒绝", omitCsrf = false)
   });
   const port = await listen(receiver);
   try {
-    const client = await f.client(`http://127.0.0.1:${port}/back`, "<b>Desktop</b>");
+    const client = await service.client(`http://127.0.0.1:${port}/back`, "<b>Desktop</b>");
     await page.route(
-      (url) => url.origin === f.origin && url.pathname === "/oauth/authorize",
+      (url) => url.origin === service.origin && url.pathname === "/oauth/authorize",
       async (route) => {
         if (route.request().method() !== "GET") return route.continue();
         const start = await route.fetch({ maxRedirects: 0 });
         const location = start.headers().location ?? "";
         if (start.status() !== 303 || !location.startsWith(`${ISSUER}/login/oauth/authorize?`))
           return route.fulfill({ status: 400, body: "Expected login" });
-        const { callback } = f.as.authorize(location, employee);
+        const { callback } = service.as.authorize(location, employee);
         return route.fulfill({
           response: start,
-          headers: { ...start.headers(), location: f.origin + callback },
+          headers: { ...start.headers(), location: service.origin + callback },
         });
       },
     );
-    await page.goto(f.origin + client.path);
+    // Only public authorization parameters. Never navigate with a verifier, code or token.
+    const {
+      client_id,
+      redirect_uri,
+      response_type,
+      code_challenge,
+      code_challenge_method,
+      state,
+      resource,
+    } = client.params;
+    const path = `/oauth/authorize?${new URLSearchParams({ client_id, redirect_uri, response_type, code_challenge, code_challenge_method, state, resource })}`;
+    await page.goto(`${service.origin}${path}`);
     await expect(page.locator("body")).toContainText(
       "<b>Desktop</b>（自称）想以你的身份使用 Mortise",
     );
@@ -60,7 +71,7 @@ async function choose(page: Page, choice: "允许" | "拒绝", omitCsrf = false)
         .locator('input[name="csrf"]')
         .evaluateAll((inputs) => inputs.forEach((input) => input.remove()));
     const submitted = page.waitForResponse(
-      (r) => r.request().method() === "POST" && new URL(r.url()).origin === f.origin,
+      (r) => r.request().method() === "POST" && new URL(r.url()).origin === service.origin,
     );
     await page.getByRole("button", { name: choice, exact: true }).click();
     const response = await submitted;

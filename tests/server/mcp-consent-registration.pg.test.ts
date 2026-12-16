@@ -223,6 +223,18 @@ test("mcp-consent 验收 2: 注册的限量和过期删除", async () => {
 
   await cleanupOAuthClients(installed.pools.mortise_worker);
 
+  const query = new URLSearchParams({
+    client_id: expired,
+    redirect_uri: defaultMetadata.redirect_uris[0],
+    state: "test",
+    resource: "https://mortise.example.test/mcp",
+    response_type: "code",
+    code_challenge: "a".repeat(43),
+    code_challenge_method: "S256",
+  });
+  const response = await request("/oauth/authorize?" + query);
+  expect(response.status).toBe(400);
+  expect(response.headers.has("location")).toBe(false);
   const remaining = await admin.query<{ id: string }>("SELECT id FROM mortise.oauth_clients");
   expect(remaining.rows.map(({ id }) => id).sort()).toEqual(
     [withinDay, previouslyAuthorized].sort(),

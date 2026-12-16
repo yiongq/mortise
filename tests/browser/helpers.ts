@@ -38,6 +38,8 @@ export async function login(
 ) {
   const token = harness.token("reviewer");
   await page.goto(`${harness.origin}/login?returnTo=${encodeURIComponent(returnTo)}`);
+  const tokenLogin = page.locator("details:not([open])").filter({ has: formAt(page, "/login") });
+  if (await tokenLogin.count()) await tokenLogin.locator("summary").click();
   const form = formAt(page, "/login");
   const integration = form.locator('[name="integrationId"]');
   if (await integration.evaluate((element) => element.tagName === "SELECT"))

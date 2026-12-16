@@ -293,6 +293,11 @@ test("mcp-consent 验收 12: 只列本人授权，撤别人的回 404，撤自�
     "撤销",
   ])
     expect(grant.html.includes(fragment), fragment).toBe(true);
+  const recent = required(
+    grant.html.split("<li").find((part) => part.includes("Workstation")),
+  ).split("</li>")[0];
+  expect(recent.includes("Workstation")).toBe(true);
+  expect(recent).toMatch(/最近使用\s*\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
   const other = await login(await f.request(`/login/oidc/start?org=${ORG_A}`), {
     organization: ORG_A,
     sub: SUB_B,
@@ -352,13 +357,17 @@ test("mcp-consent 验收 13: 个人取数令牌只显示一次，限 HTTP 读本
   const { personal, personalPage, ticket, tool, ownRow } = flow(f);
   const grant = await issue();
   const id = await ticket(grant.access);
+  const before = await grants(grant.session);
   const { session, token, fields, html } = await personal(grant.session);
   expect(html.split(token).length).toBe(2);
   const again = await f.submit("/oauth/personal-token", fields, session);
   expect(again.status).toBe(400);
   expect((await again.text()).includes(token)).toBe(false);
   const list = await grants(session);
-  expect(list.html.includes("个人取数令牌")).toBe(true);
+  const added = list.actions.filter((path) => !before.actions.includes(path));
+  expect(added).toHaveLength(1);
+  const row = list.html.split("<li").find((part) => part.includes(added[0]));
+  expect(row?.includes("<h2>个人取数令牌</h2>")).toBe(true);
   expect(list.html.includes(token)).toBe(false);
   await ownRow(await tool(token));
   expect((await (await tool(token, "demo_read", { id: "other" })).json()).reason).toBe(
@@ -451,4 +460,56 @@ test("mcp-consent 验收 9、11、13: 授权数据和审计不保存员工资料
       expect(data.includes(Buffer.from(value).toString("hex")), tablename).toBe(false);
     }
   }
+});
+test("mcp-consent 验收 13: 个人令牌从上游核验时算起，延后生成不能延迟停用", async () => {
+  const { personalPage, tool, ownRow } = flow(f);
+  const { session, fields } = await personalPage();
+  f.advance(120);
+  const created = await f.submit("/oauth/personal-token", fields, session);
+  expect(created.status).toBe(200);
+  const token = required(/<code\b[^>]*>([^<]+)<\/code>/.exec(await created.text())?.[1]);
+  const calls = f.upstream.calls;
+  try {
+    f.upstream.mode = "disabled";
+    f.advance(779);
+    await ownRow(await tool(token));
+    expect(f.upstream.calls).toBe(calls);
+    f.advance(1);
+    expect((await tool(token)).status).toBe(401);
+    expect(f.upstream.calls).toBe(calls + 1);
+  } finally {
+    f.upstream.mode = "ok";
+  }
+});
+
+test("mcp-consent 验收 12: 同一个元数据网址改名后，每条授权保留确认时的名称", async () => {
+  const { confirmation, decision, target, tokens } = flow(f);
+  const id = "https://vendor.example/profile.json";
+  const redirect = "https://client.example/return";
+  let session = "";
+  for (const name of ["Desktop Alpha", "Desktop Beta"]) {
+    const client = await f.client(redirect);
+    f.metadata.document = { client_id: id, client_name: name, redirect_uris: [redirect] };
+    const path = "/oauth/authorize?" + new URLSearchParams({ ...client.params, client_id: id });
+    const result = await confirmation({ ...client, path });
+    session = result.session;
+    expect(result.html.includes(name)).toBe(true);
+    const { action, fields } = decision(result.html, "allow");
+    const back = target(await f.submit(action, fields, session));
+    await tokens(await client.exchange(required(back.searchParams.get("code")), { client_id: id }));
+  }
+  const { html } = await grants(session);
+  expect(html.match(/Desktop Alpha（已核实：vendor.example）/g)?.length).toBe(1);
+  expect(html.match(/Desktop Beta（已核实：vendor.example）/g)?.length).toBe(1);
+});
+
+test("mcp-consent 验收 7: 跳回地址保留原始查询参数编码且仅回传本次状态", async () => {
+  const { confirmation, decision, target } = flow(f);
+  const redirect = "https://client.example/return?x=abc%20d&v=~v";
+  const client = await f.client(redirect);
+  const { html, session } = await confirmation(client);
+  const { action, fields } = decision(html, "deny");
+  const back = target(await f.submit(action, fields, session));
+  expect(back.href.startsWith(redirect + "&")).toBe(true);
+  expect(back.searchParams.getAll("state")).toEqual([client.params.state]);
 });
