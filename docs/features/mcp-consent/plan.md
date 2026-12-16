@@ -1,7 +1,7 @@
 # mcp-consent · plan
 
 ## 当前 / 需要你
-当前：从 ef52a57e 在 codex/mcp-consent 实现。已接通授权、续期、撤销和取数。正在跑第 9 步，真实客户端和飞书走查尚未执行。
+当前：从 ef52a57e 在 codex/mcp-consent 实现。已接通授权、续期、撤销和取数。首轮评审问题已修，正在跑第 9 步全量复测和复审。真实客户端和飞书走查尚未执行。
 需要你：本轮仅用隔离环境。真实客户端和飞书登录留到第 8 步另行确认。
 
 ## 步骤
@@ -29,18 +29,18 @@
 
 | 验收号 | 层 | 测试用例名 | 门禁命令 | 突变 |
 |---|---|---|---|---|
-| 1 | 单元 | mcp-consent 验收 1: 发现和元数据 | test | — |
-| 2 | 集成 | mcp-consent 验收 2: 注册的限量和过期删除 | test:pg | — |
-| 3 | 单元 | mcp-consent 验收 3: 没登录先去登录 | test | — |
-| 4 | 单元 | mcp-consent 验收 4: 确认页的内容 | test | — |
-| 5 | 单元 | mcp-consent 验收 5: 没工具和对不上的情况 | test | — |
-| 6 | 单元 | mcp-consent 验收 6: 已核实和自称 | test | — |
-| 7 | e2e | mcp-consent 验收 7: 拒绝后浏览器跳回本机 | test:browser | — |
-| 8 | e2e | mcp-consent 验收 8: 允许后跳回本机；授权码并发只换一次、PKCE（后半在 test:pg） | test:browser | — |
-| 9 | 集成 | mcp-consent 验收 9: 访问令牌按本人权限调用 | test:pg | — |
-| 10 | 单元 | mcp-consent 验收 10: 令牌批不了单 | test | — |
-| 11 | 集成 | mcp-consent 验收 11: 续期轮换和角色变化 | test:oauth | — |
-| 12 | 集成 | mcp-consent 验收 12: 已授权客户端页和撤销 | test:pg | — |
-| 13 | 集成 | mcp-consent 验收 13: 个人取数令牌 | test:pg | — |
-| 14 | 单元 | mcp-consent 验收 14: 取数脚本只带个人取数令牌 | test | — |
+| 1 | 单元 | mcp-consent 验收 1: 发现和元数据 | test | M1 |
+| 2 | 集成 | mcp-consent 验收 2: 注册的限量和过期删除 | test:pg | M2 |
+| 3 | 单元 | mcp-consent 验收 3: 没登录先去登录 | test | M3 |
+| 4 | 单元 | mcp-consent 验收 4: 确认页的内容 | test | M4 |
+| 5 | 单元 | mcp-consent 验收 5: 没工具和对不上的情况 | test | M5 |
+| 6 | 单元 | mcp-consent 验收 6: 已核实和自称 | test | M6 |
+| 7 | e2e | mcp-consent 验收 7: 拒绝后浏览器跳回本机 | test:browser | M7 |
+| 8 | e2e | mcp-consent 验收 8: 允许后跳回本机；授权码并发只换一次、PKCE（后半在 test:pg） | test:browser | M8 |
+| 9 | 集成 | mcp-consent 验收 9: 访问令牌按本人权限调用 | test:pg | M9 |
+| 10 | 单元 | mcp-consent 验收 10: 令牌批不了单 | test | M10 |
+| 11 | 集成 | mcp-consent 验收 11: 续期轮换和角色变化 | test:oauth | M11 |
+| 12 | 集成 | mcp-consent 验收 12: 已授权客户端页和撤销 | test:pg | M12、M15 |
+| 13 | 集成 | mcp-consent 验收 13: 个人取数令牌 | test:pg | M13、M16 |
+| 14 | 单元 | mcp-consent 验收 14: 取数脚本只带个人取数令牌 | test | M14 |
 | 15 | live | （live）Claude Code、Codex 真连 | 人工 | — |

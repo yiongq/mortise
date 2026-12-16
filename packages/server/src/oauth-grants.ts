@@ -15,6 +15,7 @@ interface Login {
   principal: Principal;
   organization: string;
   refreshToken: string;
+  checkedAt: Date;
 }
 
 interface Client {
@@ -47,6 +48,12 @@ function failure(
     { error },
     { status: error === "temporarily_unavailable" ? 503 : 400, headers },
   );
+}
+
+// A metadata document may change between grants. Retain the name the employee
+// actually confirmed, only in the client table. Public IDs never contain fragments.
+function registryKey(clientId: string, grantId: string) {
+  return clientId.startsWith("https://") ? clientId + "#" + grantId : clientId;
 }
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
@@ -89,13 +96,14 @@ export function createOAuthGrants(pool: Pool, oauth: LoadedOAuthResource, now: (
   async function insertGrant(db: PoolClient, login: Login, client: Client) {
     const { principal, organization, refreshToken } = login;
     const { clientId, clientName, redirectUri } = client;
+    const id = randomUUID();
     const at = now();
     if (clientId === "personal" || /^https:\/\//i.test(clientId)) {
       await db.query(
         `INSERT INTO mortise.oauth_clients
         (tenant_id,id,client_name,redirect_uris,created_at,authorized_at)
         VALUES ($1,$2,$3,$4,$5,$5) ON CONFLICT (tenant_id,id) DO NOTHING`,
-        [REGISTRY, clientId, clientName, redirectUri ? [redirectUri] : [], at],
+        [REGISTRY, registryKey(clientId, id), clientName, redirectUri ? [redirectUri] : [], at],
       );
     } else {
       const approved = await db.query(
@@ -108,13 +116,22 @@ export function createOAuthGrants(pool: Pool, oauth: LoadedOAuthResource, now: (
     }
     // Keep the registry row locked until the grant and credential have committed.
     await db.query("SELECT set_config('app.tenant_id', $1, true)", [principal.tenantId]);
-    const id = randomUUID();
     const sealed = sealRefresh(config.grantKey, { id, organization, principal }, refreshToken);
     await db.query(
       `INSERT INTO mortise.oauth_grants
       (tenant_id,id,organization,principal,client_id,redirect_uri,encrypted_refresh,created_at,checked_at)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8)`,
-      [principal.tenantId, id, organization, principal, clientId, redirectUri, sealed, at],
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [
+        principal.tenantId,
+        id,
+        organization,
+        principal,
+        clientId,
+        redirectUri,
+        sealed,
+        at,
+        login.checkedAt,
+      ],
     );
     return id;
   }
@@ -184,10 +201,13 @@ export function createOAuthGrants(pool: Pool, oauth: LoadedOAuthResource, now: (
         const clients = await db.query<{ id: string; client_name: string }>(
           `SELECT id,client_name FROM mortise.oauth_clients
         WHERE tenant_id=$1 AND id=ANY($2::text[])`,
-          [REGISTRY, rows.map((row) => row.clientId)],
+          [REGISTRY, rows.map((row) => registryKey(row.clientId, row.id))],
         );
         const names = new Map(clients.rows.map((row) => [row.id, row.client_name]));
-        return rows.map((row) => ({ ...row, clientName: names.get(row.clientId)! }));
+        return rows.map((row) => ({
+          ...row,
+          clientName: names.get(registryKey(row.clientId, row.id))!,
+        }));
       },
       { readOnly: true },
     );

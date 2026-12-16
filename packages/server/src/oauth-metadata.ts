@@ -75,9 +75,16 @@ export function clientLocation(
   result: { code: string } | { error: "access_denied" | "invalid_request" },
 ) {
   const url = new URL(request.redirectUri);
-  for (const name of ["code", "state", "error"]) url.searchParams.delete(name);
-  if ("code" in result) url.searchParams.set("code", result.code);
-  else url.searchParams.set("error", result.error);
-  if (request.state) url.searchParams.set("state", request.state);
+  // Keep unrelated query bytes intact, even when they contain %20 or a literal ~.
+  const query = url.search
+    .slice(1)
+    .split("&")
+    .filter((part) => {
+      const key = new URLSearchParams(part).keys().next().value;
+      return part && key !== "state" && key !== "code" && key !== "error";
+    });
+  const reply = new URLSearchParams(result);
+  if (request.state) reply.set("state", request.state);
+  url.search = [...query, reply.toString()].join("&");
   return url.href;
 }

@@ -54,7 +54,7 @@ type Target =
   | { kind: "client"; request: Authorization }
   | { kind: "personal" }
   | { kind: "grants" };
-type Binding = { sidHash: string; organization: string; refreshToken: string };
+type Binding = { checkedAt: Date; sidHash: string; organization: string; refreshToken: string };
 type Entry = { target: Target; expires: number } & (
   | { stage: "choose"; challenge: string }
   | { stage: "login" }
@@ -129,8 +129,10 @@ export function mountOAuthConsent(
     if (entry.stage !== "login" || (entry.target.kind !== "grants" && !refreshToken))
       throw new WebAuthFailure(400);
     remove(requestId);
+    const checkedAt = options.now();
     return (session: WebAuthSession) => {
       const binding = {
+        checkedAt,
         sidHash: session.sidHash,
         organization,
         refreshToken: entry.target.kind === "grants" ? "" : refreshToken!,
@@ -262,6 +264,7 @@ export function mountOAuthConsent(
       principal: session.principal,
       organization: binding.organization,
       refreshToken: binding.refreshToken,
+      checkedAt: binding.checkedAt,
       clientId: request.clientId,
       clientName: request.clientName,
       redirectUri: request.redirectUri,
@@ -291,6 +294,7 @@ export function mountOAuthConsent(
       principal: session.principal,
       organization: binding.organization,
       refreshToken: binding.refreshToken,
+      checkedAt: binding.checkedAt,
     });
     return c.html(renderPersonalToken(personalTokenDays, await rows(session, true), { token }));
   });
