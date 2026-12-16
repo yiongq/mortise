@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Locator } from "@playwright/test";
+import { visitPublicPage } from "./helpers.js";
 
 const oauth = "packages/server/demo/oauth-demo.mjs";
 const origin = "http://127.0.0.1:18080";
@@ -117,21 +118,23 @@ async function login(page: Page, demo: Demo) {
     if (response.status() < 300 || response.status() >= 400)
       checks.push(response.text().then(demo.leaks, () => true));
   });
-  await page.goto(approvals);
+  await visitPublicPage(page, { origin }, "/approvals");
   await page.getByRole("link", { name: "用公司账号登录 · demo-org", exact: true }).click();
   const form = page.locator("form").filter({ has: page.locator("input[type=password]") });
   const field = form.locator("input[type=password]");
   await expect(field).toBeVisible();
   expect(new URL(page.url()).origin).toBe("http://127.0.0.1:18081");
-  await form
-    .locator("input:not([type=password]):not([type=hidden]):not([type=checkbox])")
-    .first()
-    .fill("mgr-a");
-  // fill 和 keyboard.insertText 的参数会进 Playwright 报告标题。用原生 setter 通知 React。
-  await field.evaluate((input, value) => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  }, demo.password);
+  // Keep both fields out of Playwright step titles, and notify Casdoor's controlled inputs.
+  const enter = (target: Locator, text: string) =>
+    target.evaluate((input, value) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }, text);
+  await enter(
+    form.locator("input:not([type=password]):not([type=hidden]):not([type=checkbox])").first(),
+    "mgr-a",
+  );
+  await enter(field, demo.password);
   await form.locator("button[type=submit]").click();
   await page.waitForURL(approvals);
   return async () =>

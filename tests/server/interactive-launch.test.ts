@@ -9,6 +9,19 @@ import { expect, test } from "vitest";
 test("interactive-demo 验收 11: 启动被打断时回收，清理失败保留可重试命令", () => {
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), "interactive-launch-")));
   try {
+    // The real port-conflict path is exercised by the browser suite. In this child only,
+    // report both probes as refused so a running local demo cannot mask the signal test.
+    const ports = join(scratch, "empty-ports.cjs");
+    writeFileSync(
+      ports,
+      `const net = require("node:net");
+net.connect = () => {
+  const socket = new net.Socket();
+  process.nextTick(() => socket.destroy(Object.assign(new Error(), {code:"ECONNREFUSED"})));
+  return socket;
+};
+require("node:module").syncBuiltinESMExports();`,
+    );
     writeFileSync(
       join(scratch, "docker"),
       `#!/usr/bin/env node
@@ -29,7 +42,7 @@ if(args[0]==="compose" && args.includes("down")) {
     ] as const) {
       const result = spawnSync(
         process.execPath,
-        ["packages/server/demo/oauth-demo.mjs", "--interactive"],
+        ["--require", ports, "packages/server/demo/oauth-demo.mjs", "--interactive"],
         {
           encoding: "utf8",
           timeout: 20000,
