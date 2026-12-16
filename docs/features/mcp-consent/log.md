@@ -61,7 +61,7 @@
   - 对照 spec 与突变视角都报告了验收 13 的列表断言问题。定级表里没有对应的行专门规定断言漏检，合并取较高的 major。验收 12 的最近使用时间仍按建议记录。突变视角原文如下。
     [建议] 验收 12、13 的授权列表断言可能漏掉最近使用时间和个人取数令牌条目。证据：`tests/server/mcp-consent-flow.pg.test.ts` 在授权已成功使用后仅匹配「最近使用」标签，个人令牌列表仅匹配「个人取数令牌」，而 `packages/server/src/oauth-views.ts` 的 `renderGrants` 常驻「管理个人取数令牌」链接。分别将 `grantList` 的时间值固定为「尚未使用」、将 `renderGrants` 的列表改为 `grantList(items.filter((item) => !item.personal))` 时，该测试文件各 14/14 仍通过。仅定向验证，尚未核实全量，不计作存活。未发现原实现违反验收，按定级表建议级记录。
 - [建议] 验收 2 未直接验证「清掉后用原编号申请授权显示错误页」。`tests/server/mcp-consent-registration.pg.test.ts` 的「注册的限量和过期删除」只查清理后剩余编号，`tests/server/mcp-consent-flow.test.ts` 的「未知客户端和地址不符同一错误页」传入 `absent`，在 `packages/server/src/oauth-metadata.ts` 的 `authorization` 进入数据库查询前即被格式检查拒绝。可将已清理编号带回实际授权请求并核对 400、无跳转。
-- [建议] 带查询参数的合法跳回地址可能被重新编码。证据：本机按原地址 `https://client.example/callback?x=abc%20d&v=~v` 注册并授权，303 Location 在附加授权码之前的部分是 `https://client.example/callback?x=abc+d&v=%7Ev`。`packages/server/src/oauth-metadata.ts` 的 `clientLocation` 通过 `URL.searchParams` 重写了原查询串。注册与授权输入的逐字校验仍成立，只有依赖原查询字节的客户端会受影响。
+- [建议] 带查询参数的合法跳回地址可能被重新编码。证据：本机按原地址 `https://<回调域名>/callback?x=abc%20d&v=~v` 注册并授权，303 Location 在附加授权码之前的部分是 `https://<回调域名>/callback?x=abc+d&v=%7Ev`。`packages/server/src/oauth-metadata.ts` 的 `clientLocation` 通过 `URL.searchParams` 重写了原查询串。注册与授权输入的逐字校验仍成立，只有依赖原查询字节的客户端会受影响。
 
 对照 spec 视角的核验范围：已读验收 1–15、迁移和回退说明、tamper 所列改动与测试断言。4 个定向合成测试文件共 18 项通过，含真实 Python 子进程和本机 HTTP。上述额外观察使用本机 HTTP、PGlite 与合成上游。未运行真 Postgres、真 Casdoor、浏览器、验收 15 或 CI，未核实 red-on-base 和三组 mutants。本视角未做突变。
 
@@ -262,3 +262,7 @@ ${grantList(items.filter((item) => !item.personal))}
 - 本地 Chrome 合成预演已覆盖登录回调、确认、无工具、核实来历、拒绝、允许、撤销、个人令牌生成与作废。录制前在浏览器收到页面前遮掉令牌，个人令牌实际读写边界另由真库测试核对。现场走查、真实客户端和飞书仍待确认。
 测试改动：tests/browser/helpers.ts、tests/browser/security.spec.ts · 03 验收 8、13 · 既有登录表单和参数 JSON 在折叠区域，实测旧测试直接填写与读原文失败。先按页面展开，再保留全部原有断言。
 测试改动：tests/browser/mcp-consent.spec.ts · 验收 7、8 · 浏览器参数记录检查不接受任意路径拼接，改为只把公开授权参数逐项传给导航。
+
+## 实施 · 2026-12-16
+
+- 更正说明：首轮评审的跳回查询参数证据中，仅将两处合成主机名改为「<回调域名>」，保留原查询串、证据和评审结论。公开文档检查要求使用域名占位符。owner 在 Codex 对话中授权「允许，只更正这两处并追加说明」。
