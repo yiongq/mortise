@@ -430,7 +430,8 @@ test("interactive-demo 验收 8: 会话和本轮样例共同限制展示", async
   const other = await f.companyLogin(SUB_B);
   // 隔离夹具让令牌主管也能看同租户普通单，真实配置不开放这种重叠租户。
   const integration = f.config.integrations.find((i) => i.id === "integration-b")!;
-  integration.tenantIds.push(tenantId);
+  const originalTenants = integration.tenantIds;
+  integration.tenantIds = [...originalTenants, tenantId];
   try {
     const token = await f.login(SUB_A, "reviewer", tenantId);
     for (const user of [employee, external, token, other]) {
@@ -444,7 +445,7 @@ test("interactive-demo 验收 8: 会话和本轮样例共同限制展示", async
         .status,
     ).toBe(403);
   } finally {
-    integration.tenantIds.pop();
+    integration.tenantIds = originalTenants;
   }
   expect(await decide(first, "approved", other.cookie)).toContain("已批准，等待原发起人重试");
   expect(await page(first)).toContain("已批准，尚未确认写入");
