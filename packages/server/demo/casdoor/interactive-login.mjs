@@ -1,11 +1,7 @@
 // 只给 demo:web 使用。保留 Casdoor 原生的输入框、自动登录选择、提交和错误提示。
-const svg = (source) => "data:image/svg+xml," + encodeURIComponent(source);
-const brand = (color) =>
-  svg(`<svg xmlns="http://www.w3.org/2000/svg" width="122" height="28" viewBox="0 0 122 28">
-  <path fill="#3ecf8e" fill-rule="evenodd" d="M2 7 7 2H26V21L21 26H2Z M7 10H16V23H7Z"/>
-  <path fill="#3ecf8e" opacity=".42" d="M7 10H11V19H16V23H7Z"/>
-  <text x="36" y="21" fill="${color}" font-family="Arial,sans-serif" font-weight="700" font-size="22">Mortise</text>
-</svg>`);
+// Casdoor v4.30 的标识字段限 200 字符。文字由页面排版，图形沿用审批台的轮廓。
+const brand = (hex) =>
+  `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23${hex}' fill-rule='evenodd' d='M2 6 6 2H22V18L18 22H2Z M6 9H14V20H6Z'/></svg>`;
 
 const intro = `<div class="demo-intro">
   <h1>登录审批台</h1>
@@ -23,8 +19,11 @@ const css = `
   border-radius:18px;
   box-shadow:0 18px 56px #00000012, 0 2px 6px #00000008;
 }
-.login-logo-box {justify-content:space-between; align-items:center; margin-bottom:28px}
+.login-logo-box {justify-content:flex-start; align-items:center; gap:8px; margin-bottom:28px}
+.login-logo-box img {width:28px; height:28px; order:-1}
+.login-logo-box::before {content:"Mortise"; font-size:21px; font-weight:700; letter-spacing:-.04em}
 .login-logo-box::after {
+  margin-left:auto;
   content:"本地演示";
   font-size:12px;
   font-weight:600;
@@ -50,8 +49,9 @@ export function styleInteractiveLogin(data) {
   data.organizations.find((org) => org.name === app.organization).languages = ["zh"];
   app.title = "登录审批台 · Mortise 本地演示";
   app.displayName = "Mortise";
-  app.logo = brand("#16241f");
-  app.logoDark = brand("#ededed");
+  app.logo = brand("078758");
+  app.logoDark = brand("3ecf8e");
+  app.favicon = app.logoDark;
   app.themeData.colorPrimary = "#27b67b";
   app.formCss = app.formCssMobile = css;
   app.signinItems = [

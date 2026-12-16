@@ -154,6 +154,9 @@ test("interactive-demo 验收 2、10 复现: 只有演示主管登录页提供�
     const reviewer = applications.find((app: { name: string }) => app.name === "mortise-web-a");
     expect(typeof reviewer.logoDark).toBe("string");
     expect(reviewer.logoDark).not.toBe(reviewer.logo);
+    // Casdoor v4.30 的 application.logo 和 logo_dark 均为 varchar(200)。
+    for (const image of [reviewer.logo, reviewer.logoDark])
+      expect(image.length).toBeLessThanOrEqual(200);
     expect(JSON.stringify(reviewer.signinItems)).toContain("reviewer-password");
     for (const app of applications) {
       if (app !== reviewer) expect(JSON.stringify(app).includes("reviewer-password")).toBe(false);
