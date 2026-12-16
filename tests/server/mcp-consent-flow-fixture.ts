@@ -9,12 +9,23 @@ import {
   createGovernance,
   createWebSessionStore,
 } from "../../packages/core/src/index.js";
-import { createAdminPool, installForTest } from "../../packages/core/test/postgres.js";
+import { createAdminPool, installForTest, type Pool } from "../../packages/core/test/postgres.js";
 import { loadRequestConfig } from "../../packages/server/src/config.js";
 import { createHttpServer } from "../../packages/server/src/http.js";
+import { createWebAuth } from "../../packages/server/src/web-auth.js";
 import { actorUserId } from "../../packages/server/src/identity.js";
 import { createRuntimeSystems } from "../../packages/server/src/systems.js";
-import { ISSUER, oauthFixture, ORG_A, SUB_A, SUB_B } from "./oauth-fixture.js";
+import {
+  accessClaims,
+  casdoorRole,
+  casdoorSign,
+  ISSUER,
+  oauthFixture,
+  ORG_A,
+  SUB_A,
+  SUB_B,
+  WEB_A,
+} from "./oauth-fixture.js";
 import { startAuthorizationServer } from "./oidc-fixture.js";
 
 export const employee = {
@@ -39,24 +50,83 @@ export async function closeServer(server: Server) {
   await new Promise<void>((resolve) => server.close(() => resolve()));
 }
 
-export async function startConsent() {
-  const installed = await installForTest();
-  const admin = createAdminPool();
-  const pool = installed.pools.mortise_app;
+export async function startConsent(
+  local?: { pool: Pool; close(): Promise<void> },
+  real?: { webClientId: string; jwksFile: string; tokenEndpoint: string },
+) {
+  const installed = local ? undefined : await installForTest();
+  const admin = local?.pool ?? createAdminPool();
+  const pool = local?.pool ?? installed!.pools.mortise_app;
   const fixture = oauthFixture();
   let time = Date.now();
-  const now = () => new Date(time);
-  const as = await startAuthorizationServer({ now: () => Math.floor(time / 1000) });
+  const now = () => (real ? new Date() : new Date(time));
+  const seconds = () => Math.floor(time / 1000);
+  // 仿 Casdoor 的 refresh_token 轮换。只认本机登录发过、且还没有被换掉的令牌。
+  const used = new Set<string>();
+  const upstream = {
+    mode: "ok" as "ok" | "disabled" | "empty" | "reviewer" | "busy",
+    wait: undefined as (() => Promise<void>) | undefined,
+    calls: 0,
+  };
+  const as = real
+    ? undefined
+    : await startAuthorizationServer({
+        now: seconds,
+        async refresh(form) {
+          upstream.calls++;
+          await upstream.wait?.();
+          const token = form.refresh_token;
+          if (upstream.mode === "busy") return { status: 503, body: { error: "server_error" } };
+          if (
+            upstream.mode === "disabled" ||
+            form.client_id !== WEB_A ||
+            !token?.startsWith("synthetic-refresh-") ||
+            !as?.issued.includes(token) ||
+            used.has(token)
+          )
+            return { status: 400, body: { error: "invalid_grant" } };
+          used.add(token);
+          const refresh = "synthetic-refresh-" + randomBytes(24).toString("base64url");
+          as.issued.push(refresh);
+          const access = casdoorSign({
+            ...accessClaims(),
+            aud: [WEB_A],
+            azp: WEB_A,
+            iat: seconds(),
+            nbf: seconds(),
+            exp: seconds() + 900,
+            roles:
+              upstream.mode === "empty"
+                ? []
+                : [casdoorRole(ORG_A, upstream.mode === "reviewer" ? "approver" : "employee")],
+          });
+          return {
+            status: 200,
+            body: {
+              access_token: access,
+              refresh_token: refresh,
+              token_type: "Bearer",
+              expires_in: 900,
+            },
+          };
+        },
+      });
+  const metadata = { calls: [] as string[], document: undefined as unknown };
+
   let server: Server | undefined;
   async function close() {
     if (server?.listening) await closeServer(server);
-    await as.close();
+    await as?.close();
     rmSync(fixture.dir, { recursive: true, force: true });
-    await admin.query("DROP SCHEMA IF EXISTS demo CASCADE");
-    await admin.end();
-    await installed.cleanup();
+    if (local) await local.close();
+    else {
+      await admin.query("DROP SCHEMA IF EXISTS demo CASCADE");
+      await admin.end();
+      await installed!.cleanup();
+    }
   }
   try {
+    if (local) await admin.query("RESET ROLE");
     await admin.query(
       readFileSync(new URL("../../packages/server/demo/install.sql", import.meta.url), "utf8"),
     );
@@ -64,6 +134,7 @@ export async function startConsent() {
       "INSERT INTO demo.records(tenant_id,id,owner,value,secret) VALUES ($1,'own',$2,'my-row','masked'),($1,'other',$3,'other-row','masked')",
       [tenant, actorUserId(ISSUER, SUB_A), actorUserId(ISSUER, SUB_B)],
     );
+    if (local) await admin.query("SET ROLE mortise_app");
     const reservation = createServer();
     const port = await listen(reservation);
     await closeServer(reservation);
@@ -91,11 +162,13 @@ export async function startConsent() {
         web: { origin, csrfKeyFile: "csrf.key" },
         oauth: {
           ...raw.oauth,
+          jwksFile: real?.jwksFile ?? raw.oauth.jwksFile,
           resource,
           tools,
           organizations: {
             [ORG_A]: {
               ...raw.oauth.organizations[ORG_A],
+              ...(real ? { webClientId: real.webClientId, kids: ["cert-demo-org"] } : {}),
               clients: [],
               roles: [
                 { casdoor: "employee", role: "requester" },
@@ -103,7 +176,7 @@ export async function startConsent() {
               ],
             },
           },
-          web: { ...raw.oauth.web, tokenEndpoint: as.tokenEndpoint },
+          web: { ...raw.oauth.web, tokenEndpoint: real?.tokenEndpoint ?? as!.tokenEndpoint },
           authorizationServer: {
             signingKeyFile: "sign.pem",
             grantKeyFile: "grant.key",
@@ -125,6 +198,11 @@ export async function startConsent() {
       pool,
       config,
       governance,
+      async oauthMetadata(url: string) {
+        metadata.calls.push(url);
+        if (!metadata.document) throw new Error("Metadata unavailable");
+        return metadata.document;
+      },
       approvals: governance,
       connectors: systems.map((s) => s.connector),
       web: {
@@ -184,7 +262,14 @@ export async function startConsent() {
       };
     }
     return {
-      as,
+      get as() {
+        if (!as) throw new Error("Real Casdoor has no test double");
+        return as;
+      },
+      auth: createWebAuth({ config, sessions: options.web.sessions, now }),
+      upstream,
+      metadata,
+      seconds,
       admin,
       origin,
       resource,
