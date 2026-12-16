@@ -7,7 +7,7 @@ const intro = `<div class="demo-intro">
   <h1>登录审批台</h1>
   <p>使用演示主管账号 <strong>mgr-a</strong> 审批两张维修单。</p>
 </div>`;
-const hint = `<p class="demo-hint">打开启动终端提示的 <code>reviewer-password</code> 文件，复制其中的临时密码。</p>`;
+const hint = `<p class="demo-hint">临时密码见终端提示的 <code>reviewer-password</code> 文件。</p>`;
 
 const css = `
 .login-background {
@@ -58,10 +58,10 @@ export function styleInteractiveLogin(data) {
     { name: "Logo", visible: true },
     { name: "Languages", visible: true },
     { name: "Text 1", visible: true, customCss: intro },
-    { name: "Username", visible: true, label: "演示账号", placeholder: "mgr-a" },
-    { name: "Password", visible: true, label: "临时密码", placeholder: "输入本轮演示密码" },
+    { name: "Username", visible: true, placeholder: "mgr-a" },
+    { name: "Password", visible: true, placeholder: "输入本轮演示密码" },
     { name: "Text 2", visible: true, customCss: hint },
     { name: "Forgot password?", visible: false },
-    { name: "Login button", visible: true, label: "登录并查看待审批单" },
+    { name: "Login button", visible: true },
   ];
 }

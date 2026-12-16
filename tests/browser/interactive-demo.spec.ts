@@ -128,7 +128,9 @@ async function login(page: Page, demo: Demo) {
     await expect(page.getByRole("heading", { name: "登录审批台" })).toBeVisible();
     await expect(page.getByText("mgr-a", { exact: true })).toBeVisible();
     await expect(page.getByText("reviewer-password", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "登录并查看待审批单" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "登录", exact: true })).toBeVisible();
+    await expect(page.getByLabel("用户名", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("密码", { exact: true })).toBeVisible();
   } else {
     await expect(page.getByText("reviewer-password", { exact: true })).toHaveCount(0);
   }
