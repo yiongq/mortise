@@ -20,7 +20,15 @@ function command(bin: string, args: string[], shouldFail = false): Promise<strin
   return new Promise((resolve, reject) => {
     execFile(bin, args, { maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (shouldFail ? typeof error?.code !== "number" : !!error) {
-        reject(new Error(`${bin} ${args[0]} unexpected exit: ${error?.code ?? 0}`));
+        const stage =
+          /^(?:Interactive|OAuth) demo failed at (setup|Docker project and ports 18080\/18081|Casdoor setup|build|Casdoor|serve config|install|serve)\.$/m.exec(
+            stderr,
+          )?.[1];
+        reject(
+          new Error(
+            `${bin} ${args[0]} unexpected exit: ${error?.code ?? 0}${stage ? " at " + stage : ""}`,
+          ),
+        );
       } else resolve(`${stdout}\n${stderr}`);
     });
   });

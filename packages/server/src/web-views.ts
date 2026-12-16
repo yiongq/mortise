@@ -379,7 +379,10 @@ function exerciseCard(exercise: PendingListView["exercise"], now: Date): Html | 
       </h2>
       ${
         exercise === null
-          ? html`<p>暂时无法核实，请<a href="/approvals">刷新</a></p>`
+          ? html`<p>
+              本轮无法核实练习单。请先<a href="/approvals">刷新</a
+              >，仍无法继续时按终端提示清理并重新启动 pnpm demo:web。
+            </p>`
           : html`<strong>校准 1 号线温度传感器</strong>
               <p>
                 ${

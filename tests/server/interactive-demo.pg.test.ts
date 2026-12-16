@@ -982,3 +982,92 @@ test("interactive-demo 验收 17: 练习单获批但首次执行未送达，不�
   expect(invoke).toHaveBeenCalledTimes(4);
   expect(await records()).toEqual([]);
 });
+
+test("interactive-demo 验收 16 复现: 发起已提交但回执丢失，重读后仍能批准和重试原练习单", async () => {
+  const { invoke, original } = await round();
+  const fields = exerciseForm(await page(), startPath);
+  invoke.mockImplementationOnce(async (...args) => {
+    await original(...args);
+    throw new Error("lost reply");
+  });
+  await request(startPath, cookie, fields);
+  const list = await page();
+  expect(invoke).toHaveBeenCalledTimes(3);
+  const start = invoke.mock.calls[2][2];
+  // 按该次调用的追踪号认单，普通待批列表里也有链接，不能仅凭链接判断练习已恢复。
+  const { rows } = await admin.query<{ id: string }>(
+    `SELECT event->>'approval_id' AS id FROM mortise.audit_records
+     WHERE tenant_id=$1 AND event->>'trace_id'=$2
+     AND event->>'kind'='tool_call' AND event->>'decision'='PENDING'`,
+    [tenantId, start.traceId],
+  );
+  expect(rows).toHaveLength(1);
+  const id = rows[0].id;
+  expect(list).toContain(`href="/approvals/${id}"`);
+  expect(list).toContain(sensor.id);
+  expect(list).not.toContain(startPath);
+  const detail = await page(id);
+  for (const text of [sensor.id, sensor.value, "等待审批，未写入", "自动再提交"])
+    expect(detail).toContain(text);
+
+  await request(startPath, cookie, fields);
+  expect(invoke).toHaveBeenCalledTimes(3);
+  const approved = await decide(id);
+  expect(approved).toContain("已写入");
+  const path = retryPath(id);
+  await request(path, cookie, exerciseForm(approved, path));
+  expect(await page(id)).toContain("重试复用结果");
+  expect(invoke).toHaveBeenCalledTimes(5);
+  expect(start.idempotencyKey).toBeTruthy();
+  for (const [, principal, call] of invoke.mock.calls.slice(2)) {
+    expect(principal).toEqual(requester);
+    expect(call.args).toEqual(sensor);
+    expect(call.idempotencyKey).toBe(start.idempotencyKey);
+  }
+  expect(
+    (await admin.query("SELECT id FROM mortise.approvals WHERE args->>'id'=$1", [sensor.id])).rows,
+  ).toEqual([{ id }]);
+  expect(await records()).toEqual([{ tenant_id: tenantId, owner: requester.userId, ...sensor }]);
+});
+
+test("interactive-demo 验收 16 复现: 发起未送达，重读后说明本轮无法继续并提示清理重开", async () => {
+  const { invoke } = await round();
+  const fields = exerciseForm(await page(), startPath);
+  invoke.mockRejectedValueOnce(new Error("synthetic-not-submitted"));
+  await request(startPath, cookie, fields);
+  for (const list of [await page(), await page()]) {
+    const text = list.replace(/<[^>]*>/g, " ");
+    expect(text).toMatch(/本轮|本次/);
+    expect(text).toMatch(/无法|不能|失败|未能/);
+    expect(text).toMatch(/清理[\s\S]*(?:重开|重启|重新启动|重新运行|pnpm demo:web)/);
+    expect(list).not.toContain(startPath);
+    expect(list).not.toContain("synthetic-not-submitted");
+  }
+  await request(startPath, cookie, fields);
+  expect(invoke).toHaveBeenCalledTimes(3);
+  expect((await admin.query("SELECT id FROM mortise.approvals")).rows).toHaveLength(2);
+  expect(await records()).toEqual([]);
+});
+
+test.each(["traceId", "idempotencyKey"] as const)(
+  "interactive-demo 验收 16: 回执丢失时不接管参数相同但 %s 不同的普通单",
+  async (field) => {
+    const { invoke, original } = await round();
+    const fields = exerciseForm(await page(), startPath);
+    invoke.mockImplementationOnce(async (connector, principal, call) => {
+      await original(connector, principal, { ...call, [field]: randomUUID() });
+      throw new Error("lost reply");
+    });
+    await request(startPath, cookie, fields);
+    const { rows } = await admin.query<{ id: string }>(
+      "SELECT id FROM mortise.approvals WHERE args->>'id'=$1",
+      [sensor.id],
+    );
+    expect(rows).toHaveLength(1);
+    const id = rows[0].id;
+    expect(await page(id)).not.toContain("写入结果");
+    await decide(id);
+    expect(invoke).toHaveBeenCalledTimes(3);
+    expect(await records()).toEqual([]);
+  },
+);

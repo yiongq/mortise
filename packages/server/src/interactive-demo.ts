@@ -177,19 +177,57 @@ export async function startInteractiveDemo(o: {
       idempotencyKey,
       traceId,
     });
-  async function register(sample: Sample) {
-    const result = await submit(sample);
-    if (result.kind !== "pending" || requests.has(result.approvalId))
-      throw new Error("demo request not pending");
-    requests.set(result.approvalId, sample);
-    return result.approvalId;
-  }
-  for (const args of samples) await register({ args, idempotencyKey: randomUUID() });
-  const presetIds = [...requests.keys()];
   const practice: Sample = {
     args: { id: "WO-1003", value: "校准 1 号线温度传感器" },
     idempotencyKey: randomUUID(),
   };
+  // A lost reply can hide a committed approval. Only the original invocation's
+  // PENDING event can identify it. Matching the work order text alone is unsafe.
+  async function recoverPractice(traceId: string) {
+    return withTenantTx(
+      pool,
+      requester.tenantId,
+      async (client) => {
+        await client.query("SET LOCAL statement_timeout = '2s'");
+        const { rows } = await client.query<{ id: string }>(
+          `SELECT a.id FROM mortise.audit_records r
+           JOIN mortise.approvals a ON a.tenant_id = r.tenant_id AND a.id::text = r.event->>'approval_id'
+           WHERE r.tenant_id = $1 AND r.event->>'tenant_id' = $1 AND r.event->>'trace_id' = $2
+             AND r.event->>'kind' = 'tool_call' AND r.event->>'decision' = 'PENDING'
+             AND a.system = 'demo' AND a.tool = 'demo_write'
+             AND r.event->>'system' = a.system AND r.event->>'tool' = a.tool
+             AND a.initiator_id = $3 AND r.event->>'user_id' = a.initiator_id
+             AND a.args_hash = $4 AND r.event->>'args_hash' = a.args_hash
+             AND r.event->>'idempotency_key_hash' = $5 AND a.args = $6::jsonb LIMIT 2`,
+          [
+            requester.tenantId,
+            traceId,
+            requester.userId,
+            argsHash(practice.args),
+            createHash("sha256").update(practice.idempotencyKey).digest("hex"),
+            JSON.stringify(practice.args),
+          ],
+        );
+        return rows.length === 1 ? rows[0].id : undefined;
+      },
+      { readOnly: true },
+    );
+  }
+  async function register(sample: Sample) {
+    const traceId = randomUUID();
+    const result = await submit(sample, traceId).catch(() => undefined);
+    const id =
+      result?.kind === "pending"
+        ? result.approvalId
+        : sample === practice
+          ? await recoverPractice(traceId)
+          : undefined;
+    if (!id || requests.has(id)) throw new Error("demo request not pending");
+    requests.set(id, sample);
+    return id;
+  }
+  for (const args of samples) await register({ args, idempotencyKey: randomUUID() });
+  const presetIds = [...requests.keys()];
   let started: Promise<string | null> | undefined;
   let retry: Retry | undefined;
 
