@@ -20,6 +20,26 @@ export function renamed(value: unknown): unknown {
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, renamed(v)]));
   return value;
 }
+/** OAuth tables were added after the rename. Their permissions are tested by mcp-consent 验收 2. */
+export function withoutOAuthRegistry(snapshot: PrivilegeSnapshot): PrivilegeSnapshot {
+  const keep = (row: Record<string, unknown>) =>
+    row.schema !== "mortise" ||
+    ![
+      "oauth_clients",
+      "oauth_authorization_codes",
+      "oauth_grants",
+      "oauth_personal_tokens",
+      "oauth_refresh_tokens",
+    ].includes(String(row.name));
+  return {
+    ...snapshot,
+    tables: snapshot.tables.filter(keep),
+    tableGrants: snapshot.tableGrants.filter(keep),
+    columnGrants: snapshot.columnGrants.filter(keep),
+    policies: snapshot.policies.filter(keep),
+  };
+}
+
 export const sorted = (snapshot: PrivilegeSnapshot) =>
   JSON.parse(
     JSON.stringify(snapshot, (_key, v: unknown) =>

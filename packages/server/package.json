@@ -26,6 +26,7 @@
     "@opentelemetry/exporter-trace-otlp-http": "0.301.1",
     "@opentelemetry/sdk-trace": "3.1.1",
     "hono": "4.13.18",
+    "oidc-provider": "9.16.1",
     "pg": "8.23.1",
     "tsx": "^4.23.15",
     "zod": "^4.6.7"
@@ -33,6 +34,7 @@
   "devDependencies": {
     "@apidevtools/swagger-parser": "10.1.1",
     "@redocly/cli": "2.15.2",
+    "@types/oidc-provider": "9.16.1",
     "@types/pg": "8.23.1"
   }
 }

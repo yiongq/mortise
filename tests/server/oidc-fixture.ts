@@ -59,7 +59,11 @@ const CERTIFICATES: Record<string, string> = {
   "demo-org-b": "cert-demo-org-b",
 };
 
-export async function startAuthorizationServer(options: { now: () => number }) {
+export async function startAuthorizationServer(options: {
+  now: () => number;
+  /** 可选的续期应答，由 mcp-consent 用例复现轮换、拒绝和暂时故障。 */
+  refresh?: (form: Record<string, string>) => Promise<{ status: number; body: unknown }>;
+}) {
   const grants = new Map<string, Grant>();
   /** Every token request as received: its form fields, for assertions on what we sent. */
   const requests: Record<string, string>[] = [];
@@ -133,6 +137,18 @@ export async function startAuthorizationServer(options: { now: () => number }) {
     req.on("end", () => {
       const form = Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString()));
       requests.push(form);
+      if (
+        options.refresh &&
+        req.method === "POST" &&
+        req.url === "/api/login/oauth/access_token" &&
+        form.grant_type === "refresh_token"
+      ) {
+        void options.refresh(form).then(
+          ({ status, body }) => json(res, status, body),
+          () => json(res, 500, { error: "server_error" }),
+        );
+        return;
+      }
       const grant = grants.get(form.code ?? "");
       if (grant?.behavior === "hang") {
         hold(res);

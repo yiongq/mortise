@@ -3,6 +3,7 @@ import type { LoadedOAuthResource, LoadedRequestConfig } from "./config.js";
 import { decodeJsonObject } from "./identity.js";
 import { IdentityFailure, verifyOAuthIdToken, type VerifiedOAuthIdToken } from "./token.js";
 import {
+  consentRequestId,
   equalToken,
   openOidcLogin,
   readWebCookie,
@@ -47,7 +48,7 @@ export function oidcOrganizations(config: LoadedRequestConfig): string[] {
   );
 }
 
-async function boundedBody(response: Response): Promise<Buffer> {
+export async function boundedBody(response: Response): Promise<Buffer> {
   const declared = response.headers.get("content-length");
   if (declared !== null && Number(declared) > EXCHANGE_RESPONSE_BYTES) {
     // Unread, the connection would stay until the timeout, past the in-flight count.
@@ -92,6 +93,7 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
   function start(
     organization: string | undefined,
     returnTo: string | undefined,
+    consent = false,
   ): { location: string; setCookie: string } {
     if (organization === undefined || !organizations.includes(organization))
       throw new OidcLoginFailure();
@@ -102,7 +104,8 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
       state: random(),
       nonce: random(),
       verifier: random(),
-      returnTo: safeReturnTo(returnTo),
+      returnTo:
+        consent && returnTo && consentRequestId(returnTo) ? returnTo : safeReturnTo(returnTo),
     };
     const query = new URLSearchParams({
       response_type: "code",
@@ -130,9 +133,9 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
   /**
    * The one request this process starts on its own: a POST to the configured tokenEndpoint only.
    * Five seconds, no redirects, at most 64 KiB, at most eight at once (the ninth fails at once).
-   * Only `id_token` is read; the access and refresh tokens are dropped unread.
+   * Only a new consent flow keeps the upstream refresh token until the employee decides.
    */
-  async function exchange(organization: string, code: string, verifier: string): Promise<string> {
+  async function exchange(organization: string, code: string, verifier: string, consent: boolean) {
     if (inFlight >= EXCHANGES_IN_FLIGHT) throw new OidcLoginFailure();
     inFlight++;
     try {
@@ -153,9 +156,13 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
         await response.body?.cancel().catch(() => {});
         throw new OidcLoginFailure();
       }
-      const token = decodeJsonObject(await boundedBody(response)).id_token;
-      if (typeof token !== "string") throw new OidcLoginFailure();
-      return token;
+      const body = decodeJsonObject(await boundedBody(response));
+      if (typeof body.id_token !== "string") throw new OidcLoginFailure();
+      const refreshToken = consent ? body.refresh_token : undefined;
+      return {
+        idToken: body.id_token,
+        refreshToken: typeof refreshToken === "string" ? refreshToken : undefined,
+      };
     } catch {
       // Casdoor's error text is never echoed or kept.
       throw new OidcLoginFailure();
@@ -165,9 +172,11 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
   }
 
   /** Checks the cookie and the query before any request leaves; never touches sessions. */
-  async function callback(
-    request: Request,
-  ): Promise<{ verified: VerifiedOAuthIdToken; returnTo: string }> {
+  async function callback(request: Request): Promise<{
+    verified: VerifiedOAuthIdToken;
+    returnTo: string;
+    consent?: { requestId: string; organization: string; refreshToken?: string };
+  }> {
     let login;
     try {
       const cookie = readWebCookie(request, WEB_OIDC_COOKIE, WEB_OIDC_COOKIES);
@@ -193,7 +202,13 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
       !CODE.test(code)
     )
       throw new OidcLoginFailure();
-    const idToken = await exchange(login.organization, code, login.verifier);
+    const requestId = consentRequestId(login.returnTo);
+    const { idToken, refreshToken } = await exchange(
+      login.organization,
+      code,
+      login.verifier,
+      !!requestId,
+    );
     try {
       return {
         verified: verifyOAuthIdToken(
@@ -203,6 +218,9 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
           seconds(),
         ),
         returnTo: login.returnTo,
+        ...(requestId
+          ? { consent: { requestId, organization: login.organization, refreshToken } }
+          : {}),
       };
     } catch (error) {
       // 403 is thrown only after every other check has passed (verifyOAuthIdToken).

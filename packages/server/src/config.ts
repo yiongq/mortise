@@ -9,7 +9,7 @@ import {
   realpathSync,
   statSync,
 } from "node:fs";
-import type { KeyObject } from "node:crypto";
+import { createPrivateKey, createPublicKey, type KeyObject } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import {
   assertIdentifier,
@@ -59,7 +59,16 @@ export interface OAuthOrganization {
   /** Matched in order; the first entry whose `casdoor` name the token carries wins. */
   roles: OAuthRoleMapping[];
 }
+export interface AuthorizationServerConfig {
+  signingKeyFile: string;
+  grantKeyFile: string;
+  accessTokenSeconds: number;
+  refreshTokenDays: number;
+  personalTokenDays: number;
+  readTools: string[];
+}
 export interface OAuthResourceConfig {
+  authorizationServer?: AuthorizationServerConfig;
   id: string;
   resource: string;
   issuer: string;
@@ -85,6 +94,7 @@ export interface TrustedIssuer extends IssuerConfig {
   jwks: IdentityJwks;
 }
 export interface LoadedOAuthResource extends OAuthResourceConfig {
+  authorizationServer?: AuthorizationServerConfig & { signingKey: KeyObject; grantKey: Buffer };
   maxTokenLifetimeSeconds: number;
   jwks: IdentityJwks;
 }
@@ -175,6 +185,7 @@ function parseOAuth(
     "issuer",
     "jwksFile",
     "requiredScope",
+    "authorizationServer",
     "maxTokenLifetimeSeconds",
     "organizations",
     "tools",
@@ -238,7 +249,7 @@ function parseOAuth(
         throw new Error();
       tenants.add(tenantId);
       const clients = strings(org.clients);
-      if (clients.length === 0) throw new Error();
+      if (clients.length === 0 && value.authorizationServer === undefined) throw new Error();
       if (org.webClientId !== undefined) assertIdentifier(org.webClientId);
       const own = org.webClientId === undefined ? clients : [...clients, org.webClientId];
       if (own.some((client) => clientIds.has(client)) || new Set(own).size !== own.length)
@@ -298,7 +309,41 @@ function parseOAuth(
     web = { authorizationEndpoint, tokenEndpoint };
     if (providerHint !== undefined) web.providerHint = providerHint;
   }
+  let authorizationServer: AuthorizationServerConfig | undefined;
+  if (value.authorizationServer !== undefined) {
+    const server = value.authorizationServer;
+    if (!object(server) || !web || !Object.values(organizations).some((o) => o.webClientId))
+      throw new Error();
+    strictKeys(server, [
+      "signingKeyFile",
+      "grantKeyFile",
+      "readTools",
+      "accessTokenSeconds",
+      "refreshTokenDays",
+      "personalTokenDays",
+    ]);
+    assertIdentifier(server.signingKeyFile);
+    assertIdentifier(server.grantKeyFile);
+    const readTools = strings(server.readTools);
+    if (readTools.some((t) => !tools.includes(t) || t === "mortise_approval_status"))
+      throw new Error();
+    const lifetime = (n: unknown, limit: number) => {
+      if (n === undefined) return limit;
+      if (typeof n !== "number" || !Number.isSafeInteger(n) || n <= 0 || n > limit)
+        throw new Error();
+      return n;
+    };
+    authorizationServer = {
+      signingKeyFile: server.signingKeyFile,
+      grantKeyFile: server.grantKeyFile,
+      readTools,
+      accessTokenSeconds: lifetime(server.accessTokenSeconds, 900),
+      refreshTokenDays: lifetime(server.refreshTokenDays, 30),
+      personalTokenDays: lifetime(server.personalTokenDays, 30),
+    };
+  }
   return {
+    ...(authorizationServer && { authorizationServer }),
     id,
     resource,
     issuer,
@@ -410,6 +455,13 @@ export function parseRequestConfig(json: string | Uint8Array): RequestConfig {
       root.oauth === undefined
         ? undefined
         : parseOAuth(root.oauth, integrations, issuers, allowedHosts);
+    if (
+      oauth?.authorizationServer &&
+      (new URL(oauth.resource).origin !== web?.origin ||
+        web.origin === oauth.issuer ||
+        issuers.some((i) => i.issuer === web.origin))
+    )
+      throw new Error();
     return {
       integrations,
       issuers,
@@ -467,6 +519,25 @@ function trust(config: RequestConfig, baseDirectory: string) {
   }));
 }
 
+function privatePath(keyPath: string) {
+  // Resolve aliases first; both .git directories and worktree .git files mark repositories.
+  let directory = dirname(keyPath);
+  for (;;) {
+    try {
+      lstatSync(join(directory, ".git"));
+      throw new Error("CSRF key must be outside a repository.");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    const parent = dirname(directory);
+    if (parent === directory) break;
+    directory = parent;
+  }
+  const stat = statSync(keyPath);
+  if (!stat.isFile() || (stat.mode & 0o077) !== 0) throw new Error();
+  return keyPath;
+}
+
 /** Must receive the actual startup registry; a configured tool list is not a registry. */
 export function loadRequestConfig(
   json: string | Uint8Array,
@@ -492,27 +563,12 @@ export function loadRequestConfig(
     if (oauth?.tools.some((tool) => !registry.registeredTools.includes(tool))) throw new Error();
     const web = config.web;
     const keyPath = web && realpathSync(resolve(registry.baseDirectory, web.csrfKeyFile));
-    if (keyPath) {
-      // Resolve aliases first; both .git directories and worktree .git files mark repositories.
-      let directory = dirname(keyPath);
-      for (;;) {
-        try {
-          lstatSync(join(directory, ".git"));
-          throw new Error("CSRF key must be outside a repository.");
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-        }
-        const parent = dirname(directory);
-        if (parent === directory) break;
-        directory = parent;
-      }
-      const stat = statSync(keyPath);
-      if (!stat.isFile() || (stat.mode & 0o077) !== 0) throw new Error();
-    }
+    if (keyPath) privatePath(keyPath);
     const csrfKey = keyPath ? readFileSync(keyPath) : undefined;
     if (csrfKey && csrfKey.length !== 32) throw new Error();
     const issuers = trust(config, registry.baseDirectory);
     let oauthKeys: IdentityJwks | undefined;
+    let authorizationServer: LoadedOAuthResource["authorizationServer"];
     if (oauth) {
       // No trust material shared with caller tokens (issuer checked at parse): a caller-token
       // signer must never be able to mint an OAuth access token. The same file would also fail
@@ -534,6 +590,25 @@ export function loadRequestConfig(
       // would let one organization's private key sign for the other (D17).
       const oauthSpki = new Set(oauthKeys.keys.map((k) => spki(k.key).toString("hex")));
       if (oauthSpki.size !== oauthKeys.keys.length) throw new Error();
+      const server = oauth.authorizationServer;
+      if (server) {
+        const secret = (file: string) =>
+          readRegularFile(privatePath(realpathSync(resolve(registry.baseDirectory, file))));
+        const signingKey = createPrivateKey({ key: secret(server.signingKeyFile), format: "pem" });
+        if (signingKey.asymmetricKeyType !== "ed25519") throw new Error();
+        const pub = spki(createPublicKey(signingKey));
+        if (callerKeys.some((k) => k.equals(pub)) || oauthSpki.has(pub.toString("hex")))
+          throw new Error();
+        const encoded = secret(server.grantKeyFile).toString("utf8").trim();
+        const grantKey = Buffer.from(encoded, "base64url");
+        if (
+          grantKey.length !== 32 ||
+          grantKey.toString("base64url") !== encoded ||
+          csrfKey?.equals(grantKey)
+        )
+          throw new Error();
+        authorizationServer = { ...server, signingKey, grantKey };
+      }
       const kids = new Set(oauthKeys.keys.map((k) => k.kid));
       if (Object.values(oauth.organizations).some((o) => o.kids.some((kid) => !kids.has(kid))))
         throw new Error();
@@ -552,6 +627,7 @@ export function loadRequestConfig(
         : {
             oauth: {
               ...oauth,
+              authorizationServer,
               maxTokenLifetimeSeconds: oauth.maxTokenLifetimeSeconds ?? 3600,
               jwks: oauthKeys,
             },

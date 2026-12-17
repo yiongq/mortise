@@ -1,0 +1,209 @@
+// 内嵌 PGlite 跑同一套迁移。Casdoor 替身见 mcp-consent-flow-fixture；说明文件桩只复现
+// 指定网址对应一份 JSON 或取不到，DNS、下载限额和超时另由下载器测试覆盖。
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { createTestDatabase } from "../../packages/core/test/pglite.js";
+import { withTenantTx } from "../../packages/core/src/tenant-tx.js";
+import { claims, signed } from "./identity-fixture.js";
+import { cookieOf, flow, required } from "./mcp-consent-flow-client.js";
+import { employee, startConsent, tenant, type Consent } from "./mcp-consent-flow-fixture.js";
+import { ORG_A } from "./oauth-fixture.js";
+import { formFields } from "./web-route-fixture.js";
+
+// 建库属于环境准备，能否用授权配置启动服务则是被测行为。
+// 首次使用时启动，同一文件共用结果。旧版本拒绝配置时每条用例都能报告失败。
+let database: Awaited<ReturnType<typeof createTestDatabase>>;
+let starting: Promise<Consent> | undefined;
+let running: Consent | undefined;
+beforeAll(async () => {
+  database = await createTestDatabase();
+}, 30_000);
+async function consent() {
+  starting ??= startConsent(database);
+  running = await starting;
+  return running;
+}
+afterAll(async () => {
+  if (running) await running.close();
+  else if (!starting) await database?.close();
+});
+
+const pathFor = (query: Record<string, string>) => `/oauth/authorize?${new URLSearchParams(query)}`;
+async function localError(response: Response) {
+  expect(response.status).toBe(400);
+  expect(response.headers.has("location")).toBe(false);
+  expect(response.headers.get("content-type")).toContain("text/html");
+  return response.text();
+}
+
+test("mcp-consent 验收 3: 已有公司或调用者登录也重新登录，回跳编号一次有效且十分钟失效", async () => {
+  const f = await consent();
+  const { login, confirmation, page, target } = flow(f);
+  const client = await f.client();
+  const form = await f.request("/login?returnTo=%2Fapprovals");
+  const actor = signed(claims({ iat: f.seconds(), exp: f.seconds() + 900 }));
+  const logged = await f.submit(
+    "/login",
+    {
+      ...formFields(await form.text(), "/login"),
+      integrationId: "integration-a",
+      actorToken: actor,
+    },
+    cookieOf(form, "login"),
+  );
+  const first = await confirmation(client, cookieOf(logged, "session"));
+  await localError(await page(first.next.href, first.session));
+  const done = await login(await page(client.path, first.session));
+  const next = target(done);
+  f.advance(600);
+  await localError(await page(next.href, cookieOf(done, "session")));
+  const stale = await login(await f.request(client.path), {
+    ...employee,
+    claims: { auth_time: f.seconds() - 31 },
+  });
+  expect(stale.status).toBe(401);
+  expect(stale.headers.has("location")).toBe(false);
+});
+
+test("mcp-consent 验收 4、7: 客户端名字只当文字，列本人读写权限和完整地址，两种选择都校验防跨站令牌", async () => {
+  const f = await consent();
+  const client = await f.client("http://127.0.0.1:53210/back?tab=1", "<b>Desktop</b>");
+  const { confirmation, decision } = flow(f);
+  const { session, html } = await confirmation(client);
+  const text = html.replace(/<[^>]*>/g, "");
+  for (const fragment of [
+    "&lt;b&gt;Desktop&lt;/b&gt;（自称）想以你的身份使用 Mortise",
+    client.params.redirect_uri,
+    "跳回你这台电脑上的程序；本机任何程序都能用这个地址",
+    "读：",
+    "新增",
+    "要审批",
+    "只能碰你有权限的行",
+    "允许",
+    "拒绝",
+  ])
+    expect(text.includes(fragment), fragment).toBe(true);
+  expect(html.includes(client.name)).toBe(false);
+  for (const choice of ["allow", "deny"] as const) {
+    const { action, fields } = decision(html, choice);
+    const missing: Record<string, string> = { ...fields };
+    delete missing.csrf;
+    for (const attempt of [missing, { ...fields, csrf: "wrong" }]) {
+      const response = await f.submit(action, attempt, session);
+      expect(response.status).toBe(403);
+      expect(response.headers.has("location")).toBe(false);
+    }
+  }
+});
+
+test("mcp-consent 验收 5: 没有实际可用工具不出现允许，未知客户端和地址不符同一错误页", async () => {
+  const f = await consent();
+  const client = await f.client();
+  const { html } = await flow(f).confirmation(client, "", {
+    ...employee,
+    roles: [{ owner: ORG_A, name: "approver" }],
+  });
+  expect(html.includes("你的账号还没有可用的工具，请找管理员")).toBe(true);
+  expect(html.includes('value="allow"')).toBe(false);
+  const { params } = client;
+  const unknown = await localError(await f.request(pathFor({ ...params, client_id: "absent" })));
+  const mismatch = await localError(
+    await f.request(pathFor({ ...params, redirect_uri: params.redirect_uri + "/" })),
+  );
+  expect(unknown.length > 0 && unknown === mismatch).toBe(true);
+});
+
+test("mcp-consent 验收 5: 缺 PKCE、plain 或资源不符只向已登记地址返回 invalid_request", async () => {
+  const f = await consent();
+  const { params } = await f.client();
+  for (const field of ["code_challenge", "code_challenge_method", "plain", "resource"]) {
+    const q: Record<string, string> = { ...params };
+    if (field === "plain") q.code_challenge_method = "plain";
+    else if (field === "resource") q.resource += "/";
+    else delete q[field];
+    const back = flow(f).target(await f.request(pathFor(q)));
+    expect(back.origin + back.pathname).toBe(params.redirect_uri);
+    expect(back.searchParams.get("error")).toBe("invalid_request");
+    expect(back.searchParams.has("code")).toBe(false);
+    await localError(await f.request(pathFor({ ...q, redirect_uri: params.redirect_uri + "/" })));
+  }
+});
+
+test("mcp-consent 验收 6: 登录后才取说明文件，核实 https 地址，本机只标自称，文件不符或取不到不跳回", async () => {
+  const f = await consent();
+  const { params } = await f.client();
+  const { login, target, page } = flow(f);
+  const id = "https://vendor.example/client.json";
+  const web = "https://vendor.example/callback";
+  const doc = { client_id: id, client_name: "Desktop", redirect_uris: [web, params.redirect_uri] };
+  async function show(redirect: string, document: unknown) {
+    f.metadata.document = document;
+    const before = f.metadata.calls.length;
+    const started = await f.request(pathFor({ ...params, client_id: id, redirect_uri: redirect }));
+    expect(f.metadata.calls.length).toBe(before);
+    const done = await login(started);
+    const response = await page(target(done).href, cookieOf(done, "session"));
+    expect(f.metadata.calls.slice(before)).toEqual([id]);
+    return response;
+  }
+  const verified = await show(web, doc);
+  expect(verified.status).toBe(200);
+  expect((await verified.text()).includes("Desktop（已核实：vendor.example）")).toBe(true);
+  const local = await show(params.redirect_uri, doc);
+  expect(local.status).toBe(200);
+  const text = await local.text();
+  expect(text.includes("Desktop（自称）")).toBe(true);
+  expect(text.includes("说明文件来自 vendor.example")).toBe(true);
+  expect(text.includes("已核实：")).toBe(false);
+  await localError(await show(web + "/", doc));
+  for (const bad of [undefined, { ...doc, client_id: id + "/other" }]) {
+    const html = await localError(await show(web, bad));
+    expect(html.includes("取不到这个客户端的说明文件")).toBe(true);
+  }
+});
+
+test("mcp-consent 验收 10: 三种令牌当 Bearer 或会话 Cookie 均不能打开审批页或批准，单子不变", async () => {
+  const f = await consent();
+  const { allow, tokens, ticket, personal, target } = flow(f);
+  const { client, code } = await allow();
+  const { access, refresh } = await tokens(await client.exchange(code));
+  const id = await ticket(access);
+  const path = `/approvals/${id}`;
+  const { token } = await personal();
+  for (const value of [access, refresh, token]) {
+    for (const headers of [
+      { authorization: `Bearer ${value}` },
+      { cookie: `__Host-mortise-session=${value}` },
+    ] as Record<string, string>[]) {
+      function rejected(response: Response) {
+        if (headers.cookie) {
+          expect(response.status).toBe(400);
+          expect(response.headers.has("location")).toBe(false);
+        } else expect(target(response).pathname).toBe("/login");
+      }
+      for (const route of ["/approvals", path]) {
+        const response = await f.request(route, { headers });
+        rejected(response);
+      }
+      const decide = await f.request(path + "/decision", {
+        method: "POST",
+        headers: { ...headers, origin: f.origin },
+        body: new URLSearchParams({ decision: "approved", csrf: "absent" }),
+      });
+      rejected(decide);
+    }
+  }
+  const row = await withTenantTx(
+    f.admin,
+    tenant,
+    async (db) =>
+      (
+        await db.query(
+          "SELECT status, approver_id, decided_at FROM mortise.approvals WHERE id=$1",
+          [id],
+        )
+      ).rows[0],
+  );
+  expect(required(row?.status)).toBe("pending");
+  expect(row.approver_id).toBeNull();
+  expect(row.decided_at).toBeNull();
+});

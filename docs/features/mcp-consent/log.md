@@ -32,3 +32,333 @@
 - 规矩 4（PKCE） · 怎么拒、哪些算缺 · 改了 spec：缺省、空串、`plain` 都算；跳回 `invalid_request`，客户端或跳回地址不对时显示错误页；换令牌缺 `code_verifier` 回 `invalid_grant`
 - 规矩「上线的 Casdoor 不开…客户端元数据网址」 · 配置项名 · 改了 spec：由 feishu-login 验收 9 守着；feishu-login 写明客户端元数据网址跟着 `dcrPolicy` 关
 - 规矩「新表里没有姓名」 · 表名、客户端名字列算不算 · 改了 spec：扫描时客户端表的名字列除外
+
+## 实施 · 2026-12-16
+
+测试作者提交：9beb3933
+测试作者提交：57edc559
+
+- owner「按建议，限制个人令牌，保留现有 CI」「允许本轮隔离测试和复测」「mcp-consent 保留 D2=A，增加事务保护」。仅临时本机合成环境，不触及真实客户端、飞书或线上。
+- 验收 14 的个人令牌优先、独立配置、README 在旧实现失败。修后取数与兼容测试 13 项通过。发现和授权旧配置报错，缺注册模块。新增客户端表和隔离注册空间后，发现、并发注册、过期清理、迁移兼容和存储约束定向 26 项通过。
+测试改动：tests/core/web-migration.pg.test.ts、tests/core/drop-biz-prefix.pg.test.ts、tests/core/drop-biz-prefix-pglite.test.ts、tests/support/rename-map.ts · 历史权限快照 · 对旧对象保留逐项精确比较，新增客户端表另测实际权限。迁移列表同步增加新迁移。
+
+测试作者提交：4dac931a
+
+- 旧授权入口缺失时，授权流程的 6 条用例返回 404。集成后本机确认页与说明文件 10 项通过，Chrome 拒绝、允许、缺防跨站凭据 3 项通过。隔离的真 Casdoor 28 项通过，含合成账号重新登录、续期与重用、并发、更换角色、移除角色、停用。此项不代替飞书和真实客户端走查。
+- 真库首轮发现注册用数据库时钟、确认用可注入时钟，模拟 30 天后注册的新客户端误报过期。确认改用注册表同一时钟。全套真库首次 157/159，新增授权表跨注册空间的外键不符合每个键都带本租户的约束，去掉该外键，保留事务内锁定注册与更新，凭据到授权的外键都包含租户。另一个是旧库测试仍按 3 个迁移计数。修复后重测 4 文件 28 项通过，含经 MCP 请求写工具再用同一个人登录时自批被拒、同事可以批准。
+测试改动：tests/server/mcp-consent-flow.test.ts · 验收 10 · 按已有会话契约将非法 Cookie 精确断言为 400，不要求按缺少 Cookie 的 303 处理。
+测试改动：tests/server/mcp-consent-flow.pg.test.ts · 验收 12 · 跨会话表单按契约先回 403，另用本人有效表单核对别人的编号回 404。验收 9 自批场景改经 MCP 实际发起。
+测试改动：tests/browser/mcp-consent.spec.ts · 验收 7、8 · 只替代上游登录跳转，表单 POST 由浏览器直接提交。
+测试改动：tests/core/drop-biz-prefix-legacy.pg.test.ts、tests/core/install.pg.test.ts、tests/core/migrate-encoding.pg.test.ts、tests/core/web-migration.pg.test.ts、tests/core/drop-biz-prefix.pg.test.ts、tests/support/rename-map.ts · 迁移数与旧权限快照 · 增加到 5 份迁移，原对象保持精确对比，授权与凭据表另测强制行级隔离与每个角色的列权限。
+
+## 评审 · 2026-12-16 · 审过 b622a5c9
+结论：不通过    评审：对照 spec、突变各用独立上下文（均为 GPT-6.3 Astra high），汇总评审（GPT-6.3 Astra high）只读评审包和两份原文。基线为 origin/main ef52a57e。3 条 major 尚无处置，验收 15（live）及当前提交的 CI 旧代码和三组突变重放未核实。未开自动合并。
+突变：共 16 个，首跑已确认存活 0 个，另有 2 个待全量核实。M1–M14 每个均在独立工作树逐项改动、定向运行、还原，断言全部检出。M7 覆盖缺表单令牌的错误响应，M8 覆盖 60 秒失效，M10 覆盖未登录时的跳转状态，M11 覆盖上游暂不可用。M15、M16 定向仍绿，待核实，未登记检出文件。
+发现：
+- [major] 个人取数令牌首次核对的起点晚于上次公司登录。依据定级表「违反任何一条验收」，验收 13 和接口第 5 节要求自上次向 Casdoor 核对起满 15 分钟即复核。证据：在本机 PGlite 和 `tests/server/mcp-consent-flow-fixture.ts` 的 `startConsent` 上，正常登录并打开个人页，合成时钟前进 120 秒再生成，之后前进 780 秒首次读取本人演示行，返回 200，`upstream.calls` 仍为 0。再前进 120 秒读取才变成 1。`packages/server/src/oauth-grants.ts` 的 `insertGrant` 将 `checked_at` 和 `created_at` 同取为提交生成时刻，`authenticate` 按前者计时。现有验收 13 在登录和生成之间没有推进时钟。
+- [major] 元数据网址不变而客户端改名后，新授权在列表里仍显示首次授权的旧名字。依据定级表「违反任何一条验收」，验收 12 要列出每条授权的名字，接口第 2 节规定名字以说明文件为准。证据：同一本机夹具连续两次使用同一个合成元数据网址，名称依次为 Desktop、Desktop Pro。两次确认页各显示当次名称，两次允许返回 303，兑换返回 200。第二次打开 `/oauth/grants`，两行标题均为「Desktop（已核实：vendor.example）」。`packages/server/src/oauth-grants.ts` 的 `insertGrant` 对相同编号执行 `ON CONFLICT (tenant_id,id) DO NOTHING`，`list` 仅按编号取首次名称。
+- [major] 验收 13 的授权列表断言在没有任何个人授权时也成立。依据定级表「违反任何一条验收」的测试覆盖要求。证据：在上述本机夹具生成个人令牌之前，`/oauth/grants` 只有 Desktop 一行，`html.includes("个人取数令牌")` 已为 true。`packages/server/src/oauth-views.ts` 的 `renderGrants` 固定显示「管理个人取数令牌」链接。`tests/server/mcp-consent-flow.pg.test.ts` 的「个人取数令牌只显示一次」只检查这一子串，实际作废取自个人页，没有核对授权列表新增行及其撤销入口。
+  - 对照 spec 与突变视角都报告了验收 13 的列表断言问题。定级表里没有对应的行专门规定断言漏检，合并取较高的 major。验收 12 的最近使用时间仍按建议记录。突变视角原文如下。
+    [建议] 验收 12、13 的授权列表断言可能漏掉最近使用时间和个人取数令牌条目。证据：`tests/server/mcp-consent-flow.pg.test.ts` 在授权已成功使用后仅匹配「最近使用」标签，个人令牌列表仅匹配「个人取数令牌」，而 `packages/server/src/oauth-views.ts` 的 `renderGrants` 常驻「管理个人取数令牌」链接。分别将 `grantList` 的时间值固定为「尚未使用」、将 `renderGrants` 的列表改为 `grantList(items.filter((item) => !item.personal))` 时，该测试文件各 14/14 仍通过。仅定向验证，尚未核实全量，不计作存活。未发现原实现违反验收，按定级表建议级记录。
+- [建议] 验收 2 未直接验证「清掉后用原编号申请授权显示错误页」。`tests/server/mcp-consent-registration.pg.test.ts` 的「注册的限量和过期删除」只查清理后剩余编号，`tests/server/mcp-consent-flow.test.ts` 的「未知客户端和地址不符同一错误页」传入 `absent`，在 `packages/server/src/oauth-metadata.ts` 的 `authorization` 进入数据库查询前即被格式检查拒绝。可将已清理编号带回实际授权请求并核对 400、无跳转。
+- [建议] 带查询参数的合法跳回地址可能被重新编码。证据：本机按原地址 `https://<回调域名>/callback?x=abc%20d&v=~v` 注册并授权，303 Location 在附加授权码之前的部分是 `https://<回调域名>/callback?x=abc+d&v=%7Ev`。`packages/server/src/oauth-metadata.ts` 的 `clientLocation` 通过 `URL.searchParams` 重写了原查询串。注册与授权输入的逐字校验仍成立，只有依赖原查询字节的客户端会受影响。
+
+对照 spec 视角的核验范围：已读验收 1–15、迁移和回退说明、tamper 所列改动与测试断言。4 个定向合成测试文件共 18 项通过，含真实 Python 子进程和本机 HTTP。上述额外观察使用本机 HTTP、PGlite 与合成上游。未运行真 Postgres、真 Casdoor、浏览器、验收 15 或 CI，未核实 red-on-base 和三组 mutants。本视角未做突变。
+
+### 突变 M1 · mcp-consent 验收 1 · 门禁 test
+文件：packages/server/src/oauth-registration.ts
+测试：tests/server/mcp-consent-registration.test.ts
+原文：
+```
+registration_endpoint: issuer + REGISTER,
+```
+改成：
+```
+registration_endpoint: REGISTER,
+```
+
+### 突变 M2 · mcp-consent 验收 2 · 门禁 test:pg
+文件：packages/server/src/oauth-registration.ts
+测试：tests/server/mcp-consent-registration.pg.test.ts
+原文：
+```
+authorized_at IS NULL) < 500 AND
+```
+改成：
+```
+authorized_at IS NULL) <= 500 AND
+```
+
+### 突变 M3 · mcp-consent 验收 3 · 门禁 test
+文件：packages/server/src/oauth-consent.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+expires = now() + 600_000
+```
+改成：
+```
+expires = now() + 900_000
+```
+
+### 突变 M4 · mcp-consent 验收 4 · 门禁 test
+文件：packages/server/src/oauth-views.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+<code class="redirect">${client.redirectUri}</code>
+```
+改成：
+```
+<code class="redirect">${new URL(client.redirectUri).origin}</code>
+```
+
+### 突变 M5 · mcp-consent 验收 5 · 门禁 test
+文件：packages/server/src/oauth-consent.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+!tools.length
+```
+改成：
+```
+!tools
+```
+
+### 突变 M6 · mcp-consent 验收 6 · 门禁 test
+文件：packages/server/src/oauth-views.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+说明文件来自 ${domain}
+```
+改成：
+```
+说明文件来自 ${host}
+```
+
+### 突变 M7 · mcp-consent 验收 7 · 门禁 test
+文件：packages/server/src/oauth-consent.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+const form = await parseWebForm(c.req.raw, ["csrf", "request", "decision"]);
+```
+改成：
+```
+const form = await parseWebForm(c.req.raw, ["csrf", "request", "decision"]);
+    if (!form.csrf) return invalid(c);
+```
+
+### 突变 M8 · mcp-consent 验收 8 · 门禁 test:pg
+文件：packages/server/src/oauth-grants.ts
+测试：tests/server/mcp-consent-flow.pg.test.ts
+原文：
+```
+new Date(now().getTime() + 60000)
+```
+改成：
+```
+new Date(now().getTime() + 90000)
+```
+
+### 突变 M9 · mcp-consent 验收 9 · 门禁 test:pg
+文件：packages/core/src/call-audit.ts
+测试：tests/server/mcp-consent-flow.pg.test.ts
+原文：
+```
+{ clientId: o.principal.clientId }
+```
+改成：
+```
+{ client_id: o.principal.clientId }
+```
+
+### 突变 M10 · mcp-consent 验收 10 · 门禁 test
+文件：packages/server/src/web-routes.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+if (!session) return c.redirect(loginLocation("/approvals"), 303);
+```
+改成：
+```
+if (!session) return c.redirect(loginLocation("/approvals"), 302);
+```
+
+### 突变 M11 · mcp-consent 验收 11 · 门禁 test:pg
+文件：packages/server/src/oauth-grants.ts
+测试：tests/server/mcp-consent-flow.pg.test.ts
+原文：
+```
+if (result === "unavailable") return failure("temporarily_unavailable");
+```
+改成：
+```
+if (result === "unavailable") return failure();
+```
+
+### 突变 M12 · mcp-consent 验收 12 · 门禁 test:pg
+文件：packages/server/src/oauth-consent.ts
+测试：tests/server/mcp-consent-flow.pg.test.ts
+原文：
+```
+renderMessage({ title: "找不到授权", message: "找不到这条授权。" }), 404
+```
+改成：
+```
+renderMessage({ title: "找不到授权", message: "找不到这条授权。" }), 403
+```
+
+### 突变 M13 · mcp-consent 验收 13 · 门禁 test:pg
+文件：packages/server/src/oauth-grants.ts
+测试：tests/server/mcp-consent-flow.pg.test.ts
+原文：
+```
+grant.checked_at.getTime() >= 900000
+```
+改成：
+```
+grant.checked_at.getTime() >= 600000
+```
+
+### 突变 M14 · mcp-consent 验收 14 · 门禁 test
+文件：skill-packs/manufacturing/skills/morning-plant-pulse/scripts/mortise_fetch.py
+测试：tests/skill-packs/manufacturing/mcp-consent-fetch.test.ts
+原文：
+```
+if actor_token:
+```
+改成：
+```
+if actor_token is not None:
+```
+
+### 突变 M15 · mcp-consent 验收 12 · 门禁 test:pg
+文件：packages/server/src/oauth-views.ts
+原文：
+```
+${item.lastUsedAt ? formatTime(item.lastUsedAt.toISOString()) : "尚未使用"}
+```
+改成：
+```
+尚未使用
+```
+
+### 突变 M16 · mcp-consent 验收 13 · 门禁 test:pg
+文件：packages/server/src/oauth-views.ts
+原文：
+```
+${grantList(items)}
+```
+改成：
+```
+${grantList(items.filter((item) => !item.personal))}
+```
+
+## 实施 · 2026-12-16
+
+- 首轮复现提交 6527781d。两份真库测试 22 过、3 失败，分别为登录两分钟后生成个人令牌、同一说明网址先后改名、跳回查询参数原始编码。修复后 25 项通过。个人令牌的 checked_at 取公司回调校验完成的时间，created_at 仍为点击生成时刻。元数据文档的名称仅在客户端表按授权分别保存，发给客户端的编号与审计编号仍是原网址。授权列表对新增行的名字、撤销入口和已使用时间逐项断言，已清理编号实测返回 400 且不跳转。
+- 本地 Chrome 合成预演已覆盖登录回调、确认、无工具、核实来历、拒绝、允许、撤销、个人令牌生成与作废。录制前在浏览器收到页面前遮掉令牌，个人令牌实际读写边界另由真库测试核对。现场走查、真实客户端和飞书仍待确认。
+测试改动：tests/browser/helpers.ts、tests/browser/security.spec.ts · 03 验收 8、13 · 既有登录表单和参数 JSON 在折叠区域，实测旧测试直接填写与读原文失败。先按页面展开，再保留全部原有断言。
+测试改动：tests/browser/mcp-consent.spec.ts · 验收 7、8 · 浏览器参数记录检查不接受任意路径拼接，改为只把公开授权参数逐项传给导航。
+
+## 实施 · 2026-12-16
+
+- 更正说明：首轮评审的跳回查询参数证据中，仅将两处合成主机名改为「<回调域名>」，保留原查询串、证据和评审结论。公开文档检查要求使用域名占位符。owner 在 Codex 对话中授权「允许，只更正这两处并追加说明」。
+
+## 评审 · 2026-12-16 · 审过 bdade6ae
+结论：通过    评审：第 2 轮复审，增量：只看 b622a5c9..bdade6ae。对照 spec、突变、汇总各用独立上下文，均为 GPT-6.3 Astra high。汇总核对了基于 origin/main ef52a57e 的评审包、两份复审原文及本机测试输出。包头 155539e9 相对被审提交仅更正 log.md 的域名占位符并追加说明。未开自动合并。
+突变：本轮新增 0 个。首轮 16 个，确认存活 0 个，M1–M14 首轮已检出，M15、M16 首轮仅定向仍绿，未据此判为存活。补强断言后，两项均由 tests/server/mcp-consent-flow.pg.test.ts 实际检出。在 bdade6ae 和隔离 PostgreSQL 18.6 上基线 17/17 通过，按 236ad701 记录逐个重测，每次仅对应一项失败，其余 16 项通过。
+发现：
+- [major] 个人令牌首次核对时间 · 证据：按首轮 PGlite 用例重新登录，延后 120 秒生成，再过 780 秒首次读取，上游核对次数已是 1，再过 120 秒仍为 1。`resume` 记录公司回调时刻，`insertGrant` 单独写入 `checked_at`，生成和到期仍以签发时刻计算。真库日志中停用场景修前返回 200，修后通过第 899 和 900 秒的断言。 · 已修 bdade6ae
+- [major] 同一元数据网址改名后授权列表保留旧名 · 证据：按首轮夹具复跑 Desktop、Desktop Pro，两次允许均为 303，换码均为 200，列表两个名称各出现一次。`registryKey` 在写入和列表查询中一致，授权及换码仍用原始客户端编号。 · 已修 bdade6ae
+- [major] 个人授权列表断言误中常驻链接 · 证据：对照 spec 和突变视角均已核实验收 13。原夹具生成前页面仍有管理链接，新断言改查新增的唯一撤销路径及所在行的完整标题。比较生成前后新增的撤销入口，并在对应行检查标题。M16 隐藏个人授权行后，新增入口为 0，预期 1，常驻管理链接已无法让断言误过。 · 已修 6527781d
+- [建议] 验收 12 最近使用时间断言 · 证据：对照 spec 和突变视角均已核实。断言限定在 Workstation 行并要求实际日期和时间。核对工具调用后 Workstation 所在行的时间格式。M15 固定显示「尚未使用」时，验收 12 的该行时间断言失败。 · 已修 6527781d
+- [建议] 清理后按原编号授权的断言 · 证据：清理后带原编号和匹配的地址请求授权，检查 400、无 Location，并保留数据库剩余编号断言。 · 已修 6527781d
+- [建议] 跳回地址查询串被改写 · 证据：首轮地址在允许后返回的原查询部分仍为 `x=abc%20d&v=~v`。拒绝场景在真库日志中修前失败、修后通过，断言同时核对原编码和本次唯一 state。 · 已修 bdade6ae
+
+对照 spec 视角复跑本机 PGlite 和回环 HTTP，核对两份真库测试日志，修前 3 失败、22 通过，修后 25 通过。突变视角核对 grants、revocable、rows、renderGrants 和 grantList 调用关系。两个视角均未发现本轮修复引入退化。
+
+验收 1–14 有对应测试。本机 pnpm check 通过，单元测试 1353 项、PostgreSQL 162 项、OAuth 28 项、浏览器 12 项均通过。验收 15（live）待 owner 现场确认。当前提交的 CI 旧代码验证、三组突变重放及 ci-ok 未核实。
+
+## 实施 · 2026-12-16
+
+- 修复后本机预演录制在 bdade6ae/consent-local.webm，演示用登录回调和客户端均为合成，个人令牌显示前已遮挡。实际操作覆盖拒绝、无工具、核实来源、允许、读取、撤销和个人令牌作废。验收 15 未执行。未将预演计作 owner 验收。
+- 本机全套浏览器复测中出现过一次等待响应超时、一次服务收尾超时，保留已有时限，最终一轮 12 项通过。已核对临时容器清理，未启动真实客户端、未连飞书或线上。当前分支未推送。
+
+## 实施 · 2026-12-17
+
+- owner 授权「允许两款真实客户端做本机隔离联调和复测」「先完成本机真实客户端联调，准备好上线方案再确认」。在 ca69f72f 验证 Codex 和 Claude Code，详见 evidence.md 的 P2。未使用真实企业账号、飞书、线上服务或付费模型。Mac 上临时目录无法排除钥匙串提示，已停止本机客户端进程，转到断网临时容器复测。容器、临时配置、测试服务和数据库均已清理。
+- 本机脱敏记录保留在本规格本地走查目录的 p2 下。codex-dcr、claude-linux 记录指定注册方式的对照，两份 snapshot 记录原始公开文件和请求的差异。两组 variant、variant-deny、pair 记录仅公布动态注册后的读、续期、撤销、拒绝和双读。发现接口未改，验收 15 待现场确认。
+
+### 上线与回退预案（未执行）
+
+1. 先确定发现接口，按决定补契约测试、文档和独立评审，用两款客户端从空配置按 README 复测。经授权推草稿 PR，核对当前提交的旧代码验证、三组突变和 ci-ok，合入后再安排部署窗口。
+2. 部署需另获授权。本机部署配置未启用 `oauth.authorizationServer`。按运维手册「开启 MCP 客户端授权」核对公司登录、资源同源、网页应用续期轮换及至少 720 小时有效期。保留旧接入和独立回退配置。仓库外准备专用签名、加密钥匙并分开备份。先将个人取数工具列表留空，核对真实读工具后再启用。重新生成配置后复核新增段。
+3. 按运维手册「发版和部署（升级）」保留旧镜像，确认双库 backup_ok 后停服务、迁移并记录条数，核对 0004 和 0005，重启后检查就绪、发现地址和原审批入口。任一前提不成立就停止切换。
+4. 逐次获准后做真实公司登录和验收 15，两款客户端各自只填地址，核对确认页和本人读表结果，网页撤销后再读应要求认证且不新增成功读取。另测 Claude Code 沙箱取数。未通过不宣布上线完成。
+5. 优先移除新增配置并恢复各组织非空的旧客户端列表，重启服务，确认新令牌不再受理。无实际旧应用时先保留审批页，创建旧应用另行确认。若需回退二进制，按「回滚」区分迁移条数。有迁移时须先确认恢复备份会丢失升级后的审批、审计和会话，再另行授权恢复。
+
+单点核对：ca578573 · 对照本机脱敏日志核对 evidence.md、log.md 和 plan.md 的 P2 记录。两款客户端默认接入均在确认前返回 400。仅公布动态注册的试验限于本机转发层，读、续期、双读、拒绝和撤销结果与记录一致。发现接口未改，验收 15 和部署均未执行 · 通过
+
+## 实施 · 2026-12-17
+
+- 根据 owner 对 mcp-consent 的点名批准，发现接口只公布动态注册。保持显式客户端元数据校验、回跳逐字匹配和旧接入不变。
+测试改动：tests/server/mcp-consent-registration.test.ts · mcp-consent 验收 1: 发现和元数据 · 按新约定要求字段完全缺省，原断言要求为 true。用旧实现运行时该断言失败，其余两项通过。
+- 改动后两款客户端从空配置连接真实发现接口，均注册成功。浏览器允许、读取、服务时钟推进 901 秒后续期和再次读取、撤销后调用被拒，成功读取计数均为 1、2、2。Claude Code 拒绝一次后退出。Codex 添加时在拒绝后又发起注册，第一次试跑只处理第一个链接，复测拒绝两个请求后命令明确报拒绝，均未换取令牌。已写入技能包 README。
+- 本规格本地走查目录 dcr 下的 red、green 为定向测试，codex、claude、codex-deny-repeat、claude-deny 为联调记录。两款客户端在隔离容器运行，使用合成登录、临时 PGlite 和真实 Chrome。Claude Code 使用终端回填和本机模拟模型，Codex 通过 app-server 调读工具。未调用外部模型或飞书。临时客户端、容器、浏览器和数据库均已清理。
+- 变更范围仅为 discovery 的注册能力声明及其测试和文档。只支持元数据网址的客户端无法自动发现该能力，显式传入时仍走原校验。用验收 1 断言动态注册地址完整且声明字段缺省，保留旧配置与验收 6 的元数据校验测试。无数据库、登录配置或令牌逻辑改动。
+- 首轮全量检查中，验收 14 的 README 用例失败。添加示例时遗漏了只填地址和首次在浏览器授权的说明。已补回说明，保持验收 14 测试不变。
+
+## 评审 · 2026-12-17 · 审过 140713fc
+结论：通过    评审：第 3 轮复审（最后一轮），增量：只看 bdade6ae..140713fc。对照 spec、测试与突变、汇总各用独立上下文，均为 GPT-6（high）。汇总核对了机器评审包、两份复审原文、增量及本机日志。未开自动合并。
+突变：本轮新增 0 个。首轮 16 个，首跑确认存活 0 个。M1–M14 首轮已检出，M15、M16 首轮仅定向仍绿，补强断言后第二轮均已检出。本轮保留验收 1 的完整网址断言，仍能识别 M1 的相对注册地址。M2 的注册上限及其余突变对应的代码与断言未改。本轮未重放。
+发现：
+- [major] 个人令牌首次核对时间 · 证据：按首轮 PGlite 用例重新登录，延后 120 秒生成，再过 780 秒首次读取，上游核对次数已是 1，再过 120 秒仍为 1。`resume` 记录公司回调时刻，`insertGrant` 单独写入 `checked_at`，生成和到期仍以签发时刻计算。真库日志中停用场景修前返回 200，修后通过第 899 和 900 秒的断言。 · 已修 bdade6ae
+- [major] 同一元数据网址改名后授权列表保留旧名 · 证据：按首轮夹具复跑 Desktop、Desktop Pro，两次允许均为 303，换码均为 200，列表两个名称各出现一次。`registryKey` 在写入和列表查询中一致，授权及换码仍用原始客户端编号。 · 已修 bdade6ae
+- [major] 个人授权列表断言误中常驻链接 · 证据：对照 spec 和突变视角均已核实验收 13。原夹具生成前页面仍有管理链接，新断言改查新增的唯一撤销路径及所在行的完整标题。比较生成前后新增的撤销入口，并在对应行检查标题。M16 隐藏个人授权行后，新增入口为 0，预期 1，常驻管理链接已无法让断言误过。 · 已修 6527781d
+- [建议] 验收 12 最近使用时间断言 · 证据：对照 spec 和突变视角均已核实。断言限定在 Workstation 行并要求实际日期和时间。核对工具调用后 Workstation 所在行的时间格式。M15 固定显示「尚未使用」时，验收 12 的该行时间断言失败。 · 已修 6527781d
+- [建议] 清理后按原编号授权的断言 · 证据：清理后带原编号和匹配的地址请求授权，检查 400、无 Location，并保留数据库剩余编号断言。 · 已修 6527781d
+- [建议] 跳回地址查询串被改写 · 证据：首轮地址在允许后返回的原查询部分仍为 `x=abc%20d&v=~v`。拒绝场景在真库日志中修前失败、修后通过，断言同时核对原编码和本次唯一 state。 · 已修 bdade6ae
+
+两个视角均未发现新增 blocker 或本轮引入的退化。上一轮 3 项 major 和 3 项建议的处置仍成立。末次提交仅把证据引用移至说明回跳端口差异的修订记录，未改 owner 原话、验收要求或兼容性限制（见 evidence.md 的 P2）。
+
+- `packages/server/src/oauth-registration.ts` 的 `discovery` 仅移除元数据能力声明，HTTP 调用方直接返回发现结果。动态注册、显式元数据校验、跳回地址逐字匹配和旧配置保持原样。
+- 验收 1–14 均有对应测试。验收 1 新断言在旧实现返回 `true` 时失败，修改后定向测试 3 项全过。验收 14 首跑失败后只补回 README 说明，原测试未改。最终 `pnpm check` 通过，100 个文件、1353 项单测全绿。
+- 两款客户端均注册成功（201）。允许后首次读取、续期再读和撤销后读取的成功计数依次为 1、2、2。Claude Code 拒绝一次，Codex 拒绝两次，均无换令牌请求，成功读取为零（见 evidence.md 的 P2）。
+
+本机合成登录不计入验收 15（live），仍待 Mac 现场及真实公司登录。当前提交的 CI 旧代码验证、三组突变重放和 `ci-ok` 未核实。
+
+## 实施 · 2026-12-17
+
+- 按 owner 指令推送 0ba7567e，创建草稿 PR #63。CI 49925461268 已结束。checks 通过（1,353 项），pg 通过（162 项），镜像构建通过，规格检查 0 拦、42 警。ci-ok 失败。
+- red-on-base（153874995562）通过旧代码基线，覆盖变更测试后重跑 test 时报告「测试进程异常」，未给出具体用例，无法判定。
+- mutants 三组（153874995615、153874995353、153874995481）均在 test:pg 基线报「未找到测试」，未完成 16 项重放。分组 1 和 3 分别记录了 4 项和 2 项重放，分组 2 在首项前中止。工作流只在独立 pg 任务提供 PostgreSQL 服务和 TEST_DATABASE_URL，mutants 未提供。下一步核对真库环境和旧代码重跑的底层错误。本轮未改门禁或重跑。
+
+## 实施 · 2026-12-17
+
+- owner 在主会话确认「按你的建议推进，先把这两个 CI 问题修了，推送后再跑一遍 CI」「批准 PR #63 增加一轮 CI 修复专项复审」。仅调整工作流和测试，部署及业务代码不动。
+- CI 的 mutants 矩阵每组复用 pg 的服务定义，在各自的 runner 启动独立 PostgreSQL 18.6，只有重放步骤接收临时库连接地址。风险是任务可能等不到数据库就绪，保留健康检查和失败拦截。工作流契约测试修前因缺服务及连接配置失败，修后连同真库门禁契约共 21 项通过。
+- 在 ef52a57e 的隔离源码副本定向复现：Vitest 全项目类型检查找不到两个新增模块，出现两条未处理错误。旧配置拒绝启动服务，整组初始化失败还导致 6 条用例跳过。修后选取工作流、授权和类型契约共 5 个文件复测，旧代码 13 条失败、18 条通过，无跳过、无未处理异常。导入失败不能作为断言失败证据。当前分支 pnpm check 通过，100 个文件共 1353 项。完整旧代码验证与三组突变仅在 CI 执行。
+测试改动：tests/repo/ci-workflow.test.ts · ci-replay 验收 2、4 · 复现缺少真库配置。保留对任务结构、分组和基线的原有检查，增加服务、端口、健康检查和连接串断言。
+测试改动：tests/server/mcp-consent-flow.test.ts · 验收 3 至 7、10 · consent 在用例内复用一次启动结果，建库仍在 beforeAll，正常结束关闭服务，启动失败由 startConsent 清理。保留六条用例和全部断言。
+测试改动：tests/server/mcp-consent-metadata.test.ts、tests/server/mcp-consent-registration.pg.test.ts · 验收 6、2 · 在使用处按最小调用签名加载真实模块，避免旧代码缺少模块让类型检查中止。模块签名漂移需靠调用验证，加载失败会让用例失败，不能满足预期拒绝的断言。
+
+## 评审 · 2026-12-17 · 审过 0561462a
+结论：通过    评审：第 4 轮 CI 修复专项复审（最后一轮），增量：只看 140713fc..0561462a。owner 原话「批准 PR #63 增加一轮 CI 修复专项复审」。对照 spec 与 CI 工作流、测试与突变、汇总各用独立上下文，均为 GPT-6（high）。未开自动合并：PR #63 改了门禁文件 `.github/workflows/ci.yml`，由 owner 合并。
+突变：本轮新增 0 个，未在本机重放。首轮 16 个，首跑确认存活 0 个。M1–M14 首轮已检出，M15、M16 首轮仅定向仍绿，补强断言后第二轮均已检出。
+发现：
+- [major] 个人令牌首次核对时间 · 证据：按首轮 PGlite 用例重新登录，延后 120 秒生成，再过 780 秒首次读取，上游核对次数已是 1，再过 120 秒仍为 1。`resume` 记录公司回调时刻，`insertGrant` 单独写入 `checked_at`，生成和到期仍以签发时刻计算。真库日志中停用场景修前返回 200，修后通过第 899 和 900 秒的断言。 · 已修 bdade6ae
+- [major] 同一元数据网址改名后授权列表保留旧名 · 证据：按首轮夹具复跑 Desktop、Desktop Pro，两次允许均为 303，换码均为 200，列表两个名称各出现一次。`registryKey` 在写入和列表查询中一致，授权及换码仍用原始客户端编号。 · 已修 bdade6ae
+- [major] 个人授权列表断言误中常驻链接 · 证据：对照 spec 和突变视角均已核实验收 13。原夹具生成前页面仍有管理链接，新断言改查新增的唯一撤销路径及所在行的完整标题。比较生成前后新增的撤销入口，并在对应行检查标题。M16 隐藏个人授权行后，新增入口为 0，预期 1，常驻管理链接已无法让断言误过。 · 已修 6527781d
+- [建议] 验收 12 最近使用时间断言 · 证据：对照 spec 和突变视角均已核实。断言限定在 Workstation 行并要求实际日期和时间。核对工具调用后 Workstation 所在行的时间格式。M15 固定显示「尚未使用」时，验收 12 的该行时间断言失败。 · 已修 6527781d
+- [建议] 清理后按原编号授权的断言 · 证据：清理后带原编号和匹配的地址请求授权，检查 400、无 Location，并保留数据库剩余编号断言。 · 已修 6527781d
+- [建议] 跳回地址查询串被改写 · 证据：首轮地址在允许后返回的原查询部分仍为 `x=abc%20d&v=~v`。拒绝场景在真库日志中修前失败、修后通过，断言同时核对原编码和本次唯一 state。 · 已修 bdade6ae
+
+两个视角均确认上轮 3 项 major 和 3 项建议的处置仍成立，未发现新增 blocker 或本轮引入的退化。汇总核对了机器评审包、两份复审原文、增量和本机记录（ci63）。
+
+- 突变分组缺少真库已修 0561462a。三个 runner 各自启动带健康检查的 PostgreSQL 18.6，`gate_env` 保留 `TEST_DATABASE_URL`。事件基线、分组、报告检查和 `ci-ok` 成功条件未变。修前契约测试因缺服务和连接变量失败，修后工作流及真库门禁契约 21 项全过（workflow-red、workflow-green）。
+- 旧代码验证异常已修 0561462a。修前缺少两个模块，出现两条未处理错误，六项跳过（types-before、vitest-before）。修后旧代码定向执行 31 项，18 项通过、13 项失败，无跳过。按 `is_assertion` 核对，只有工作流契约和验收 13 两项属于断言失败，七项配置拒绝和四项导入失败均不计入。定向证据不足时仍须回退全量（vitest-final-base）。
+- `consent` 保留六项用例及原断言，启动失败由 `startConsent` 清理。两处 `vi.importActual` 在断言前加载真实模块，加载失败不会满足预期拒绝的断言。验收 2 保留清理后按原编号授权和数据库断言。
+- 本机 `pnpm check` 通过，100 个文件共 1,353 项单测全绿。复审前五项拦截均因工作流和四个测试文件变更待复审（check、preflight）。验收 1–14 有对应测试，验收 15（live）仍待现场验证。修复后的真库测试、完整旧代码验证、三组共 16 项突变及 `ci-ok` 待同一提交的 CI 日志核实。

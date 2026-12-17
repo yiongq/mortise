@@ -149,6 +149,7 @@ export async function startServe(
     const ready = async () => started && !lifecycle.stopping() && roleAvailable(pool!);
     server = createHttpServer({
       config,
+      pool,
       connectors,
       governance,
       approvals: governance,

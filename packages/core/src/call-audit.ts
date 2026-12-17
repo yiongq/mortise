@@ -36,7 +36,7 @@ export function errorMessage(category: ErrorCategory): string {
 }
 export function callAuditEvent(o: {
   now: Date;
-  principal: Principal;
+  principal: Principal & { clientId?: string };
   call: ToolCall;
   system: string;
   effect?: "read" | "write";
@@ -54,6 +54,7 @@ export function callAuditEvent(o: {
     user_id: o.principal.userId,
     role: o.principal.role,
     via: o.principal.via,
+    ...(o.principal.clientId !== undefined ? { clientId: o.principal.clientId } : {}),
     system: o.system,
     tool: o.call.tool,
     ...(o.effect ? { effect: o.effect } : {}),

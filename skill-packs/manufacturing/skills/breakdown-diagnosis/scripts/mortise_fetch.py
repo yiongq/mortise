@@ -6,8 +6,9 @@
 
 环境变量：
     MORTISE_URL             必填。https:// 开头；只有主机字面是 localhost、127.0.0.1、[::1] 时允许 http://
-    MORTISE_PLATFORM_TOKEN  必填。平台凭证，放进 Authorization: Bearer
-    MORTISE_ACTOR_TOKEN     必填。调用者令牌，放进 X-Actor-Token；没设或只有空白都算没有，没有就一个请求都不发
+    MORTISE_PERSONAL_TOKEN  可选。非空时只发送个人取数令牌，不读取另外两项凭据
+    MORTISE_PLATFORM_TOKEN  未用个人令牌时必填。平台凭证，放进 Authorization: Bearer
+    MORTISE_ACTOR_TOKEN     未用个人令牌时必填。调用者令牌，放进 X-Actor-Token；没设或只有空白都算没有，没有就一个请求都不发
     MORTISE_TOOL_PREFIX     可选，默认 feishu_。表 T 对应的工具名是 <前缀>T_search
 
 退出码：0 至少一张表取到；10 缺凭据；11 地址不合要求；12 工厂时区定不下来；
@@ -253,7 +254,7 @@ def pick_proxy(target):
 # ---------------------------------------------------------------- 请求
 
 
-def post_tool(target, proxy, tool, platform_token, actor_token):
+def post_tool(target, proxy, tool, bearer_token, actor_token):
     """POST <MORTISE_URL>/api/v1/tools/<tool>，体是 {"limit": 500}。返回 (状态码, x-trace-id, 正文字节)。
 
     不跟重定向（http.client 不会跟），单次最多 30 秒，https 校验证书和主机名。
@@ -262,13 +263,14 @@ def post_tool(target, proxy, tool, platform_token, actor_token):
     scheme, host, port, prefix = target
     path = "%s/api/v1/tools/%s" % (prefix, tool)
     headers = {
-        "Authorization": "Bearer " + platform_token,
-        "X-Actor-Token": actor_token,
+        "Authorization": "Bearer " + bearer_token,
         "Content-Type": "application/json",
         "Accept": "application/json",
         "Accept-Encoding": "identity",
         "Connection": "close",
     }
+    if actor_token:
+        headers["X-Actor-Token"] = actor_token
     body = json.dumps({"limit": LIMIT}).encode("utf-8")
     deadline = time.monotonic() + TIMEOUT_SECONDS
     conn = None
@@ -529,14 +531,15 @@ def parse_args(argv):
 
 
 def read_config():
-    platform_token = read_token("MORTISE_PLATFORM_TOKEN")
-    actor_token = read_token("MORTISE_ACTOR_TOKEN")
-    if not platform_token or not actor_token:
+    personal = os.environ.get("MORTISE_PERSONAL_TOKEN", "")
+    bearer_token = personal or read_token("MORTISE_PLATFORM_TOKEN")
+    actor_token = "" if personal else read_token("MORTISE_ACTOR_TOKEN")
+    if not personal and (not bearer_token or not actor_token):
         raise Stop(
             EXIT_CREDENTIALS,
             "缺少凭据：MORTISE_PLATFORM_TOKEN 和 MORTISE_ACTOR_TOKEN（调用者令牌）都要设，没设就不取数。",
         )
-    for token in (platform_token, actor_token):
+    for token in (bearer_token, actor_token):
         if re.search(r"[^\x21-\x7e]", token):
             raise Stop(EXIT_CREDENTIALS, "凭据里有空白或不可见字符，不取数。")
     target = parse_target(os.environ.get("MORTISE_URL", "").strip())
@@ -549,12 +552,12 @@ def read_config():
     prefix = os.environ.get("MORTISE_TOOL_PREFIX", "").strip() or "feishu_"
     if not re.fullmatch(r"[a-z0-9_]{1,40}", prefix):
         raise Stop(EXIT_USAGE, "MORTISE_TOOL_PREFIX 只能是小写字母、数字、下划线。")
-    return platform_token, actor_token, target, prefix
+    return bearer_token, actor_token, target, prefix
 
 
 def run(argv):
     args, requested = parse_args(argv)
-    platform_token, actor_token, target, prefix = read_config()
+    bearer_token, actor_token, target, prefix = read_config()
     proxy = pick_proxy(target)
     # site_profile 先取、只取一次：它定工厂时区
     order = ["site_profile"] + [name for name in requested if name != "site_profile"]
@@ -568,7 +571,7 @@ def run(argv):
     def fetch(table):
         try:
             status, trace, raw = post_tool(
-                target, proxy, "%s%s_search" % (prefix, table), platform_token, actor_token
+                target, proxy, "%s%s_search" % (prefix, table), bearer_token, actor_token
             )
         except NetworkProblem as problem:
             return Outcome("failed", reason=problem.reason)
@@ -576,7 +579,7 @@ def run(argv):
         if outcome.status == "rejected":
             raise Stop(
                 EXIT_REJECTED,
-                "Mortise 拒绝了这次请求（401 或 403）：检查平台凭证和调用者令牌有没有过期。没有写任何文件。",
+                "Mortise 拒绝了这次请求（401 或 403）：检查个人取数令牌或平台凭证和调用者令牌有没有过期。没有写任何文件。",
             )
         return outcome
 

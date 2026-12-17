@@ -22,7 +22,7 @@ Changes: 00-baseline §6. HTTP 接口（增补）；00-baseline §9. OAuth 令�
 - 不做多租户；不给非 MCP 的第三方应用发令牌。
 代价和已知限制：
 - Mortise 变成发令牌的一方：多一套安全关键的代码、一把签名密钥、几张表；overview 里「发令牌由 Casdoor 做」要改。
-- 名字是客户端自己报的，「自称」挡不住冒名，只能提醒人看跳回地址。常见的桌面客户端估计都跳回本机（还没实测），而本机上任何程序都能用这个地址，所以它们大概率都只能标「自称」。
+- 名字是客户端自己报的，「自称」挡不住冒名，只能提醒人看跳回地址。实测 Codex 和 Claude Code 均跳回本机，标「自称」。发现接口只公布动态注册，只支持元数据网址的客户端无法自动发现该能力。
 - 按推荐，库里会加密存每条授权对应的 Casdoor 续期令牌，多一把加密钥匙要保管。
 - 个人取数令牌放在客户端的环境变量里，能读这台机器环境变量的 AI 拿得到；它只能读、不能写、不能批。
 - 访问令牌被偷，最多用 15 分钟；续期令牌被偷，到你撤销或 30 天不用为止。
@@ -46,14 +46,14 @@ Changes: 00-baseline §6. HTTP 接口（增补）；00-baseline §9. OAuth 令�
 - Casdoor 自带确认页达不到要求：evidence E3。
 - Casdoor 的元数据网址支持要开内置组织的动态注册：evidence E4。
 - Mortise 现在只认固定名单里的客户端，HTTP 工具接口不认 OAuth 令牌，取数脚本因此没凭据：evidence E5。
-- 库能不能用、各家客户端怎么注册、上游登录、沙箱里取数，写成探针 P1 到 P4，起草会话没跑。
+- 库能不能用、各家客户端怎么注册、上游登录、沙箱里取数，见 evidence.md 的探针 P1 到 P4。P1 已实测，授权码在进入库校验前需做单次兑换的事务保护。
 
 ## 接口
 这一节按 D1 到 D6 定的结果写（2026-12-12 都按推荐）。
 
 ### 1. 发现
 - `/.well-known/oauth-protected-resource/mcp` 的 `authorization_servers` 改成 `["https://<服务域名>"]`。
-- 新增 `GET /.well-known/oauth-authorization-server`：`issuer` 是 `https://<服务域名>`；`registration_endpoint`、`authorization_endpoint`、`token_endpoint` 分别是 `/oauth/register`、`/oauth/authorize`、`/oauth/token`；`code_challenge_methods_supported` 只有 `S256`；`grant_types_supported` 只有 `authorization_code`、`refresh_token`；`client_id_metadata_document_supported` 是 `true`。
+- 新增 `GET /.well-known/oauth-authorization-server`：`issuer` 是 `https://<服务域名>`；`registration_endpoint`、`authorization_endpoint`、`token_endpoint` 分别是 `/oauth/register`、`/oauth/authorize`、`/oauth/token`；`code_challenge_methods_supported` 只有 `S256`；`grant_types_supported` 只有 `authorization_code`、`refresh_token`。客户端注册方式只公布动态注册，省略 `client_id_metadata_document_supported`。显式传入元数据网址仍按「注册」校验，跳回地址仍须逐字匹配。
 
 ### 2. 注册
 `POST /oauth/register`，不要登录，JSON 体最大 16 KiB：
@@ -95,7 +95,7 @@ Changes: 00-baseline §6. HTTP 接口（增补）；00-baseline §9. OAuth 令�
 - 这些表和审计里，人只以编号出现（第 4 节那个编号），不存姓名、邮箱（feishu-login「3. Mortise 只存编号」）；客户端自报的名字只存在客户端表里。
 
 ### 7. 技能包
-- 只加不改：`skill-packs/manufacturing/.mcp.json` 照旧（演示还在用两个令牌头）；README 加一种接法「只填地址，第一次连会打开浏览器授权」，各家客户端怎么只填地址、和插件自带的 `.mcp.json` 会不会撞名，探针 P2 定。
+- 只加不改：`skill-packs/manufacturing/.mcp.json` 照旧（演示还在用两个令牌头）；README 加一种接法「只填地址，第一次连会打开浏览器授权」，列出 Claude Code 和 Codex 的接入命令，新连接用不同于插件内置 `mortise` 的名字。
 - 取数脚本读新的环境变量 `MORTISE_PERSONAL_TOKEN`，非空就只带 `Authorization: Bearer <它>` 这一个凭据头，不带 `X-Actor-Token`；空串算没有；没有就照旧读平台凭证加调用者令牌（演示还在用）。
 
 ### 8. 迁移和回退
@@ -110,7 +110,7 @@ Changes: 00-baseline §6. HTTP 接口（增补）；00-baseline §9. OAuth 令�
 - 没有 PKCE（S256）的授权请求一律拒。
 - 授权码只能用一次；续期令牌用过就作废，再用就撤掉整条授权。
 - Mortise 签的令牌、个人取数令牌都换不出审批页的登录，也批不了单。
-- 个人取数令牌只能调 `readTools` 里的工具。
+- 个人取数令牌只能调 `readTools` 里的读工具，不能调 `mortise_approval_status`。
 - 撤销以后，这条授权的访问令牌下一次调用就被拒；撤掉的授权不会因为一次正在跑的续期又活过来。
 - Mortise 签的令牌和个人取数令牌里的用户编号，等于这个人在审批页的编号。
 - 确认页只认每次授权现走的上游登录，不认已有的网页会话。
@@ -129,7 +129,7 @@ Changes: 00-baseline §6. HTTP 接口（增补）；00-baseline §9. OAuth 令�
   - 建议：确认页措辞不够清楚但不误导；只影响自己的、不碰身份的小问题。
 
 ## 验收标准
-1. 不带令牌调 `/mcp` 得到 401，`WWW-Authenticate` 里的 `resource_metadata` 指向资源元数据；资源元数据的 `authorization_servers` 是 Mortise 自己；授权服务器元数据里注册、授权、换令牌三个地址是完整网址，`code_challenge_methods_supported` 只有 `S256`，`grant_types_supported` 没有设备码，也没有设备码地址字段。
+1. 不带令牌调 `/mcp` 得到 401，`WWW-Authenticate` 里的 `resource_metadata` 指向资源元数据；资源元数据的 `authorization_servers` 是 Mortise 自己；授权服务器元数据里注册、授权、换令牌三个地址是完整网址，不含 `client_id_metadata_document_supported` 字段，`code_challenge_methods_supported` 只有 `S256`，`grant_types_supported` 没有设备码，也没有设备码地址字段。
 2. 注册时跳回地址不是 https、也不是本机回环 http、带 `#`、一个都没有的，回 400；名字超过 100 个字符、跳回地址超过 5 个、认证方式不是 `none` 的回 400，请求体超过 16 KiB 的回 413；已有 500 个没授权的客户端、或 60 分钟内已注册 60 个时，再注册回 429；注册后 24 小时没被授权过的客户端被清掉，拿它来授权显示错误页。
 3. 打开授权地址，先跳到 Casdoor 登录，跳转里带 `prompt=login`（真 Casdoor 上要重新输一次凭证，`test:oauth` 跑）；登录完回到同一个授权请求的确认页；已经有审批页会话、或者用平台凭证加调用者令牌登录过的，也要先登录这一次；回来带的编号超过 10 分钟或用过一次后再用，显示错误页。
 4. 确认页显示「<名字>（自称）想以你的身份使用 Mortise」、完整的跳回地址（本机地址另有提醒）、按本人角色列出的能做的事和「只能碰你有权限的行」，以及「允许」「拒绝」；名字里写了 HTML 也只当文字显示。
@@ -156,10 +156,10 @@ Changes: 00-baseline §6. HTTP 接口（增补）；00-baseline §9. OAuth 令�
 - 「3. `.mcp.json`」：文件照旧；README 加一种只填地址的接法（第 7 节）。
 
 ## 开放问题
-- 先后：依赖 drop-biz-prefix（`docs/features/drop-biz-prefix/`，spec 已 ready、已合进 `main`，PR #39）的实现先合进 `main` 才开工（deploy-tunnel D5）。
-- 现在 `mortise_approval_status` 不看连接上配的工具清单（「以后再说」里有这一条，写的是「第一个只想开放读工具的 OAuth 接入之前」）：个人取数令牌就是这种接入，这份实现前定要不要一起管；挑刺评审时一并看。
-- `test:oauth` 不在 CI 里：这份加了真 Casdoor 的上游登录测试，要不要把它接进 CI，实现第 1 步前定。
+（无。）旧接入的审批状态查询规则不变。个人取数令牌不能调审批状态工具。真 Casdoor 测试仍在本机跑，保留现有 CI。
 
 ## 修订记录
 从 ready 起每次改动记一行：日期 · 哪一节 · 为什么 · 相关的提交号或 PR 号。
 2026-12-12 · 「开放问题」先后 · 依赖的 drop-biz-prefix 已批 ready、spec 已合进 `main`（PR #39），把「分支上」改成「等它的实现合进 `main`」，只是澄清 · PR #37
+2026-12-16 · 接口、规矩、开放问题和外部依据 · 依赖已合入。owner 确认「按建议，限制个人令牌，保留现有 CI」「mcp-consent 保留 D2=A，增加事务保护」。按验收 8 和 13 收紧实现，不改旧接入 · 基于 ef52a57e。
+2026-12-17 · 发现、技能包接入、代价和已知限制、验收 1 · 两款客户端默认选择的元数据网址没有列出实际回跳端口（见 evidence.md 的 P2）。owner 在主会话确认「那就按你的建议，mcp-consent 改成只公布动态注册，继续实现和验证」。保留显式元数据校验和严格的跳回地址匹配 · 基于 c499d4f8。

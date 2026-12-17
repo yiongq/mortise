@@ -46,6 +46,8 @@ test("01 验收 18: 前一份迁移改掉 client_encoding，后一份藏的 COMM
       "0001_init.sql",
       "0002_web_sessions.sql",
       "0003_worker_approval_status.sql",
+      "0004_oauth_clients.sql",
+      "0005_oauth_grants.sql",
       "9000_enc.sql",
     ]);
   } finally {

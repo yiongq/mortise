@@ -358,6 +358,33 @@ export function verifyOAuthAccessToken(
   }
 }
 
+/** mcp-consent §4. This path only accepts credentials of the web client used for
+ * this grant. It grants no access to /mcp with the upstream web token itself. */
+export function verifyOAuthRefreshAccess(
+  config: LoadedOAuthResource,
+  token: string,
+  organization: string,
+  now: number,
+): Principal {
+  const { claims, key } = verifyCasdoorJwt(config, token, now);
+  const org = Object.hasOwn(config.organizations, organization)
+    ? config.organizations[organization]
+    : undefined;
+  const client = org?.webClientId;
+  const { aud } = claims;
+  if (
+    !client ||
+    !org.kids.includes(key.kid) ||
+    claims.tokenType !== "access-token" ||
+    claims.owner !== organization ||
+    claims.azp !== client ||
+    (claims.client_id !== undefined && claims.client_id !== client) ||
+    !(aud === client || (Array.isArray(aud) && aud.length === 1 && aud[0] === client))
+  )
+    throw new IdentityFailure();
+  return casdoorPrincipal(config, organization, claims);
+}
+
 export interface VerifiedOAuthIdToken {
   readonly principal: Principal;
   readonly expiresAt: number;

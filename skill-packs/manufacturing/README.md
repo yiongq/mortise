@@ -38,7 +38,28 @@
 
 写工具要在角色配置里配审批（演示配置的 `technician` 角色就是这样），审批人在飞书审批里批（系统配置要有 `feishuApproval`，演示配置里有样例）；用调用者令牌登录的 Mortise 审批页只能看。
 
+## 用浏览器授权接入
+
+服务端启用 `oauth.authorizationServer` 后，支持动态注册的客户端只需填写 Mortise 的 `/mcp` 地址。首次连接时，在浏览器里登录并确认授权。
+
+选一组命令，把示例地址换成你的服务地址。新连接取名 `mortise-oauth`，和插件内置的 `mortise` 区分开，不要给新连接加旧的两个请求头。
+
+```bash
+# Claude Code
+claude mcp add --transport http mortise-oauth https://mortise.example.com/mcp
+claude mcp login mortise-oauth
+
+# Codex
+codex mcp add mortise-oauth --url https://mortise.example.com/mcp
+```
+
+Codex 添加时会发起授权。如果终端显示登录链接，请在浏览器里打开它。已添加连接但尚未登录时，可运行 `codex mcp login mortise-oauth`。在浏览器里登录后，核对客户端名称、跳回地址和工具权限再点「允许」。跳回本机时会标「自称」，只批准自己刚发起的连接。拒绝后如果 Codex 再次请求授权，可以继续拒绝或退出命令。已允许的连接可在服务的 `/oauth/grants` 页面撤销。
+
+晨报和保养工单的 Python 脚本单独取数。在服务的 `/oauth/personal-token` 页面生成个人取数令牌，在启动客户端前设置 `MORTISE_URL`（不带 `/mcp`）和 `MORTISE_PERSONAL_TOKEN`。个人令牌只能查询允许读取的表，不能发起写入或查询审批状态。它非空时脚本只发送这一项凭据，失效后也不会切换到旧凭据。不要把令牌发给 AI 或写进仓库。
+
 ## 先准备
+
+以下是保留给演示和旧集成的双凭证接法。
 
 - Python 3.9 以上（脚本只用标准库）。
 - 一个 Mortise 服务，集成里开了上面的工具，**不配服务账号**：只带平台凭证、不带调用者令牌的请求一律拒绝，否则拿到平台凭证的人不带令牌就能用服务账号的权限。演示配置见 [examples/](examples/)。
