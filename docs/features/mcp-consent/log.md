@@ -387,3 +387,25 @@ ${grantList(items.filter((item) => !item.personal))}
 
 - 授权确认页和管理页改前只在确认时列出工具名称，管理页没有权限明细。改后两页共用权限分组、计数与工具原名，按每条授权最近核对的角色独立计算，个人令牌再受只读名单约束。客户端名和身份来源仍由实际注册或元数据决定。未改签发、登录、回调和撤销流程。
 - 确认页新增断言在旧视图上 2 项失败。改后 pnpm check 通过，单元 1354 项。独立临时库 test:pg 163 项和 test:browser 12 项通过。合成桌面和窄屏覆盖只读、读写、空列表、长名称及展开工具名，证据 grant-ui。新界面尚未做线上验收。
+
+## 评审 · 2026-12-20 · 审过 28ed4a76
+结论：不通过    评审：客户端授权页 PR 第 1 轮（05c60855..28ed4a76），对照 spec 与测试契约、测试与突变、独立汇总均为新上下文 gpt-6.3-astra high。汇总只读机器评审包与两视角原文，两条 major 尚未处置。未开自动合并，评审未通过。
+突变：新增 1 个，首跑存活 0 个。隔离副本中原版验收 4 定向测试通过，M17 将原始工具名换为显示名后，同一用例因缺少 feishu_parts_search 失败，登记如下。
+发现：
+- [major] 普通 MCP 授权漏列内置的只读工具，管理页还会把“仅能查审批状态”显示成“暂无可用工具”。依据定级表 major 行，验收 4 要按实际权限统计读写并能核对工具名，验收 12 要按每条授权显示权限。证据：`packages/server/src/http.ts` 的 `createHttpApp` 在普通 MCP 的 `tools/list` 中额外加入 `STATUS_TOOL`，`tools/call` 对该名称单独调用 `approvals.getApproval`。同一函数给授权页的 `allowedTools` 只遍历 `resource.oauth.tools`，该内置名称还被禁止注册。新 `packages/server/src/oauth-views.ts` 的 `scope` 直接用这份业务工具列表计数、列名、判断空态。`tests/server/oauth-mcp.pg.test.ts`「12 验收 4: 合法令牌的工具交集、Principal 和日志 integrationId」已断言没有业务工具的 reviewer 仍列出 `mortise_approval_status`。该用例使用旧令牌，两种令牌共用上述 MCP 处理器。按本次 `tests/server/mcp-consent-flow.pg.test.ts` 的「管理页按每条授权最近核对的角色展示工具」场景，用第一条授权续期所得的访问令牌调用 `tools/list`，对照同一行的「暂无可用工具」即可核对。基线管理页没有工具空态或计数。本项只涉及普通 MCP 展示，个人令牌仍应排除该工具，业务工具为空时仍应按验收 5 禁止新授权。
+- [major] 管理页把允许写入一律说明成必须审批，免审或条件审批的角色会看到错误提示。依据定级表 major 行，验收 12 要按最近核对的角色和当前配置显示权限。证据：`packages/server/src/oauth-views.ts` 的 `scope` 仅凭 `effect === "write"` 生成「项写入 · 要审批」「新增记录，要审批」和原名后的审批提示。`packages/core/src/rbac.ts` 的 `loadRbacConfig` 允许空审批清单和条件规则，`packages/core/src/governance.ts` 的 `gateWrite` 在无审批规则或条件不成立时直接执行。`tests/core/governance.approval.test.ts`「01 验收 17: 整条调用按参数与信号分级，小额、免审角色及免审工具直通」有直接执行的断言。可在本地授权夹具仅把 requester 的 `approval` 改为空数组，保留 `demo_write`，对照管理页的「要审批」和该写调用返回的 `ok`。05c60855 的确认页已有固定措辞，管理页没有此提示。本次新增的管理页权限说明会让员工误以为保留该授权的写入必须经过人工批准。此项涉及展示准确性，未发现改变实际审批行为的代码。
+- [建议] 对照 spec 与测试契约、测试与突变两视角合并。对照 spec 与测试契约视角原文如下。只读名单交集缺少能区分两种读取权限的测试样本。`tests/server/mcp-consent-flow-fixture.ts` 的 `startConsent` 只配置一个读工具 `demo_read`，它也在 `readTools`。新个人令牌行断言排除了写工具和未进入业务工具列表的内置工具，无法证明“角色允许但不在只读名单上的读工具”也被排除。另，验收 12 新增的无工具行只断言了空态，未核对此行的撤销表单，其他撤销用例使用有业务工具的授权。当前实现有名单过滤，撤销表单也独立于 `scope`，本项仅指测试缺口，未判定任何突变存活。 测试与突变视角原文如下。验收 12 可补两项独立断言。其一，tests/server/mcp-consent-flow.pg.test.ts 的「管理页按每条授权最近核对的角色展示工具」只验证 Writer A 没有工具，撤销测试用的是有工具的 Workstation。可在 Writer A 那一行提交撤销表单并断言撤销成功。其二，tests/server/mcp-consent-flow-fixture.ts 的 startConsent 仅提供 demo_read 和 demo_write，唯一读工具也在 readTools 中。个人令牌测试能够区分读写，无法独立验证「角色允许但不在只读名单内」的读工具被排除。可加一个名单外读工具作对照。现有实现 grantList 在权限展示后无条件渲染撤销表单，mountOAuthConsent 同时检查读类型和名单。两项是测试建议，未实测存活突变。
+
+tamper 所指的两个测试文件分别新增 24 行和 29 行，没有删除或放宽断言。三个无法对照的测试作者提交均来自基线记录。未改门禁或项目规则。授权记录增加读取已有 principal 字段供视图计算，不改变存储格式、服务边界或技术栈，overview 无同步需要。 两视角所见本地摘要为单测 1354 项、Postgres 163 项、浏览器 12 项通过。未核实本提交的 test:oauth、live、CI red-on-base 与三组 mutants。
+
+### 突变 M17 · mcp-consent 验收 4 · 门禁 test
+文件：packages/server/src/oauth-views.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+<code>${name}</code>
+```
+改成：
+```
+<code>${toolLabels.get(name) ?? name}</code>
+```
