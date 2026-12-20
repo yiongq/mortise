@@ -8,7 +8,7 @@ import { flow, required, cookieOf } from "./mcp-consent-flow-client.js";
 
 let f: Consent;
 beforeAll(async () => {
-  f = await startConsent();
+  f = await startConsent(undefined, undefined, { extraRead: true });
 });
 afterAll(async () => {
   await f?.close();
@@ -269,6 +269,11 @@ test("mcp-consent 验收 12: 管理页按每条授权最近核对的角色展示
   expect(row("Reader B")).toContain("demo_read");
   expect(row("Reader B")).toContain("demo_write");
   expect(row("Reader B")).toContain("要审批");
+  const action = required(/action="(\/oauth\/grants\/[^"/]+\/revoke)"/.exec(row("Writer A"))?.[1]);
+  expect((await f.submit(action, formFields(list.html, action), two.session)).status).toBe(303);
+  const remaining = await grants(two.session);
+  expect(remaining.html).not.toContain("Writer A");
+  expect(remaining.html).toContain("Reader B");
 });
 
 async function revocable(name: string) {
@@ -392,6 +397,8 @@ test("mcp-consent 验收 13: 个人取数令牌只显示一次，限 HTTP 读本
   expect(personalRow).toContain("demo_read");
   expect(personalRow).not.toContain("demo_write");
   expect(personalRow).not.toContain("mortise_approval_status");
+  expect(personalRow).not.toContain("demo_catalog");
+  expect(list.html).toContain("demo_catalog");
   expect(list.html.includes(token)).toBe(false);
   await ownRow(await tool(token));
   expect((await (await tool(token, "demo_read", { id: "other" })).json()).reason).toBe(
