@@ -24,10 +24,10 @@ function identity({ clientId, clientName, redirectUri }: ConsentClient) {
     /^127\.\d+\.\d+\.\d+$/.test(host) ||
     /^\[::ffff:7f[\da-f]{2}:/.test(host);
   const verified = domain && url.protocol === "https:" && !local;
-  // Isolate directional text in a self-reported name from the trust label.
-  const name = /[\p{Bidi_Control}]/u.test(clientName) ? html`<bdi>${clientName}</bdi>` : clientName;
+  // Keep the client-supplied name separate from the server's domain label.
+  const badge = verified ? html`<span class="verified-source">（已核实：${domain}）</span>` : "";
   return {
-    title: html`${name}（${verified ? `已核实：${domain}` : "自称"}）`,
+    title: html`<bdi>${clientName}</bdi>${badge}`,
     local,
     explanation: verified
       ? "已核对客户端说明文件与跳回地址。请确认你信任该来源。"
@@ -144,7 +144,7 @@ export function renderConsent(
           </svg>
         </div>
         <div>
-          <h1>${title}想以你的身份使用 Mortise</h1>
+          <h1>${title} 想以你的身份使用 Mortise</h1>
           <p class="hint">${explanation}</p>
           ${source}
         </div>
@@ -213,17 +213,6 @@ export function renderGrants(items: GrantRow[], logoutCsrf: string) {
       </p>
       <p class="grant-zone">时间均为北京时间。</p>
       ${grantList(items)}
-      ${
-        items.some((item) => !item.personal)
-          ? html`<details class="tool-names source-help">
-              <summary>「自称」是什么意思？</summary>
-              <p class="hint">
-                名称由客户端填写，Mortise
-                未核实它的身份。若你不认识这条连接，请核对授权时间和跳回地址。
-              </p>
-            </details>`
-          : ""
-      }
       <p class="back"><a href="/oauth/personal-token">管理个人取数令牌</a> · 需要重新登录</p>
     `,
     "oauth",

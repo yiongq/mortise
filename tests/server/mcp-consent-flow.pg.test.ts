@@ -311,7 +311,6 @@ test("mcp-consent 验收 12: 只列本人授权，撤别人的回 404，撤自�
   for (const fragment of [
     "已授权的客户端",
     "Workstation",
-    "自称",
     "https://client.example/back",
     "授权时间",
     "最近使用",
@@ -321,7 +320,9 @@ test("mcp-consent 验收 12: 只列本人授权，撤别人的回 404，撤自�
   const recent = required(
     grant.html.split("<li").find((part) => part.includes("Workstation")),
   ).split("</li>")[0];
-  expect(recent.includes("Workstation")).toBe(true);
+  expect(recent.replace(/<[^>]*>/g, "")).toContain("Workstation");
+  expect(grant.html).not.toContain("自称");
+  expect(recent).not.toContain("verified-source");
   expect(recent).toMatch(/最近使用\s*\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
   const other = await login(await f.request(`/login/oidc/start?org=${ORG_A}`), {
     organization: ORG_A,
@@ -530,8 +531,10 @@ test("mcp-consent 验收 12: 同一个元数据网址改名后，每条授权保
     await tokens(await client.exchange(required(back.searchParams.get("code")), { client_id: id }));
   }
   const { html } = await grants(session);
-  expect(html.match(/Desktop Alpha（已核实：vendor.example）/g)?.length).toBe(1);
-  expect(html.match(/Desktop Beta（已核实：vendor.example）/g)?.length).toBe(1);
+  const text = html.replace(/<[^>]*>/g, "");
+  expect(text.match(/Desktop Alpha（已核实：vendor.example）/g)?.length).toBe(1);
+  expect(text.match(/Desktop Beta（已核实：vendor.example）/g)?.length).toBe(1);
+  expect(html.match(/class="verified-source"/g)).toHaveLength(2);
 });
 
 test("mcp-consent 验收 7: 跳回地址保留原始查询参数编码且仅回传本次状态", async () => {

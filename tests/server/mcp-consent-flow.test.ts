@@ -72,7 +72,7 @@ test("mcp-consent 验收 4、7: 客户端名字只当文字，列本人读写权
   const { session, html } = await confirmation(client);
   const text = html.replace(/<[^>]*>/g, "");
   for (const fragment of [
-    "&lt;b&gt;Desktop&lt;/b&gt;（自称）想以你的身份使用 Mortise",
+    "&lt;b&gt;Desktop&lt;/b&gt; 想以你的身份使用 Mortise",
     client.params.redirect_uri,
     "跳回你这台电脑上的程序；本机任何程序都能用这个地址",
     "读：",
@@ -88,6 +88,8 @@ test("mcp-consent 验收 4、7: 客户端名字只当文字，列本人读写权
     "拒绝",
   ])
     expect(text.includes(fragment), fragment).toBe(true);
+  expect(text).not.toContain("自称");
+  expect(html).not.toContain("verified-source");
   expect(html.includes(client.name)).toBe(false);
   for (const choice of ["allow", "deny"] as const) {
     const { action, fields } = decision(html, choice);
@@ -156,7 +158,7 @@ test("mcp-consent 验收 5: 缺 PKCE、plain 或资源不符只向已登记地�
   }
 });
 
-test("mcp-consent 验收 6: 登录后才取说明文件，核实 https 地址，本机只标自称，文件不符或取不到不跳回", async () => {
+test("mcp-consent 验收 6: 登录后才取说明文件，核实 https 地址，本机只显示名称和来源，文件不符或取不到不跳回", async () => {
   const f = await consent();
   const { params } = await f.client();
   const { login, target, page } = flow(f);
@@ -175,11 +177,15 @@ test("mcp-consent 验收 6: 登录后才取说明文件，核实 https 地址，
   }
   const verified = await show(web, doc);
   expect(verified.status).toBe(200);
-  expect((await verified.text()).includes("Desktop（已核实：vendor.example）")).toBe(true);
+  const verifiedHtml = await verified.text();
+  expect(verifiedHtml.replace(/<[^>]*>/g, "")).toContain("Desktop（已核实：vendor.example）");
+  expect(verifiedHtml).toContain('class="verified-source"');
   const local = await show(params.redirect_uri, doc);
   expect(local.status).toBe(200);
   const text = await local.text();
-  expect(text.includes("Desktop（自称）")).toBe(true);
+  expect(text.replace(/<[^>]*>/g, "")).toContain("Desktop 想以你的身份使用 Mortise");
+  expect(text).not.toContain("自称");
+  expect(text).not.toContain("verified-source");
   expect(text.includes("说明文件来自 vendor.example")).toBe(true);
   expect(text.includes("已核实：")).toBe(false);
   expect(text).toContain("名称由客户端填写");

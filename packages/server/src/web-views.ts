@@ -703,7 +703,7 @@ button.primary:hover,.company:hover{background:var(--highlight);color:var(--ink)
 .oauth .consent-scope,.oauth .consent-footer{border-top:1px solid var(--line);padding-top:18px}
 .oauth .scope-title{justify-content:space-between}
 .oauth .consent-footer{justify-content:end}
-.oauth .source-help{margin-top:12px}
+.oauth .verified-source{color:var(--highlight);font-size:14px;font-weight:550;unicode-bidi:isolate}
 .oauth .scope-counts{gap:6px}
 .oauth .scope-counts span{font-size:12px;font-weight:550;padding:3px 9px;border-radius:6px}
 .oauth .read-count{background:var(--green-bg);color:var(--highlight)}
