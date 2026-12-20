@@ -183,13 +183,15 @@ export function createOAuthGrants(pool: Pool, oauth: LoadedOAuthResource, now: (
     });
   }
 
-  async function list(p: Principal): Promise<OAuthGrantInfo[]> {
+  async function list(p: Principal) {
     return withTenantTx(
       pool,
       p.tenantId,
       async (db) => {
-        const { rows } = await db.query<Omit<OAuthGrantInfo, "clientName">>(
-          `SELECT id,client_id AS "clientId",
+        const { rows } = await db.query<
+          Omit<OAuthGrantInfo, "clientName"> & { principal: Principal }
+        >(
+          `SELECT id,principal,client_id AS "clientId",
         redirect_uri AS "redirectUri", created_at AS "createdAt",last_used_at AS "lastUsedAt",
         client_id='personal' AS personal FROM mortise.oauth_grants
         WHERE tenant_id=$1 AND principal->>'userId'=$2 AND revoked_at IS NULL

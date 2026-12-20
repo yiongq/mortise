@@ -251,6 +251,26 @@ async function grants(session: string) {
   return { html, actions };
 }
 
+test("mcp-consent 验收 12: 管理页按每条授权最近核对的角色展示工具，不套用当前网页角色", async () => {
+  const { tokens } = flow(f);
+  const one = await issue(await f.client("https://client.example/a", "Writer A"));
+  const two = await issue(await f.client("https://client.example/b", "Reader B"));
+  try {
+    f.upstream.mode = "reviewer";
+    await tokens(await one.renew());
+  } finally {
+    f.upstream.mode = "ok";
+  }
+  const list = await grants(two.session);
+  const row = (name: string) =>
+    required(list.html.split("<li").find((s) => s.includes(name))).split("</li>")[0];
+  expect(row("Writer A")).toContain("暂无可用工具");
+  expect(row("Writer A")).not.toContain("demo_write");
+  expect(row("Reader B")).toContain("demo_read");
+  expect(row("Reader B")).toContain("demo_write");
+  expect(row("Reader B")).toContain("要审批");
+});
+
 async function revocable(name: string) {
   const { confirmation, decision, target, tokens, tool, ownRow } = flow(f);
   const client = await f.client("https://client.example/back", name);
@@ -368,6 +388,10 @@ test("mcp-consent 验收 13: 个人取数令牌只显示一次，限 HTTP 读本
   expect(added).toHaveLength(1);
   const row = list.html.split("<li").find((part) => part.includes(added[0]));
   expect(row?.includes("<h2>个人取数令牌</h2>")).toBe(true);
+  const personalRow = required(row).split("</li>")[0];
+  expect(personalRow).toContain("demo_read");
+  expect(personalRow).not.toContain("demo_write");
+  expect(personalRow).not.toContain("mortise_approval_status");
   expect(list.html.includes(token)).toBe(false);
   await ownRow(await tool(token));
   expect((await (await tool(token, "demo_read", { id: "other" })).json()).reason).toBe(

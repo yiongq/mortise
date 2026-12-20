@@ -161,10 +161,17 @@ export function mountOAuthConsent(
     const list = await grants.list(session.principal);
     return list
       .filter((item) => !personal || item.personal)
-      .map((item) => ({
-        ...item,
-        csrf: auth.issueFormCsrf(session, personal ? VOID : REVOKE),
-      }));
+      .map(({ principal, ...item }) => {
+        // 各连接独立续期，不能用本次网页登录的角色代替授权记录里的角色。
+        const tools = allowedTools(principal);
+        return {
+          ...item,
+          tools: item.personal
+            ? tools.filter((tool) => tool.effect === "read" && readTools.includes(tool.name))
+            : tools,
+          csrf: auth.issueFormCsrf(session, personal ? VOID : REVOKE),
+        };
+      });
   }
 
   app.get(AUTHORIZE, async (c) => {

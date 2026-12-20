@@ -3,6 +3,7 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createTestDatabase } from "../../packages/core/test/pglite.js";
 import { withTenantTx } from "../../packages/core/src/tenant-tx.js";
+import { renderConsent } from "../../packages/server/src/oauth-views.js";
 import { claims, signed } from "./identity-fixture.js";
 import { cookieOf, flow, required } from "./mcp-consent-flow-client.js";
 import { employee, startConsent, tenant, type Consent } from "./mcp-consent-flow-fixture.js";
@@ -78,6 +79,11 @@ test("mcp-consent 验收 4、7: 客户端名字只当文字，列本人读写权
     "新增",
     "要审批",
     "只能碰你有权限的行",
+    "名称由客户端填写，请确认是你刚发起的连接",
+    "1 项读取",
+    "1 项写入",
+    "demo_read",
+    "demo_write",
     "允许",
     "拒绝",
   ])
@@ -93,6 +99,28 @@ test("mcp-consent 验收 4、7: 客户端名字只当文字，列本人读写权
       expect(response.headers.has("location")).toBe(false);
     }
   }
+});
+
+test("mcp-consent 验收 4: 只翻译实际授予的工具，未知工具保留原名，纯读不出现写入提示", () => {
+  const html = String(
+    renderConsent(
+      { clientName: "Local Studio", clientId: "local", redirectUri: "http://localhost:52001/back" },
+      [
+        { name: "feishu_parts_search", effect: "read" },
+        { name: "catalog_lookup", effect: "read" },
+      ],
+      "request",
+      () => "synthetic",
+    ),
+  );
+  expect(html).toContain("Local Studio");
+  expect(html).toContain("2 项读取");
+  expect(html).toContain("备件");
+  expect(html).toContain("feishu_parts_search");
+  expect(html).toContain("catalog_lookup");
+  expect(html).not.toContain("工厂概况");
+  expect(html).not.toContain("项写入");
+  expect(html).not.toContain("要审批");
 });
 
 test("mcp-consent 验收 5: 没有实际可用工具不出现允许，未知客户端和地址不符同一错误页", async () => {
@@ -154,6 +182,7 @@ test("mcp-consent 验收 6: 登录后才取说明文件，核实 https 地址，
   expect(text.includes("Desktop（自称）")).toBe(true);
   expect(text.includes("说明文件来自 vendor.example")).toBe(true);
   expect(text.includes("已核实：")).toBe(false);
+  expect(text).toContain("名称由客户端填写");
   await localError(await show(web + "/", doc));
   for (const bad of [undefined, { ...doc, client_id: id + "/other" }]) {
     const html = await localError(await show(web, bad));
