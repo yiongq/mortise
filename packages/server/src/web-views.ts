@@ -708,7 +708,9 @@ button.primary:hover,.company:hover{background:var(--highlight);color:var(--ink)
 .oauth .scope-counts span{font-size:12px;font-weight:550;padding:3px 9px;border-radius:6px}
 .oauth .read-count{background:var(--green-bg);color:var(--highlight)}
 .oauth .write-count{background:var(--wait-bg);color:var(--wait)}
-.oauth .scope-group{margin:14px 0;display:grid;grid-template-columns:100px minmax(0,1fr);gap:10px;align-items:start}
+.oauth .status-count{background:var(--inner);color:var(--sub)}
+.oauth .scope-group>span{font-size:13px;line-height:1.6;padding-block:4px}
+.oauth .scope-group{margin:14px 0;display:grid;grid-template-columns:124px minmax(0,1fr);gap:10px;align-items:start}
 .oauth .scope-group strong{color:var(--sub);font-weight:500;line-height:28px;font-size:13px}
 .oauth .scope-tags{gap:7px}
 .oauth .scope-tags span{font-size:13px;background:var(--inner);color:var(--fg);border:1px solid var(--line);border-radius:7px;padding:4px 10px;unicode-bidi:isolate}

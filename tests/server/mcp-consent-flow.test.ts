@@ -76,8 +76,9 @@ test("mcp-consent 验收 4、7: 客户端名字只当文字，列本人读写权
     client.params.redirect_uri,
     "跳回你这台电脑上的程序；本机任何程序都能用这个地址",
     "读：",
-    "新增",
-    "要审批",
+    "写入 · 需审批",
+    "审批状态查询",
+    "mortise_approval_status",
     "只能碰你有权限的行",
     "名称由客户端填写，请确认是你刚发起的连接",
     "1 项读取",
@@ -122,8 +123,45 @@ test("mcp-consent 验收 4: 只翻译实际授予的工具，未知工具保留�
   expect(html).toContain("catalog_lookup");
   expect(html).not.toContain("工厂概况");
   expect(html).not.toContain("项写入");
-  expect(html).not.toContain("要审批");
+  expect(html).not.toContain("写入 ·");
+  expect(html).toContain("审批状态查询");
+  expect(html).toContain("<code>mortise_approval_status</code>");
 });
+
+const graded = { tool: "demo_write", when: { field: "amount", gt: 100 } };
+test.each([
+  { approval: [], expected: "无需审批" },
+  { approval: [graded], expected: "按条件审批" },
+  { approval: [graded, "demo_write"], expected: "需审批" },
+])(
+  "mcp-consent 验收 4、12: 确认页和管理页按角色的实际写入规则显示 $expected",
+  async ({ approval, expected }) => {
+    const other = await startConsent(await createTestDatabase(), undefined, { approval });
+    try {
+      const { confirmation, allow, tokens, page, tool } = flow(other);
+      const client = await other.client();
+      const { html } = await confirmation(client);
+      const { code, session } = await allow(client);
+      const { access } = await tokens(await client.exchange(code));
+      // 合成写入不含 amount，条件规则按缺失字段的保守判定进入审批。
+      const write = await tool(access, "demo_write", { id: "sample", value: "draft" });
+      expect(write.status).toBe(200);
+      expect((await write.json()).kind).toBe(approval.length ? "pending" : "ok");
+      const grants = await page("/oauth/grants", session);
+      for (const view of [html, await grants.text()]) {
+        expect(view).toContain(`写入 · ${expected}`);
+        expect(view).toContain(`<code>demo_write</code>（${expected}）`);
+        expect(view).not.toContain("要审批");
+        expect(view).toContain("1 项读取");
+        expect(view).toContain("审批状态查询");
+        expect(view).toContain("<code>mortise_approval_status</code>");
+      }
+    } finally {
+      await other.close();
+    }
+  },
+  30000,
+);
 
 test("mcp-consent 验收 5: 没有实际可用工具不出现允许，未知客户端和地址不符同一错误页", async () => {
   const f = await consent();

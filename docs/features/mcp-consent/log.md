@@ -422,3 +422,13 @@ tamper 所指的两个测试文件分别新增 24 行和 29 行，没有删除�
 测试改动：tests/server/mcp-consent-flow.pg.test.ts · 验收 12 · 检查列表无旧后缀和帮助，并核对两条已核实授权各自的名称和域名。
 测试改动：tests/browser/mcp-consent.spec.ts · 验收 7、8 · 真实浏览器核对新标题和来源提示，保留完整地址、允许和拒绝检查。
 - 修改测试后旧页面两项断言失败。更新页面后定向 7 项、pnpm check 1354 项、test:pg 163 项和 test:browser 12 项均通过。离线预览验证 Codex 和 Claude Code 合成名称、管理页、窄屏与长名称。未调飞书，未部署。首轮权限展示两项 major 仍未处置。
+
+## 实施 · 2026-12-20
+
+- owner「那就按你的建议，把 mcp-consent 剩下两个权限展示问题也修了，按真实审批规则展示，单列审批状态查询，继续验证」。首轮两项 major 涉及验收 4、12。旧实现定向验证有 6 项失败，覆盖缺失查询、写入统一标记和多系统角色。另有建议已由 1ac2cdd3 增补名单交集和独立撤销。
+- 在 packages/core/src/governance.ts 的 createGovernance 增补只读 approvalMode。最初扩展 allowedTools 的可选参数触发原签名检查，随后在公开入口增加类型又触发导出清单检查。最终将审批类型留在内部模块，原签名、公开导出清单和两项契约测试不变。packages/core/src/guard.ts 的 writeApprovalMode 沿用 authorizeTool 解析系统角色，无条件规则优先，条件规则不在页面预判。
+- packages/server/src/http.ts 的 createHttpApp 只给可用写工具附加分类。packages/server/src/oauth-views.ts 的 scope 按类列出工具，原名也带审批说明。普通客户端单列内置查询，与 MCP 及配置共用名称。个人令牌不展示查询，不改变授权、续期、审批执行或令牌权限。
+测试改动：tests/server/mcp-consent-flow.test.ts · 验收 4、12 · 将固定「新增、要审批」改为核对实际写入分类、工具原名和独立查询。用合成写入对照免审直接成功、条件缺失及无条件规则进入审批。
+测试改动：tests/server/mcp-consent-flow.pg.test.ts · 验收 12、13 · 原无工具提示改为核对角色变更后的实际 tools/list 仅含状态查询，保留撤销和只读名单检查，核对个人令牌没有查询标签。
+- 定向 46 项通过。离线 Chrome 以 1080、390、320 像素检查合成只读、混合审批、仅状态、个人令牌、长名称与空列表，展开原名后无横向溢出。预览不含真实身份，未使用线上接入。
+- 最终代码 pnpm check 1358 项单测、类型检查、test:pg 163 项、test:browser 12 项通过。本轮临时数据库随测试清理，未调飞书。

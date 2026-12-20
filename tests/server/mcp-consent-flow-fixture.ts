@@ -8,6 +8,7 @@ import {
   createFailedDeliveryReader,
   createGovernance,
   createWebSessionStore,
+  type RoleRule,
 } from "../../packages/core/src/index.js";
 import { createAdminPool, installForTest, type Pool } from "../../packages/core/test/postgres.js";
 import { loadRequestConfig } from "../../packages/server/src/config.js";
@@ -53,7 +54,7 @@ export async function closeServer(server: Server) {
 export async function startConsent(
   local?: { pool: Pool; close(): Promise<void> },
   real?: { webClientId: string; jwksFile: string; tokenEndpoint: string },
-  scenario: { extraRead?: boolean } = {},
+  scenario: { extraRead?: boolean; approval?: RoleRule["approval"] } = {},
 ) {
   const installed = local ? undefined : await installForTest();
   const admin = local?.pool ?? createAdminPool();
@@ -153,6 +154,7 @@ export async function startConsent(
     });
     const tools = ["demo_read", "demo_write"];
     const systems = createRuntimeSystems({ demoEnabled: true });
+    if (scenario.approval) systems[0].rbac.roles.requester.approval = scenario.approval;
     if (scenario.extraRead) {
       // A role-visible alias of the demo read tool deliberately outside personal readTools.
       const binding = systems[0];

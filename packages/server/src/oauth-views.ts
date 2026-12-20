@@ -1,4 +1,5 @@
 import { html } from "hono/html";
+import { APPROVAL_STATUS_TOOL_NAME } from "./config.js";
 import type { OAuthGrantInfo } from "./oauth-grants.js";
 import { formatTime, page } from "./web-views.js";
 
@@ -11,6 +12,7 @@ export interface ConsentClient {
 export interface ConsentTool {
   name: string;
   effect: "read" | "write";
+  approvalMode?: "required" | "conditional" | "none";
 }
 
 function identity({ clientId, clientName, redirectUri }: ConsentClient) {
@@ -64,13 +66,22 @@ const toolLabels = new Map([
   ["feishu_maintenance_work_orders_create", "新增维修工单"],
 ]);
 
-function scope(tools: ConsentTool[], compact = false) {
-  if (!tools.length) return html`<p class="hint">暂无可用工具</p>`;
+const approvalLabels = {
+  required: "需审批",
+  conditional: "按条件审批",
+  none: "无需审批",
+  unknown: "审批规则未知",
+};
+
+function scope(tools: ConsentTool[], grant?: { personal: boolean }) {
+  const showStatus = !grant?.personal;
+  if (!tools.length && !showStatus) return html`<p class="hint">暂无可用工具</p>`;
   const reads = tools.filter((t) => t.effect === "read");
   const writes = tools.filter((t) => t.effect === "write");
   const counts = html`<span class="scope-counts">
     ${reads.length ? html`<span class="read-count">${reads.length} 项读取</span>` : ""}
-    ${writes.length ? html`<span class="write-count">${writes.length} 项写入 · 要审批</span>` : ""}
+    ${writes.length ? html`<span class="write-count">${writes.length} 项写入</span>` : ""}
+    ${showStatus ? html`<span class="status-count">${tools.length ? "审批状态查询" : "仅可查询审批状态"}</span>` : ""}
   </span>`;
   const group = (items: ConsentTool[], label: string) =>
     items.length
@@ -82,14 +93,22 @@ function scope(tools: ConsentTool[], compact = false) {
         </div>`
       : "";
   const body = html`<div class="scope-content">
-    ${group(reads, "可读取")}${group(writes, "新增记录，要审批")}
+    ${group(reads, "可读取")}
+    ${Object.entries(approvalLabels).map(([mode, label]) =>
+      group(
+        writes.filter((t) => (t.approvalMode ?? "unknown") === mode),
+        `写入 · ${label}`,
+      ),
+    )}
+    ${showStatus ? html`<div class="scope-group"><strong>审批状态查询</strong><span>只能查看有权访问的审批进度，不能批准或拒绝。</span></div>` : ""}
     <p class="hint">只能碰你有权限的行</p>
     <details class="tool-names">
       <summary>查看工具名称</summary>
-      ${tools.map(({ name, effect }) => html`<div>${effect === "read" ? "读：" : "新增 "}<code>${name}</code>${effect === "write" ? "，要审批" : ""}</div>`)}
+      ${tools.map(({ name, effect, approvalMode }) => html`<div>${effect === "read" ? "读：" : "写："}<code>${name}</code>${effect === "write" ? `（${approvalLabels[approvalMode ?? "unknown"]}）` : ""}</div>`)}
+      ${showStatus ? html`<div>审批状态查询：<code>${APPROVAL_STATUS_TOOL_NAME}</code></div>` : ""}
     </details>
   </div>`;
-  return compact
+  return grant
     ? html`<details class="grant-scope">
         <summary>权限范围 ${counts}</summary>
         ${body}
@@ -185,7 +204,7 @@ function grantList(items: GrantRow[], personalOnly = false) {
             ${item.lastUsedAt ? formatTime(item.lastUsedAt.toISOString()) : "尚未使用"}</span
           >
         </p>
-        ${scope(item.tools, true)}
+        ${scope(item.tools, item)}
         <form
           method="post"
           action="${personalOnly ? "/oauth/personal-token/revoke" : `/oauth/grants/${item.id}/revoke`}"

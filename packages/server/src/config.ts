@@ -25,6 +25,8 @@ import {
 } from "./identity.js";
 import { loadJwks, type IdentityJwks } from "./jwks.js";
 
+export const APPROVAL_STATUS_TOOL_NAME = "mortise_approval_status";
+
 export interface IntegrationConfig {
   id: string;
   credentialSha256: string;
@@ -325,7 +327,7 @@ function parseOAuth(
     assertIdentifier(server.signingKeyFile);
     assertIdentifier(server.grantKeyFile);
     const readTools = strings(server.readTools);
-    if (readTools.some((t) => !tools.includes(t) || t === "mortise_approval_status"))
+    if (readTools.some((t) => !tools.includes(t) || t === APPROVAL_STATUS_TOOL_NAME))
       throw new Error();
     const lifetime = (n: unknown, limit: number) => {
       if (n === undefined) return limit;

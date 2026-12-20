@@ -1,7 +1,12 @@
 // 来源：mcp-foundry · packages/core/src/roles.test.ts · 5a53f06
 import { expect, it } from "vitest";
 import { z } from "zod";
-import { allowedTools, authorizeTool, type SystemBinding } from "../../packages/core/src/guard.js";
+import {
+  allowedTools,
+  authorizeTool,
+  writeApprovalMode,
+  type SystemBinding,
+} from "../../packages/core/src/guard.js";
 import {
   evalApprovalCondition,
   loadRbacConfig,
@@ -75,6 +80,36 @@ it("01 验收 17: 无系统角色的 HR 管理员进入 CRM 仍然 unknown_role"
 it("01 验收 17: allowedTools 按目标系统角色收窄", () => {
   expect(allowedTools(crm, multiHat).map((t) => t.name)).toEqual(["read_crm"]);
   expect(allowedTools(crm, { ...multiHat, rolesBySystem: undefined })).toEqual([]);
+});
+it("mcp-consent 验收 4、12: 通配角色按目标系统逐项说明写入，信号条件不预判", () => {
+  const target = binding("crm", "sales_manager", "save");
+  const base = target.connector.tools()[0];
+  const specs = ["save", "send", "draft"].map((name) => ({
+    ...base,
+    name,
+    effect: "write" as const,
+  }));
+  target.connector.tools = () => specs;
+  target.rbac = loadRbacConfig({
+    roles: {
+      sales_manager: {
+        tools: "*",
+        approval: ["save", { tool: "send", when: { signal: "count", gte: 3 } }],
+      },
+      hr_admin: { tools: "*", approval: [] },
+    },
+  });
+  expect(allowedTools(target, multiHat)).toEqual(specs);
+  expect(specs.map(({ name }) => writeApprovalMode(target, multiHat, name))).toEqual([
+    "required",
+    "conditional",
+    "none",
+  ]);
+  expect(writeApprovalMode(target, { ...multiHat, rolesBySystem: undefined }, "save")).toBe("none");
+  expect(
+    writeApprovalMode(target, { ...multiHat, rolesBySystem: { crm: "missing" } }, "save"),
+  ).toBeUndefined();
+  expect(specs.every((spec) => !("approvalMode" in spec))).toBe(true);
 });
 it("01 验收 17: 角色和系统名不从对象原型继承权限", () => {
   expect(roleForSystem(multiHat, "toString")).toBe("hr_admin");
