@@ -15,6 +15,7 @@ import {
 } from "@modelcontextprotocol/server";
 import type {
   ApprovalDesk,
+  createGovernance,
   Connector,
   Governance,
   Principal,
@@ -28,7 +29,12 @@ import { Hono, type Context } from "hono";
 import { createOAuthGrants } from "./oauth-grants.js";
 import { authenticatePlatform, authenticateRequest, bearerToken } from "./principal.js";
 import { IdentityFailure } from "./token.js";
-import { normalizeHost, normalizeOrigin, type LoadedRequestConfig } from "./config.js";
+import {
+  APPROVAL_STATUS_TOOL_NAME,
+  normalizeHost,
+  normalizeOrigin,
+  type LoadedRequestConfig,
+} from "./config.js";
 import {
   authenticateMcp,
   ChallengedFailure,
@@ -72,7 +78,7 @@ const KEY_ARGUMENT_SCHEMA = {
 const KEY_ARGUMENT_NOTE =
   "idempotency_key（可选）：防重值，24 小时内有效。同一次请求重试时填同一个值；要再提交一条新的请求时换一个新值，比如新的 UUID。";
 const STATUS_TOOL = {
-  name: "mortise_approval_status",
+  name: APPROVAL_STATUS_TOOL_NAME,
   description:
     "查一张审批单的状态。只读，不会执行任何写入。写工具返回 pending 时给的 approvalId 填在这里。状态是 approved 且 consumed 为 false 时，由提交这条请求的人本人（不是审批人）用原来的参数和原来的 idempotency_key 再调一次那个写工具，才会执行；再调时如果得到 idempotency_conflict，换一个新的 idempotency_key 重新提交。状态是 expired 或 denied 时，要重新提交。",
   inputSchema: {
@@ -117,7 +123,7 @@ export interface HttpServiceOptions {
   oauthMetadata?: (url: string) => Promise<unknown>;
   config: LoadedRequestConfig;
   connectors: readonly Connector[];
-  governance: Governance;
+  governance: Governance & Partial<Pick<ReturnType<typeof createGovernance>, "approvalMode">>;
   approvals: ApprovalDesk;
   registry?: ReadonlyMap<string, RegisteredTool>;
   ready?: () => Promise<boolean>;
@@ -508,11 +514,15 @@ export function createHttpApp(options: HttpServiceOptions) {
             allowedTools(principal: Principal) {
               return resource.oauth.tools.flatMap((name) => {
                 const { connector, spec } = registry.get(name)!;
-                return governance
-                  .allowedTools(connector, principal)
-                  .some((tool) => tool.name === name)
-                  ? [{ name, effect: spec.effect }]
-                  : [];
+                if (
+                  !governance.allowedTools(connector, principal).some((tool) => tool.name === name)
+                )
+                  return [];
+                const approvalMode =
+                  spec.effect === "write"
+                    ? governance.approvalMode?.(connector, principal, name)
+                    : undefined;
+                return [{ name, effect: spec.effect, approvalMode }];
               });
             },
           }

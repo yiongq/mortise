@@ -28,6 +28,8 @@ import {
   indexTools,
   maskFields,
   needsApproval,
+  writeApprovalMode,
+  type ApprovalPolicy,
   type SystemBinding,
 } from "./guard.js";
 import {
@@ -118,7 +120,7 @@ class OwnershipChanged extends Error {
   }
 }
 
-export function createGovernance(o: GovernanceOptions): Governance & ApprovalDesk {
+export function createGovernance(o: GovernanceOptions): Governance & ApprovalDesk & ApprovalPolicy {
   const options = {
     ...o,
     approvalTtlMs: o.approvalTtlMs === undefined ? 86_400_000 : o.approvalTtlMs,
@@ -714,6 +716,12 @@ export function createGovernance(o: GovernanceOptions): Governance & ApprovalDes
     allowedTools(c, p) {
       const binding = bindings.get(c.system);
       return binding ? allowedTools(binding, p) : [];
+    },
+    approvalMode(c, p, tool) {
+      const binding = bindings.get(c.system);
+      if (!binding?.connector.tools().some((t) => t.name === tool && t.effect === "write"))
+        return undefined;
+      return writeApprovalMode(binding, p, tool);
     },
     async invoke(c, p, call) {
       const binding = bindingFor(c);

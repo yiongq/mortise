@@ -8,6 +8,7 @@ import {
   createFailedDeliveryReader,
   createGovernance,
   createWebSessionStore,
+  type RoleRule,
 } from "../../packages/core/src/index.js";
 import { createAdminPool, installForTest, type Pool } from "../../packages/core/test/postgres.js";
 import { loadRequestConfig } from "../../packages/server/src/config.js";
@@ -53,6 +54,7 @@ export async function closeServer(server: Server) {
 export async function startConsent(
   local?: { pool: Pool; close(): Promise<void> },
   real?: { webClientId: string; jwksFile: string; tokenEndpoint: string },
+  scenario: { extraRead?: boolean; approval?: RoleRule["approval"] } = {},
 ) {
   const installed = local ? undefined : await installForTest();
   const admin = local?.pool ?? createAdminPool();
@@ -151,6 +153,26 @@ export async function startConsent(
       mode: 0o600,
     });
     const tools = ["demo_read", "demo_write"];
+    const systems = createRuntimeSystems({ demoEnabled: true });
+    if (scenario.approval) systems[0].rbac.roles.requester.approval = scenario.approval;
+    if (scenario.extraRead) {
+      // A role-visible alias of the demo read tool deliberately outside personal readTools.
+      const binding = systems[0];
+      const original = binding.connector;
+      const read = original.tools().find((t) => t.name === "demo_read")!;
+      tools.push("demo_catalog");
+      binding.rbac.roles.requester.tools = [...tools];
+      binding.connector = {
+        ...original,
+        tools: () => [...original.tools(), { ...read, name: "demo_catalog" }],
+        execute: (call, principal, tx) =>
+          original.execute(
+            call.tool === "demo_catalog" ? { ...call, tool: "demo_read" } : call,
+            principal,
+            tx,
+          ),
+      };
+    }
     const { raw } = fixture;
     const config = loadRequestConfig(
       JSON.stringify({
@@ -186,7 +208,6 @@ export async function startConsent(
       }),
       { registeredTools: tools, systems: ["demo"], baseDirectory: fixture.dir },
     );
-    const systems = createRuntimeSystems({ demoEnabled: true });
     const governance = createGovernance({
       pool,
       systems,

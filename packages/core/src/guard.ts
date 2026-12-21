@@ -4,10 +4,17 @@ import {
   type RoleRule,
   type RowRule,
   resolveSelfRef,
+  roleHasGradedRule,
   roleRequiresApproval,
   withSystemRole,
 } from "./rbac.js";
 import type { Connector, Principal, ToolCall, ToolResult, ToolSpec } from "./types.js";
+
+/** 仅用于说明权限。条件是否命中由实际调用时的参数和信号决定。 */
+type ApprovalMode = "required" | "conditional" | "none";
+export interface ApprovalPolicy {
+  approvalMode(c: Connector, p: Principal, tool: string): ApprovalMode | undefined;
+}
 
 export interface SystemBinding {
   connector: Connector;
@@ -43,6 +50,18 @@ export function allowedTools(binding: SystemBinding, raw: Principal): ToolSpec[]
   if (role.tools === "*") return tools;
   const allowed = new Set(role.tools);
   return tools.filter((tool) => allowed.has(tool.name));
+}
+
+/** 仅说明已授权写工具的规则，无条件条目优先，不在展示时计算信号。 */
+export function writeApprovalMode(
+  binding: SystemBinding,
+  raw: Principal,
+  tool: string,
+): ApprovalMode | undefined {
+  const auth = authorizeTool(binding, raw, tool);
+  if (auth.kind !== "allowed") return undefined;
+  if (auth.role.approval.includes(tool)) return "required";
+  return roleHasGradedRule(auth.role, tool) ? "conditional" : "none";
 }
 
 /** 工具名是治理入口的路由键，同一或不同系统内重复都拒绝。 */

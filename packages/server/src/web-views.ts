@@ -688,10 +688,66 @@ button.primary:hover,.company:hover{background:var(--highlight);color:var(--ink)
 .oauth .redirect{direction:ltr;unicode-bidi:isolate;white-space:pre-wrap}
 .oauth .token{user-select:all}
 .oauth .notice{margin-top:8px;color:var(--wait)}
-.oauth .tools{margin-top:8px;line-height:1.8}
-.oauth .tools li{list-style:disc;margin-left:20px}
 .oauth h1,.oauth h2{unicode-bidi:isolate}
 .oauth .list,.oauth .empty{margin-top:16px}
+.oauth .consent-intro,.oauth .scope-title,.oauth .scope-counts,.oauth .scope-tags,.oauth .consent-footer,.oauth .grant-scope>summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.oauth .consent-intro{align-items:flex-start;flex-wrap:nowrap;gap:14px}
+.oauth .consent-intro>div:last-child{min-width:0}
+.oauth .consent-mark{display:grid;place-items:center;flex:none;width:46px;height:46px;background:var(--green-bg);border-radius:13px;color:var(--accent)}
+.oauth .consent h1{font-size:22px;line-height:1.4}
+.oauth .consent .hint,.oauth .notice,.oauth .grant-zone{font-size:13px;line-height:1.6}
+.oauth .callback .redirect{margin-top:9px}
+.oauth .redirect{font-size:12px;color:var(--soft)}
+.oauth .notice{display:flex;gap:7px;align-items:baseline}
+.oauth .notice::before{content:"!";font:bold 11px/14px var(--mono);text-align:center;border:1px solid;border-radius:50%;width:14px;flex:none}
+.oauth .consent-scope,.oauth .consent-footer{border-top:1px solid var(--line);padding-top:18px}
+.oauth .scope-title{justify-content:space-between}
+.oauth .consent-footer{justify-content:end}
+.oauth .verified-source{color:var(--highlight);font-size:14px;font-weight:550;unicode-bidi:isolate}
+.oauth .scope-counts{gap:6px}
+.oauth .scope-counts span{font-size:12px;font-weight:550;padding:3px 9px;border-radius:6px}
+.oauth .read-count{background:var(--green-bg);color:var(--highlight)}
+.oauth .write-count{background:var(--wait-bg);color:var(--wait)}
+.oauth .status-count{background:var(--inner);color:var(--sub)}
+.oauth .scope-group>span{font-size:13px;line-height:1.6;padding-block:4px}
+.oauth .scope-group{margin:14px 0;display:grid;grid-template-columns:124px minmax(0,1fr);gap:10px;align-items:start}
+.oauth .scope-group strong{color:var(--sub);font-weight:500;line-height:28px;font-size:13px}
+.oauth .scope-tags{gap:7px}
+.oauth .scope-tags span{font-size:13px;background:var(--inner);color:var(--fg);border:1px solid var(--line);border-radius:7px;padding:4px 10px;unicode-bidi:isolate}
+.oauth .tool-names{font-size:13px}
+.oauth summary{padding-block:9px}
+.oauth summary::after{display:inline-block;content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);margin-left:10px;flex:none}
+.oauth details[open]>summary::after{transform:translateY(1px) rotate(225deg)}
+.oauth .tool-names div{padding-block:4px;color:var(--muted)}
+.oauth .tool-names code{font-size:12px;color:var(--soft)}
+.oauth .grant-zone{color:var(--muted)}
+.oauth .consent .danger{border-color:var(--input);color:var(--fg)}
+.oauth .consent .danger:hover{background:var(--gray)}
+.oauth .grants .row{gap:12px 18px;padding:22px}
+.oauth .grants .row+.row{border-color:var(--line)}
+.oauth .grants .row h2{font-size:17px}
+.oauth .grants .row form{grid-area:1/2;align-self:start}
+.oauth .grants .row button{min-height:40px}
+.oauth .grants .row>:not(:first-child,form){grid-column:1/-1}
+.oauth .grant-scope{border-top:1px solid var(--line);padding-top:6px}
+.oauth .grant-scope>summary{color:var(--fg);font-size:14px;font-weight:550}
+.oauth .grant-scope>summary::after{margin-left:auto}
+.oauth .grants .hint{line-height:1.6}
+.oauth .grant-times{display:flex;flex-wrap:wrap;gap:4px 20px;font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+  .oauth .card.consent:not(.list),.oauth .grants .row{padding:16px;gap:16px}
+  .oauth .consent h1{font-size:19px}
+  .oauth .consent-mark{width:34px;height:34px;border-radius:9px}
+  .oauth .consent-intro{gap:10px}
+  .oauth .consent-mark svg{width:20px;height:20px}
+  .oauth .scope-group{display:block}
+  .oauth .scope-group strong{display:block;margin-bottom:4px}
+  .oauth .actions{width:100%}
+  .oauth .grants .row button{min-height:44px}
+  .oauth .tool-names summary{min-height:44px;padding-block:12px}
+  .oauth .grant-scope>summary{gap:6px}
+  .oauth .grant-scope .scope-counts{order:1;width:100%}
+}
 
 /* 登录 */
 .login{max-width:none;padding:0;min-height:100vh;display:flex}

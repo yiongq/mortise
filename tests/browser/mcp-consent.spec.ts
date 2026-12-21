@@ -59,9 +59,9 @@ async function choose(page: Page, choice: "允许" | "拒绝", omitCsrf = false)
     } = client.params;
     const path = `/oauth/authorize?${new URLSearchParams({ client_id, redirect_uri, response_type, code_challenge, code_challenge_method, state, resource })}`;
     await page.goto(`${service.origin}${path}`);
-    await expect(page.locator("body")).toContainText(
-      "<b>Desktop</b>（自称）想以你的身份使用 Mortise",
-    );
+    await expect(page.locator("body")).toContainText("<b>Desktop</b> 想以你的身份使用 Mortise");
+    await expect(page.locator("body")).not.toContainText("自称");
+    await expect(page.locator("body")).toContainText("名称由客户端填写");
     await expect(page.locator("body")).toContainText(client.params.redirect_uri);
     await expect(page.locator("body")).toContainText(
       "跳回你这台电脑上的程序；本机任何程序都能用这个地址",

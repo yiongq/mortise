@@ -8,7 +8,7 @@ import { flow, required, cookieOf } from "./mcp-consent-flow-client.js";
 
 let f: Consent;
 beforeAll(async () => {
-  f = await startConsent();
+  f = await startConsent(undefined, undefined, { extraRead: true });
 });
 afterAll(async () => {
   await f?.close();
@@ -42,6 +42,15 @@ async function issue(input?: Awaited<ReturnType<Consent["client"]>>) {
   };
 }
 function mcp(access: string, id = "own", write = false) {
+  return rpc(
+    access,
+    "tools/call",
+    write
+      ? { name: "demo_write", arguments: { id, value: "draft" } }
+      : { name: "demo_read", arguments: { id } },
+  );
+}
+function rpc(access: string, method: string, params: object) {
   return f.request("/mcp", {
     method: "POST",
     headers: {
@@ -52,21 +61,21 @@ function mcp(access: string, id = "own", write = false) {
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
-      method: "tools/call",
-      params: write
-        ? { name: "demo_write", arguments: { id, value: "draft" } }
-        : { name: "demo_read", arguments: { id } },
+      method,
+      params,
     }),
   });
 }
 async function callMcp(access: string, id = "own", write = false) {
-  const response = await mcp(access, id, write);
+  return (await rpcResult(await mcp(access, id, write))).structuredContent;
+}
+async function rpcResult(response: Response) {
   expect(response.status).toBe(200);
   const text = await response.text();
   const json = response.headers.get("content-type")?.includes("text/event-stream")
     ? required(text.split("\n").find((line) => line.startsWith("data: "))).slice(6)
     : text;
-  return JSON.parse(json).result.structuredContent;
+  return JSON.parse(json).result;
 }
 
 test("mcp-consent 验收 8: 错误校验串、跳回地址或客户端也消耗授权码，满 60 秒失效", async () => {
@@ -251,6 +260,36 @@ async function grants(session: string) {
   return { html, actions };
 }
 
+test("mcp-consent 验收 12: 管理页按每条授权最近核对的角色展示工具，不套用当前网页角色", async () => {
+  const { tokens } = flow(f);
+  const one = await issue(await f.client("https://client.example/a", "Writer A"));
+  const two = await issue(await f.client("https://client.example/b", "Reader B"));
+  try {
+    f.upstream.mode = "reviewer";
+    const renewed = await tokens(await one.renew());
+    const result = await rpcResult(await rpc(renewed.access, "tools/list", {}));
+    expect(result.tools.map((t: { name: string }) => t.name)).toEqual(["mortise_approval_status"]);
+  } finally {
+    f.upstream.mode = "ok";
+  }
+  const list = await grants(two.session);
+  const row = (name: string) =>
+    required(list.html.split("<li").find((s) => s.includes(name))).split("</li>")[0];
+  expect(row("Writer A")).toContain("仅可查询审批状态");
+  expect(row("Writer A")).toContain("<code>mortise_approval_status</code>");
+  expect(row("Writer A")).not.toContain("demo_read");
+  expect(row("Writer A")).not.toContain("demo_write");
+  expect(row("Reader B")).toContain("demo_read");
+  expect(row("Reader B")).toContain("demo_write");
+  expect(row("Reader B")).toContain("写入 · 需审批");
+  expect(row("Reader B")).toContain("审批状态查询");
+  const action = required(/action="(\/oauth\/grants\/[^"/]+\/revoke)"/.exec(row("Writer A"))?.[1]);
+  expect((await f.submit(action, formFields(list.html, action), two.session)).status).toBe(303);
+  const remaining = await grants(two.session);
+  expect(remaining.html).not.toContain("Writer A");
+  expect(remaining.html).toContain("Reader B");
+});
+
 async function revocable(name: string) {
   const { confirmation, decision, target, tokens, tool, ownRow } = flow(f);
   const client = await f.client("https://client.example/back", name);
@@ -286,7 +325,6 @@ test("mcp-consent 验收 12: 只列本人授权，撤别人的回 404，撤自�
   for (const fragment of [
     "已授权的客户端",
     "Workstation",
-    "自称",
     "https://client.example/back",
     "授权时间",
     "最近使用",
@@ -296,7 +334,9 @@ test("mcp-consent 验收 12: 只列本人授权，撤别人的回 404，撤自�
   const recent = required(
     grant.html.split("<li").find((part) => part.includes("Workstation")),
   ).split("</li>")[0];
-  expect(recent.includes("Workstation")).toBe(true);
+  expect(recent.replace(/<[^>]*>/g, "")).toContain("Workstation");
+  expect(grant.html).not.toContain("自称");
+  expect(recent).not.toContain("verified-source");
   expect(recent).toMatch(/最近使用\s*\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
   const other = await login(await f.request(`/login/oidc/start?org=${ORG_A}`), {
     organization: ORG_A,
@@ -368,6 +408,13 @@ test("mcp-consent 验收 13: 个人取数令牌只显示一次，限 HTTP 读本
   expect(added).toHaveLength(1);
   const row = list.html.split("<li").find((part) => part.includes(added[0]));
   expect(row?.includes("<h2>个人取数令牌</h2>")).toBe(true);
+  const personalRow = required(row).split("</li>")[0];
+  expect(personalRow).toContain("demo_read");
+  expect(personalRow).not.toContain("demo_write");
+  expect(personalRow).not.toContain("审批状态");
+  expect(personalRow).not.toContain("mortise_approval_status");
+  expect(personalRow).not.toContain("demo_catalog");
+  expect(list.html).toContain("demo_catalog");
   expect(list.html.includes(token)).toBe(false);
   await ownRow(await tool(token));
   expect((await (await tool(token, "demo_read", { id: "other" })).json()).reason).toBe(
@@ -499,8 +546,10 @@ test("mcp-consent 验收 12: 同一个元数据网址改名后，每条授权保
     await tokens(await client.exchange(required(back.searchParams.get("code")), { client_id: id }));
   }
   const { html } = await grants(session);
-  expect(html.match(/Desktop Alpha（已核实：vendor.example）/g)?.length).toBe(1);
-  expect(html.match(/Desktop Beta（已核实：vendor.example）/g)?.length).toBe(1);
+  const text = html.replace(/<[^>]*>/g, "");
+  expect(text.match(/Desktop Alpha（已核实：vendor.example）/g)?.length).toBe(1);
+  expect(text.match(/Desktop Beta（已核实：vendor.example）/g)?.length).toBe(1);
+  expect(html.match(/class="verified-source"/g)).toHaveLength(2);
 });
 
 test("mcp-consent 验收 7: 跳回地址保留原始查询参数编码且仅回传本次状态", async () => {

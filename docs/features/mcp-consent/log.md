@@ -362,3 +362,109 @@ ${grantList(items.filter((item) => !item.personal))}
 - 旧代码验证异常已修 0561462a。修前缺少两个模块，出现两条未处理错误，六项跳过（types-before、vitest-before）。修后旧代码定向执行 31 项，18 项通过、13 项失败，无跳过。按 `is_assertion` 核对，只有工作流契约和验收 13 两项属于断言失败，七项配置拒绝和四项导入失败均不计入。定向证据不足时仍须回退全量（vitest-final-base）。
 - `consent` 保留六项用例及原断言，启动失败由 `startConsent` 清理。两处 `vi.importActual` 在断言前加载真实模块，加载失败不会满足预期拒绝的断言。验收 2 保留清理后按原编号授权和数据库断言。
 - 本机 `pnpm check` 通过，100 个文件共 1,353 项单测全绿。复审前五项拦截均因工作流和四个测试文件变更待复审（check、preflight）。验收 1–14 有对应测试，验收 15（live）仍待现场验证。修复后的真库测试、完整旧代码验证、三组共 16 项突变及 `ci-ok` 待同一提交的 CI 日志核实。
+
+## 实施 · 2026-12-17
+
+- PR #63 推送 0561462a 和 e56070e9 后，Actions 49928575654 全部 9 项成功。已确认 PR 和运行的提交同为 e56070e9，重放基线同为 ef52a57e。单元 1353 项、真库 162 项全过，镜像构建通过，规格检查 0 拦、47 警，ci-ok 的六个依赖均成功。
+- 旧代码验证 153885776298 处理 22 个测试文件，旧代码上 5 条断言失败，0 拦、0 警。突变 153885776703、153885776853、153885776758 分别检出 6、5、5 个。核对 M1 至 M16 每项恰好一次，0 存活、0 过期或不合格、0 回退。未把合成联调或 CI 计作验收 15。
+
+## 实施 · 2026-12-17
+
+- 按 owner 指令手动合并 PR #63。main 的 05c60855 与审过的 e56070e9 文件树一致。Actions 49937480966 首轮检查、真库、镜像、规格检查通过，四个重放任务按 push 规则跳过后，保存不存在的 pnpm 缓存目录时失败。真库任务写好缓存后只重跑失败项，第二次全部 9 项成功，未修改门禁。冷缓存时仍可能复现。重放证据以 PR 的 49928575654 为准。
+- 从 05c60855 的 Git 归档构建发布镜像，用临时密钥在断网容器里预检授权配置，识别 10 个工具。保留旧接入，个人取数令牌暂不开放。
+
+## 实施 · 2026-12-20
+
+线上操作：2026-12-20 · 核对线上库、备份、迁移并切换至 05c60855 · 「那就你接着推进 MCP 部署和真实飞书联调，允许这次线上库核对、备份、迁移和短暂停服升级」
+- 上线前 3 条迁移校验一致，待投递 0。网页应用回调、授权码、续期轮换和 720 小时有效期核对通过。双库 backup_ok，pg_restore 可完整读取两份归档，未做实际还原。专用密钥与配置另行加密备份并核对解密结果，保留切换前镜像和配置。
+- 新增 2 条迁移，库中共 5 条，5 张授权表齐全。serve、worker 均使用发布镜像且健康，未重启数据库、登录服务和隧道。公网健康检查及两个发现入口均 200。签发方、资源、动态注册和授权端点匹配，未公布客户端元数据文档。保留旧客户端，个人令牌签发关闭。
+线上操作：2026-12-20 · Mac 上 Codex 0.177.3 临时配置按 README 只填地址，动态注册成功，owner 已看到确认页，列出 9 个读工具 · 「允许 Codex 本次连接和飞书登录，我来确认授权」
+
+- 更正上一条确认页计数。服务配置 9 个查询工具，owner 账号的授权截图只列 8 个读工具，未列保养计划。已确认临时 Codex 收到本机回调并报告登录成功。未独立区分重新扫码和复用已有公司登录状态。
+线上操作：2026-12-20 · 经本次临时 Codex 调用一次 feishu_site_profile_search，limit 为 1，成功返回 1 行。仅记录结果和行数，未发模型请求 · 「允许本次 Codex 读 1 行演示表」
+
+## 实施 · 2026-12-20
+
+- 授权确认页和管理页改前只在确认时列出工具名称，管理页没有权限明细。改后两页共用权限分组、计数与工具原名，按每条授权最近核对的角色独立计算，个人令牌再受只读名单约束。客户端名和身份来源仍由实际注册或元数据决定。未改签发、登录、回调和撤销流程。
+- 确认页新增断言在旧视图上 2 项失败。改后 pnpm check 通过，单元 1354 项。独立临时库 test:pg 163 项和 test:browser 12 项通过。合成桌面和窄屏覆盖只读、读写、空列表、长名称及展开工具名，证据 grant-ui。新界面尚未做线上验收。
+
+## 评审 · 2026-12-20 · 审过 28ed4a76
+结论：不通过    评审：客户端授权页 PR 第 1 轮（05c60855..28ed4a76），对照 spec 与测试契约、测试与突变、独立汇总均为新上下文 gpt-6.3-astra high。汇总只读机器评审包与两视角原文，两条 major 尚未处置。未开自动合并，评审未通过。
+突变：新增 1 个，首跑存活 0 个。隔离副本中原版验收 4 定向测试通过，M17 将原始工具名换为显示名后，同一用例因缺少 feishu_parts_search 失败，登记如下。
+发现：
+- [major] 普通 MCP 授权漏列内置的只读工具，管理页还会把“仅能查审批状态”显示成“暂无可用工具”。依据定级表 major 行，验收 4 要按实际权限统计读写并能核对工具名，验收 12 要按每条授权显示权限。证据：`packages/server/src/http.ts` 的 `createHttpApp` 在普通 MCP 的 `tools/list` 中额外加入 `STATUS_TOOL`，`tools/call` 对该名称单独调用 `approvals.getApproval`。同一函数给授权页的 `allowedTools` 只遍历 `resource.oauth.tools`，该内置名称还被禁止注册。新 `packages/server/src/oauth-views.ts` 的 `scope` 直接用这份业务工具列表计数、列名、判断空态。`tests/server/oauth-mcp.pg.test.ts`「12 验收 4: 合法令牌的工具交集、Principal 和日志 integrationId」已断言没有业务工具的 reviewer 仍列出 `mortise_approval_status`。该用例使用旧令牌，两种令牌共用上述 MCP 处理器。按本次 `tests/server/mcp-consent-flow.pg.test.ts` 的「管理页按每条授权最近核对的角色展示工具」场景，用第一条授权续期所得的访问令牌调用 `tools/list`，对照同一行的「暂无可用工具」即可核对。基线管理页没有工具空态或计数。本项只涉及普通 MCP 展示，个人令牌仍应排除该工具，业务工具为空时仍应按验收 5 禁止新授权。
+- [major] 管理页把允许写入一律说明成必须审批，免审或条件审批的角色会看到错误提示。依据定级表 major 行，验收 12 要按最近核对的角色和当前配置显示权限。证据：`packages/server/src/oauth-views.ts` 的 `scope` 仅凭 `effect === "write"` 生成「项写入 · 要审批」「新增记录，要审批」和原名后的审批提示。`packages/core/src/rbac.ts` 的 `loadRbacConfig` 允许空审批清单和条件规则，`packages/core/src/governance.ts` 的 `gateWrite` 在无审批规则或条件不成立时直接执行。`tests/core/governance.approval.test.ts`「01 验收 17: 整条调用按参数与信号分级，小额、免审角色及免审工具直通」有直接执行的断言。可在本地授权夹具仅把 requester 的 `approval` 改为空数组，保留 `demo_write`，对照管理页的「要审批」和该写调用返回的 `ok`。05c60855 的确认页已有固定措辞，管理页没有此提示。本次新增的管理页权限说明会让员工误以为保留该授权的写入必须经过人工批准。此项涉及展示准确性，未发现改变实际审批行为的代码。
+- [建议] 对照 spec 与测试契约、测试与突变两视角合并。对照 spec 与测试契约视角原文如下。只读名单交集缺少能区分两种读取权限的测试样本。`tests/server/mcp-consent-flow-fixture.ts` 的 `startConsent` 只配置一个读工具 `demo_read`，它也在 `readTools`。新个人令牌行断言排除了写工具和未进入业务工具列表的内置工具，无法证明“角色允许但不在只读名单上的读工具”也被排除。另，验收 12 新增的无工具行只断言了空态，未核对此行的撤销表单，其他撤销用例使用有业务工具的授权。当前实现有名单过滤，撤销表单也独立于 `scope`，本项仅指测试缺口，未判定任何突变存活。 测试与突变视角原文如下。验收 12 可补两项独立断言。其一，tests/server/mcp-consent-flow.pg.test.ts 的「管理页按每条授权最近核对的角色展示工具」只验证 Writer A 没有工具，撤销测试用的是有工具的 Workstation。可在 Writer A 那一行提交撤销表单并断言撤销成功。其二，tests/server/mcp-consent-flow-fixture.ts 的 startConsent 仅提供 demo_read 和 demo_write，唯一读工具也在 readTools 中。个人令牌测试能够区分读写，无法独立验证「角色允许但不在只读名单内」的读工具被排除。可加一个名单外读工具作对照。现有实现 grantList 在权限展示后无条件渲染撤销表单，mountOAuthConsent 同时检查读类型和名单。两项是测试建议，未实测存活突变。
+
+tamper 所指的两个测试文件分别新增 24 行和 29 行，没有删除或放宽断言。三个无法对照的测试作者提交均来自基线记录。未改门禁或项目规则。授权记录增加读取已有 principal 字段供视图计算，不改变存储格式、服务边界或技术栈，overview 无同步需要。 两视角所见本地摘要为单测 1354 项、Postgres 163 项、浏览器 12 项通过。未核实本提交的 test:oauth、live、CI red-on-base 与三组 mutants。
+
+### 突变 M17 · mcp-consent 验收 4 · 门禁 test
+文件：packages/server/src/oauth-views.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+<code>${name}</code>
+```
+改成：
+```
+<code>${toolLabels.get(name) ?? name}</code>
+```
+
+## 实施 · 2026-12-20
+
+- 界面提交 28ed4a76 复测 test:pg 163 项、test:browser 12 项通过，临时数据库已清理。桌面、390 和 320 像素下检查只读、混合、长名称和空列表，未见横向溢出。
+- 首轮建议已修 1ac2cdd3。新增无业务工具授权在同账号下单独撤销的断言，以及角色允许、个人名单外的第二个查询工具对照。最初测试尝试修改冻结配置导致测试本身失败，换为独立合成工具后，授权流程 18 项真库测试通过。两项 major 仍待审批展示约定和治理接口的 owner 决定，未发布。
+
+## 实施 · 2026-12-20
+
+- 按 owner「把自称去掉吧 我看没人这样做哈」移除确认页、管理页的名称后缀与帮助区。来源提示、跳回地址和本机提醒不变。客户端名称单独排版，域名标记仅按原条件由服务端生成。
+测试改动：tests/server/mcp-consent-flow.test.ts · 验收 4、6 · 对照新文案检查名称、来源说明、域名标记与本机不误标，保留 HTML 转义检查。
+测试改动：tests/server/mcp-consent-flow.pg.test.ts · 验收 12 · 检查列表无旧后缀和帮助，并核对两条已核实授权各自的名称和域名。
+测试改动：tests/browser/mcp-consent.spec.ts · 验收 7、8 · 真实浏览器核对新标题和来源提示，保留完整地址、允许和拒绝检查。
+- 修改测试后旧页面两项断言失败。更新页面后定向 7 项、pnpm check 1354 项、test:pg 163 项和 test:browser 12 项均通过。离线预览验证 Codex 和 Claude Code 合成名称、管理页、窄屏与长名称。未调飞书，未部署。首轮权限展示两项 major 仍未处置。
+
+## 实施 · 2026-12-20
+
+- owner「那就按你的建议，把 mcp-consent 剩下两个权限展示问题也修了，按真实审批规则展示，单列审批状态查询，继续验证」。首轮两项 major 涉及验收 4、12。旧实现定向验证有 6 项失败，覆盖缺失查询、写入统一标记和多系统角色。另有建议已由 1ac2cdd3 增补名单交集和独立撤销。
+- 在 packages/core/src/governance.ts 的 createGovernance 增补只读 approvalMode。最初扩展 allowedTools 的可选参数触发原签名检查，随后在公开入口增加类型又触发导出清单检查。最终将审批类型留在内部模块，原签名、公开导出清单和两项契约测试不变。packages/core/src/guard.ts 的 writeApprovalMode 沿用 authorizeTool 解析系统角色，无条件规则优先，条件规则不在页面预判。
+- packages/server/src/http.ts 的 createHttpApp 只给可用写工具附加分类。packages/server/src/oauth-views.ts 的 scope 按类列出工具，原名也带审批说明。普通客户端单列内置查询，与 MCP 及配置共用名称。个人令牌不展示查询，不改变授权、续期、审批执行或令牌权限。
+测试改动：tests/server/mcp-consent-flow.test.ts · 验收 4、12 · 将固定「新增、要审批」改为核对实际写入分类、工具原名和独立查询。用合成写入对照免审直接成功、条件缺失及无条件规则进入审批。
+测试改动：tests/server/mcp-consent-flow.pg.test.ts · 验收 12、13 · 原无工具提示改为核对角色变更后的实际 tools/list 仅含状态查询，保留撤销和只读名单检查，核对个人令牌没有查询标签。
+- 定向 46 项通过。离线 Chrome 以 1080、390、320 像素检查合成只读、混合审批、仅状态、个人令牌、长名称与空列表，展开原名后无横向溢出。预览不含真实身份，未使用线上接入。
+- 最终代码 pnpm check 1358 项单测、类型检查、test:pg 163 项、test:browser 12 项通过。本轮临时数据库随测试清理，未调飞书。
+
+## 评审 · 2026-12-20 · 审过 98fbb320
+结论：通过    评审：第 2 轮，增量：只看 28ed4a76..98fbb320，基线 origin/main 05c60855。对照 spec 与测试契约（gpt-6.3-astra high）、测试与突变（gpt-6.3-astra high）、汇总评审（gpt-6.3-astra high）分别使用独立新上下文。汇总核对复审包、机器评审包、两视角原文和追加的 OAuth 测试结果。未开自动合并：未获授权。
+突变：本轮新增 0 个，首跑存活 0 个。上轮两项 major 的证据为代码与实际行为的对照，无存活突变待复验。未在本地整批重放。当前提交的 red-on-base 和三组 mutants CI 均未核实。
+复审材料所附结果为单测 1358、浏览器 12、真库 163、OAuth 28 项通过。验收 15 为 live，本轮未执行。两视角均未发现修复导致的退化或新增 blocker。
+发现：
+- [major] 对照 spec 与测试契约、测试与突变两视角合并 · 证据：对照 spec 与测试契约视角原文如下。普通授权漏列内置审批状态查询 · 已修 98fbb320。packages/server/src/http.ts 的 createHttpApp 与 packages/server/src/oauth-views.ts 的 scope 共用 APPROVAL_STATUS_TOOL_NAME。两个页面按业务工具统计读写，另列只读查询及其原名。packages/server/src/oauth-consent.ts 的 mountOAuthConsent 仍以业务工具为空拒绝新授权，rows 按授权各自的 principal 计算权限。tests/server/mcp-consent-flow.pg.test.ts 验收 12 对同一条续期授权核对 tools/list 仅有 mortise_approval_status、管理页显示「仅可查询审批状态」且能独立撤销。验收 13 核对个人行不列状态查询。tests/server/mcp-consent-flow.test.ts 验收 4、5 核对业务计数、状态原名及无业务工具时不显示允许。 测试与突变视角原文如下。普通 MCP 授权漏列内置状态查询（验收 4、12）· 已修 98fbb320。tests/server/mcp-consent-flow.pg.test.ts 的验收 12 使用 Writer A 续期所得令牌核对 tools/list 恰好只有 mortise_approval_status，再逐行核对 Writer A 的「仅可查询审批状态」、原始名称和 Reader B 的业务读写与状态查询。packages/server/src/oauth-views.ts 的 scope 只对普通授权单列查询，明确不能批准或拒绝。packages/server/src/oauth-consent.ts 的 mountOAuthConsent 仍在渲染前按业务工具检查空列表，验收 5 仍验证没有允许入口。验收 13 对个人令牌行同时排除状态查询文案和原名。
+- [major] 对照 spec 与测试契约、测试与突变两视角合并 · 证据：对照 spec 与测试契约视角原文如下。所有写入均显示必须审批 · 已修 98fbb320。spec 修订记录有 owner 点名同意按真实规则展示的原话，并在「对 00-baseline 的增补」登记只读 approvalMode。packages/core/src/governance.ts 的 createGovernance 先核对系统及写工具，packages/core/src/guard.ts 的 writeApprovalMode 复用 authorizeTool 选取目标系统角色，优先匹配无条件规则，再查条件规则。实际调用的判定未改。原 Governance 接口与包入口未改，生产入口 packages/server/src/cli/serve.ts 直接传递带此方法的治理实例。tests/core/roles.test.ts 核对目标系统、通配角色、信号规则及缺失角色。tests/server/mcp-consent-flow.test.ts 验收 4、12 对空规则、条件规则、条件在前的混合规则逐项核对两个页面和合成写入的 ok 或 pending 结果，条件样本按缺失字段进入审批。 测试与突变视角原文如下。写入一律标为要审批（验收 4、12）· 已修 98fbb320。tests/server/mcp-consent-flow.test.ts 依次用空审批清单、条件规则、条件与无条件规则并存的配置，对照实际写入返回 ok、pending、pending 和两页各自的分组、原名注释。tests/core/roles.test.ts 核对跨系统角色、通配角色、信号条件和不存在的角色。packages/server/src/cli/serve.ts 将 createGovernance 返回值直接传给服务，createHttpApp 只对允许的写工具取审批分类。writeApprovalMode 先匹配无条件规则，未计算调用信号，实际写入路径未改。spec 修订记录已列 owner 对两项修复的授权，并记载治理层按需提供分类。
+- [建议] 对照 spec 与测试契约、测试与突变两视角合并 · 证据：对照 spec 与测试契约视角原文如下。名单交集及无业务工具时撤销 · 已修 1ac2cdd3，98fbb320 延续并调整空态断言。tests/server/mcp-consent-flow-fixture.ts 的 startConsent 仅在 extraRead 开启时加入角色允许、readTools 未列的 demo_catalog。真库验收 13 核对列表有该工具而个人行没有。验收 12 提交 Writer A 自己的撤销表单后只移除该行，Reader B 保留。 测试与突变视角原文如下。名单交集和无业务工具时撤销的两项测试缺口 · 已修 1ac2cdd3，98fbb320 保留。startConsent 仅在真库测试启用额外读工具 demo_catalog，角色有权读取，个人名单只含 demo_read。验收 13 核对同页有 demo_catalog 而个人行没有。验收 12 从 Writer A 行提取并提交撤销表单，核对 303 和刷新后 A 消失、B 仍在。
+- [建议] 验收 4 新列明状态查询「不能批准或拒绝」。scope 已显示该句。tests/server/mcp-consent-flow.test.ts 的两页参数化用例检查了「审批状态查询」和工具原名，未直接断言这句限制。可在同一循环补一条文案断言。此项仅为测试建议，不影响本轮结论。 · 不修：只算建议
+
+名称调整核对（对照 spec 与测试契约、测试与突变两视角原文）
+- 期间追加的名称修改 f81d2bdf 已核对 owner 修订原话。identity 用 bdi 隔离名称，核实条件未改。确认页保留未核实来源提示、本机提醒及完整地址。验收 4、6、12 及 tests/browser/mcp-consent.spec.ts 对照名称转义、来源及已核实域名的独立标记，允许、拒绝和撤销表单仍在。
+- 另核对 f81d2bdf 的名称调整。浏览器与服务测试仍检查名称按文字展示、来源提示、本机提醒、跳回地址与域名核实。没有发现由本次修复引入的退化或新的 blocker。
+
+## 实施 · 2026-12-20
+
+- 98fbb320 在隔离环境补跑 test:oauth，临时 Casdoor 和合成账号的 28 项测试通过，环境已清理。未使用真实客户端、飞书或线上服务。
+- 第二轮评审 e1b5a7f7 的文案建议已在本轮离线预览逐项核对。两种客户端确认页与三条普通授权都含「不能批准或拒绝」及状态查询原名，个人令牌行两者均无。此次检查只覆盖本地预览，未增加长期文案断言。
+
+## 实施 · 2026-12-20
+
+- 草稿 PR yiongq/mortise#64，codex/mcp-grant-ui → main，7beeadba，基线 05c60855。Actions 50614924082 最终失败。checks、pg、image、spec-check 和三组 mutants 通过。三组日志 156179440769、156179440840、156179440802 分别检出 6、6、5 项，共 17 项，无存活或过期项。
+- red-on-base 156179440989 在旧代码重跑 test 时报告「测试进程异常」，ci-ok 156180455640 因该前置任务失败。日志未提供具体用例。用临时基线副本仅替入 tests/core/roles.test.ts，与 tests/repo/core-contract.test-d.ts 定向运行，43 项通过、1 项失败、1 项未处理错误。新增用例直接导入旧版 packages/core/src/guard.ts 未导出的 writeApprovalMode，Vitest 报未处理的类型检查错误。未在本机整批重放，未改测试或门禁，未重推。
+
+## 实施 · 2026-12-20
+
+- owner「按你的建议推进，只修测试兼容性，推送后再跑一遍 CI」。不改业务代码、门禁、测试配置或权限。
+测试改动：tests/core/roles.test.ts · mcp-consent 验收 4、12 · 从 guard 模块按运行时能力检查 writeApprovalMode，旧版缺少该函数时由断言明确失败。保留审批分类、系统角色、未知角色和工具声明不被修改的检查。
+- 以 05c60855 为底的临时副本只替入上述测试，与类型契约用例定向核对。修前出现未处理的导出类型错误，修后仅缺少审批分类的 1 条断言失败，43 条通过，无类型或未处理错误。当前代码同组 44 条通过，pnpm check 1358 条单测和类型检查通过。完整旧代码门禁与突变留给 CI。
+单点核对：8547b8d1 · tests/core/roles.test.ts 改用模块导入，旧版缺少 writeApprovalMode 时由用例断言失败，保留原有审批分类和角色边界断言。已核对旧版与当前版定向结果及 pnpm check 摘要 · 通过
+
+## 实施 · 2026-12-20
+
+- 草稿 PR yiongq/mortise#64，提交 66b9f30f，Actions 50616165903 已完成，全部 9 项成功。checks 156183361311 的 1358 项单测、pg 156183361597 的 163 项真库测试通过。spec-check 156183893303 为 0 拦截、36 条警告。
+- red-on-base 156183361564 核对 5 个测试文件，旧代码触发 7 条断言失败，0 拦截、0 警告。mutants 156183361621、156183361513、156183361612 分别检出 6、6、5 项，17 项均检出，存活、过期或不合格均为 0。ci-ok 156184295878 通过。未合并、部署或执行真实客户端验收。
