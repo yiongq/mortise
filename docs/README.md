@@ -17,7 +17,7 @@
 - [feishu-login](features/feishu-login/spec.md) · ready · 把公司账号登录改成「用飞书登录」，登录页做成干净的一个主按钮；技能接入（mcp-consent）和审批页都走这个登录。登录用一个只管登录的飞书自建应用。Mor… · 需要你：—
 - [fix-rbac-rows](features/fix-rbac-rows/spec.md) · implemented · 权限配置里的 `rows` 是行过滤规则，规定一个角色只能碰哪些行。现在一条规则里多写或写错的键不报错，被悄悄丢掉，剩下的部分照常生效。比如想写「金额小于 1… · 需要你：这份没有要你做的了。评审报的那条碰安全的既有问题（刻意构造的隐藏键能让角色失去行过滤）记在总参考「以后再说」，要不要提…
 - [fix-replay-delivery-status](features/fix-replay-delivery-status/spec.md) · implemented · 修一个 bug。一笔写入执行完以后，往企业系统的投递如果当场没成，会留给后台进程接着投。现在用同一个防重值再调一次，看到的投递状态永远停在「排队中」，哪怕后台… · 需要你：无。
-- [interactive-demo](features/interactive-demo/spec.md) · implemented · 在本机运行 `pnpm demo:web`，自己当主管，自己发起一张练习单、批准后重试，也可决定两条预置合成维修记录能不能写入，亲眼核对结果。 · 需要你：合 yiongq/mortise#67。它改了浏览器测试的配置，不开自动合并。
+- [interactive-demo](features/interactive-demo/spec.md) · implemented · 在本机运行 `pnpm demo:web`，自己当主管，自己发起一张练习单、批准后重试，也可决定两条预置合成维修记录能不能写入，亲眼核对结果。 · 需要你：没有。
 - [maintenance-workorder](features/maintenance-workorder/spec.md) · implemented · 做阶段 1 的第二个技能「故障诊断并起草保养工单」。设备停了，用户跟 AI 说哪台、什么症状，AI 经 Mortise 读这台设备和同型号设备的维修历史、停机… · 需要你：没有。
 - [mcp-consent](features/mcp-consent/spec.md) · ready · 让任何 MCP 客户端（Claude Code、Codex、Cursor…）只填一个地址就能用员工本人的身份接 Mortise：第一次连时跳浏览器用飞书登录，… · 需要你：—
 - [morning-brief](features/morning-brief/spec.md) · ready · 做第一个技能「晨报」，同时定下仓库里放技能包的格式（保养工单那份照着用）。工厂主管说「出一下昨天的晨报」，AI 经 Mortise 按他本人的权限读产线数据，… · 需要你：—

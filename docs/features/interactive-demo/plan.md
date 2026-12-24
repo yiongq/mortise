@@ -1,8 +1,8 @@
 # interactive-demo · plan
 
 ## 当前 / 需要你
-当前：做完了。owner 2026-12-24 现场走查后点名改 implemented，原话在 spec 页头和 log。实现和收尾都在 PR yiongq/mortise#67，还没合。
-需要你：合 yiongq/mortise#67。它改了浏览器测试的配置，不开自动合并。
+当前：做完了。owner 2026-12-24 现场走查后点名改 implemented，原话在 spec 页头和 log。实现和收尾都在 PR yiongq/mortise#67，owner 点名由 agent 在 CI 全过后合并（「两处都接受现状，继续推送合并 #67」）。走查没有录像、验收 12 没验证只看 README 找密码，这两处 owner 接受现状。
+需要你：没有。
 
 ## 步骤
 - [x] 1. 核实既有演示、公司登录、审批和审计，确认两张样例的可见范围，起草规格和验收矩阵。
