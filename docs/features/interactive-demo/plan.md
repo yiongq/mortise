@@ -1,10 +1,8 @@
 # interactive-demo · plan
 
 ## 当前 / 需要你
-当前：2026-12-24 owner 在 8b3c2e61 上现场走查完，过程和预期一致，环境已清理，记录见 log。PR yiongq/mortise#67 开着。规格仍为 ready。
-需要你：
-- 确认走查结论，决定这份要不要改 implemented。没有现场演示的几条列在 log 的验收记录里。
-- PR 改了浏览器测试的配置，不开自动合并，由你合。
+当前：做完了。owner 2026-12-24 现场走查后点名改 implemented，原话在 spec 页头和 log。实现和收尾都在 PR yiongq/mortise#67，还没合。
+需要你：合 yiongq/mortise#67。它改了浏览器测试的配置，不开自动合并。
 
 ## 步骤
 - [x] 1. 核实既有演示、公司登录、审批和审计，确认两张样例的可见范围，起草规格和验收矩阵。
@@ -19,10 +17,10 @@
 - [x] 7a. 从演示台发起、审批、查看真实写入，指定练习单重试一次，核实脱敏时间线。
 - [x] 7b. 更新文档，隔离试跑、回归检查和独立评审。
 - [x] 7c. 合进 #63 到 #66 之后的 `main`，解冲突、重跑全部门禁、评审合并
-- [ ] 8. owner 验收 → 改 Status
+- [x] 8. owner 验收 → 改 Status
 
 ## 交接
-2026-12-24 · `claude/interactive-demo-merge` 从 f696ea08 起，合入 `codex/demo-console`（a467b4f3）。冲突在 http.ts、web-routes.ts、web-views.ts，两边的功能都保留；页面开关从三个布尔参数改成带名字的一组。CI 不跑浏览器和真实登录两套，本机结果见 log。隔离环境用完已清理，没调线上和飞书。
+2026-12-24 · `claude/interactive-demo-merge`，PR yiongq/mortise#67。合并后没有剩下的步骤，page-polish 可以从更新后的 `main` 开工。CI 不跑浏览器和真实登录两套，本机结果见 log。演示环境已清理，没调线上和飞书。
 
 ## Open
 （无）
@@ -30,7 +28,8 @@
 ## 验收矩阵
 | 验收号 | 层 | 测试用例名 | 门禁命令 | 突变 |
 |---|---|---|---|---|
-| 1 | e2e | interactive-demo 验收 1: 从干净源码启动且不输出密码 | test:browser | M1 |
+| 1 | 单元 | interactive-demo 验收 1: 启动输出给全入口、账号、密码文件和清理命令，不含密码 | test | M1 |
+| 1 | e2e | interactive-demo 验收 1: 从干净源码启动且不输出密码 | test:browser | — |
 | 2 | e2e | interactive-demo 验收 2: 主管登录看到两条待批 | test:browser | M2 |
 | 3 | 集成 | interactive-demo 验收 3: 批准后只写原发起人的一行 | test:pg | M3 |
 | 4 | 集成 | interactive-demo 验收 4: 拒绝不再调用也不写入 | test:pg | M4 |

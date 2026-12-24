@@ -1,7 +1,8 @@
 # interactive-demo（浏览器交互演示）
 
-Status: ready
+Status: implemented
 Approved: ready · 2026-12-16 · 「interactive-demo 改 ready，两个分支分别推送开草稿 PR，后面继续在独立 worktree 里实现」 · owner 对话
+Approved: implemented · 2026-12-24 · 「走过的都通过，没走的以自动测试为准，interactive-demo 改 implemented」 · owner 在主会话的选择题里点选
 Tier: heavy — 本机演示复用公司登录和审批，给演示主管增加两张样例和独立练习单的写入结果和审计摘要。
 Phase: 1
 
