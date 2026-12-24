@@ -17,7 +17,7 @@
 - [x] 6. 授权页和已授权的客户端（验收 7、8），同时改 mcp-consent 原文并记修订；`tests/server/mcp-consent-flow.test.ts`、`mcp-consent-flow.pg.test.ts` 里「1 项读取」「写入 · 需审批」等断言跟着改，写「测试改动」
 - [x] 7. 提示、导航、手机排版、浅色（验收 9 到 12）
 - [x] 8. 同一个 PR 里更新运维手册（怎么写 `labels`、升级和回退的先后；「回滚」写「0 条：起上一个镜像，数据不动」的那段要加上先删 `labels`）、overview
-- [ ] 9. 跑 `pnpm check`、`pnpm test:pg`、`pnpm test:oauth`、`pnpm test:browser` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审
+- [x] 9. 跑 `pnpm check`、`pnpm test:pg`、`pnpm test:oauth`、`pnpm test:browser` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审
 - [ ] 10. 准备走查：验收 13，带改前改后截图
 - [ ] 11. owner 验收 → 改 Status
 

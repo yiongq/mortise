@@ -28,7 +28,7 @@
 
 测试改动：tests/server/web-views.test.ts · 03 验收 9: 详情分别显示创建、决定和消费时间的渲染值 · 创建时间后面不再跟「多久前」，它移到标题下面，另加断言
 测试改动：tests/server/web-views.test.ts · 只有等待审批且给了表单令牌时才出现两份各自绑定决定的表单 · 决定区改到参数表后面、参数原文前面
-测试改动：tests/server/web-views.test.ts · 改动表逐项转义键和值，复合值用紧凑 JSON，原文默认折叠 · 值单独隔离方向，数字和布尔带小字，参数原文收进「技术信息」
+测试改动：tests/server/web-views.test.ts · 改动表逐项转义键和值，复合值用紧凑 JSON，原文默认折叠 · 值单独隔离方向，数字、布尔、对象和列表带小字，参数原文收进「技术信息」
 测试改动：tests/server/mcp-consent-flow.test.ts · mcp-consent 验收 4 的三条和验收 4、12 · 「1 项读取」「写入 · 需审批」「审批状态查询」换成新写法；中文名从工具信息里来，不再写死
 测试改动：tests/server/mcp-consent-flow.pg.test.ts · mcp-consent 验收 12: 管理页按每条授权最近核对的角色展示工具，不套用当前网页角色 · 同上
 测试改动：tests/server/interactive-demo.pg.test.ts · interactive-demo 验收 5、15、16 · 摘要后面多了「技术信息」，截取时只取摘要那张卡；签名、哈希和密钥不出现的检查改成查整页，更严

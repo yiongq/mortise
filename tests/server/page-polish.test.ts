@@ -242,6 +242,9 @@ describe("列表摘要", () => {
     expect(summaries(list([forged]))).toEqual([
       ["设备编号：WB-03 工单内容：例行清洁", "工单内容：停机更换主轴"],
     ]);
+    // s() 自己会合并空白，这里要看没整理过的页面。
+    const raw = String(renderPendingList({ now, items: [forged], texts: texts() }));
+    expect(raw).toContain("<bdi>WB-03 工单内容：例行清洁</bdi>");
     // 每项一个框是看得出「这还是同一项」的唯一依据；叠加字符靠裁剪不压到别的参数和别的单子。
     const rule = (selector: string) =>
       required(WEB_CSS.split("\n").find((line) => line.startsWith(`${selector}{`)));
@@ -608,7 +611,14 @@ describe("提示页", () => {
     const create = vi.spyOn(f.sessions, "create").mockRejectedValue(new Error("synthetic"));
     const failed = await read(await login(await f.request(path)));
     create.mockRestore();
-    expect(failed).toMatchObject({ header: "客户端授权", title: "登录失败", links: [] });
+    expect(failed).toMatchObject({
+      status: 503,
+      header: "客户端授权",
+      title: "登录失败",
+      links: [],
+      // 原来的登录可能已经退出，这句要留着，再说从哪里重来。
+      text: expect.stringMatching(/原来的登录可能已经退出.*回到客户端重新发起。/),
+    });
   });
 
   test("page-polish 验收 9: 从管理页和取数令牌页来的，给一个重新打开的链接", async () => {
@@ -623,6 +633,7 @@ describe("提示页", () => {
           title,
           header: "客户端授权",
           links: [`重新打开 → ${path}`],
+          text: expect.stringContaining(status === 403 ? WEB_TEXT.oidcNoRole : WEB_TEXT.oidcFailed),
         });
   });
 
