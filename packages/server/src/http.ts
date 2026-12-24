@@ -43,6 +43,7 @@ import {
   protectedResource,
 } from "./mcp-auth.js";
 import { CALLBACK_UNUSABLE, type CallbackAnswer } from "./feishu-approval.js";
+import { createToolTexts, type SystemLabels } from "./tool-labels.js";
 import { compileToolInput } from "./tool-schema.js";
 import { MCP_TOOL_RESULT_SCHEMA, safeToolResult, toMcpToolResult } from "./tool-results.js";
 import { buildOpenApi, type OpenApiDialect } from "./openapi.js";
@@ -130,6 +131,8 @@ export interface HttpServiceOptions {
   ready?: () => Promise<boolean>;
   telemetry?: Telemetry;
   web?: WebRouteDependencies;
+  /** What the pages call the tools; nothing outside the pages reads it. */
+  labels?: SystemLabels;
   /** The clock mortise_approval_status reads to tell an approval that ran out. */
   now?: () => Date;
   /** Given only when `feishuApproval` is configured; otherwise the callback route does not exist. */
@@ -514,6 +517,7 @@ export function createHttpApp(options: HttpServiceOptions) {
         )
       : undefined;
   if (config.web && options.web) {
+    const texts = createToolTexts(options.labels, registry);
     const oauthConsent =
       grants && resource && options.pool
         ? {
@@ -531,12 +535,13 @@ export function createHttpApp(options: HttpServiceOptions) {
                   spec.effect === "write"
                     ? governance.approvalMode?.(connector, principal, name)
                     : undefined;
-                return [{ name, effect: spec.effect, approvalMode }];
+                const label = texts.name(connector.system, name);
+                return [{ name, label, effect: spec.effect, approvalMode }];
               });
             },
           }
         : undefined;
-    app.route("/", createWebRoutes({ config, approvals, web: options.web, oauthConsent }));
+    app.route("/", createWebRoutes({ config, approvals, web: options.web, oauthConsent, texts }));
   }
 
   if (grants && resource && options.pool) {
@@ -1023,8 +1028,11 @@ export function createHttpServer(options: HttpServiceOptions): HttpServer {
       const span = telemetry.startRequest(label, req.headers.traceparent);
       const traceId = span.spanContext().traceId;
       if (config.web && webRoute(req.url ?? "", features)) {
-        const demoPostPath = features.interactive && req.method === "POST" ? req.url : undefined;
-        void webErrorResponse(status >= 500 ? 503 : status, traceId, demoPostPath).then(
+        const target = {
+          path: req.url,
+          demoPost: features.interactive && req.method === "POST",
+        };
+        void webErrorResponse(status >= 500 ? 503 : status, traceId, target).then(
           async (response) => {
             const body = await response.text();
             res.writeHead(response.status, Object.fromEntries(response.headers));

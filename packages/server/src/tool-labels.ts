@@ -1,4 +1,4 @@
-import type { ToolSpec } from "../../core/src/types.js";
+import type { Connector, ToolSpec } from "../../core/src/types.js";
 import { compileToolInput } from "./tool-schema.js";
 import { hasHidden } from "./visible-text.js";
 
@@ -119,4 +119,53 @@ export function checkLabels(
     });
   });
   return problems;
+}
+
+export interface ToolArgument {
+  key: string;
+  name?: string;
+  value: unknown;
+}
+/** What the pages call things. Anything without a label keeps its own name. */
+export interface ToolTexts {
+  name(system: string, tool: string): string | undefined;
+  /** Every argument of a request: declared ones in the tool's order, then the rest by name. */
+  args(system: string, tool: string, args: Record<string, unknown>): ToolArgument[];
+  /** The few that tell one request from the next. */
+  summary(system: string, tool: string, args: Record<string, unknown>): ToolArgument[];
+}
+
+export function createToolTexts(
+  labels: SystemLabels = new Map(),
+  registry: ReadonlyMap<
+    string,
+    { connector: Pick<Connector, "system">; spec: ToolSpec }
+  > = new Map(),
+): ToolTexts {
+  const find = (system: string, tool: string) =>
+    labels.get(system)?.find((label) => label.tool === tool);
+  const args: ToolTexts["args"] = (system, tool, values) => {
+    const registered = registry.get(tool);
+    const declared = registered?.connector.system === system ? argumentNames(registered.spec) : [];
+    const fields = find(system, tool)?.fields;
+    const rest = Object.keys(values).filter((key) => !declared.includes(key));
+    return [...declared.filter((key) => Object.hasOwn(values, key)), ...rest.sort()].map((key) => ({
+      key,
+      ...(fields?.has(key) ? { name: fields.get(key) } : {}),
+      value: values[key],
+    }));
+  };
+  return {
+    name: (system, tool) => find(system, tool)?.name,
+    args,
+    summary(system, tool, values) {
+      const filled = args(system, tool, values).filter(
+        ({ value }) => value !== undefined && value !== null && value !== "",
+      );
+      const chosen = find(system, tool)?.summary;
+      return chosen
+        ? chosen.flatMap((key) => filled.filter((item) => item.key === key))
+        : filled.slice(0, 3);
+    },
+  };
 }

@@ -41,6 +41,23 @@ export const actorUserId = (issuer: string, sub: string): string => subject("act
 export const serviceUserId = (integration: string, user: string): string =>
   subject("service:", integration, user);
 
+/** The reverse of the two above; undefined for anything they could not have produced. */
+export function readUserId(
+  id: string,
+): { kind: "actor" | "service"; authority: string; name: string } | undefined {
+  const kind = id.startsWith("actor:") ? "actor" : id.startsWith("service:") ? "service" : null;
+  if (!kind) return undefined;
+  try {
+    const bytes = decodeBase64url(id.slice(kind.length + 1));
+    const parts: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    if (!Array.isArray(parts) || parts.length !== 2) return undefined;
+    const [authority, name] = parts as [string, string];
+    return subject(`${kind}:`, authority, name) === id ? { kind, authority, name } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function roles(value: unknown): value is Record<string, string> {
   return (
     object(value) &&
