@@ -417,3 +417,23 @@
 - fa6aae97 把这几个布尔参数改成带名字的 `WebFeatures`：试着把五处调用写反，能编译，相关单元测试一处都没发现。新增测试守每个功能只认自己的页面。
 - fa6aae97 上本机：`pnpm check` 1369 项、`test:pg` 192 项、`test:oauth` 28 项、`test:browser` 18 项通过，浏览器那套真起了演示环境，跑完没有残留容器。
 - 评审后补一条测试：授权的页面带固定的安全响应头，待审批页的导航有「已授权的客户端」。
+
+## 评审 · 2026-12-24 · 审过 fa6aae97
+
+结论：通过    评审：范围只有合并，即 c8a6d6e3（f696ea08 与 a467b4f3）和 fa6aae97，不重审交互演示和 #63 到 #66。由一个新上下文的子 agent（Opus 5.6）完成，不是 heavy 的多视角加汇总。对两边改过的文件逐行计数比对，用内嵌 PGlite 加真 HTTP 的临时探针验证两个功能同开、只开客户端授权和停机排空，相关单元测试 197 项通过。评审本身没跑 pnpm check、test:pg、test:oauth、test:browser、真演示和镜像构建，CI 的旧代码验证与突变重放未核实；未开自动合并：改了测试运行配置 tests/browser/playwright.config.ts。
+突变：在 fa6aae97 试 8 种改坏法，各跑 8 个相关单元测试文件，1 种变红（停机改回 `closeIdleConnections`），7 种在单元测试里存活。未跑 pg，不能算全部门禁下存活，不登记。存活的是：`webFeatures` 的 `interactive` 写成 `true`、`false`、跟着 consent 走，`consent` 写成 `true`、跟着 interactive 走（后一种另跑整套单元测试，1371 项仍全绿），删掉列表页的 `grants` 一行，`serve.ts` 不传 `interactiveDemo`。9e63bbbd 上复跑，`consent` 跟着 interactive 走和删 `grants` 两种变红。`consent` 写成 `true` 和 `serve.ts` 不传 `interactiveDemo` 两种没有复跑，首次回报也漏报了。
+
+发现：
+
+- [建议] 待审批列表页导航里「已授权的客户端」由冲突解决时保留的 `grants: !!consent && canDecide(session.principal)` 决定，没有测试守着。行为是对的。 · 证据：删掉 `packages/server/src/web-routes.ts` 这一行，8 个相关单元测试文件 78 项全绿，pg 用例只断言 /oauth/grants 页自己的标题 · 已修 9e63bbbd（复跑同一改坏法变红）
+- [建议] fa6aae97 的测试只钉住 `webRoute`，没钉住 `packages/server/src/http.ts` 的 `webFeatures` 从配置推出开关的几行。 · 证据：`consent` 改成 `!!web?.interactiveDemo`，整套单元测试全绿，而 /oauth/grants 仍回 200，内容安全策略和 no-store 两个响应头消失，日志路由标签变成 unmatched · 已修 9e63bbbd（`consent` 跟着 interactive 走或写成 `false` 都变红）。`interactive` 几行没有补单元测试，读代码判断由 pg 用例「验收 13: 来源错误只对演示入口提示恢复」守，该用例在 fa6aae97 上通过，没有用改坏法实测
+- [建议] `interactiveReviewer` 不拒绝配了 `authorizationServer` 的配置。 · 证据：在合法配置里加 `oauth.authorizationServer`，函数没有抛错 · 不修：只算建议，本机生成的配置不会带它，两个功能同开的探针也正常
+- [建议] `tests/browser/helpers.ts` 的 `login` 合并后有两段都在展开集成令牌登录。 · 证据：`tokenLogin` 一段和 `form.isVisible()` 一段相邻，前一段展开后，后一段不会再点 · 不修：只算建议，不影响结果
+
+既有问题：
+
+- /oauth 各页的响应头在 `main` 上就没有测试守着。f696ea08 上把 `consent` 写死成 `false`，6 个相关单元测试文件 55 项全绿。9e63bbbd 补了 /oauth/grants 和 /oauth/authorize 两页。
+- 各 log.md 里未撤销的突变有 14 条，原文不是正好出现一次，两个父提交上次数相同：feishu-approval 的 M87、M104、M105、M106，morning-brief 的 M5、M30、M64，systems-config 的 M2、M6、M17、M21、M29、M41、M58。interactive-demo 的 16 条和 mcp-consent 未撤销的 27 条都正好一次。
+- `docs/README.md` 和重新生成的结果不一致，两个父提交上就如此。
+
+单点核对：9e63bbbd · 看了 mcp-consent-flow.test.ts 新增的一条（响应头和导航入口，三种改坏法都变红）、log.md 的实施记录、plan.md 的当前、步骤和交接；test:pg 192 项、test:oauth 28 项、test:browser 18 项与本机报告一致，pnpm check 的项数没有报告可核 · 通过
