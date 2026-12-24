@@ -16,6 +16,7 @@ import { createHttpServer } from "../../packages/server/src/http.js";
 import { createWebAuth } from "../../packages/server/src/web-auth.js";
 import { actorUserId } from "../../packages/server/src/identity.js";
 import { createRuntimeSystems } from "../../packages/server/src/systems.js";
+import type { SystemLabels } from "../../packages/server/src/tool-labels.js";
 import {
   accessClaims,
   casdoorRole,
@@ -59,6 +60,8 @@ export async function startConsent(
     extraRead?: boolean;
     approval?: RoleRule["approval"];
     secondOrganization?: boolean;
+    labels?: SystemLabels;
+    readTools?: string[];
   } = {},
 ) {
   const installed = local ? undefined : await installForTest();
@@ -216,7 +219,7 @@ export async function startConsent(
           authorizationServer: {
             signingKeyFile: "sign.pem",
             grantKeyFile: "grant.key",
-            readTools: ["demo_read"],
+            readTools: scenario.readTools ?? ["demo_read"],
           },
         },
       }),
@@ -240,6 +243,7 @@ export async function startConsent(
       },
       approvals: governance,
       connectors: systems.map((s) => s.connector),
+      ...(scenario.labels ? { labels: scenario.labels } : {}),
       web: {
         now,
         sessions: createWebSessionStore({ pool, now }),
@@ -302,6 +306,7 @@ export async function startConsent(
         return as;
       },
       auth: createWebAuth({ config, sessions: options.web.sessions, now }),
+      sessions: options.web.sessions,
       upstream,
       metadata,
       seconds,

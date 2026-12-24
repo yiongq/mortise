@@ -88,13 +88,14 @@ test("mcp-consent 验收 4、7: 客户端名字只当文字，列本人读写权
     client.params.redirect_uri,
     "跳回你这台电脑上的程序；本机任何程序都能用这个地址",
     "读：",
-    "写入 · 需审批",
-    "审批状态查询",
+    "需审批",
+    "查询审批进度",
+    "不能批准或拒绝",
     "mortise_approval_status",
     "只能碰你有权限的行",
     "名称由客户端填写，请确认是你刚发起的连接",
-    "1 项读取",
-    "1 项写入",
+    "读取 1 类数据",
+    "写入 1 项",
     "demo_read",
     "demo_write",
     "允许",
@@ -121,7 +122,7 @@ test("mcp-consent 验收 4: 只翻译实际授予的工具，未知工具保留�
     renderConsent(
       { clientName: "Local Studio", clientId: "local", redirectUri: "http://localhost:52001/back" },
       [
-        { name: "feishu_parts_search", effect: "read" },
+        { name: "feishu_parts_search", label: "备件", effect: "read" },
         { name: "catalog_lookup", effect: "read" },
       ],
       "request",
@@ -129,14 +130,14 @@ test("mcp-consent 验收 4: 只翻译实际授予的工具，未知工具保留�
     ),
   );
   expect(html).toContain("Local Studio");
-  expect(html).toContain("2 项读取");
+  expect(html).toContain("读取 2 类数据");
   expect(html).toContain("备件");
   expect(html).toContain("feishu_parts_search");
   expect(html).toContain("catalog_lookup");
   expect(html).not.toContain("工厂概况");
-  expect(html).not.toContain("项写入");
-  expect(html).not.toContain("写入 ·");
-  expect(html).toContain("审批状态查询");
+  expect(html).not.toMatch(/写入 \d+ 项/);
+  expect(html).not.toContain("需审批");
+  expect(html).toContain("查询审批进度");
   expect(html).toContain("<code>mortise_approval_status</code>");
 });
 
@@ -161,11 +162,12 @@ test.each([
       expect((await write.json()).kind).toBe(approval.length ? "pending" : "ok");
       const grants = await page("/oauth/grants", session);
       for (const view of [html, await grants.text()]) {
-        expect(view).toContain(`写入 · ${expected}`);
+        expect(view).toContain("写入 1 项");
+        expect(view).toContain(`<span>${expected}</span>`);
         expect(view).toContain(`<code>demo_write</code>（${expected}）`);
         expect(view).not.toContain("要审批");
-        expect(view).toContain("1 项读取");
-        expect(view).toContain("审批状态查询");
+        expect(view).toContain("读取 1 类");
+        expect(view).toContain("查询审批进度");
         expect(view).toContain("<code>mortise_approval_status</code>");
       }
     } finally {

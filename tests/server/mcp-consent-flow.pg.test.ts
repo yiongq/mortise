@@ -281,8 +281,9 @@ test("mcp-consent 验收 12: 管理页按每条授权最近核对的角色展示
   expect(row("Writer A")).not.toContain("demo_write");
   expect(row("Reader B")).toContain("demo_read");
   expect(row("Reader B")).toContain("demo_write");
-  expect(row("Reader B")).toContain("写入 · 需审批");
-  expect(row("Reader B")).toContain("审批状态查询");
+  expect(row("Reader B")).toContain("写入 1 项");
+  expect(row("Reader B")).toContain("<span>需审批</span>");
+  expect(row("Reader B")).toContain("查询审批进度");
   const action = required(/action="(\/oauth\/grants\/[^"/]+\/revoke)"/.exec(row("Writer A"))?.[1]);
   expect((await f.submit(action, formFields(list.html, action), two.session)).status).toBe(303);
   const remaining = await grants(two.session);

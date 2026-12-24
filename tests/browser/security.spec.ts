@@ -272,7 +272,7 @@ test.describe("03 验收 8: 浏览器 Cookie、CSRF、CSP 和跳转", () => {
       await expect(page.locator("script, [onerror], [onload]")).toHaveCount(0);
       expect(await page.evaluate(() => Reflect.get(window, "__xss"))).toBeUndefined();
       if (path === item.path) {
-        await page.getByText("查看参数原文（JSON）", { exact: true }).click();
+        await page.getByText("技术信息", { exact: true }).click();
         const rendered = await page.locator("body").innerText();
         expect(rendered).toContain(JSON.stringify(payload).slice(1, -1));
         expect(await response!.text()).toContain("&lt;img");

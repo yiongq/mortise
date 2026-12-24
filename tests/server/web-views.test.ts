@@ -82,15 +82,16 @@ describe("03 验收 9: 页面可见性与自批拒绝 › 模板", () => {
         now,
       }),
     );
-    for (const [label, iso, value, relative] of [
-      ["创建时间", "2026-11-16T07:50:00.000Z", "15:50", " · 10 分钟前"],
-      ["决定时间", "2026-11-16T07:55:00.000Z", "15:55", ""],
-      ["核心执行时间", "2026-11-16T07:58:00.000Z", "15:58", ""],
+    for (const [label, iso, value] of [
+      ["创建时间", "2026-11-16T07:50:00.000Z", "15:50"],
+      ["决定时间", "2026-11-16T07:55:00.000Z", "15:55"],
+      ["核心执行时间", "2026-11-16T07:58:00.000Z", "15:58"],
     ]) {
       expect(out.replace(/>\s+</g, "><")).toContain(
-        `<dt>${label}</dt><dd><time datetime="${iso}">2026-11-16 ${value}</time>${relative}</dd>`,
+        `<dt>${label}</dt><dd><time datetime="${iso}">2026-11-16 ${value}</time></dd>`,
       );
     }
+    expect(out).toContain('<time datetime="2026-11-16T07:50:00.000Z">10 分钟前</time>');
   });
 
   it("转义参数原文、工具名和发起人，且页面不含脚本或内联样式", async () => {
@@ -127,8 +128,10 @@ describe("03 验收 9: 页面可见性与自批拒绝 › 模板", () => {
       false,
     );
 
-    expect(pending.indexOf("</pre>")).toBeGreaterThan(-1);
-    expect(pending.indexOf("/decision")).toBeGreaterThan(pending.indexOf("</pre>"));
+    // 先看完参数表再决定；参数原文只供核对，收在决定区后面的折叠里。
+    expect(pending.indexOf("</table>")).toBeGreaterThan(-1);
+    expect(pending.indexOf("/decision")).toBeGreaterThan(pending.indexOf("</table>"));
+    expect(pending.indexOf("技术信息")).toBeGreaterThan(pending.lastIndexOf("/decision"));
     for (const [value, label] of [
       ["approved", "批准"],
       ["denied", "拒绝"],
@@ -187,15 +190,15 @@ describe("03 验收 9: 页面可见性与自批拒绝 › 模板", () => {
     assertNoScript(out);
     const table = out.match(/<tbody>(.*?)<\/tbody>/s)?.[1].replace(/>\s+</g, "><");
     for (const [key, value] of [
-      ["&lt;script&gt;", "a &lt;script&gt; &amp; b"],
-      ["qty", "3"],
-      ["active", "false"],
-      ["detail", "<code>{&quot;tag&quot;:&quot;&lt;script&gt;&quot;}</code>"],
-      ["items", "<code>[1,2]</code>"],
+      ["&lt;script&gt;", "<bdi>a &lt;script&gt; &amp; b</bdi>"],
+      ["qty", '<bdi>3</bdi><small class="mark">数字</small>'],
+      ["active", '<bdi>false</bdi><small class="mark">布尔</small>'],
+      ["detail", "<bdi>{&quot;tag&quot;:&quot;&lt;script&gt;&quot;}</bdi>"],
+      ["items", "<bdi>[1,2]</bdi>"],
     ])
       expect(table).toContain(`<th scope="row"><code>${key}</code></th><td>${value}</td>`);
     expect(out).toMatch(
-      /<details>\s*<summary>查看参数原文（JSON）<\/summary>.*<pre class="args".*<\/pre>\s*<\/details>/s,
+      /<details class="card technical">\s*<summary>技术信息<\/summary>.*参数原文（JSON）.*<pre class="args".*<\/pre>.*<\/details>/s,
     );
   });
 
