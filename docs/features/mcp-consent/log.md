@@ -655,3 +655,57 @@ WEB_COOKIE_BYTES = 5000
 - 这条是既有的偶发问题，不是本次造成的：只重复这一条，本次代码 15 次红 2 次，2f04f516 的代码 13 次红 2 次（到时限停下，没跑满 15 次）。
 - 机制：`packages/server/src/cli/serve.ts` 的 `startServe` 停机时调 `closeIdleConnections`，它不关「连上了但从没发过请求」的连接，`server.close` 就一直等到 20 秒的停机上限。用 Node 单独试过，发过请求的空闲连接立刻关完，没发过的 4 秒还没关完。测试里是 Chrome 预先开的连接，这一点是推测。
 - 停机这条既有问题已单独修，见 yiongq/mortise#65，不在本分支里；它合入之前，本分支上的 `test:browser` 仍可能偶尔红这一条。
+
+## 评审 · 2026-12-24 · 审过 93005d65
+
+结论：通过    评审：page-polish 的实现 PR 按 owner 点名改了本规格的原文和授权页，范围 afee7b78..93005d65，两个新上下文子 agent（Opus 5.6）分「对照规格和测试」「安全和权限」两个视角，完整记录在 page-polish/log.md 同一天的评审。原文只改了确认页内容、登录、验收 4、验收 12 四处，都有 owner 原话；授权的判定、签发、跳回地址核对和内容安全策略没有变。
+突变：见 page-polish/log.md，本规格不新登记。
+
+发现：没有单独落在本规格上的。
+
+单点核对：de2a4f43（连同 42cff121） · 看了 `git diff 93005d65..de2a4f43`：两份规格的 503 除外说明和修订记录、`page-polish.test.ts` 补的断言、plan 步骤 9、「测试改动」一行，没动产品代码，没放宽要求 · 通过
+
+撤销突变 M12：「找不到授权」那一页换了写法、加了去管理页的链接，原文找不到了，由 M29 接替。
+
+### 突变 M29 · mcp-consent 验收 12 · 门禁 test
+文件：packages/server/src/oauth-consent.ts
+测试：tests/server/page-polish.test.ts
+原文：
+```
+          link: { href: GRANTS, text: "已授权的客户端" },
+        }),
+        404,
+```
+改成：
+```
+          link: { href: GRANTS, text: "已授权的客户端" },
+        }),
+        403,
+```
+
+单点核对：8deac4e3 · 看了 `git diff 8d0467ff..8deac4e3` 全部 8 个文件，并在独立拷贝里跑：新代码上 6 个相关测试文件 87 项全过、类型检查无错；旧代码（afee7b78）放上新测试，33 项普通失败、没有未处理错误；同意撤销突变 M12，由 M29 接替 · 通过
+
+撤销突变 M17：改坏后的代码用到的 `toolLabels` 已删，改了就编译不过，由 M30 接替。
+
+### 突变 M30 · mcp-consent 验收 4 · 门禁 test
+文件：packages/server/src/oauth-views.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+<code>${name}</code>
+```
+改成：
+```
+<code>${title(tools.find((tool) => tool.name === name)!)}</code>
+```
+
+单点核对：f9935d75 · 看了它与 87fcdd8e 的差异，只剩两份 log.md；mcp-consent 未撤销的 27 个突变（含 M29、M30）原文都各只有一处，改坏后类型检查都通过，其中 20 个走单元测试的全部变红、没有未处理错误，另 7 个要真库的（M2、M8、M9、M11、M13、M15、M16）只查了原文和编译；同意撤销突变 M17，由 M30 接替 · 通过
+
+## 评审 · 2026-12-24 · 审过 71df4991
+
+结论：通过    评审：范围 290bbfdb..71df4991，page-polish 走查中改了审批列表摘要的排版和审批详情的有效期写法，完整记录在 page-polish/log.md 同一天的评审。没有动本规格的原文、授权页和授权流程。
+突变：本规格没有登记在 web-views.ts 上的突变，不受影响，不新登记。
+
+发现：没有。
+
+单点核对：6b7e4281 · 看了 `git diff 71df4991..6b7e4281`，只改 `tests/server/page-polish.test.ts` 一行，断言改严，把左内边距和缩进一起匹配，与 `web-views.ts` 现在的样式逐字对得上，没动产品代码；只读，没跑测试 · 通过

@@ -1,6 +1,7 @@
 import { html } from "hono/html";
 import { APPROVAL_STATUS_TOOL_NAME } from "./config.js";
 import type { OAuthGrantInfo } from "./oauth-grants.js";
+import { visible } from "./text-views.js";
 import { formatTime, page } from "./web-views.js";
 
 export interface ConsentClient {
@@ -11,6 +12,8 @@ export interface ConsentClient {
 
 export interface ConsentTool {
   name: string;
+  /** What the systems file calls it; the tool's own name is shown when there is none. */
+  label?: string;
   effect: "read" | "write";
   approvalMode?: "required" | "conditional" | "none";
 }
@@ -52,20 +55,6 @@ export function renderOrganization(organizations: { name: string; href: string }
   );
 }
 
-// 标签只翻译展示名称。工具是否出现及其读写性质始终由服务端权限判定。
-const toolLabels = new Map([
-  ["feishu_site_profile_search", "工厂概况"],
-  ["feishu_assets_search", "设备台账"],
-  ["feishu_parts_search", "备件"],
-  ["feishu_production_work_orders_search", "生产工单"],
-  ["feishu_plan_search", "生产计划"],
-  ["feishu_production_output_search", "生产产出"],
-  ["feishu_downtime_events_search", "停机事件"],
-  ["feishu_maintenance_work_orders_search", "维修工单"],
-  ["feishu_pm_plans_search", "保养计划"],
-  ["feishu_maintenance_work_orders_create", "新增维修工单"],
-]);
-
 const approvalLabels = {
   required: "需审批",
   conditional: "按条件审批",
@@ -73,53 +62,77 @@ const approvalLabels = {
   unknown: "审批规则未知",
 };
 
+/** Kinds of data named before the rest go behind a fold. Writes always all show. */
+const READS_SHOWN = 4;
+
 function scope(tools: ConsentTool[], grant?: { personal: boolean }) {
   const showStatus = !grant?.personal;
   if (!tools.length && !showStatus) return html`<p class="hint">暂无可用工具</p>`;
   const reads = tools.filter((t) => t.effect === "read");
   const writes = tools.filter((t) => t.effect === "write");
-  const counts = html`<span class="scope-counts">
-    ${reads.length ? html`<span class="read-count">${reads.length} 项读取</span>` : ""}
-    ${writes.length ? html`<span class="write-count">${writes.length} 项写入</span>` : ""}
-    ${showStatus ? html`<span class="status-count">${tools.length ? "审批状态查询" : "仅可查询审批状态"}</span>` : ""}
-  </span>`;
-  const group = (items: ConsentTool[], label: string) =>
-    items.length
-      ? html`<div class="scope-group">
-          <strong>${label}</strong>
-          <div class="scope-tags">
-            ${items.map(({ name }) => html`<span>${toolLabels.get(name) ?? name}</span>`)}
-          </div>
-        </div>`
-      : "";
+  const title = ({ name, label }: ConsentTool) => html`<bdi>${visible(label ?? name)}</bdi>`;
+  const names = (items: ConsentTool[]) =>
+    items.map((tool, index) => html`${index ? "、" : ""}${title(tool)}`);
+  const statusText = tools.length ? "查询审批进度" : "仅可查询审批状态";
   const body = html`<div class="scope-content">
-    ${group(reads, "可读取")}
-    ${Object.entries(approvalLabels).map(([mode, label]) =>
-      group(
-        writes.filter((t) => (t.approvalMode ?? "unknown") === mode),
-        `写入 · ${label}`,
-      ),
-    )}
-    ${showStatus ? html`<div class="scope-group"><strong>审批状态查询</strong><span>只能查看有权访问的审批进度，不能批准或拒绝。</span></div>` : ""}
-    <p class="hint">只能碰你有权限的行</p>
+    ${
+      reads.length
+        ? html`<div class="scope-item">
+            <p>
+              <strong>读取 ${reads.length} 类数据</strong>
+              ${names(reads.slice(0, READS_SHOWN))}${reads.length > READS_SHOWN ? " 等" : ""}
+            </p>
+            ${
+              reads.length > READS_SHOWN
+                ? html`<details>
+                    <summary>查看全部 ${reads.length} 类</summary>
+                    <p>${names(reads)}</p>
+                  </details>`
+                : ""
+            }
+          </div>`
+        : ""
+    }
+    ${
+      writes.length
+        ? html`<div class="scope-item scope-write">
+            <p><strong>写入 ${writes.length} 项</strong></p>
+            ${writes.map(
+              (tool) =>
+                html`<p>
+                  ${title(tool)}<span>${approvalLabels[tool.approvalMode ?? "unknown"]}</span>
+                </p>`,
+            )}
+          </div>`
+        : ""
+    }
+    ${
+      showStatus
+        ? html`<div class="scope-item">
+            <p><strong>${statusText}</strong> 不能批准或拒绝</p>
+          </div>`
+        : ""
+    }
+    <div class="scope-item"><p>只能碰你有权限的行</p></div>
     <details class="tool-names">
       <summary>查看工具名称</summary>
       ${tools.map(({ name, effect, approvalMode }) => html`<div>${effect === "read" ? "读：" : "写："}<code>${name}</code>${effect === "write" ? `（${approvalLabels[approvalMode ?? "unknown"]}）` : ""}</div>`)}
       ${showStatus ? html`<div>审批状态查询：<code>${APPROVAL_STATUS_TOOL_NAME}</code></div>` : ""}
     </details>
   </div>`;
-  return grant
-    ? html`<details class="grant-scope">
-        <summary>权限范围 ${counts}</summary>
-        ${body}
-      </details>`
-    : html`<div class="consent-scope">
-        <div class="scope-title">
-          <h2>授权范围</h2>
-          ${counts}
-        </div>
-        ${body}
-      </div>`;
+  if (!grant)
+    return html`<div class="consent-scope">
+      <h2>能做什么</h2>
+      ${body}
+    </div>`;
+  const counts = [
+    reads.length ? `读取 ${reads.length} 类` : "",
+    writes.length ? `写入 ${writes.length} 项` : "",
+  ].filter(Boolean);
+  return html`<details class="grant-scope">
+    <summary>权限范围 <span>${counts.join(" · ") || statusText}</span></summary>
+    ${body}
+  </details>`;
 }
 
 export function renderConsent(
@@ -168,12 +181,12 @@ export function renderConsent(
           ${source}
         </div>
       </div>
+      ${scope(tools)}
       <div class="callback">
         <h2>授权后跳回</h2>
         <code class="redirect">${client.redirectUri}</code>
         ${local ? html`<p class="notice">跳回你这台电脑上的程序；本机任何程序都能用这个地址</p>` : ""}
       </div>
-      ${scope(tools)}
       <div class="consent-footer">
         <div class="actions">${form("deny")}${form("allow")}</div>
       </div>
@@ -221,7 +234,7 @@ function grantList(items: GrantRow[], personalOnly = false) {
 export function renderGrants(items: GrantRow[], logoutCsrf: string) {
   return page(
     "已授权的客户端",
-    { logoutCsrf },
+    { logoutCsrf, grants: true, nav: "grants" },
     html`
       <div class="heading">
         <h1>已授权的客户端</h1>

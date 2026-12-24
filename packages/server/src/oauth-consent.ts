@@ -22,7 +22,7 @@ import {
 import type { createWebAuth, WebAuthSession } from "./web-auth.js";
 import type { createWebOidc } from "./web-oidc.js";
 import { parseWebForm, WebAuthFailure } from "./web-security.js";
-import { renderMessage } from "./web-views.js";
+import { renderMessage, type ConsentKind, type MessageView } from "./web-views.js";
 
 export interface OAuthConsentDependencies {
   pool: Pool;
@@ -47,6 +47,8 @@ type Target =
   | { kind: "client"; request: Authorization }
   | { kind: "personal" }
   | { kind: "grants" };
+/** Give it only what openOidcLogin has verified. */
+export const consentKind = (request: string): ConsentKind => (JSON.parse(request) as Target).kind;
 type Binding = { checkedAt: Date; sidHash: string; organization: string; refreshToken: string };
 type Entry = {
   target: Target;
@@ -79,9 +81,10 @@ export function mountOAuthConsent(
   const { readTools, personalTokenDays } = resource.authorizationServer!;
   const now = () => options.now().getTime();
   const entries = new Map<string, { entry: Entry; timer: NodeJS.Timeout }>();
+  const message = (view: MessageView) => renderMessage({ ...view, oauth: true });
   const invalid = (c: Context<HttpEnv>) =>
     c.html(
-      renderMessage({
+      message({
         title: "无法确认授权",
         message: "授权请求无效或已过期，请回到客户端重新发起授权。",
       }),
@@ -200,7 +203,7 @@ export function mountOAuthConsent(
     if (target.kind === "grants") return c.redirect(GRANTS, 303);
     if (target.kind === "personal") {
       if (!readTools.length)
-        return c.html(renderMessage({ title: "个人取数令牌", message: "现在没有可读的工具" }));
+        return c.html(message({ title: "个人取数令牌", message: "现在没有可读的工具" }));
       const request = store({ ...entry, stage: "submit" });
       return c.html(
         renderPersonalToken(personalTokenDays, await rows(session, true), {
@@ -215,7 +218,7 @@ export function mountOAuthConsent(
         request.clientName = await metadataClient(request, metadata);
       } catch {
         return c.html(
-          renderMessage({ title: "无法确认授权", message: "取不到这个客户端的说明文件" }),
+          message({ title: "无法确认授权", message: "取不到这个客户端的说明文件" }),
           400,
         );
       }
@@ -226,7 +229,7 @@ export function mountOAuthConsent(
     const tools = allowedTools(session.principal);
     if (!tools.length)
       return c.html(
-        renderMessage({ title: "暂无可用工具", message: "你的账号还没有可用的工具，请找管理员" }),
+        message({ title: "暂无可用工具", message: "你的账号还没有可用的工具，请找管理员" }),
       );
     const id = store({ ...entry, stage: "submit" });
     const origin = new URL(request.redirectUri).origin;
@@ -306,7 +309,14 @@ export function mountOAuthConsent(
       !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ||
       !(await grants.revoke(session.principal, id, personal))
     )
-      return c.html(renderMessage({ title: "找不到授权", message: "找不到这条授权。" }), 404);
+      return c.html(
+        message({
+          title: "找不到授权",
+          message: "找不到这条授权。",
+          link: { href: GRANTS, text: "已授权的客户端" },
+        }),
+        404,
+      );
     return c.redirect(GRANTS, 303);
   }
   app.post("/oauth/grants/:id/revoke", (c) => revoke(c, c.req.param("id")));

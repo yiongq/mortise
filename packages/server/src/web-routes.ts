@@ -3,15 +3,22 @@ import { Hono, type Context, type MiddlewareHandler } from "hono";
 import type { LoadedRequestConfig } from "./config.js";
 import type { InteractiveDemo } from "./interactive-demo.js";
 import type { HttpEnv } from "./http.js";
-import { consentRoute, mountOAuthConsent, type OAuthConsentDependencies } from "./oauth-consent.js";
+import {
+  consentKind,
+  consentRoute,
+  mountOAuthConsent,
+  type OAuthConsentDependencies,
+} from "./oauth-consent.js";
 import { freshTraceId } from "./safe-log.js";
 import type { Telemetry } from "./telemetry.js";
-import { createWebAuth } from "./web-auth.js";
+import type { ToolTexts } from "./tool-labels.js";
+import { createWebAuth, type WebAuthSession } from "./web-auth.js";
 import {
   createWebOidc,
   OIDC_CALLBACK_PATH,
   OIDC_START_PATH,
   oidcOrganizations,
+  OidcLoginFailure,
   OidcNoRole,
 } from "./web-oidc.js";
 import {
@@ -83,19 +90,26 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export async function webErrorResponse(
   status: number,
   traceId: string,
-  demoPostPath?: string,
+  target: { path?: string; demoPost?: boolean } = {},
 ): Promise<Response> {
   // 来源检查可能在路由前就拒绝请求。只用路径中的合法单号构造普通详情链接。
-  const path = demoPostPath?.split("?", 1)[0];
+  const requested = target.path?.split("?", 1)[0];
+  const oauth = requested !== undefined && consentRoute(requested) !== undefined;
+  const path = target.demoPost ? requested : undefined;
   const action = path?.match(/^\/approvals\/([^/]+)\/(?:decision|retry)$/);
   const reopenId = action && uuid.test(action[1]) ? action[1].toLowerCase() : undefined;
-  let message = status === 503 ? WEB_TEXT.serviceError : "请求未能完成，请刷新页面后重试。";
+  let message =
+    status === 503
+      ? WEB_TEXT.serviceError
+      : oauth
+        ? WEB_TEXT.consentFailed
+        : "请求未能完成，请刷新页面后重试。";
   if (action || path === EXERCISE_START) {
     const reason = status === 403 ? "表单可能已过期。" : "请求未能完成。";
     message = reason + (reopenId ? "请先核对审批单的最新状态。" : "请返回待审批列表核对最新状态。");
   }
   return new Response(
-    String(await renderMessage({ title: "请求失败", message, traceId, reopenId })),
+    String(await renderMessage({ title: "请求失败", message, traceId, reopenId, oauth })),
     {
       status,
       headers: {
@@ -123,7 +137,7 @@ export function webResponseBoundary(
         c.res = await webErrorResponse(
           c.res.status >= 500 ? 503 : c.res.status,
           c.get("traceId")!,
-          features.interactive && c.req.method === "POST" ? c.req.path : undefined,
+          { path: c.req.path, demoPost: features.interactive && c.req.method === "POST" },
         );
       }
       for (const [name, value] of Object.entries(WEB_HEADERS)) {
@@ -151,6 +165,7 @@ export function createWebRoutes(options: {
   approvals: ApprovalDesk;
   web: WebRouteDependencies;
   oauthConsent?: OAuthConsentDependencies;
+  texts?: ToolTexts;
 }): Hono<HttpEnv> {
   const { config, approvals, web } = options;
   const demo = web.interactiveDemo;
@@ -176,6 +191,10 @@ export function createWebRoutes(options: {
   const companyResource = oidc ? config.oauth?.id : undefined;
   const canDecide = (principal: { via?: string }) =>
     companyResource !== undefined && principal.via === companyResource;
+  const chrome = (session: WebAuthSession) => ({
+    logoutCsrf: auth.issueFormCsrf(session, "/logout"),
+    grants: !!consent && canDecide(session.principal),
+  });
   const companies = (returnTo: string) =>
     (oidc?.organizations ?? []).map((organization) => ({
       organization,
@@ -188,11 +207,10 @@ export function createWebRoutes(options: {
       const path = c.req.path.replace(/\/(?:decision|retry)$/, "");
       return c.redirect(loginLocation(path), 303);
     }
-    return webErrorResponse(
-      status,
-      c.get("traceId") ?? freshTraceId(),
-      demo && c.req.method === "POST" ? c.req.path : undefined,
-    );
+    return webErrorResponse(status, c.get("traceId") ?? freshTraceId(), {
+      path: c.req.path,
+      demoPost: !!demo && c.req.method === "POST",
+    });
   });
 
   app.get("/login", (c) => {
@@ -260,11 +278,12 @@ export function createWebRoutes(options: {
     return c.html(
       renderPendingList({
         items,
+        texts: options.texts,
+        viewer: session.principal.userId,
         samples,
         exercise,
         now: now(),
-        logoutCsrf: auth.issueFormCsrf(session, "/logout"),
-        grants: !!consent && canDecide(session.principal),
+        ...chrome(session),
       }),
     );
   });
@@ -275,10 +294,9 @@ export function createWebRoutes(options: {
     const approval = uuid.test(id)
       ? await approvals.getApproval(session.principal, id, { approversOnly: true })
       : null;
-    const logoutCsrf = auth.issueFormCsrf(session, "/logout");
     if (!approval)
       return c.html(
-        renderMessage({ title: WEB_TEXT.notFound, message: WEB_TEXT.notFound, logoutCsrf }),
+        renderMessage({ title: WEB_TEXT.notFound, message: WEB_TEXT.notFound, ...chrome(session) }),
         404,
       );
     const path = `/approvals/${id}/decision`;
@@ -290,6 +308,8 @@ export function createWebRoutes(options: {
     return c.html(
       renderApprovalDetail({
         approval,
+        texts: options.texts,
+        viewer: session.principal.userId,
         demo: result,
         retryCsrf:
           result?.kind === "verified" &&
@@ -298,7 +318,7 @@ export function createWebRoutes(options: {
             ? auth.issueFormCsrf(session, `/approvals/${id}/retry`)
             : undefined,
         now: current,
-        logoutCsrf,
+        ...chrome(session),
         ...(selfApproval ? { notice: WEB_TEXT.selfApproval } : {}),
         ...(readOnly ? { notice: WEB_TEXT.tokenSessionReadOnly } : {}),
         ...(approval.status === "pending" && !selfApproval && !readOnly
@@ -316,9 +336,7 @@ export function createWebRoutes(options: {
     const session = await auth.authenticate(c.req.raw);
     if (!session) return c.redirect(loginLocation("/deliveries/failed"), 303);
     const items = await web.failedDeliveries.listFailed(session.principal);
-    return c.html(
-      renderFailedList({ items, limit: 100, logoutCsrf: auth.issueFormCsrf(session, "/logout") }),
-    );
+    return c.html(renderFailedList({ items, limit: 100, ...chrome(session) }));
   });
   app.post("/approvals/:id/decision", async (c) => {
     const session = await auth.authenticate(c.req.raw);
@@ -365,11 +383,18 @@ export function createWebRoutes(options: {
     // spec 12 §用公司账号登录. Every failure: the same page, the oidc cookie cleared, no session
     // created or revoked; 503 only when session storage failed after the old one may be gone, 403
     // with its own sentence when the account is fine but has no role (feishu-login §接口 2).
-    const failed = (c: Context<HttpEnv>, reason?: OidcFailureView["reason"]) => {
+    const failed = (c: Context<HttpEnv>, reason?: OidcFailureView["reason"], request?: string) => {
       c.header("set-cookie", clearWebCookie(WEB_OIDC_COOKIE));
       const traceId = c.get("traceId") ?? freshTraceId();
       const status = reason === "unavailable" ? 503 : reason === "noRole" ? 403 : 401;
-      return c.html(renderOidcFailure({ traceId, ...(reason ? { reason } : {}) }), status);
+      return c.html(
+        renderOidcFailure({
+          traceId,
+          ...(reason ? { reason } : {}),
+          ...(consent && request !== undefined ? { consent: consentKind(request) } : {}),
+        }),
+        status,
+      );
     };
     const notAllowed = async (c: Context<HttpEnv>) => {
       const response = await webErrorResponse(405, c.get("traceId") ?? freshTraceId());
@@ -405,7 +430,11 @@ export function createWebRoutes(options: {
           resume = consent.resume(result.consent);
         }
       } catch (error) {
-        return failed(c, error instanceof OidcNoRole ? "noRole" : undefined);
+        return failed(
+          c,
+          error instanceof OidcNoRole ? "noRole" : undefined,
+          error instanceof OidcLoginFailure ? error.consent : result?.consent?.request,
+        );
       }
       try {
         const login = await auth.loginOidc(previous, result.verified);
@@ -415,7 +444,7 @@ export function createWebRoutes(options: {
         return c.redirect(next, 303);
       } catch (error) {
         const unavailable = error instanceof WebAuthFailure && error.status === 503;
-        return failed(c, unavailable ? "unavailable" : undefined);
+        return failed(c, unavailable ? "unavailable" : undefined, result.consent?.request);
       }
     });
   }

@@ -5,6 +5,7 @@ import { IdentityFailure, verifyOAuthIdToken, type VerifiedOAuthIdToken } from "
 import {
   equalToken,
   openOidcLogin,
+  type OidcLogin,
   readWebCookie,
   safeReturnTo,
   sealOidcLogin,
@@ -29,6 +30,8 @@ const CODE = /^[\u{20}-\u{7e}]{1,2048}$/u;
 
 /** Every company-login failure but OidcNoRole looks the same to the browser: one fixed page. */
 export class OidcLoginFailure extends Error {
+  /** The consent request in the login cookie, once its signature has been checked. */
+  consent?: string;
   constructor() {
     super("Company login failed.");
   }
@@ -175,12 +178,8 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
   }
 
   /** Checks the cookie and the query before any request leaves; never touches sessions. */
-  async function callback(request: Request): Promise<{
-    verified: VerifiedOAuthIdToken;
-    returnTo: string;
-    consent?: { request: string; expires: number; organization: string; refreshToken?: string };
-  }> {
-    let login;
+  async function callback(request: Request) {
+    let login: OidcLogin;
     try {
       const cookie = readWebCookie(request, WEB_OIDC_COOKIE, WEB_OIDC_COOKIES);
       if (cookie === null) throw new OidcLoginFailure();
@@ -188,6 +187,22 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
     } catch {
       throw new OidcLoginFailure();
     }
+    try {
+      return await finish(request, login);
+    } catch (error) {
+      if (error instanceof OidcLoginFailure) error.consent = login.consent;
+      throw error;
+    }
+  }
+
+  async function finish(
+    request: Request,
+    login: OidcLogin,
+  ): Promise<{
+    verified: VerifiedOAuthIdToken;
+    returnTo: string;
+    consent?: { request: string; expires: number; organization: string; refreshToken?: string };
+  }> {
     const query = new URL(request.url).searchParams;
     const one = (name: string) => {
       const values = query.getAll(name);

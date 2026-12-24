@@ -2,6 +2,35 @@
   "systems": [
     {
       "connector": "feishu",
+      "labels": [
+        { "tool": "feishu_site_profile_search", "name": "工厂概况" },
+        { "tool": "feishu_assets_search", "name": "设备台账" },
+        { "tool": "feishu_parts_search", "name": "备件" },
+        { "tool": "feishu_production_work_orders_search", "name": "生产工单" },
+        { "tool": "feishu_plan_search", "name": "生产计划" },
+        { "tool": "feishu_production_output_search", "name": "生产产出" },
+        { "tool": "feishu_downtime_events_search", "name": "停机事件" },
+        { "tool": "feishu_maintenance_work_orders_search", "name": "维修工单" },
+        { "tool": "feishu_pm_plans_search", "name": "保养计划" },
+        {
+          "tool": "feishu_maintenance_work_orders_create",
+          "name": "新增维修工单",
+          "fields": {
+            "site": "厂区",
+            "maintenance_wo": "工单编号",
+            "asset_id": "设备编号",
+            "type": "类型",
+            "description": "工单内容",
+            "opened_date": "开单日期",
+            "closed_date": "关单日期",
+            "status": "状态",
+            "technician": "技术员",
+            "close_out_note": "关单说明",
+            "source_ref": "来源记录"
+          },
+          "summary": ["asset_id", "type", "description"]
+        }
+      ],
       "settings": {
         "appId": "cli_replacewithyourappid",
         "tenantId": "factory-demo",

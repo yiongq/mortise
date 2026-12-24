@@ -84,6 +84,7 @@ dc up -d --wait
 
 看升级时迁移跑了几条。
 
+- **先看配置：** `systems.json` 里写了 `labels`，而上一版还不认它（page-polish 之前的版本），就先停服务和后台进程、删掉每一条的 `labels`，再往下走。不删的话两个进程都起不来，报 `unknown_key labels`。
 - **0 条：** 起上一个镜像，数据不动。
   ```bash
   docker tag mortise:previous mortise:current
@@ -244,7 +245,9 @@ dc exec casdoor-db psql -U casdoor -c "update \"user\" set password='' where own
 4. **配 Mortise。**
    - 密钥：应用的 App Secret 放进环境变量 `FEISHU_APP_SECRET`，服务（serve）和后台进程（worker）都要设。不写进系统配置文件，不进仓库。没设时这两个进程不启动，报 `missing_env FEISHU_APP_SECRET`。
    - 系统配置文件（`SYSTEMS_CONFIG_FILE` 指的那个）里加一条 `connector` 为 `feishu` 的系统，`settings` 写应用编号、租户和表的清单，格式见 `docs/features/feishu-connector/spec.md`「接口」第 1 节。`appToken` 填多维表格地址里的编号；表格放在知识库里时，填地址栏 `/wiki/` 后面那一串。
+   - 给工具和参数写中文名（可选）：同一条系统里加 `labels`，审批页和授权页就显示中文名，没写的显示原始名字。照 `skill-packs/manufacturing/examples/systems.json` 抄，格式见 `docs/features/page-polish/spec.md`「接口」第 1 节。从旧版本升上来不加也能用，但授权页原来写死的 10 个中文名会变回原始工具名。名字写反会误导审批人，写完打开一张单，对照参数旁边的原名看一遍。
    - 改完先离线检查：`node --import tsx packages/server/src/cli/systems-check.ts <文件>`。它说出第几条、哪个位置、什么问题，不查环境变量，也不连飞书。
+   - 从不认 `labels` 的旧版本升级：先停服务和后台进程，换成新版本，再加 `labels`、用新版本的 `systems-check` 查过，最后一起起。旧版本读到 `labels` 就起不来。
    - 重启服务和后台进程。配置只在启动时读一次。
 
 ### 接飞书审批
@@ -356,3 +359,4 @@ pnpm demo-data:feishu config --app-token <编号> --template skill-packs/manufac
 - 2026-12-13 · 加「飞书登录」一节（建登录应用、新同事加角色、停用、应急）；首次装机、发版和换服务域名跟着改 · 上线的公司账号登录改用飞书 · feishu-login
 - 2026-12-14 · 「飞书登录」加不建别的客户端、只禁用不删账号；首次装机第 7 步加 Cloudflare 拦截规则；登录应用的钥匙串服务名改用本机配置 · 安全评审的账号改绑和删账号两条（feishu-login D7、deploy-tunnel D11） · feishu-login
 - 2026-12-15 · 「飞书登录」建登录应用的几步按实际后台改准，去掉「等 P1」 · 探针 P1 在本机用真飞书登录通过 · feishu-login
+- 2026-12-24 · 「接飞书多维表格」加怎么写 `labels` 和升级的先后，「回滚」加先删 `labels` · 审批页和授权页的中文名写在系统配置文件里 · page-polish

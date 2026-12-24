@@ -175,6 +175,7 @@ export async function startServe(
           }
         : {}),
       registry,
+      ...(systems.labels ? { labels: systems.labels } : {}),
       ready,
       telemetry,
       ...(feishuCallback ? { feishuCallback } : {}),
