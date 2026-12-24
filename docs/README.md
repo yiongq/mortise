@@ -83,7 +83,7 @@
   实现位置：packages/server/src/token.ts → verifyOAuthIdToken
 - feishu-connector §5. 写怎么执行 ← write-row-check
 - feishu-connector §一直要成立的规矩 ← write-row-check
-- maintenance-workorder §2. 配置样例 ← approval-decision-channel
+- maintenance-workorder §2. 配置样例 ← approval-decision-channel ← page-polish
 - maintenance-workorder §5. 提交和审批的做法 ← approval-decision-channel ← skill-output-alignment
 - maintenance-workorder §3. 流程和两个脚本 ← skill-output-alignment
 - maintenance-workorder §4. 回复的格式 ← skill-output-alignment
