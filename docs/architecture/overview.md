@@ -29,7 +29,7 @@ Mortise 是一个放在 AI 技能和企业系统之间的服务。技能想查�
 | HTTP 与 MCP 入口 | 路由、工具注册、参数校验、OpenAPI 文档、MCP 端点（写工具可带防重值 `idempotency_key`；内置只读工具 `mortise_approval_status` 查审批单状态） | 审批和幂等的状态 | `packages/server/src/http.ts` → `createHttpApp`；`packages/server/src/openapi.ts` → `buildOpenApi` |
 | 身份与令牌 | 调用者令牌、OAuth 访问令牌的验证，映射出租户和角色 | 客户端授权与撤销 | `packages/server/src/token.ts` → `verifyActorIdentity`、`verifyOAuthAccessToken`；`packages/server/src/config.ts` → `loadRequestConfig` |
 | 客户端授权 | 可选的 Mortise 授权入口。发现接口只公布动态注册，显式提供的客户端元数据网址仍须核实。复用公司登录，登录成功前授权请求只放在签名 Cookie 里、不占服务端名额，员工确认后签发令牌，按授权轮换和撤销。个人令牌仅供 HTTP 取数 | 公司身份和角色的来源仍是 Casdoor，审批决定由核心处理 | `packages/server/src/oauth-consent.ts` → `mountOAuthConsent`、`packages/server/src/oauth-grants.ts` → `createOAuthGrants` |
-| 审批网页 | 登录、待批列表、审批详情、失败投递。参数的值原样显示，看不见的字符写成代码；工具和参数的中文名来自系统配置，原名留在旁边。跟随系统深浅色，没有脚本 | 审批决定本身（调核心） | `packages/server/src/web-routes.ts`、`web-views.ts`、`text-views.ts`、`web-auth.ts`、`web-oidc.ts` |
+| 审批网页 | 登录、待批列表、审批详情、失败投递。参数的值原样显示，看不见的字符写成代码；工具和参数的中文名来自系统配置，参数的原名留在旁边，工具的原名收在折叠里。跟随系统深浅色，没有脚本 | 审批决定本身（调核心） | `packages/server/src/web-routes.ts`、`web-views.ts`、`text-views.ts`、`web-auth.ts`、`web-oidc.ts` |
 | 本机自动演示报告 | 在独立合成环境核实首次写入、同参重试、读回、实际行数和审计验签终点。清理后生成离线 HTML | 交互审批单的执行证明、原始响应与审计原文 | `packages/server/demo/report.mjs` → `renderReport` |
 | 本机交互演示 | 专用入口预置两张合成申请。指定主管可额外发起一张练习单，用公司账号决定，由原发起程序经治理入口提交。只有练习单可在写入后重试一次，按单核对实际业务行和审计摘要 | 通用查表、导出审计、替人审批 | `packages/server/src/interactive-demo.ts` → `startInteractiveDemo`，`packages/server/src/cli/interactive-serve.ts` → `interactiveReviewer` |
 | 后台进程 | 循环跑发件箱重试和锚定 | 重试策略的判定（在核心） | `packages/server/src/worker.ts`；入口 `packages/server/src/cli/worker.ts` |

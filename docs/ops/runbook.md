@@ -245,7 +245,7 @@ dc exec casdoor-db psql -U casdoor -c "update \"user\" set password='' where own
 4. **配 Mortise。**
    - 密钥：应用的 App Secret 放进环境变量 `FEISHU_APP_SECRET`，服务（serve）和后台进程（worker）都要设。不写进系统配置文件，不进仓库。没设时这两个进程不启动，报 `missing_env FEISHU_APP_SECRET`。
    - 系统配置文件（`SYSTEMS_CONFIG_FILE` 指的那个）里加一条 `connector` 为 `feishu` 的系统，`settings` 写应用编号、租户和表的清单，格式见 `docs/features/feishu-connector/spec.md`「接口」第 1 节。`appToken` 填多维表格地址里的编号；表格放在知识库里时，填地址栏 `/wiki/` 后面那一串。
-   - 给工具和参数写中文名（可选）：同一条系统里加 `labels`，审批页和授权页就显示中文名，没写的显示原始名字。照 `skill-packs/manufacturing/examples/systems.json` 抄，格式见 `docs/features/page-polish/spec.md`「接口」第 1 节。名字写反会误导审批人，写完打开一张单，对照参数旁边的原名看一遍。
+   - 给工具和参数写中文名（可选）：同一条系统里加 `labels`，审批页和授权页就显示中文名，没写的显示原始名字。照 `skill-packs/manufacturing/examples/systems.json` 抄，格式见 `docs/features/page-polish/spec.md`「接口」第 1 节。从旧版本升上来不加也能用，但授权页原来写死的 10 个中文名会变回原始工具名。名字写反会误导审批人，写完打开一张单，对照参数旁边的原名看一遍。
    - 改完先离线检查：`node --import tsx packages/server/src/cli/systems-check.ts <文件>`。它说出第几条、哪个位置、什么问题，不查环境变量，也不连飞书。
    - 从不认 `labels` 的旧版本升级：先停服务和后台进程，换成新版本，再加 `labels`、用新版本的 `systems-check` 查过，最后一起起。旧版本读到 `labels` 就起不来。
    - 重启服务和后台进程。配置只在启动时读一次。
