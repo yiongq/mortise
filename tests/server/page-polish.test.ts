@@ -22,7 +22,9 @@ import {
 } from "../../packages/server/src/web-views.js";
 import { cookieOf, flow, required } from "./mcp-consent-flow-client.js";
 import { employee, startConsent, type Consent } from "./mcp-consent-flow-fixture.js";
+import { claims, signed } from "./identity-fixture.js";
 import { ORG_A, SUB_B } from "./oauth-fixture.js";
+import { formFields } from "./web-route-fixture.js";
 
 const now = new Date("2026-12-24T08:00:00.000Z");
 const s = (view: unknown) => String(view).replace(/\s+/g, " ").replace(/> </g, "><");
@@ -407,8 +409,71 @@ test("page-polish 接口第 6 节: 除深浅两组变量外，样式里没有写
   expect(blocks).toHaveLength(2);
   const names = blocks.map((block) => (block.match(/--[a-z-]+(?=:)/g) ?? []).toSorted());
   expect(names[1]).toEqual(names[0].filter((name) => name !== "--mono"));
+  // 用到的变量都有定义：漏一个，浏览器会悄悄退回继承来的样子。
+  for (const [, name] of WEB_CSS.matchAll(/var\((--[a-z-]+)\)/g))
+    if (name !== "--tint") expect(names[0], name).toContain(name);
   const rest = blocks.reduce((css, block) => css.replace(block, ""), WEB_CSS);
   expect(rest).not.toMatch(/#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\(|:(?:white|black)\b/i);
+});
+
+test("page-polish 验收 11: 深浅两组颜色里，文字和它的底色对比度都不低于 4.5", () => {
+  type Rgba = readonly [number, number, number, number];
+  const themes = (WEB_CSS.match(/:root\{[^}]*\}/g) ?? []).map(
+    (block) =>
+      new Map(
+        [...block.matchAll(/--([a-z-]+):(#[0-9A-F]{6}|rgba\([^)]+\))/gi)].map(
+          (m): [string, Rgba] => {
+            if (!m[2].startsWith("#")) {
+              const [r, g, b, a] = m[2].slice(5, -1).split(",").map(Number);
+              return [m[1], [r, g, b, a]];
+            }
+            const n = Number.parseInt(m[2].slice(1), 16);
+            return [m[1], [n >> 16, (n >> 8) & 255, n & 255, 1]];
+          },
+        ),
+      ),
+  );
+  expect(themes).toHaveLength(2);
+  const mix = (top: Rgba, under: Rgba): Rgba => {
+    const at = (i: 0 | 1 | 2) => top[i] * top[3] + under[i] * (1 - top[3]);
+    return [at(0), at(1), at(2), 1];
+  };
+  const light = (color: Rgba) => {
+    const [r, g, b] = color.slice(0, 3).map((v) => {
+      const c = v / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  /** Which text sits on which background; the browser test measures the real pages. */
+  const pairs: Record<string, string> = {
+    bg: "fg soft sub muted dim accent highlight wait danger",
+    card: "fg soft sub muted dim accent highlight wait danger",
+    hover: "fg soft sub muted accent highlight",
+    inner: "fg soft sub",
+    gray: "fg soft sub",
+    "green-bg": "highlight",
+    "wait-bg": "wait",
+    "danger-bg": "danger",
+    "note-bg": "soft",
+    "demo-bg": "fg sub accent highlight",
+    "replay-bg": "replay",
+    accent: "ink",
+    highlight: "ink",
+  };
+  for (const [index, theme] of themes.entries())
+    for (const [under, texts] of Object.entries(pairs)) {
+      const color = (name: string) => theme.get(name) ?? expect.fail(`缺颜色 ${name}`);
+      // 半透明的底色可能铺在页面底色、卡片或悬停的行上，都要够。
+      for (const below of ["bg", "card", "hover"]) {
+        const base = mix(color(under), color(below));
+        for (const text of texts.split(" ")) {
+          const [hi, lo] = [light(mix(color(text), base)), light(base)].sort((a, b) => b - a);
+          const label = `${index ? "浅色" : "深色"} ${text} 在 ${below} 上的 ${under} 上`;
+          expect((hi + 0.05) / (lo + 0.05), label).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
 });
 
 describe("提示页", () => {
@@ -637,11 +702,87 @@ describe("提示页", () => {
     const opened = s(await (await page(`/approvals/${id}`, cookie)).text());
     expect(opened).toContain("<h1>新增维修记录</h1>");
     expect(opened).toContain("批准这次写入？");
-    for (const current of [
-      rows,
-      opened,
-      s(await (await page("/deliveries/failed", cookie)).text()),
-    ])
+    const failed = s(await (await page("/deliveries/failed", cookie)).text());
+    for (const current of [rows, opened, failed])
       expect(current).toContain('<a href="/oauth/grants">已授权的客户端</a>');
+  });
+
+  test("page-polish 验收 10: 四个页面共用一组导航并标出当前页，令牌登录看不到已授权的客户端", async () => {
+    const { login, page } = flow(f);
+    const nav = async (path: string, cookie: string) => {
+      const html = s(await (await page(path, cookie)).text());
+      return [
+        ...required(/<nav>(.*?)<\/nav>/.exec(html)?.[1]).matchAll(/<a([^>]*)>(.*?)<\/a/g),
+      ].map((m) => m[2] + (/aria-current="(?:page|location)"/.test(m[1]) ? "（当前）" : ""));
+    };
+    const cookie = cookieOf(await login(await f.request(start)), "session");
+    const missing = "/approvals/00000000-0000-4000-8000-000000000000";
+    expect(await nav("/approvals", cookie)).toEqual([
+      "待审批（当前）",
+      "失败写回",
+      "已授权的客户端",
+    ]);
+    expect(await nav("/deliveries/failed", cookie)).toEqual([
+      "待审批",
+      "失败写回（当前）",
+      "已授权的客户端",
+    ]);
+    expect(await nav("/oauth/grants", cookie)).toEqual([
+      "待审批",
+      "失败写回",
+      "已授权的客户端（当前）",
+    ]);
+    expect(await nav(missing, cookie)).toEqual(["待审批", "失败写回", "已授权的客户端"]);
+    expect(s(renderApprovalDetail({ now, approval: approval(), logoutCsrf: "c" }))).toMatch(
+      /<a href="\/approvals" aria-current="location"\s?>待审批/,
+    );
+
+    const form = await f.request("/login?returnTo=%2Fapprovals");
+    const logged = await f.submit(
+      "/login",
+      {
+        ...formFields(await form.text(), "/login"),
+        integrationId: "integration-a",
+        actorToken: signed(claims({ iat: f.seconds(), exp: f.seconds() + 900 })),
+      },
+      cookieOf(form, "login"),
+    );
+    expect(await nav("/approvals", cookieOf(logged, "session"))).toEqual([
+      "待审批（当前）",
+      "失败写回",
+    ]);
+  });
+
+  test("page-polish 验收 12: 每种页面都没有脚本和内联样式，内容安全策略逐字不变", async () => {
+    const { confirmation, login, page, target } = flow(f);
+    const policy =
+      "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'self'";
+    const clean = (html: string, name: string) => {
+      expect(html, name).toContain("<!doctype html>");
+      expect(html, name).not.toMatch(/<script|<style|\sstyle=|\son[a-z]+=|javascript:/i);
+    };
+    const cookie = cookieOf(await login(await f.request(start)), "session");
+    for (const path of [
+      "/login",
+      "/approvals",
+      "/approvals/none",
+      "/deliveries/failed",
+      "/oauth/grants",
+      "/oauth/authorize",
+      "/login/oidc/callback",
+    ]) {
+      const response = await page(path, cookie);
+      expect(response.headers.get("content-security-policy"), path).toBe(policy);
+      clean(await response.text(), path);
+    }
+    const client = await f.client();
+    const { html } = await confirmation(client);
+    clean(html, "授权页");
+    // 确认页多放行的只有这个客户端登记的跳回源。
+    const done = await login(await f.request(client.path));
+    const consent = await page(target(done).href, cookieOf(done, "session"));
+    expect(consent.headers.get("content-security-policy")).toBe(
+      policy.replace("form-action 'self'", "form-action 'self' http://127.0.0.1:53210"),
+    );
   });
 });

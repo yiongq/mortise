@@ -5,6 +5,7 @@ import { afterAll, expect, test } from "vitest";
 import { loadRequestConfig } from "../../../packages/server/src/config.js";
 import { compileToolRegistry } from "../../../packages/server/src/http.js";
 import { createRuntimeSystems } from "../../../packages/server/src/systems.js";
+import { argumentNames } from "../../../packages/server/src/tool-labels.js";
 import { ec } from "../../server/identity-fixture.js";
 import { PULSE_TABLES, requestExampleFile, systemsExampleFile } from "./support.js";
 
@@ -57,6 +58,15 @@ test("演示配置能被仓库真正的加载器读入", () => {
     },
   });
   const connectors = systems.map((binding) => binding.connector);
+  // 每个工具都有中文名，写入工具的每个参数也有：样例就是上线时照着抄的那份（page-polish「接口」第 1 节）
+  const labels = systems.labels!.get("feishu")!;
+  const tools = connectors[0]!.tools();
+  expect(labels.map((label) => label.tool).sort()).toEqual(tools.map((tool) => tool.name).sort());
+  for (const tool of tools.filter((item) => item.effect === "write")) {
+    const label = labels.find((item) => item.tool === tool.name)!;
+    expect([...label.fields.keys()].sort()).toEqual(argumentNames(tool).sort());
+    expect(label.summary).toBeDefined();
+  }
   const registry = compileToolRegistry(connectors);
 
   // 请求配置：照 `serve` 的做法，用已注册的工具名和配置文件所在的目录；jwks 文件由使用者自己用 keygen 生成

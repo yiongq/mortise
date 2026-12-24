@@ -174,6 +174,9 @@ test("interactive-demo 验收 4: 拒绝不再调用也不写入", async () => {
   expect(invoke).toHaveBeenCalledTimes(2);
 });
 
+/** Only that card: what follows it on the page has times and ids of its own. */
+const auditSummary = (html: string) => html.split("审计摘要").at(-1)!.split("</section>")[0];
+
 test("interactive-demo 验收 5: 一批一拒回看逐单真实审计", async () => {
   const { first, second, invoke } = await round();
   // 让后续序号跨过 9，且给同一单加一条不属于摘要的事件。
@@ -204,7 +207,7 @@ test("interactive-demo 验收 5: 一批一拒回看逐单真实审计", async ()
   ] as const) {
     const html = await page(id);
     expect(html).toContain("审计摘要");
-    const summary = html.split("审计摘要").at(-1)!;
+    const summary = auditSummary(html);
     const { rows } = await admin.query(
       `SELECT seq,event->>'ts' AS ts, sig, hash FROM mortise.audit_records
       WHERE event->>'approval_id'=$1 AND event->>'decision'<>'ERROR' ORDER BY seq`,
@@ -216,8 +219,8 @@ test("interactive-demo 验收 5: 一批一拒回看逐单真实审计", async ()
     );
     let tail = summary.replace(/<[^>]*>/g, " ");
     for (const [i, { seq, sig, hash }] of rows.entries()) {
-      expect(summary).not.toContain(sig);
-      expect(summary).not.toContain(hash);
+      expect(html).not.toContain(sig);
+      expect(html).not.toContain(hash);
       expect(tail).toMatch(new RegExp(`\\b${seq}\\b`));
       expect(tail).toContain("2026-12-16 16:09");
       expect(tail).toContain(actions[i]);
@@ -230,10 +233,9 @@ test("interactive-demo 验收 5: 一批一拒回看逐单真实审计", async ()
       "args_hash",
       "trace_id",
       "idempotency_key_hash",
-      reviewer.userId,
-      requester.userId,
     ])
-      expect(summary).not.toContain(value);
+      expect(html).not.toContain(value);
+    for (const id of [reviewer.userId, requester.userId]) expect(summary).not.toContain(id);
   }
   expect(invoke).toHaveBeenCalledTimes(3);
 });
@@ -671,7 +673,7 @@ test("interactive-demo 验收 15、17: 拒绝练习单只留发起和拒绝，�
   const html = await decide(id, "denied");
   expect(html).toContain("已拒绝，未写入");
   expect(html.replace(/<[^>]*>/g, " ")).toMatch(/\b0\s*行|行数\D*\b0\b/);
-  const summary = html.split("审计摘要").at(-1)!;
+  const summary = auditSummary(html);
   expect(summary).toMatch(/发起申请[\s\S]*拒绝/);
   expect(summary.match(/<time\b/g)).toHaveLength(2);
   expect(html).not.toMatch(/写入成功|重试同一请求|\/retry|replayed/);
@@ -755,7 +757,7 @@ test("interactive-demo 验收 16: 并发发起和重试各调用一次，只展�
     args_hash: createHash("sha256").update(JSON.stringify(sensor)).digest("hex"),
     idempotency_key_hash: createHash("sha256").update(key).digest("hex"),
   });
-  const summary = html.split("审计摘要").at(-1)!;
+  const summary = auditSummary(html);
   expect([...summary.matchAll(/<time\b[^>]*datetime="([^"]+)"/g)].map((m) => m[1])).toEqual(
     audit.rows.map((r) => r.event.ts),
   );

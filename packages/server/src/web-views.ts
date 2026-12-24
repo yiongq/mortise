@@ -832,6 +832,7 @@ export const WEB_CSS = `:root{
   --wait:#F2C46D;--wait-bg:#3A2A0B;--danger:#FF8A80;--danger-bg:#3D1715;--danger-line:#5C2A27;
   --note-bg:rgba(255,255,255,.04);--stop-dot:#FF6B5E;
   --demo-bg:#1B2B23;--demo-line:#355143;--replay-bg:#263143;--replay:#B1CDFF;
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
 }
 @media(prefers-color-scheme:light){:root{
   color-scheme:light;
@@ -884,6 +885,7 @@ main{padding-block:32px 48px}
 .ok{color:var(--accent);--tint:var(--green-bg)}
 .done{color:var(--sub);--tint:var(--gray)}
 .status{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--tint);font-size:13px;font-weight:600}
+.status.ok{color:var(--highlight)}
 .status::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:currentColor}
 .status.done::before{background:var(--dim)}
 .status.stop::before{background:var(--stop-dot)}
@@ -1032,7 +1034,7 @@ button.primary:hover,.company:hover{background:var(--highlight);color:var(--ink)
 .exercise strong{font-size:21px;letter-spacing:-.02em}
 .exercise p,.exercise-result p{color:var(--sub);margin-top:5px}
 .exercise-button{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:44px;padding:10px 22px;font-size:15px;font-weight:600;white-space:nowrap;border-radius:9px}
-.exercise a.exercise-button{border:1px solid var(--demo-line);background:var(--green-bg)}
+.exercise a.exercise-button{border:1px solid var(--demo-line);background:var(--green-bg);color:var(--highlight)}
 .exercise a.exercise-button:hover{border-color:var(--accent);text-decoration:none}
 .exercise-result{margin-top:16px;padding-top:16px;border-top:1px solid var(--line);color:var(--soft)}
 .exercise-result>div strong{margin-left:6px;color:var(--fg);font-size:18px}
@@ -1125,6 +1127,7 @@ input{height:40px;width:100%;min-width:0;font-size:14px;padding:0 12px}
   thead th:first-child{width:32%}
   .decision{display:block;padding:14px}
   .decision p{font-size:12px;margin:4px 0 14px;line-height:1.6}
+  .decision h2:only-child{margin-bottom:12px}
   .actions form{flex:1}
   .actions button{width:100%;height:46px}
 }
