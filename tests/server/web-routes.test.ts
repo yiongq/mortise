@@ -3,7 +3,8 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { createTestDatabase } from "../../packages/core/test/pglite.js";
 import { createHttpApp, createHttpServer } from "../../packages/server/src/http.js";
 import { createWebAuth } from "../../packages/server/src/web-auth.js";
-import { WEB_CSS_CACHE, WEB_HEADERS, webRoute } from "../../packages/server/src/web-routes.js";
+import * as webRoutes from "../../packages/server/src/web-routes.js";
+import { WEB_CSS_CACHE, WEB_HEADERS } from "../../packages/server/src/web-routes.js";
 import { WEB_CSS, WEB_CSS_PATH, WEB_TEXT } from "../../packages/server/src/web-views.js";
 import { companyWebFixture, formFields, origin, webFixture } from "./web-route-fixture.js";
 
@@ -495,6 +496,10 @@ describe("03 验收 8: 网页安全头、CSRF、Cookie 隔离与跳转", () => {
 });
 
 test("mcp-consent 接口第 8 节、interactive-demo 验收 10: 每个可选功能只认自己的页面，关着的都不认", () => {
+  // 旧版本按位置收布尔值。这里不绑参数类型，好让旧代码由断言判错，而不是类型检查中止整个进程。
+  const { webRoute } = webRoutes as unknown as {
+    webRoute(path: string, on: Record<string, boolean>): string | undefined;
+  };
   const id = "01981e2c-0000-7000-8000-000000000001";
   const pages = {
     oidc: [["/login/oidc/start"], ["/login/oidc/callback"]],
