@@ -7,9 +7,9 @@ export const SHUTDOWN_DEADLINE_MS = 20_000;
  * Counts the requests being answered on each connection; the returned function is for after
  * `server.close`. Node's own closeIdleConnections leaves out a connection that has not finished
  * sending a request, and nothing times it out once the server is closing, so one silent client
- * would hold the stop until the deadline. A request counts from the end of its headers to the end
- * of its response, and is waited for. Every other connection is cut, half-sent headers included:
- * nothing has run for it.
+ * would hold the stop until the deadline. A request is waited for from the end of its headers until
+ * its response has been written; a body still being sent therefore holds the stop, as before. Every
+ * other connection is cut: idle, silent, half-sent headers, or a refused upload already answered.
  */
 export function trackRequests(server: Server): () => void {
   const answering = new Map<Socket, number>();

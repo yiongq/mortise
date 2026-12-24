@@ -151,9 +151,12 @@ async function running(answer: () => Promise<void> = async () => {}) {
     bypass_rls: false,
   };
   let started = false;
+  const state = { poolEnded: false };
   const pool = {
     on() {},
-    async end() {},
+    async end() {
+      state.poolEnded = true;
+    },
     async query() {
       if (started) await answer();
       return { rows: [role] };
@@ -188,7 +191,7 @@ async function running(answer: () => Promise<void> = async () => {}) {
   /** 停机要在界限内干净结束；没停下时返回文字，不等到 20 秒。 */
   const stops = (stopped: Promise<boolean>) =>
     Promise.race([stopped, delay(PROMPT, "界限内没停下")]);
-  return { service, open, stops };
+  return { service, open, stops, state };
 }
 const get = (path: string) => `GET ${path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n`;
 const answers = (text: string) => text.split("HTTP/1.1 200").length - 1;
@@ -204,6 +207,10 @@ test("02 验收 14 复现: 没有请求在处理的连接不拖住停机，不�
   };
   try {
     await expect.poll(() => answers(peers.答完一个在等.text), soon).toBe(1);
+    // 没停机时答完不断开，同一条连接接着用。
+    await delay(100);
+    peers.答完一个在等.socket.write(get("/health/live"));
+    await expect.poll(() => answers(peers.答完一个在等.text), soon).toBe(2);
     await expect.poll(() => answers(peers.答完一个又发了半个.text), soon).toBe(1);
     peers.答完一个又发了半个.socket.write(half);
     await delay(100);
@@ -219,7 +226,7 @@ test("02 验收 14 复现: 没有请求在处理的连接不拖住停机，不�
 test("02 验收 14: 停机时正在处理的请求照样答完，再由服务端关连接，不等客户端", async () => {
   // 每个就绪检查都停在查询里，按到达的先后逐个放行。
   const held: (() => void)[] = [];
-  const { service, open, stops } = await running(
+  const { service, open, stops, state } = await running(
     () => new Promise((resolve) => void held.push(resolve)),
   );
   const single = await open(get("/health/ready"));
@@ -250,7 +257,9 @@ test("02 验收 14: 停机时正在处理的请求照样答完，再由服务端
     );
     for (const release of held.slice(0, 3)) release();
     await expect.poll(() => answers(both.text), soon).toBe(1);
-    await delay(100);
+    // 还有一个没答完：停机没结束，连接池也没关。
+    expect(await Promise.race([stopped, delay(100, "还在等")])).toBe("还在等");
+    expect(state.poolEnded).toBe(false);
     held[3]();
     expect(await stops(stopped)).toBe(true);
     await expect
