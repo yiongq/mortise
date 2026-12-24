@@ -654,3 +654,4 @@ WEB_COOKIE_BYTES = 5000
 - 1a3468da 上重跑：`pnpm check` 1361 项、`test:pg` 163 项、`test:oauth` 28 项通过；`test:browser` 12 项过了 11 项，「03 验收 13」（去掉网页配置后 API 可用）红，报 `serve exceeded its shutdown deadline`。
 - 这条是既有的偶发问题，不是本次造成的：只重复这一条，本次代码 15 次红 2 次，2f04f516 的代码 13 次红 2 次（到时限停下，没跑满 15 次）。
 - 机制：`packages/server/src/cli/serve.ts` 的 `startServe` 停机时调 `closeIdleConnections`，它不关「连上了但从没发过请求」的连接，`server.close` 就一直等到 20 秒的停机上限。用 Node 单独试过，发过请求的空闲连接立刻关完，没发过的 4 秒还没关完。测试里是 Chrome 预先开的连接，这一点是推测。
+- 停机这条既有问题已单独修，见 yiongq/mortise#65，不在本分支里；它合入之前，本分支上的 `test:browser` 仍可能偶尔红这一条。
