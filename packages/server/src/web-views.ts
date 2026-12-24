@@ -912,9 +912,9 @@ main{padding-block:32px 48px}
 .row .status{margin-left:auto}
 /* 一项一个框，还裁掉画到框外的字：值里写什么，都装不成另一项 */
 .summary{display:flex;flex-wrap:wrap;gap:4px 6px;margin-bottom:6px;font-size:14px;color:var(--soft)}
-.summary div{display:flex;max-width:100%;padding:0 7px;border:1px solid var(--line);border-radius:6px;overflow:clip}
-.summary dt{flex:0 1 auto;color:var(--muted)}
-.summary dd{min-width:0}
+.summary div{max-width:100%;padding:0 7px;border:1px solid var(--line);border-radius:6px;overflow:clip}
+.summary dt,.summary dd{display:inline}
+.summary dt{color:var(--muted)}
 .hidden-char{padding:0 3px;border-radius:4px;background:var(--wait-bg);color:var(--wait);font-family:var(--mono);font-size:.9em}
 .mark{color:var(--muted);font-size:12px}
 .failed dl,.failed dl div{display:flex;flex-wrap:wrap;gap:4px 16px}

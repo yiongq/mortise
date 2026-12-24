@@ -108,6 +108,19 @@ test("page-polish 验收 10: 手机宽度下整页不横向滚动，页头一行
       .evaluateAll((all) => all.forEach((d) => ((d as HTMLDetailsElement).open = true)));
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(width, `${name} 横向滚动`).toBeLessThanOrEqual(375);
+    // 名字和值像一句话那样连着排：值再长，名字也不会被挤成几行。
+    const labels = page.locator(".summary dt");
+    const lines = await labels.evaluateAll((all) =>
+      all.map((label) => {
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        return new Set([...text.getClientRects()].map((line) => Math.round(line.top))).size;
+      }),
+    );
+    expect(new Set(lines), `${name} 摘要里的名字各占几行`).toEqual(
+      new Set(lines.length ? [1] : []),
+    );
+    if (name === "待审批") expect(await labels.count()).toBeGreaterThan(0);
     const header = page.locator("body > header");
     if (name === "登录") await expect(header).toHaveCount(0);
     else expect((await header.boundingBox())!.height, `${name} 页头`).toBeLessThanOrEqual(60);
