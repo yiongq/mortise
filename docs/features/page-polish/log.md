@@ -18,3 +18,18 @@
 单点核对：fa9aade7 · 看了 spec.md、plan.md、log.md、maintenance-workorder 页头和 docs/README.md 相对 e30e42e7 的差异，7 条 major 均已改全，没有放宽 · 不通过：mcp-consent 新加的「只显示」说明被列进 owner 已点名的清单；「两个系统的工具同名」没写明是中文名相同
 
 单点核对：96fa57d0 · 看了 spec.md、log.md 相对 fa9aade7 的差异：「只显示」说明移出 owner 点名清单、同名改为中文名相同，另补 `duplicate_label` 位置、解不出的编号、建会话失败的显示 · 通过
+
+## 实施 · 2026-12-24
+
+- 从 afee7b78 起，分支 `claude/page-polish`。没有加依赖，没有改数据库和接口。
+- 真浏览器那条对比度测试抓到两处看不清的字，都已改：浅色下「打开 WO-1003」按钮 4.09，绿色状态标签 4.36。
+- 验收 10、11 只有浏览器测试时，CI 看不到结果。各补了一条 CI 能跑的：导航和当前页走真 HTTP 查，深浅两组颜色按公式算。整页横向滚动、页头高度和页面上每处文字的实测仍只在浏览器测试里。
+- 演示环境不能配 `labels`，走查时要看中文名，得另起一个带 `labels` 的本机环境。
+
+测试改动：tests/server/web-views.test.ts · 03 验收 9: 详情分别显示创建、决定和消费时间的渲染值 · 创建时间后面不再跟「多久前」，它移到标题下面，另加断言
+测试改动：tests/server/web-views.test.ts · 只有等待审批且给了表单令牌时才出现两份各自绑定决定的表单 · 决定区改到参数表后面、参数原文前面
+测试改动：tests/server/web-views.test.ts · 改动表逐项转义键和值，复合值用紧凑 JSON，原文默认折叠 · 值单独隔离方向，数字和布尔带小字，参数原文收进「技术信息」
+测试改动：tests/server/mcp-consent-flow.test.ts · mcp-consent 验收 4 的三条和验收 4、12 · 「1 项读取」「写入 · 需审批」「审批状态查询」换成新写法；中文名从工具信息里来，不再写死
+测试改动：tests/server/mcp-consent-flow.pg.test.ts · mcp-consent 验收 12: 管理页按每条授权最近核对的角色展示工具，不套用当前网页角色 · 同上
+测试改动：tests/server/interactive-demo.pg.test.ts · interactive-demo 验收 5、15、16 · 摘要后面多了「技术信息」，截取时只取摘要那张卡；签名、哈希和密钥不出现的检查改成查整页，更严
+测试改动：tests/browser/security.spec.ts · 原文 XSS 被转义，三屏和登录页具备固定 CSP 且没有脚本 · 参数原文收进「技术信息」，点开的是它

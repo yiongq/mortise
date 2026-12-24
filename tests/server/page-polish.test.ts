@@ -707,6 +707,32 @@ describe("提示页", () => {
       expect(current).toContain('<a href="/oauth/grants">已授权的客户端</a>');
   });
 
+  test("page-polish 验收 8: mcp-consent 要求的提醒一句不少，每个工具的原名和审批说明都在", async () => {
+    const { allow, confirmation, login, page } = flow(f);
+    const client = await f.client();
+    const { html } = await confirmation(client);
+    const { session } = await allow(client);
+    const grants = await (await page("/oauth/grants", session)).text();
+    for (const text of [
+      "想以你的身份使用 Mortise",
+      "名称由客户端填写，请确认是你刚发起的连接。",
+      client.params.redirect_uri,
+      "跳回你这台电脑上的程序；本机任何程序都能用这个地址",
+    ])
+      expect(words(html), text).toContain(text);
+    for (const [name, view] of Object.entries({ 确认页: html, 管理页: grants }))
+      for (const text of [
+        "只能碰你有权限的行",
+        "不能批准或拒绝",
+        "读：demo_read",
+        "写：demo_write（需审批）",
+        "mortise_approval_status",
+      ])
+        expect(words(view), `${name} ${text}`).toContain(text);
+    const refused = await login(await f.request(client.path), noRole);
+    expect(await refused.text()).toContain("你的账号还没有权限，请找管理员。");
+  });
+
   test("page-polish 验收 10: 四个页面共用一组导航并标出当前页，令牌登录看不到已授权的客户端", async () => {
     const { login, page } = flow(f);
     const nav = async (path: string, cookie: string) => {
