@@ -10,7 +10,7 @@ import { createDatabasePool } from "../db-pool.js";
 import { compileToolRegistry, createHttpServer, type RegisteredTool } from "../http.js";
 import type { FeishuApprovalConfig } from "../feishu-approval-config.js";
 import { oidcOrganizations } from "../web-oidc.js";
-import { createLifecycle } from "../lifecycle.js";
+import { createLifecycle, trackRequests } from "../lifecycle.js";
 import {
   loadAuditSigner,
   parseServeRuntimeConfig,
@@ -166,6 +166,7 @@ export async function startServe(
       telemetry,
       ...(feishuCallback ? { feishuCallback } : {}),
     });
+    const closeUnused = trackRequests(server);
     let drained: Promise<void> | undefined;
     lifecycle = createLifecycle({
       stopAccepting: () => {
@@ -173,7 +174,7 @@ export async function startServe(
           server!.close((error) => (error ? rejectDrain(error) : resolveDrain()));
         });
         void drained.catch(() => {});
-        server!.closeIdleConnections();
+        closeUnused();
       },
       waitInFlight: () => drained,
       closeTelemetry: () => telemetry!.shutdown(),
