@@ -698,3 +698,5 @@ WEB_COOKIE_BYTES = 5000
 ```
 <code>${title(tools.find((tool) => tool.name === name)!)}</code>
 ```
+
+单点核对：f9935d75 · 看了它与 87fcdd8e 的差异，只剩两份 log.md；mcp-consent 未撤销的 27 个突变（含 M29、M30）原文都各只有一处，改坏后类型检查都通过，其中 20 个走单元测试的全部变红、没有未处理错误，另 7 个要真库的（M2、M8、M9、M11、M13、M15、M16）只查了原文和编译；同意撤销突变 M17，由 M30 接替 · 通过
