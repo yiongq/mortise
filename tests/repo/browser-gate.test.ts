@@ -20,6 +20,7 @@ test("03 验收 13: 浏览器门禁报告都写到 CI 上传的 reports/browser"
 });
 
 test("03 验收 8: 浏览器 Cookie、CSRF、CSP 和跳转 › 门禁产物不保留认证材料", () => {
+  expect(process.env.PLAYWRIGHT_NO_COPY_PROMPT).toBe("1");
   for (const project of [config, ...(config.projects ?? [])]) {
     expect(project.use?.trace ?? "off").toBe("off");
     expect(project.use?.screenshot ?? "off").toBe("off");

@@ -1,5 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
+// 失败时的错误上下文也会抄录登录表单的值。禁止把页面快照带进本地和 CI 报告。
+process.env.PLAYWRIGHT_NO_COPY_PROMPT = "1";
+
 // tests/ is already in both format scripts and the root TypeScript project.
 export default defineConfig({
   testDir: ".",

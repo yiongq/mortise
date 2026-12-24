@@ -8,6 +8,8 @@
     "format:check": "oxfmt --check .claude-plugin .dependency-cruiser.cjs .github lefthook.yml compose.deploy.yaml config/workspace-layers.json package.json pnpm-workspace.yaml tsconfig.base.json tsconfig.json packages tests scripts/check-pg-report.mjs scripts/factory-demo-data skill-packs vitest.config.ts",
     "format": "oxfmt --write .claude-plugin .dependency-cruiser.cjs .github lefthook.yml compose.deploy.yaml config/workspace-layers.json package.json pnpm-workspace.yaml tsconfig.base.json tsconfig.json packages tests scripts/check-pg-report.mjs scripts/factory-demo-data skill-packs vitest.config.ts",
     "demo": "node packages/server/demo/verify.mjs --progress",
+    "demo:report": "node packages/server/demo/verify.mjs --progress --report",
+    "demo:web": "node packages/server/demo/oauth-demo.mjs --interactive",
     "demo-data:factory": "node --import tsx scripts/factory-demo-data/generate.ts",
     "demo-data:feishu": "node --import tsx scripts/factory-demo-data/feishu-load.ts",
     "deploy:setup": "node --import tsx packages/server/deploy/setup.mjs",

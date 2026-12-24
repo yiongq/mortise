@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { demoCompose } from "./compose-command.mjs";
+import { styleInteractiveLogin } from "./casdoor/interactive-login.mjs";
 
 /** app.conf 里写死的 origin，也是令牌的 iss（E7）。 */
 const CASDOOR = "http://127.0.0.1:18081";
@@ -107,7 +108,7 @@ function certificate(scratch, name) {
 }
 
 function setup(directory) {
-  const { directory: dir } = demoCompose(directory, []);
+  const { directory: dir, interactive } = demoCompose(directory, []);
   if ((statSync(dir).mode & 0o777) !== 0o700) throw new DemoError("demo directory must be 0700");
   if (existsSync(join(dir, "casdoor-conf"))) throw new DemoError("Casdoor files already exist");
   const values = new Map();
@@ -135,6 +136,7 @@ function setup(directory) {
       throw new DemoError(`unknown template placeholder ${kind}`);
     };
     initData = fill(JSON.parse(readFileSync(template("init-data.template.json"), "utf8")), resolve);
+    if (interactive) styleInteractiveLogin(initData);
     appConf = readFileSync(template("app.conf.template"), "utf8").replace(
       /\{\{([A-Za-z]+)\}\}/g,
       (_, kind) => resolve(kind),
@@ -365,9 +367,15 @@ function down(directory) {
     mine(list(["network", "ls", "--format", "{{.Name}}"])),
   ];
   if (left.some((names) => names === undefined || names.length > 0)) clean = false;
+  // 仅交互演示在启动前核对过镜像标签未占用。保留其他标签及共用的基础镜像。
+  if (clean && command.interactive) {
+    const image = `mortise-demo:${project}`;
+    const built = list(["image", "ls", "-q", image]);
+    if (!built || (built.length && !list(["image", "rm", "--no-prune", image]))) clean = false;
+  }
   if (!clean)
     throw new DemoError(
-      `compose project ${project} may have left containers, volumes or networks; kept ${dir} for another down`,
+      `compose project ${project} may have left containers, volumes, networks or image; kept ${dir} for another down`,
     );
   rmSync(dir, { recursive: true, force: true });
   process.stdout.write(`Removed compose project ${project} and ${dir}\n`);

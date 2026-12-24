@@ -1,0 +1,67 @@
+// 只给 demo:web 使用。保留 Casdoor 原生的输入框、自动登录选择、提交和错误提示。
+// Casdoor v4.30 的标识字段限 200 字符。文字由页面排版，图形沿用审批台的轮廓。
+const brand = (hex) =>
+  `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23${hex}' fill-rule='evenodd' d='M2 6 6 2H22V18L18 22H2Z M6 9H14V20H6Z'/></svg>`;
+
+const intro = `<div class="demo-intro">
+  <h1>登录审批台</h1>
+  <p>使用演示主管账号 <strong>mgr-a</strong> 审批两张维修单。</p>
+</div>`;
+const hint = `<p class="demo-hint">临时密码见终端提示的 <code>reviewer-password</code> 文件。</p>`;
+
+const css = `
+.login-background {
+  background-color:var(--background);
+  background-image:radial-gradient(ellipse at 50% 15%, #3ecf8e12, transparent 55%);
+}
+.login-content > div {max-width: 452px}
+.login-panel:not(.login-panel-bleed) {
+  border-radius:18px;
+  box-shadow:0 18px 56px #00000012, 0 2px 6px #00000008;
+}
+.login-logo-box {justify-content:flex-start; align-items:center; gap:8px; margin-bottom:28px}
+.login-logo-box img {width:28px; height:28px; order:-1}
+.login-logo-box::before {content:"Mortise"; font-size:21px; font-weight:700; letter-spacing:-.04em}
+.login-logo-box::after {
+  margin-left:auto;
+  content:"本地演示";
+  font-size:12px;
+  font-weight:600;
+  color:color-mix(in srgb, #3ecf8e 48%, var(--foreground));
+  background:#3ecf8e18;
+  padding:4px 10px;
+  border-radius:6px;
+}
+.demo-intro {text-align:left; margin-bottom:24px}
+.demo-intro h1 {font-size:26px; font-weight:650; line-height:1.4; letter-spacing:-.02em}
+.demo-intro p, .demo-hint {text-align:left; font-size:14px; line-height:1.65; color:var(--muted-foreground)}
+.demo-intro p {margin-top:6px}
+.demo-intro strong, .demo-hint code {color:var(--foreground); font-family:ui-monospace,monospace}
+.demo-hint {font-size:13px; margin-top:-8px; overflow-wrap:anywhere}
+.login-form input {height:44px; font-size:16px; border-radius:9px}
+.login-form input:focus-visible {border-color:#26ac75; box-shadow:0 0 0 3px #3ecf8e30}
+.login-form .login-button {height:46px; font-size:15px; font-weight:650; color:#082b1c; background:#3ecf8e; border-radius:9px}
+.login-form .login-button:hover {background:#63dfa7}
+`;
+
+export function styleInteractiveLogin(data) {
+  const app = data.applications.find((a) => a.name === "mortise-web-a");
+  data.organizations.find((org) => org.name === app.organization).languages = ["zh"];
+  app.title = "登录审批台 · Mortise 本地演示";
+  app.displayName = "Mortise";
+  app.logo = brand("078758");
+  app.logoDark = brand("3ecf8e");
+  app.favicon = app.logoDark;
+  app.themeData.colorPrimary = "#27b67b";
+  app.formCss = app.formCssMobile = css;
+  app.signinItems = [
+    { name: "Logo", visible: true },
+    { name: "Languages", visible: true },
+    { name: "Text 1", visible: true, customCss: intro },
+    { name: "Username", visible: true, placeholder: "mgr-a" },
+    { name: "Password", visible: true, placeholder: "输入本轮演示密码" },
+    { name: "Text 2", visible: true, customCss: hint },
+    { name: "Forgot password?", visible: false },
+    { name: "Login button", visible: true },
+  ];
+}

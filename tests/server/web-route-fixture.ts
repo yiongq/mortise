@@ -39,7 +39,10 @@ export function formFields(
  * tenant-casdoor-a and -b) against a fake Casdoor at `tokenEndpoint`. Only company-login
  * sessions decide on the approval page (approval-decision-channel); token-login ones only look.
  */
-export function webFixture(pool: Pool, company?: { tokenEndpoint: string }) {
+export function webFixture(
+  pool: Pool,
+  company?: { tokenEndpoint: string; approvalTtlMs?: number },
+) {
   const identity = identityFixture();
   const config = {
     ...identity.load(),
@@ -65,6 +68,7 @@ export function webFixture(pool: Pool, company?: { tokenEndpoint: string }) {
     systems,
     signer,
     now,
+    approvalTtlMs: company?.approvalTtlMs,
     approvalBaseUrl: config.approvalBaseUrl,
   });
   const sessions = createWebSessionStore({ pool, now });
@@ -204,20 +208,24 @@ function companyResource(tokenEndpoint: string) {
  * webFixture with company login on, and `companyLogin`: the whole login through the fake Casdoor
  * (oidc-fixture.ts) with a fresh auth_time, as an approver of demo-org unless told otherwise.
  */
-export async function companyWebFixture(pool: Pool) {
+export async function companyWebFixture(pool: Pool, approvalTtlMs?: number) {
   let clock = (): Date => new Date();
   const as = await startAuthorizationServer({ now: () => Math.floor(clock().getTime() / 1000) });
-  const f = webFixture(pool, { tokenEndpoint: as.tokenEndpoint });
+  const f = webFixture(pool, { tokenEndpoint: as.tokenEndpoint, approvalTtlMs });
   clock = f.web.now;
-  async function companyLogin(sub = "company-reviewer", casdoorRole = "approver") {
+  async function companyLogin(
+    sub = "company-reviewer",
+    casdoorRole = "approver",
+    organization = ORG_A,
+  ) {
     const started = await f.request(
-      `/login/oidc/start?${new URLSearchParams({ org: ORG_A, returnTo: "/approvals" })}`,
+      `/login/oidc/start?${new URLSearchParams({ org: organization, returnTo: "/approvals" })}`,
     );
     expect(started.status).toBe(303);
     const { callback } = as.authorize(started.headers.get("location")!, {
-      organization: ORG_A,
+      organization,
       sub,
-      roles: [{ owner: ORG_A, name: casdoorRole }],
+      roles: [{ owner: organization, name: casdoorRole }],
     });
     const url = new URL(callback, origin);
     const result = await f.request(`${url.pathname}${url.search}`, {

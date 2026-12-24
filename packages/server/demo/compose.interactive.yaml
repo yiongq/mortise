@@ -1,0 +1,3 @@
+services:
+  serve:
+    command: ["node", "--import", "tsx", "src/cli/interactive-serve.ts"]
