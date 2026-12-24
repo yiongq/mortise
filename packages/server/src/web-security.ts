@@ -6,6 +6,8 @@ export const WEB_LOGIN_COOKIE = "__Host-mortise-login";
 /** spec 12 §用公司账号登录: carries state, nonce and the PKCE verifier from start to callback. */
 export const WEB_OIDC_COOKIE = "__Host-mortise-oidc";
 export const WEB_OIDC_SECONDS = 600;
+/** A browser drops a cookie whose name, `=` and value exceed this, without telling anyone. */
+export const WEB_COOKIE_BYTES = 4096;
 /** 03's fixed cookie names; with company login on, spec 12 adds `__Host-mortise-oidc`. */
 export const WEB_COOKIES: readonly string[] = [WEB_SESSION_COOKIE, WEB_LOGIN_COOKIE];
 export const WEB_OIDC_COOKIES: readonly string[] = [...WEB_COOKIES, WEB_OIDC_COOKIE];
@@ -130,11 +132,6 @@ export function clearWebCookie(name: string): string {
   return `${name}=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax`;
 }
 
-/** Only internal company login may select this target, never the public login form. */
-export function consentRequestId(path: string): string | undefined {
-  return /^\/oauth\/continue\?request=([a-zA-Z0-9_-]{43})$/.exec(path)?.[1];
-}
-
 /** Accept an already once-decoded URL query/form value; never decode again here. */
 export function safeReturnTo(value: string | null | undefined): string {
   if (value === "/approvals" || value === "/deliveries/failed") return value;
@@ -204,14 +201,21 @@ export interface OidcLogin {
   readonly nonce: string;
   readonly verifier: string;
   readonly returnTo: string;
+  /** The authorization request this login is for, opaque here; the public login form never sets it. */
+  readonly consent?: string;
 }
 
 function oidcMac(key: Buffer, origin: string, login: OidcLogin): Buffer {
-  const { exp, organization, state, nonce, verifier, returnTo } = login;
-  return digest(key, ["oidc", origin, exp, organization, state, nonce, verifier, returnTo]);
+  const { exp, organization, state, nonce, verifier, returnTo, consent } = login;
+  const fields = ["oidc", origin, exp, organization, state, nonce, verifier, returnTo];
+  return digest(key, consent === undefined ? fields : [...fields, consent]);
 }
 
-/** `v1.<exp>.<organization>.<state>.<nonce>.<verifier>.<returnTo>.<mac>`, all canonical base64url but exp. */
+/**
+ * `v1.<exp>.<organization>.<state>.<nonce>.<verifier>.<returnTo>[.<consent>].<mac>`, all canonical
+ * base64url but exp. Signed, not encrypted: consent is the request the browser itself sent plus the
+ * client's registered name, no secret.
+ */
 export function sealOidcLogin(key: Buffer, origin: string, login: OidcLogin): string {
   const text = (value: string) => Buffer.from(value, "utf8").toString("base64url");
   return [
@@ -222,6 +226,7 @@ export function sealOidcLogin(key: Buffer, origin: string, login: OidcLogin): st
     login.nonce,
     login.verifier,
     text(login.returnTo),
+    ...(login.consent === undefined ? [] : [text(login.consent)]),
     oidcMac(key, origin, login).toString("base64url"),
   ].join(".");
 }
@@ -229,7 +234,7 @@ export function sealOidcLogin(key: Buffer, origin: string, login: OidcLogin): st
 /** Reverse of sealOidcLogin; any version, encoding, expiry or MAC fault is WebAuthFailure(403). */
 export function openOidcLogin(key: Buffer, origin: string, value: string, now: number): OidcLogin {
   const parts = value.split(".");
-  if (parts.length !== 8 || parts[0] !== "v1" || !/^[1-9][0-9]*$/.test(parts[1]))
+  if (![8, 9].includes(parts.length) || parts[0] !== "v1" || !/^[1-9][0-9]*$/.test(parts[1]))
     throw new WebAuthFailure(403);
   const exp = Number(parts[1]);
   if (!Number.isSafeInteger(exp) || now >= exp || exp > now + WEB_OIDC_SECONDS)
@@ -250,14 +255,15 @@ export function openOidcLogin(key: Buffer, origin: string, value: string, now: n
       nonce: random(parts[4]),
       verifier: random(parts[5]),
       returnTo: text(parts[6]),
+      ...(parts.length === 9 ? { consent: text(parts[7]) } : {}),
     };
-    mac = decodeBase64url(parts[7]);
+    mac = decodeBase64url(parts[parts.length - 1]);
   } catch {
     throw new WebAuthFailure(403);
   }
   if (
     !identifier(login.organization) ||
-    (!consentRequestId(login.returnTo) && safeReturnTo(login.returnTo) !== login.returnTo) ||
+    safeReturnTo(login.returnTo) !== login.returnTo ||
     !equal(mac, oidcMac(key, origin, login))
   )
     throw new WebAuthFailure(403);
