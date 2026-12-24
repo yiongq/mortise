@@ -9,9 +9,16 @@ import {
   type FeishuApprovalConfig,
   feishuApprovalEnvProblem,
 } from "./feishu-approval-config.js";
+import { checkLabels, readLabels, type SystemLabels, type ToolLabel } from "./tool-labels.js";
 
-/** Bindings in the file's order; `feishuApproval` is there only when the file has that block. */
-export type LoadedSystems = SystemBinding[] & { feishuApproval?: FeishuApprovalConfig };
+/**
+ * Bindings in the file's order. `feishuApproval` is there only when the file has that block, and
+ * `labels` only when an entry has some.
+ */
+export type LoadedSystems = SystemBinding[] & {
+  feishuApproval?: FeishuApprovalConfig;
+  labels?: SystemLabels;
+};
 
 /** One thing a kind of connector found wrong in its settings. It has no room for free text. */
 export interface SettingsProblem {
@@ -102,6 +109,7 @@ interface Entry {
   rbac: RbacConfig;
   hasSettings: boolean;
   settings: unknown;
+  labels: ToolLabel[];
 }
 
 function shape(file: Record<string, unknown>): {
@@ -120,10 +128,14 @@ function shape(file: Record<string, unknown>): {
     file.systems.forEach((entry: unknown, index) => {
       const path: Path = ["systems", index];
       if (!plainObject(entry)) return void problems.push(problem(path, "invalid_shape"));
-      unknownKeys(entry, ["connector", "rbac", "settings"], path);
+      unknownKeys(entry, ["connector", "rbac", "settings", "labels"], path);
       const hasSettings = Object.hasOwn(entry, "settings");
       if (hasSettings && !plainObject(entry.settings))
         problems.push(problem([...path, "settings"], "invalid_shape"));
+      const read = Object.hasOwn(entry, "labels")
+        ? readLabels(entry.labels, [...path, "labels"], problem)
+        : { labels: [], problems: [] };
+      problems.push(...read.problems);
       const connector = entry.connector;
       if (typeof connector !== "string" || connector === "")
         problems.push(problem([...path, "connector"], "invalid_shape"));
@@ -132,7 +144,13 @@ function shape(file: Record<string, unknown>): {
       try {
         const rbac = loadRbacConfig(entry.rbac);
         if (typeof connector === "string")
-          entries.push({ connector, rbac, hasSettings, settings: entry.settings });
+          entries.push({
+            connector,
+            rbac,
+            hasSettings,
+            settings: entry.settings,
+            labels: read.labels,
+          });
       } catch (error) {
         if (!(error instanceof z.ZodError))
           return void problems.push(problem([...path, "rbac"], "invalid_shape"));
@@ -173,7 +191,8 @@ function meaning(
 ): Loaded {
   const problems: string[] = [];
   const seen = new Set<string>();
-  const systems: SystemBinding[] = [];
+  const systems: LoadedSystems = [];
+  const labels = new Map<string, readonly ToolLabel[]>();
   const used: ConnectorType[] = [];
   entries.forEach((entry, index) => {
     const path: Path = ["systems", index];
@@ -205,9 +224,12 @@ function meaning(
     }
     let connector: Connector;
     let tools: Set<string>;
+    let labelProblems: string[];
     try {
       connector = type.create({ settings: entry.settings, env });
-      tools = new Set(connector.tools().map((tool) => tool.name));
+      const specs = connector.tools();
+      tools = new Set(specs.map((tool) => tool.name));
+      labelProblems = checkLabels(entry.labels, specs, [...path, "labels"], problem);
     } catch {
       return void problems.push(problem(path, "connector_failed"));
     }
@@ -222,10 +244,13 @@ function meaning(
           problems.push(problem([...rolePath, "approval", at], "unknown_tool"));
       });
     }
+    problems.push(...labelProblems);
+    if (entry.labels.length > 0) labels.set(connector.system, entry.labels);
     systems.push({ connector, rbac: entry.rbac });
     used.push(type);
   });
   if (problems.length > 0) fail(problems);
+  if (labels.size > 0) systems.labels = labels;
   return { systems, used };
 }
 
@@ -315,5 +340,6 @@ export function createRuntimeSystems(options: {
     fail(["demo_conflict"]);
   const systems: LoadedSystems = [...(options.demoEnabled ? [demoBinding()] : []), ...fromFile];
   if (fromFile.feishuApproval) systems.feishuApproval = fromFile.feishuApproval;
+  if (fromFile.labels) systems.labels = fromFile.labels;
   return systems;
 }
