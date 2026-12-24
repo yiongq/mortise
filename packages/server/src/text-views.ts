@@ -19,16 +19,16 @@ export function shownValue(value: unknown, limit = Infinity): Html {
   if (value === "") return html`<span class="mark">（空）</span>`;
   if (value === null) return html`<span class="mark">（无）</span>`;
   let text = typeof value === "object" ? JSON.stringify(value) : String(value);
-  const kind =
-    typeof value === "number"
-      ? "数字"
-      : typeof value === "boolean"
-        ? "布尔"
-        : typeof value === "string" && !value.trim()
-          ? "仅空白"
-          : undefined;
+  const kind = Array.isArray(value)
+    ? "列表"
+    : typeof value === "string"
+      ? value.trim()
+        ? undefined
+        : "仅空白"
+      : { number: "数字", boolean: "布尔", object: "对象" }[typeof value as string];
   if (limit !== Infinity) {
-    const points = Array.from(text.replaceAll("\n", " "));
+    // Runs of blanks would pass for the gap between two items of the summary.
+    const points = Array.from(text.replace(/[\n\p{Zs}]+/gu, " "));
     text = points.length > limit ? `${points.slice(0, limit).join("")}…` : points.join("");
   }
   return html`<bdi>${visible(text)}</bdi>${kind ? html` <small class="mark">${kind}</small>` : ""}`;
@@ -44,6 +44,10 @@ function short(id: string): string | undefined {
     : `服务账号 ${user.name}`;
 }
 
+/** What the eye makes of a name: a browser folds blanks, and one letter can be stored two ways. */
+const seen = (text: string): string =>
+  visibleText(text).normalize("NFKC").replace(/\s+/gu, " ").trim();
+
 /**
  * How one page calls people. Only the tail of an account is shown, so it tells accounts apart
  * and names nobody; when two of the given ids would read the same, both are shown whole.
@@ -52,13 +56,13 @@ export function people(ids: readonly string[], viewer?: string): (id: string) =>
   const readers = new Map<string, Set<string>>();
   for (const id of ids) {
     if (id === viewer) continue;
-    const text = visibleText(short(id) ?? id);
+    const text = seen(short(id) ?? id);
     readers.set(text, (readers.get(text) ?? new Set()).add(id));
   }
   return (id) => {
     if (id === viewer) return html`你自己`;
     const text = short(id);
-    return text === undefined || readers.get(visibleText(text))!.size > 1
+    return text === undefined || readers.get(seen(text))!.size > 1
       ? fullId(id)
       : html`<bdi>${visible(text)}</bdi>`;
   };

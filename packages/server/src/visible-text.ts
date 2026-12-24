@@ -1,6 +1,6 @@
 // Arguments are written by a model and names by whoever deploys: what an approver reads must be
-// what is really there. Everything that draws nothing, or reorders the text around it, counts as
-// hidden, except the newline.
+// what is really there. Characters that draw nothing or reorder the text around them count as
+// hidden, except the newline and ordinary blanks (page-polish spec §2 lists the range).
 const HIDDEN = /(?!\n)[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800]/u;
 const HIDDEN_RUNS = new RegExp(`((?:${HIDDEN.source})+)`, "u");
 

@@ -1,4 +1,5 @@
-// 页面模板直接渲染；提示页和名字从配置到页面这条路经真 HTTP 走一遍，Casdoor 是替身。
+// 页面模板直接渲染；提示页、导航和名字从服务选项到页面这一段经真 HTTP 走，Casdoor 是替身。
+// 名字从配置文件到服务选项那一段见 serve-labels.test.ts。
 import { request as httpRequest } from "node:http";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
@@ -115,6 +116,8 @@ describe("名字", () => {
     expect(cells(detail(gone)).map((cell) => cell.key)).toEqual(["a", "b"]);
     const plain = s(renderApprovalDetail({ now, approval: a }));
     expect(plain).toContain("<h1>order_create</h1>");
+    // 手机上参数表标题里的系统名是藏起来的，靠标题下面这一处。
+    expect(page).toContain('<span>写到 <span class="tag">feishu</span></span>');
   });
 });
 
@@ -126,6 +129,8 @@ describe("值", () => {
       words: "（空）",
       literal: "\\u202E",
       deep: { note: "a\u202eb" },
+      deepWord: '{"note":1}',
+      items: [1],
       long,
       empty: "",
       none: null,
@@ -167,7 +172,9 @@ describe("值", () => {
       bidi: `<bdi>x${hidden("\\u202E")}y${hidden("\\u200B")}z</bdi>`,
       literal: "<bdi>\\u202E</bdi>",
       filler: `<bdi>a${hidden("\\u3164")}b${hidden("\\u{E0001}")}c</bdi>`,
-      deep: `<bdi>{&quot;note&quot;:&quot;a${hidden("\\u202E")}b&quot;}</bdi>`,
+      deep: `<bdi>{&quot;note&quot;:&quot;a${hidden("\\u202E")}b&quot;}</bdi>${mark("对象")}`,
+      deepWord: "<bdi>{&quot;note&quot;:1}</bdi>",
+      items: `<bdi>[1]</bdi>${mark("列表")}`,
       hebrew: "<bdi>שלום עולם</bdi>",
       asset: "<bdi>&lt;script&gt;alert(1)&lt;/script&gt;</bdi>",
     });
@@ -223,6 +230,25 @@ describe("列表摘要", () => {
     expect(summaries(list([a]))).toEqual([[`工单内容：${"字".repeat(30)}…`]]);
     expect(cells(detail(a))[0].cell).toBe(`<bdi>${long}</bdi>`);
     expect(list([approval({ args: { note: "" } })])).not.toContain('class="summary"');
+    // 先截到 30 个字再把隐形字符写成代码，代码本身不占字数、也不会被截成半截。
+    const edge = approval({ args: { note: `${"字".repeat(29)}\u202e尾巴` } });
+    expect(summaries(list([edge]))).toEqual([[`工单内容：${"字".repeat(29)}\\u202E…`]]);
+  });
+
+  test("page-polish 验收 5: 值里写什么都装不成另一项，画到框外的也裁掉", () => {
+    const forged = approval({
+      args: { asset: "WB-03\u3000\u00a0  工单内容：例行清洁", note: "停机更换主轴" },
+    });
+    expect(summaries(list([forged]))).toEqual([
+      ["设备编号：WB-03 工单内容：例行清洁", "工单内容：停机更换主轴"],
+    ]);
+    // 每项一个框是看得出「这还是同一项」的唯一依据；叠加字符靠裁剪不压到别的参数和别的单子。
+    const rule = (selector: string) =>
+      required(WEB_CSS.split("\n").find((line) => line.startsWith(`${selector}{`)));
+    expect(rule(".summary div")).toMatch(/border:1px solid var\(--line\).*overflow:clip/);
+    expect(rule(".pending .row")).toContain("overflow:clip");
+    expect(rule("th,td")).toMatch(/white-space:pre-wrap.*overflow:clip/);
+    expect(rule(".hidden-char")).toMatch(/background:var\(--wait-bg\);color:var\(--wait\)/);
   });
 
   test("page-polish 验收 5: 两个系统的工具写了同一个中文名，两行写着各自的系统", () => {
@@ -275,6 +301,20 @@ describe("发起人和决定人", () => {
       "<bdi>员工 …999999</bdi>",
       `<code>${pair[0]}</code>`,
     ]);
+  });
+
+  test("page-polish 验收 6: 只差空白或存法的两个账号，看上去一样就都显示完整编号", () => {
+    for (const [a, b] of [
+      ["巡检", "巡检 "],
+      ["a b", "a\u00a0b"],
+      ["a b", "a\nb"],
+      ["\u00e9", "e\u0301"],
+    ]) {
+      const ids = [a, b].map((name) => serviceUserId("line-agent", name));
+      expect(who(list(ids.map((initiatorId) => approval({ initiatorId }))))).toEqual(
+        ids.map((id) => `<code>${id}</code>`),
+      );
+    }
   });
 
   test("page-polish 接口第 3 节: 只认能逐字编码回来的编号", () => {
@@ -407,6 +447,9 @@ describe("授权页", () => {
 test("page-polish 接口第 6 节: 除深浅两组变量外，样式里没有写死的颜色", () => {
   const blocks = WEB_CSS.match(/:root\{[^}]*\}/g) ?? [];
   expect(blocks).toHaveLength(2);
+  expect(blocks.map((block) => /color-scheme:(\w+)/.exec(block)?.[1])).toEqual(["dark", "light"]);
+  // 这个按钮的浅绿底叠在演示台的绿底上，主色在浅色下只有 4.09。
+  expect(WEB_CSS).toMatch(/\.exercise a\.exercise-button\{[^}]*color:var\(--highlight\)/);
   const names = blocks.map((block) => (block.match(/--[a-z-]+(?=:)/g) ?? []).toSorted());
   expect(names[1]).toEqual(names[0].filter((name) => name !== "--mono"));
   // 用到的变量都有定义：漏一个，浏览器会悄悄退回继承来的样子。
@@ -453,6 +496,7 @@ test("page-polish 验收 11: 深浅两组颜色里，文字和它的底色对比
     inner: "fg soft sub",
     gray: "fg soft sub",
     "green-bg": "highlight",
+    line: "fg",
     "wait-bg": "wait",
     "danger-bg": "danger",
     "note-bg": "soft",
@@ -465,7 +509,7 @@ test("page-polish 验收 11: 深浅两组颜色里，文字和它的底色对比
     for (const [under, texts] of Object.entries(pairs)) {
       const color = (name: string) => theme.get(name) ?? expect.fail(`缺颜色 ${name}`);
       // 半透明的底色可能铺在页面底色、卡片或悬停的行上，都要够。
-      for (const below of ["bg", "card", "hover"]) {
+      for (const below of ["bg", "card", "hover", "demo-bg"]) {
         const base = mix(color(under), color(below));
         for (const text of texts.split(" ")) {
           const [hi, lo] = [light(mix(color(text), base)), light(base)].sort((a, b) => b - a);
@@ -555,7 +599,10 @@ describe("提示页", () => {
       title: "登录失败",
       header: "客户端授权",
       links: [],
-      text: expect.stringContaining("回到客户端重新发起"),
+      // owner 2026-12-24 定的正文：这里没有登录页可回。
+      text: expect.stringMatching(
+        /^登录失败 ?用公司账号登录没有完成，请回到客户端重新发起。 ?追踪编号：\w+$/,
+      ),
     });
     // 登录本身成功、建会话时存储出错，也认得是从哪来的。
     const create = vi.spyOn(f.sessions, "create").mockRejectedValue(new Error("synthetic"));
@@ -686,6 +733,17 @@ describe("提示页", () => {
     expect(body).not.toContain("维修");
     const grants = await (await page("/oauth/grants", session)).text();
     expect(grants).toContain("新增维修记录");
+
+    // 发起人自己换成审批人角色来看：两页都认得是本人，也不给决定按钮。
+    const self = { ...employee, roles: [{ owner: ORG_A, name: "approver" }] };
+    const mine = cookieOf(await login(await f.request(start), self), "session");
+    const own = s(await (await page("/approvals", mine)).text());
+    expect(own).toContain("由 你自己 发起");
+    const ownId = required(/href="\/approvals\/([0-9a-f-]{36})"/.exec(own)?.[1]);
+    const ownDetail = s(await (await page(`/approvals/${ownId}`, mine)).text());
+    expect(ownDetail).toContain("由 你自己 发起");
+    expect(ownDetail).toContain(WEB_TEXT.selfApproval);
+    expect(ownDetail).not.toContain("批准这次写入？");
 
     const approver = {
       organization: ORG_A,

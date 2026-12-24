@@ -105,6 +105,7 @@ export const WEB_TEXT = {
   loginUnavailable: "登录没有完成；如果你之前已登录，原来的登录可能已经退出，请重新登录。",
   oidcFailed: "用公司账号登录没有完成，请回到登录页重新登录。",
   oidcNoRole: "你的账号还没有权限，请找管理员。",
+  oidcConsentFailed: "用公司账号登录没有完成，请回到客户端重新发起。",
   consentFailed: "请求未能完成，请回到原来的页面或客户端重新发起。",
   selfApproval: "这是你发起的审批单，不能自己批准或拒绝。",
   tokenSessionReadOnly:
@@ -334,22 +335,26 @@ export function renderOidcFailure(v: OidcFailureView): Html {
   const text = { unavailable: WEB_TEXT.loginUnavailable, noRole: WEB_TEXT.oidcNoRole };
   const noRole = v.reason === "noRole";
   const title = noRole ? "还没有权限" : "登录失败";
-  const next =
-    v.consent === "client"
+  const client = v.consent === "client";
+  const next = client
+    ? v.reason
       ? html`<p>${noRole ? "分配好以后，回到客户端重新发起。" : "回到客户端重新发起。"}</p>`
-      : v.consent
-        ? html`<p>
-            <a href="${v.consent === "grants" ? "/oauth/grants" : "/oauth/personal-token"}"
-              >重新打开</a
-            >
-          </p>`
-        : html`<p><a href="/login">${noRole ? "换个账号登录" : "回到登录页"}</a></p>`;
+      : ""
+    : v.consent
+      ? html`<p>
+          <a href="${v.consent === "grants" ? "/oauth/grants" : "/oauth/personal-token"}"
+            >重新打开</a
+          >
+        </p>`
+      : html`<p><a href="/login">${noRole ? "换个账号登录" : "回到登录页"}</a></p>`;
   return page(
     title,
     { oauth: v.consent !== undefined },
     html`<section class="card">
       <h1>${title}</h1>
-      <p class="alert" role="alert">${v.reason ? text[v.reason] : WEB_TEXT.oidcFailed}</p>
+      <p class="alert" role="alert">
+        ${v.reason ? text[v.reason] : client ? WEB_TEXT.oidcConsentFailed : WEB_TEXT.oidcFailed}
+      </p>
       <p class="hint">追踪编号：<code>${v.traceId}</code></p>
       ${next}
     </section>`,
@@ -896,7 +901,7 @@ main{padding-block:32px 48px}
 .list{overflow:clip}
 .row{padding:16px 20px;font-size:13px;color:var(--muted)}
 .row+.row{border-top:1px solid var(--inner)}
-.pending .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;position:relative}
+.pending .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;position:relative;overflow:clip}
 .pending .row:hover,.pending .row:focus-within{background:var(--hover)}
 .pending .row>div{flex:1 1 420px;min-width:0}
 .row-title{gap:10px;flex-wrap:wrap;margin-bottom:4px}
@@ -905,9 +910,10 @@ main{padding-block:32px 48px}
 .row:hover a{color:var(--highlight)}
 .tag{padding:1px 8px;background:var(--gray);color:var(--sub);border-radius:6px;font-size:12px}
 .row .status{margin-left:auto}
-.summary{display:flex;flex-wrap:wrap;gap:2px 16px;margin-bottom:4px;font-size:14px;color:var(--soft)}
-.summary div{display:flex;min-width:0}
-.summary dt{flex:none;color:var(--muted)}
+/* 一项一个框，还裁掉画到框外的字：值里写什么，都装不成另一项 */
+.summary{display:flex;flex-wrap:wrap;gap:4px 6px;margin-bottom:6px;font-size:14px;color:var(--soft)}
+.summary div{display:flex;max-width:100%;padding:0 7px;border:1px solid var(--line);border-radius:6px;overflow:clip}
+.summary dt{flex:0 1 auto;color:var(--muted)}
 .summary dd{min-width:0}
 .hidden-char{padding:0 3px;border-radius:4px;background:var(--wait-bg);color:var(--wait);font-family:var(--mono);font-size:.9em}
 .mark{color:var(--muted);font-size:12px}
@@ -933,7 +939,7 @@ main{padding-block:32px 48px}
 .section-title{padding:14px 16px;border-bottom:1px solid var(--line);justify-content:space-between;gap:12px;font-size:13px;color:var(--muted)}
 .section-title h2{color:var(--fg);flex:none}
 table{width:100%;table-layout:fixed;border-spacing:0}
-th,td{padding:12px 16px;text-align:left;vertical-align:top;line-height:1.6;border-bottom:1px solid var(--inner);white-space:pre-wrap;overflow-wrap:anywhere}
+th,td{padding:12px 16px;text-align:left;vertical-align:top;line-height:1.6;border-bottom:1px solid var(--inner);white-space:pre-wrap;overflow-wrap:anywhere;overflow:clip}
 th{font-weight:500;color:var(--sub)}
 thead th{font-size:13px;background:var(--hover);color:var(--muted)}
 thead th:first-child{width:28%}

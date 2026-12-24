@@ -245,6 +245,10 @@ test("mcp-consent 验收 6: 登录后才取说明文件，核实 https 地址，
   for (const bad of [undefined, { ...doc, client_id: id + "/other" }]) {
     const html = await localError(await show(web, bad));
     expect(html.includes("取不到这个客户端的说明文件")).toBe(true);
+    // page-polish 验收 9：授权途中的提示页不叫人回审批页。
+    expect(html).toContain("<span>客户端授权</span>");
+    expect(html).toContain("可以关掉这个页面");
+    expect(html).not.toContain('href="/approvals"');
   }
 });
 

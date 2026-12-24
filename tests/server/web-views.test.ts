@@ -193,8 +193,11 @@ describe("03 验收 9: 页面可见性与自批拒绝 › 模板", () => {
       ["&lt;script&gt;", "<bdi>a &lt;script&gt; &amp; b</bdi>"],
       ["qty", '<bdi>3</bdi><small class="mark">数字</small>'],
       ["active", '<bdi>false</bdi><small class="mark">布尔</small>'],
-      ["detail", "<bdi>{&quot;tag&quot;:&quot;&lt;script&gt;&quot;}</bdi>"],
-      ["items", "<bdi>[1,2]</bdi>"],
+      [
+        "detail",
+        '<bdi>{&quot;tag&quot;:&quot;&lt;script&gt;&quot;}</bdi><small class="mark">对象</small>',
+      ],
+      ["items", '<bdi>[1,2]</bdi><small class="mark">列表</small>'],
     ])
       expect(table).toContain(`<th scope="row"><code>${key}</code></th><td>${value}</td>`);
     expect(out).toMatch(
