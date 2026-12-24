@@ -21,14 +21,7 @@ import {
 } from "./oauth-views.js";
 import type { createWebAuth, WebAuthSession } from "./web-auth.js";
 import type { createWebOidc } from "./web-oidc.js";
-import {
-  equalToken,
-  parseWebForm,
-  readWebCookie,
-  WEB_LOGIN_COOKIE,
-  WEB_OIDC_COOKIES,
-  WebAuthFailure,
-} from "./web-security.js";
+import { parseWebForm, WebAuthFailure } from "./web-security.js";
 import { renderMessage } from "./web-views.js";
 
 export interface OAuthConsentDependencies {
@@ -55,16 +48,21 @@ type Target =
   | { kind: "personal" }
   | { kind: "grants" };
 type Binding = { checkedAt: Date; sidHash: string; organization: string; refreshToken: string };
-type Entry = { target: Target; expires: number } & (
-  | { stage: "choose"; challenge: string }
-  | { stage: "login" }
-  | { stage: "continue" | "submit"; binding: Binding }
-);
+type Entry = {
+  target: Target;
+  expires: number;
+  stage: "continue" | "submit";
+  binding: Binding;
+};
 
 type CompanyLogin = ReturnType<typeof createWebOidc>;
 type CompanyAuth = ReturnType<typeof createWebAuth>;
 
-/** No durable request or browser copy. A restart fails closed, so one flow stays on one process. */
+/**
+ * Until the company login succeeds the request lives only in the signed login cookie, so a visitor
+ * who never signs in takes no room here. After it, the entry and its upstream refresh token stay in
+ * this process: no durable copy, a restart fails closed.
+ */
 export function mountOAuthConsent(
   app: Hono<HttpEnv>,
   options: {
@@ -93,13 +91,14 @@ export function mountOAuthConsent(
     clearTimeout(entries.get(id)?.timer);
     entries.delete(id);
   }
-  function store(entry: Entry, id = randomBytes(32).toString("base64url")) {
+  function store(entry: Entry) {
     const remaining = entry.expires - now();
     if (remaining <= 0) throw new WebAuthFailure(400);
     if (entries.size >= 512) {
       for (const [id, current] of entries) if (current.entry.expires <= now()) remove(id);
       if (entries.size >= 512) throw new WebAuthFailure(503);
     }
+    const id = randomBytes(32).toString("base64url");
     const timer = setTimeout(() => entries.delete(id), remaining).unref();
     entries.set(id, { entry, timer });
     return id;
@@ -109,35 +108,42 @@ export function mountOAuthConsent(
     if (!entry || entry.expires <= now()) throw new WebAuthFailure(400);
     return entry;
   }
-  function begin(c: Context<HttpEnv>, target: Target, expires = now() + 600_000, org?: string) {
-    if (!org && oidc.organizations.length > 1) {
-      const challenge = auth.issueLoginChallenge();
-      const id = store({ stage: "choose", target, expires, challenge: challenge.csrf });
-      c.header("set-cookie", challenge.setCookie);
-      return c.html(renderOrganization(id, oidc.organizations));
-    }
-    const id = store({ stage: "login", target, expires });
-    const login = oidc.start(org ?? oidc.organizations[0], `${CONTINUE}?request=${id}`, true);
+  function begin(c: Context<HttpEnv>, target: Target) {
+    const query = new URL(c.req.url).searchParams;
+    const { organizations } = oidc;
+    const chosen = query.getAll("org");
+    const org =
+      organizations.length === 1
+        ? organizations[0]
+        : organizations.find((name) => chosen.length === 1 && name === chosen[0]);
+    if (org === undefined)
+      return c.html(
+        renderOrganization(
+          organizations.map((name) => {
+            query.set("org", name);
+            return { name, href: `${c.req.path}?${query}` };
+          }),
+        ),
+      );
+    const login = oidc.start(org, undefined, JSON.stringify(target));
     c.header("set-cookie", login.setCookie);
     return c.redirect(login.location, 303);
   }
 
   /** Called only after verification of the signed login cookie, state, nonce and fresh auth_time. */
   function resume(login: NonNullable<Awaited<ReturnType<CompanyLogin["callback"]>>["consent"]>) {
-    const { requestId, organization, refreshToken } = login;
-    const entry = get(requestId);
-    if (entry.stage !== "login" || (entry.target.kind !== "grants" && !refreshToken))
-      throw new WebAuthFailure(400);
-    remove(requestId);
+    const { request, expires, organization, refreshToken } = login;
+    const target = JSON.parse(request) as Target;
+    if (target.kind !== "grants" && !refreshToken) throw new WebAuthFailure(400);
     const checkedAt = options.now();
     return (session: WebAuthSession) => {
       const binding = {
         checkedAt,
         sidHash: session.sidHash,
         organization,
-        refreshToken: entry.target.kind === "grants" ? "" : refreshToken!,
+        refreshToken: target.kind === "grants" ? "" : refreshToken!,
       };
-      store({ ...entry, stage: "continue", binding }, requestId);
+      return `${CONTINUE}?request=${store({ target, expires, stage: "continue", binding })}`;
     };
   }
 
@@ -177,22 +183,6 @@ export function mountOAuthConsent(
   app.get(AUTHORIZE, async (c) => {
     if (c.req.method !== "GET") return c.body(null, 405);
     const query = new URL(c.req.url).searchParams;
-    if (query.has("request")) {
-      const id = query.get("request")!;
-      const org = query.get("org");
-      const entry = get(id);
-      const cookie = readWebCookie(c.req.raw, WEB_LOGIN_COOKIE, WEB_OIDC_COOKIES);
-      if (
-        entry.stage !== "choose" ||
-        !org ||
-        !oidc.organizations.includes(org) ||
-        !cookie ||
-        !equalToken(cookie, entry.challenge)
-      )
-        throw new WebAuthFailure(400);
-      remove(id);
-      return begin(c, entry.target, entry.expires, org);
-    }
     const request = await authorization(pool, query, resource.resource);
     if (!request) return invalid(c);
     if (request.clientName && !request.valid)

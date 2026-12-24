@@ -315,10 +315,10 @@ export function createWebRoutes(options: {
       }
       try {
         const login = await auth.loginOidc(previous, result.verified);
-        resume?.(login.session);
+        const next = resume?.(login.session) ?? result.returnTo;
         c.header("set-cookie", clearWebCookie(WEB_OIDC_COOKIE));
         c.header("set-cookie", login.setCookie, { append: true });
-        return c.redirect(result.returnTo, 303);
+        return c.redirect(next, 303);
       } catch (error) {
         const unavailable = error instanceof WebAuthFailure && error.status === 503;
         return failed(c, unavailable ? "unavailable" : undefined);

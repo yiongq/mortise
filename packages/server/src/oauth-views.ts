@@ -38,14 +38,14 @@ function identity({ clientId, clientName, redirectUri }: ConsentClient) {
   };
 }
 
-export function renderOrganization(request: string, organizations: string[]) {
+export function renderOrganization(organizations: { name: string; href: string }[]) {
   return page(
     "选择组织",
     {},
     html`<section class="card">
       <h1>选择登录的组织</h1>
       <div>
-        ${organizations.map((org) => html`<a class="company" href="/oauth/authorize?request=${request}&amp;org=${encodeURIComponent(org)}">${org}</a>`)}
+        ${organizations.map((org) => html`<a class="company" href="${org.href}">${org.name}</a>`)}
       </div>
     </section>`,
     "oauth",

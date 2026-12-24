@@ -23,6 +23,7 @@ import {
   ISSUER,
   oauthFixture,
   ORG_A,
+  ORG_B,
   SUB_A,
   SUB_B,
   WEB_A,
@@ -54,7 +55,11 @@ export async function closeServer(server: Server) {
 export async function startConsent(
   local?: { pool: Pool; close(): Promise<void> },
   real?: { webClientId: string; jwksFile: string; tokenEndpoint: string },
-  scenario: { extraRead?: boolean; approval?: RoleRule["approval"] } = {},
+  scenario: {
+    extraRead?: boolean;
+    approval?: RoleRule["approval"];
+    secondOrganization?: boolean;
+  } = {},
 ) {
   const installed = local ? undefined : await installForTest();
   const admin = local?.pool ?? createAdminPool();
@@ -197,6 +202,15 @@ export async function startConsent(
                 { casdoor: "approver", role: "reviewer" },
               ],
             },
+            ...(scenario.secondOrganization
+              ? {
+                  [ORG_B]: {
+                    ...raw.oauth.organizations[ORG_B],
+                    clients: [],
+                    roles: [{ casdoor: "employee", role: "requester" }],
+                  },
+                }
+              : {}),
           },
           web: { ...raw.oauth.web, tokenEndpoint: real?.tokenEndpoint ?? as!.tokenEndpoint },
           authorizationServer: {

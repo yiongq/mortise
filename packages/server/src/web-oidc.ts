@@ -3,16 +3,17 @@ import type { LoadedOAuthResource, LoadedRequestConfig } from "./config.js";
 import { decodeJsonObject } from "./identity.js";
 import { IdentityFailure, verifyOAuthIdToken, type VerifiedOAuthIdToken } from "./token.js";
 import {
-  consentRequestId,
   equalToken,
   openOidcLogin,
   readWebCookie,
   safeReturnTo,
   sealOidcLogin,
   setWebCookie,
+  WEB_COOKIE_BYTES,
   WEB_OIDC_COOKIE,
   WEB_OIDC_COOKIES,
   WEB_OIDC_SECONDS,
+  WebAuthFailure,
 } from "./web-security.js";
 
 // spec 12 §用公司账号登录: the approval web as Casdoor's public client (authorization code + PKCE
@@ -89,11 +90,14 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
   };
   let inFlight = 0;
 
-  /** No session is created or revoked here; the cookie and the 303 are all it gives. */
+  /**
+   * No session is created or revoked here; the cookie and the 303 are all it gives. `consent` rides
+   * in that cookie. A client chooses its length, so one that no browser would keep is refused.
+   */
   function start(
     organization: string | undefined,
     returnTo: string | undefined,
-    consent = false,
+    consent?: string,
   ): { location: string; setCookie: string } {
     if (organization === undefined || !organizations.includes(organization))
       throw new OidcLoginFailure();
@@ -104,9 +108,12 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
       state: random(),
       nonce: random(),
       verifier: random(),
-      returnTo:
-        consent && returnTo && consentRequestId(returnTo) ? returnTo : safeReturnTo(returnTo),
+      returnTo: safeReturnTo(returnTo),
+      ...(consent === undefined ? {} : { consent }),
     };
+    const sealed = sealOidcLogin(csrfKey, origin, login);
+    if (WEB_OIDC_COOKIE.length + 1 + sealed.length > WEB_COOKIE_BYTES)
+      throw new WebAuthFailure(400);
     const query = new URLSearchParams({
       response_type: "code",
       client_id: client(organization),
@@ -122,11 +129,7 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
     if (providerHint !== undefined) query.set("provider_hint", providerHint);
     return {
       location: `${authorizationEndpoint}?${query.toString()}`,
-      setCookie: setWebCookie(
-        WEB_OIDC_COOKIE,
-        sealOidcLogin(csrfKey, origin, login),
-        WEB_OIDC_SECONDS,
-      ),
+      setCookie: setWebCookie(WEB_OIDC_COOKIE, sealed, WEB_OIDC_SECONDS),
     };
   }
 
@@ -175,7 +178,7 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
   async function callback(request: Request): Promise<{
     verified: VerifiedOAuthIdToken;
     returnTo: string;
-    consent?: { requestId: string; organization: string; refreshToken?: string };
+    consent?: { request: string; expires: number; organization: string; refreshToken?: string };
   }> {
     let login;
     try {
@@ -202,12 +205,11 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
       !CODE.test(code)
     )
       throw new OidcLoginFailure();
-    const requestId = consentRequestId(login.returnTo);
     const { idToken, refreshToken } = await exchange(
       login.organization,
       code,
       login.verifier,
-      !!requestId,
+      login.consent !== undefined,
     );
     try {
       return {
@@ -218,9 +220,16 @@ export function createWebOidc(options: { config: LoadedRequestConfig; now: () =>
           seconds(),
         ),
         returnTo: login.returnTo,
-        ...(requestId
-          ? { consent: { requestId, organization: login.organization, refreshToken } }
-          : {}),
+        ...(login.consent === undefined
+          ? {}
+          : {
+              consent: {
+                request: login.consent,
+                expires: login.exp * 1000,
+                organization: login.organization,
+                refreshToken,
+              },
+            }),
       };
     } catch (error) {
       // 403 is thrown only after every other check has passed (verifyOAuthIdToken).

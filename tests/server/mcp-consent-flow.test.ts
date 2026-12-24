@@ -7,7 +7,7 @@ import { renderConsent } from "../../packages/server/src/oauth-views.js";
 import { claims, signed } from "./identity-fixture.js";
 import { cookieOf, flow, required } from "./mcp-consent-flow-client.js";
 import { employee, startConsent, tenant, type Consent } from "./mcp-consent-flow-fixture.js";
-import { ORG_A } from "./oauth-fixture.js";
+import { ORG_A, WEB_A, WEB_B } from "./oauth-fixture.js";
 import { formFields } from "./web-route-fixture.js";
 
 // 建库属于环境准备，能否用授权配置启动服务则是被测行为。
@@ -57,6 +57,17 @@ test("mcp-consent 验收 3: 已有公司或调用者登录也重新登录，回�
   const next = target(done);
   f.advance(600);
   await localError(await page(next.href, cookieOf(done, "session")));
+  // 编号只认登录它的那个会话，别的公司会话拿来也不行。
+  const mine = await login(await f.request(client.path));
+  const other = await login(await f.request(client.path));
+  await localError(await page(target(mine).href, cookieOf(other, "session")));
+  expect((await page(target(mine).href, cookieOf(mine, "session"))).status).toBe(200);
+  // 十分钟从发起登录算起，登录回来不重新计。
+  const slow = await page(client.path, first.session);
+  f.advance(300);
+  const returned = await login(slow);
+  f.advance(300);
+  await localError(await page(target(returned).href, cookieOf(returned, "session")));
   const stale = await login(await f.request(client.path), {
     ...employee,
     claims: { auth_time: f.seconds() - 31 },
@@ -279,4 +290,83 @@ test("mcp-consent 验收 10: 三种令牌当 Bearer 或会话 Cookie 均不能�
   expect(required(row?.status)).toBe("pending");
   expect(row.approver_id).toBeNull();
   expect(row.decided_at).toBeNull();
+});
+
+const ENTRANCES = ["/oauth/grants", "/oauth/personal-token"];
+test.each([{ secondOrganization: false }, { secondOrganization: true }])(
+  "mcp-consent 验收 16 复现: 没登录的人打开三个入口六百次，员工仍能拿到授权码（多个组织：$secondOrganization）",
+  async (scenario) => {
+    const f = await startConsent(await createTestDatabase(), undefined, scenario);
+    try {
+      const { allow, page, target } = flow(f);
+      const client = await f.client();
+      const statuses = new Set<number>();
+      for (let round = 0; round < 10; round++) {
+        const opened = Array.from({ length: 20 }, () => [client.path, ...ENTRANCES]).flat();
+        for (const response of await Promise.all(opened.map((path) => f.request(path))))
+          statuses.add(response.status);
+      }
+      expect([...statuses]).toEqual([scenario.secondOrganization ? 200 : 303]);
+      let path = client.path;
+      if (scenario.secondOrganization) {
+        for (const entrance of [...ENTRANCES, client.path]) {
+          const html = await (await f.request(entrance)).text();
+          const links = [...html.matchAll(/<a class="company" href="([^"]+)"/g)].map((m) =>
+            m[1].replaceAll("&amp;", "&"),
+          );
+          const clients = [];
+          for (const link of links)
+            clients.push(target(await page(link, "")).searchParams.get("client_id"));
+          expect(clients).toEqual([WEB_A, WEB_B]);
+          path = links[0];
+        }
+      }
+      expect((await allow({ ...client, path })).code).not.toBe("");
+    } finally {
+      await f.close();
+    }
+  },
+  30000,
+);
+
+test("mcp-consent 验收 16: 登录前的凭条代替不了登录，换进别的授权请求不放行，太长时显示错误页", async () => {
+  const f = await consent();
+  const { allow, page, target } = flow(f);
+  const client = await f.client();
+  const { session } = await allow(client);
+  const started = await f.request(client.path);
+  const ticket = cookieOf(started, "oidc");
+  // 已有公司会话，再加一张没登录过的凭条，都不算这次的登录。
+  const absent = "A".repeat(43);
+  for (const path of ["/oauth/continue", `/oauth/continue?request=${absent}`])
+    await localError(await page(path, `${session}; ${ticket}`));
+
+  const other = cookieOf(await f.request((await f.client()).path), "oidc").split(".");
+  const mixed = ticket.split(".");
+  expect(mixed.length).toBe(9);
+  expect(mixed[7]).not.toBe(other[7]);
+  mixed[7] = other[7];
+  const { callback } = f.as.authorize(target(started).href, employee);
+  const refused = await page(callback, mixed.join("."));
+  expect(refused.status).toBe(401);
+  expect(refused.headers.has("location")).toBe(false);
+  expect(refused.headers.getSetCookie().some((c) => c.includes("-session="))).toBe(false);
+
+  const sized = (length: number) => {
+    const params = { ...client.params, state: "s".repeat(length) };
+    return { ...client, params, path: pathFor(params) };
+  };
+  await allow(sized(2000));
+  // 浏览器按「名字=值」算 4096 字节，超了会不声不响地丢掉。逐字加长，找到发得出的最后一张。
+  let length = 2600;
+  let largest = 0;
+  let response = await f.request(sized(length).path);
+  while (response.status === 303 && length < 2800) {
+    largest = cookieOf(response, "oidc").length;
+    response = await f.request(sized(++length).path);
+  }
+  expect(largest).toBeGreaterThan(4090);
+  expect(largest).toBeLessThanOrEqual(4096);
+  expect(response.headers.getSetCookie()).toEqual([]);
+  await localError(response);
 });
