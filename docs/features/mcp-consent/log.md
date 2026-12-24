@@ -664,3 +664,21 @@ WEB_COOKIE_BYTES = 5000
 发现：没有单独落在本规格上的。
 
 单点核对：de2a4f43（连同 42cff121） · 看了 `git diff 93005d65..de2a4f43`：两份规格的 503 除外说明和修订记录、`page-polish.test.ts` 补的断言、plan 步骤 9、「测试改动」一行，没动产品代码，没放宽要求 · 通过
+
+撤销突变 M12：「找不到授权」那一页换了写法、加了去管理页的链接，原文找不到了，由 M29 接替。
+
+### 突变 M29 · mcp-consent 验收 12 · 门禁 test
+文件：packages/server/src/oauth-consent.ts
+测试：tests/server/page-polish.test.ts
+原文：
+```
+          link: { href: GRANTS, text: "已授权的客户端" },
+        }),
+        404,
+```
+改成：
+```
+          link: { href: GRANTS, text: "已授权的客户端" },
+        }),
+        403,
+```

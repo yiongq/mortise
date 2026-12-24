@@ -5,10 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { startServe } from "../../packages/server/src/cli/serve.js";
-import type { SystemLabels } from "../../packages/server/src/tool-labels.js";
 
 const created = vi.hoisted(() =>
-  vi.fn((_options: { labels?: SystemLabels }) => {
+  vi.fn((_options: { labels?: ReadonlyMap<string, unknown> }) => {
     throw new Error("captured");
   }),
 );

@@ -5,7 +5,6 @@ import { afterAll, expect, test } from "vitest";
 import { loadRequestConfig } from "../../../packages/server/src/config.js";
 import { compileToolRegistry } from "../../../packages/server/src/http.js";
 import { createRuntimeSystems } from "../../../packages/server/src/systems.js";
-import { argumentNames } from "../../../packages/server/src/tool-labels.js";
 import { ec } from "../../server/identity-fixture.js";
 import { PULSE_TABLES, requestExampleFile, systemsExampleFile } from "./support.js";
 
@@ -45,7 +44,7 @@ const requestFile = JSON.parse(readFileSync(requestExampleFile, "utf8")) as {
 };
 const search = (table: string): string => `feishu_${table}_search`;
 
-test("演示配置能被仓库真正的加载器读入", () => {
+test("演示配置能被仓库真正的加载器读入", async () => {
   // 系统配置：照 `serve` 的做法，带上 requiredEnv 里的变量名，连接器按文件里的设置建出来
   const systems = createRuntimeSystems({
     demoEnabled: false,
@@ -59,7 +58,14 @@ test("演示配置能被仓库真正的加载器读入", () => {
   });
   const connectors = systems.map((binding) => binding.connector);
   // 每个工具都有中文名，写入工具的每个参数也有：样例就是上线时照着抄的那份（page-polish「接口」第 1 节）
-  const labels = systems.labels!.get("feishu")!;
+  // 名字这部分是新接口，不带类型载入：CI 会把这条测试放到旧代码上跑。
+  type Label = { tool: string; fields: ReadonlyMap<string, string>; summary?: string[] };
+  const named = (systems as { labels?: ReadonlyMap<string, Label[]> }).labels;
+  expect(named?.has("feishu")).toBe(true);
+  const labels = named!.get("feishu")!;
+  const { argumentNames } = await import(
+    new URL("../../../packages/server/src/tool-labels.ts", import.meta.url).href
+  );
   const tools = connectors[0]!.tools();
   expect(labels.map((label) => label.tool).sort()).toEqual(tools.map((tool) => tool.name).sort());
   for (const tool of tools.filter((item) => item.effect === "write")) {

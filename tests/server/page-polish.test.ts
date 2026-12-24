@@ -6,26 +6,22 @@ import { z } from "zod";
 import type { ApprovalView } from "../../packages/core/src/approvals.js";
 import type { ToolSpec } from "../../packages/core/src/types.js";
 import { createTestDatabase } from "../../packages/core/test/pglite.js";
-import type { DemoResult } from "../../packages/server/src/interactive-demo.js";
-import { actorUserId, readUserId, serviceUserId } from "../../packages/server/src/identity.js";
-import {
-  renderConsent,
-  renderGrants,
-  type ConsentTool,
-} from "../../packages/server/src/oauth-views.js";
-import { createToolTexts, type ToolLabel } from "../../packages/server/src/tool-labels.js";
-import {
-  renderApprovalDetail,
-  renderPendingList,
-  WEB_CSS,
-  WEB_TEXT,
-  type PendingListView,
-} from "../../packages/server/src/web-views.js";
+import { actorUserId, serviceUserId } from "../../packages/server/src/identity.js";
 import { cookieOf, flow, required } from "./mcp-consent-flow-client.js";
 import { employee, startConsent, type Consent } from "./mcp-consent-flow-fixture.js";
 import { claims, signed } from "./identity-fixture.js";
 import { ORG_A, SUB_B } from "./oauth-fixture.js";
 import { formFields } from "./web-route-fixture.js";
+
+// 这次新加的接口经变量路径载入，不带类型：CI 会把这些测试放到旧代码上跑，要看到的是测试失败，不是编译不过。
+const load = (name: string) =>
+  import(new URL(`../../packages/server/src/${name}`, import.meta.url).href);
+const { readUserId } = await load("identity.ts");
+const { renderConsent, renderGrants } = await load("oauth-views.ts");
+const { createToolTexts } = await load("tool-labels.ts");
+const { renderApprovalDetail, renderPendingList, WEB_TEXT, ...views } = await load("web-views.ts");
+const WEB_CSS: string = views.WEB_CSS;
+type ConsentTool = { name: string; label?: string; effect: string; approvalMode?: string };
 
 const now = new Date("2026-12-24T08:00:00.000Z");
 const s = (view: unknown) => String(view).replace(/\s+/g, " ").replace(/> </g, "><");
@@ -54,7 +50,7 @@ const registry = new Map(
     { system: "erp", spec: spec("erp_create", "write", ["asset"]) },
   ].map(({ system, spec }) => [spec.name, { connector: { system }, spec }]),
 );
-const orderLabel: ToolLabel = {
+const orderLabel = {
   tool: "order_create",
   name: "新增维修工单",
   fields: new Map([
@@ -62,7 +58,7 @@ const orderLabel: ToolLabel = {
     ["note", "工单内容"],
   ]),
 };
-const texts = (over: Partial<ToolLabel> = {}) =>
+const texts = (over: { summary?: string[] } = {}) =>
   createToolTexts(
     new Map([
       ["feishu", [{ ...orderLabel, ...over }]],
@@ -84,7 +80,7 @@ function approval(over: Partial<ApprovalView> = {}): ApprovalView {
     ...over,
   };
 }
-const list = (items: ApprovalView[], over: Partial<PendingListView> = {}) =>
+const list = (items: ApprovalView[], over: Record<string, unknown> = {}) =>
   s(renderPendingList({ now, items, texts: texts(), ...over }));
 const detail = (a: ApprovalView, over = {}) =>
   s(renderApprovalDetail({ now, approval: a, texts: texts(), ...over }));
@@ -343,7 +339,7 @@ describe("发起人和决定人", () => {
       decidedAt: "2026-12-24T07:30:00.000Z",
       consumedAt: "2026-12-24T07:31:00.000Z",
     });
-    const demo: DemoResult = { kind: "unavailable" };
+    const demo = { kind: "unavailable" };
     const page = detail(a, { demo });
     expect(page).toContain("暂时无法核实，请刷新");
     expect(page).toContain("<h1>新增维修记录 · WO-1001</h1>");
@@ -436,10 +432,7 @@ describe("授权页", () => {
       tools,
     });
     const html = s(
-      renderGrants(
-        [row([...reads(8), { name: "w", effect: "write" }]), row([])] as never,
-        "logout-csrf",
-      ),
+      renderGrants([row([...reads(8), { name: "w", effect: "write" }]), row([])], "logout-csrf"),
     );
     const folds = [...html.matchAll(/<summary>权限范围 <span>(.*?)<\/span>/g)].map((m) => m[1]);
     expect(folds).toEqual(["读取 8 类 · 写入 1 项", "仅可查询审批状态"]);

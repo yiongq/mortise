@@ -13,7 +13,11 @@ import {
   createRuntimeSystems,
   loadSystemsConfig,
 } from "../../packages/server/src/systems.js";
-import { visibleParts } from "../../packages/server/src/visible-text.js";
+
+// 这次新加的接口经变量路径载入，不带类型：CI 会把这些测试放到旧代码上跑，要看到的是测试失败，不是编译不过。
+const load = (name: string) =>
+  import(new URL(`../../packages/server/src/${name}`, import.meta.url).href);
+type Labels = { labels?: ReadonlyMap<string, unknown> };
 
 const write = { tool: "demo_write", name: "新增记录", fields: { id: "编号", value: "内容" } };
 const read = { tool: "demo_read", name: "记录" };
@@ -185,7 +189,7 @@ test("page-polish 验收 1、2: 名字按系统带出来，不写时返回值和
     demoEnabled: false,
     systemsConfig: file([read, { ...write, summary: ["value"] }]),
   });
-  expect(systems.labels?.get("demo")).toEqual([
+  expect((systems as Labels).labels?.get("demo")).toEqual([
     { tool: "demo_read", name: "记录", fields: new Map() },
     {
       tool: "demo_write",
@@ -231,11 +235,13 @@ test("page-polish 接口第 1 节: 不同系统的两个工具可以写同一个
     JSON.stringify({ systems: [entry("alpha", "a_read"), entry("bravo", "b_read")] }),
     [type("alpha", "a_read"), type("bravo", "b_read")],
   );
-  expect([...systems.labels!.keys()]).toEqual(["alpha", "bravo"]);
+  expect([...((systems as Labels).labels?.keys() ?? [])]).toEqual(["alpha", "bravo"]);
 });
 
-test("page-polish 验收 4: 看不见的字符都写成代码，换行和普通文字不动", () => {
-  const codes = (text: string) => visibleParts(text).filter((part) => part.hidden);
+test("page-polish 验收 4: 看不见的字符都写成代码，换行和普通文字不动", async () => {
+  const { visibleParts } = await load("visible-text.ts");
+  const codes = (text: string) =>
+    visibleParts(text).filter((part: { hidden: boolean }) => part.hidden);
   for (const [char, code] of [
     ["\0", "\\u0000"],
     ["\t", "\\u0009"],

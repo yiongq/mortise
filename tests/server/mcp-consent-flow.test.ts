@@ -118,13 +118,14 @@ test("mcp-consent 验收 4、7: 客户端名字只当文字，列本人读写权
 });
 
 test("mcp-consent 验收 4: 只翻译实际授予的工具，未知工具保留原名，纯读不出现写入提示", () => {
+  const tools = [
+    { name: "feishu_parts_search", label: "备件", effect: "read" as const },
+    { name: "catalog_lookup", effect: "read" as const },
+  ];
   const html = String(
     renderConsent(
       { clientName: "Local Studio", clientId: "local", redirectUri: "http://localhost:52001/back" },
-      [
-        { name: "feishu_parts_search", label: "备件", effect: "read" },
-        { name: "catalog_lookup", effect: "read" },
-      ],
+      tools,
       "request",
       () => "synthetic",
     ),
