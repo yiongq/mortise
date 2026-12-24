@@ -57,6 +57,11 @@ test("mcp-consent 验收 3: 已有公司或调用者登录也重新登录，回�
   const next = target(done);
   f.advance(600);
   await localError(await page(next.href, cookieOf(done, "session")));
+  // 编号只认登录它的那个会话，别的公司会话拿来也不行。
+  const mine = await login(await f.request(client.path));
+  const other = await login(await f.request(client.path));
+  await localError(await page(target(mine).href, cookieOf(other, "session")));
+  expect((await page(target(mine).href, cookieOf(mine, "session"))).status).toBe(200);
   // 十分钟从发起登录算起，登录回来不重新计。
   const slow = await page(client.path, first.session);
   f.advance(300);
