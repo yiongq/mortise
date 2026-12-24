@@ -16,3 +16,5 @@
 - 没有采用：把客户端自己填的名字里的隐形字符也写成可见文字。mcp-consent 写明「原样当文字显示」，要改得 owner 点名，记在 plan 的 Open
 
 单点核对：fa9aade7 · 看了 spec.md、plan.md、log.md、maintenance-workorder 页头和 docs/README.md 相对 e30e42e7 的差异，7 条 major 均已改全，没有放宽 · 不通过：mcp-consent 新加的「只显示」说明被列进 owner 已点名的清单；「两个系统的工具同名」没写明是中文名相同
+
+单点核对：96fa57d0 · 看了 spec.md、log.md 相对 fa9aade7 的差异：「只显示」说明移出 owner 点名清单、同名改为中文名相同，另补 `duplicate_label` 位置、解不出的编号、建会话失败的显示 · 通过
