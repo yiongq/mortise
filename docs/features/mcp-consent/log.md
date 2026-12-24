@@ -479,3 +479,170 @@ tamper 所指的两个测试文件分别新增 24 行和 29 行，没有删除�
 - 本机检查：`pnpm check` 1361 项通过。
 - ae51f290 上另跑了 `test:pg` 163 项、`test:browser` 12 项、`test:oauth` 28 项，全部通过。用的是一次性 Postgres 和临时 Casdoor，跑完已删；没碰线上服务，没调飞书。
 - 两个评审视角各自指出同样的两处测试缺口，8c399022 补上：发得出的最后一张 Cookie 不超过 4096 字节、下一个长度就是 400；10 分钟从发起登录算起。随后又补一条：别的公司会话拿来别人的编号，显示错误页。都只加断言，没改生产代码。把到期时间改成回跳时重算、漏算 Cookie 名字、上限改成 5000、去掉会话比对，四处改坏后测试都变红。
+
+## 评审 · 2026-12-24 · 审过 ae51f290
+结论：通过    评审：没登录不占授权名额这次改动的第 1 轮，基线 origin/main 2f04f516。对照 spec 和突变（Opus）、安全（Opus 5.6）、汇总评审（Opus 5.6）各用独立新上下文，没有另派反驳者。没有 blocker，两条 major 都已补测试。CI 没跑，验收 15 是 live，本轮没执行。未开自动合并：未获授权。
+突变：两个视角共出 37 个。对照 spec 和突变视角 17 个，首跑存活 6 个（原文正文点到的存活突变有 7 个，和它的合计对不上，照录）。安全视角 20 个，首跑仍绿 9 个，其中 1 个由没跑的 `test:browser` 守，不算存活。两边返回 14 个突变块，登记 11 个，编号 M18 到 M28。改法相同、只登记一份的有两对：对照 spec 视角的 M18 和安全视角的 M33，对照 spec 视角的 M22 和安全视角的 M31。对照 spec 视角的 M24 和安全视角的 M30 效果相近，但改的是两个文件里的两处，分开登记。没登记对照 spec 视角的 M23（把 Cookie 上限判断改成 `if (false)`）：它在 86c85f0a 上会变红，但新加的 `while (response.status === 303)` 循环没有上界，要等请求长到服务器拒收才停，本机 7 次里 1 次是 5 秒用例超时、6 次是 `fetch failed`（测到的 4 次用时 4.4 到 4.6 秒）。CI 重放把用例超时当成无法判定并中止，慢一点的机器会卡在这里。上限由 M22 和 M26 守。首跑存活并登记的 4 个是 M22、M23、M25、M26，汇总在 86c85f0a 上逐个打上，都由断言检出，换回 ae51f290 的测试则全绿。其余 7 个也在 86c85f0a 上由断言检出。没跑整批重放。
+编号对照（下面引的是各视角自己的编号）：对照 spec 视角 M18 到 M22 不变，M24 登记为 M23，M25 登记为 M24。安全视角 M30 登记为 M25，M32 登记为 M26，M34 登记为 M27，M35 登记为 M28。
+发现：
+- [major] 4096 字节的 Cookie 上限没有边界测试（对照 spec 和突变、安全两个视角都报，都定 major）。对照 spec 和突变视角：验收 16 的「放不进 4096 字节的 Cookie 时显示 400、不发 Cookie」没有边界测试。用例只有 2,000 和 4,000 个字符的 `state`，Cookie 大约是 3.2k 和 5.9k 字节，中间是空的。`packages/server/src/web-oidc.ts` 的 `start` 漏算 Cookie 名字的长度时，测试仍全绿。规范允许浏览器丢掉这种 Cookie，丢了员工登录回来就是 401 失败页，不是验收要的 400。安全视角：漏算 Cookie 名字，或把常量改大到 5000，测试都绿。两边定级依据都是定级表 major「违反任何一条验收」 · 证据：对照 spec 视角的存活突变 M22，实测原代码最大发出 4096 字节，突变后发出 4116 字节。安全视角的存活突变 M31、M32（同一类，合成一条），逐个加长 `state`，实测最大放行的「名字＋等号＋值」原代码 4096 字节，M31 是 4116，M32 是 5000。汇总核对：补的用例断言最后一张不超过 4096、下一个长度回 400 且不发 Cookie，期望值写死，打上这三个突变都变红 · 已修 8c399022
+- [major] 授权编号「从发起登录起 10 分钟」没有测试守住（对照 spec 和突变、安全两个视角都报）。对照 spec 和突变视角定建议：第 3 节写「编号从发起登录起 10 分钟内有效」，测试分不出起算点，验收 3 只写「编号超过 10 分钟」，没被违反，所以不定 major。安全视角定 major：改坏后验收 3「编号超过 10 分钟显示错误页」（起点见「接口」第 3 节）不成立，这是普通改动会写出来的错。两边定级不同，按定级表 major 那行「违反任何一条验收或『一直要成立的规矩』」定 · 证据：对照 spec 视角的存活突变 M24，`resume` 改成从登录成功重新算 10 分钟，测试仍全绿，因为用例在发起登录和登录回来之间没有拨时钟。安全视角的存活突变 M30，原代码在发起登录后 601 秒（登录在第 590 秒完成）打开 `/oauth/continue` 回 400，突变后回 200，编号最长能活近 20 分钟。汇总核对：补的用例在登录前后各拨 300 秒，打上这两个突变都变红 · 已修 8c399022
+- [建议] 跳回地址特别长的客户端能注册成功（201），授权却永远是 400。验收 16 的「授权请求太长」涵盖了它，但「代价和已知限制」只提到 `state`。可以在那一行补上跳回地址，或注册时就拒绝过长的地址（对照 spec 和突变视角） · 证据：实测约 3,000 个字符的 https 跳回地址，2f04f516 上回 303，ae51f290 上回 400。汇总核对：spec 那一行已补上跳回地址和「能注册，但授权不了」 · 已修 8c399022
+- [建议] AGENTS.md 要求改已合入的接口先由 owner 点名批准。这次改了 00-baseline 增补里的登录 Cookie 和回跳白名单，修订记录引的原话只有「开始吧」，点名的内容在提问那一侧。评审包里看不出 owner 是否知道新增的 `state` 长度限制，合并前请 owner 确认一句（对照 spec 和突变视角，原处置是「不修：只算建议」，作者改成交 owner）。汇总核对：作者说已写进 plan「需要你」，86c85f0a 的 plan 那里只有换存放位置和新增验收 16，没提长度限制，不属实，待补 · 无证据 · 交 owner
+- [建议] 名额被已登录的人占满时，新登录的员工收到 503，原来的审批页会话也被撤掉，新会话的 Cookie 又没发下来。`web-routes.ts` 的回跳处理先 `loginOidc`（撤旧建新），`resume` 才去占名额。只算建议：spec 接受「满了回 503」，而且要靠已登录员工大量登录，没登录的人触发不了，占满后匿名打开 `/oauth/grants` 仍正常回 303（安全视角） · 证据：探针连续登录约 509 次后回 503，再带一个有效会话去登录，回 503，此后用旧会话打开 `/approvals` 变成跳登录页（之前是 200）。汇总核对：作者说已记进 plan 的 Open，86c85f0a 的 plan 里没有，待补 · 不修：只算建议，spec 接受满了回 503，要靠内部人大量登录才触发
+- [建议] 「上游没给续期令牌就拒绝」没有单元测试（两个视角都报，对照 spec 和突变视角列为既有，安全视角列为建议。表里没有对应的行，取高的，按建议列） · 证据：两边都在 ae51f290 上删掉 `resume` 里的 `if (target.kind !== "grants" && !refreshToken)`，测试仍全绿。对照 spec 视角：这个判断在 2f04f516 的 `resume` 里就有，但没在旧提交上重跑。安全视角：没有核实删掉后的实际后果，也没在 origin/main 上复现。汇总核对：作者说已记进 plan 的 Open，86c85f0a 的 plan 里没有，待补 · 不修：只算建议
+- [建议] 另外两处存活突变影响很小（安全视角） · 证据：多组织时去掉 `chosen.length === 1` 测试仍绿，重复的 `org` 参数会取第一个，仍限于已配置的组织。`consume` 去掉阶段检查测试仍绿，提交用的防跨站令牌绑定编号，没看出能绕过同意，这处在 origin/main 上同样存活。汇总核对：作者说已记进 plan 的 Open，86c85f0a 的 plan 里没有，待补 · 不修：只算建议
+- [建议] 验收 16 第二条用例在旧代码上变红，是因为断言「Cookie 是 9 段」（得到 8 段），后面的安全断言没走到。它没有标「复现」，所以不违规（安全视角） · 无证据 · 不修：只算建议
+- [建议] 「迁移和回退」没写登录 Cookie 的格式变化。读代码看，旧版本只收 8 段，遇到 9 段会拒绝，员工重新发起一次即可，最多影响 10 分钟内的在途登录（安全视角，原处置是「不修：只算建议」，作者后来补了）。汇总核对：spec 第 8 节已加一条，和代码一致 · 无证据 · 已修 86c85f0a
+既有问题：
+- [既有，碰安全] 授权编号绑定当前会话这一条没有测试（两个视角都报）。`consume` 里「编号只能由登录它的那个会话使用」（比较 `sidHash`）去掉比较仍全绿。代码现在是对的，编号是 32 字节随机数，这次改动没有让它更容易触发 · 证据：两个视角都在 2f04f516 上做同样的突变，同样存活。安全视角：在 ae51f290 上，另一个公司会话拿别人的编号打开 `/oauth/continue`，原代码回 400，突变后回 200 并显示确认页。汇总核对：86c85f0a 在验收 3 补了断言，去掉比较后变红
+- [既有] 登录后授权名额满 512 个回 503，没有测试：删掉 `store` 里那行 503，测试仍全绿。本次「资源预算」把这个上限写进了 spec，可以顺手补（对照 spec 和突变视角） · 证据：2f04f516 上打同一突变，相关的 382 条同样全绿。作者说已记进 plan 的 Open，86c85f0a 的 plan 里没有
+- [既有] `company()` 去掉「必须是公司登录的会话」检查，相关单元测试仍绿。读代码看，`/oauth/continue` 还有会话绑定挡着，受影响的主要是 `/oauth/grants` 和撤销。真库测试是否覆盖，未核实（安全视角） · 证据：2f04f516 上同样存活。作者说已记进 plan 的 Open，86c85f0a 的 plan 里没有
+
+汇总核对的范围
+- 门禁只读了作者的本机日志，没有重跑：`pnpm check` 1361、`test:pg` 163、`test:browser` 12、`test:oauth` 28 项通过，之后 `pnpm check` 在 86c85f0a 提交后又跑一次，1361 项通过。前一次 check 和 `test:pg` 的开始时间比 ae51f290 的提交时间早约一分钟，看不出是不是同一份代码。
+- 汇总自己跑的只有 `tests/server/mcp-consent-flow.test.ts`，在 86c85f0a 上 13 项全绿。
+- M3 的原文 `expires = now() + 600_000` 在 2f04f516 的 `begin` 里还有，在 86c85f0a 的 `packages/` 里已经没有。
+
+撤销突变 M3：原文所在的 `begin` 默认参数已删，到期时间改由登录 Cookie 的 `exp` 带过来。10 分钟的起算点由 M23 和 M25 接替
+
+单点核对：86c85f0a · 看了 ae51f290..86c85f0a 的全部差异：只有 spec 两行、log 两行和 `tests/server/mcp-consent-flow.test.ts`，没动生产代码。spec 两行和代码一致，测试只加断言，太长的那一例从 4,000 个字符改成找边界，更严。加长 `state` 的循环没有上界，只在上限被整个去掉时才会跑到超时，建议加一个上界 · 通过
+
+### 突变 M18 · mcp-consent 验收 16 · 门禁 test
+文件：packages/server/src/web-security.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+  return digest(key, consent === undefined ? fields : [...fields, consent]);
+```
+改成：
+```
+  return digest(key, fields);
+```
+
+### 突变 M19 · mcp-consent 验收 3 · 门禁 test
+文件：packages/server/src/oauth-consent.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+    remove(id);
+    return entry;
+```
+改成：
+```
+    return entry;
+```
+
+### 突变 M20 · mcp-consent 验收 16 · 门禁 test
+文件：packages/server/src/oauth-consent.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+    const { organizations } = oidc;
+```
+改成：
+```
+    const { organizations } = oidc;
+    const binding = { checkedAt: options.now(), sidHash: "", organization: "", refreshToken: "" };
+    store({ target, expires: now() + 600_000, stage: "continue", binding });
+```
+
+### 突变 M21 · mcp-consent 验收 16 · 门禁 test
+文件：packages/server/src/oauth-consent.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+href: `${c.req.path}?${query}` };
+```
+改成：
+```
+href: `${c.req.path}?org=${encodeURIComponent(name)}` };
+```
+
+### 突变 M22 · mcp-consent 验收 16 · 门禁 test
+文件：packages/server/src/web-oidc.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+    if (WEB_OIDC_COOKIE.length + 1 + sealed.length > WEB_COOKIE_BYTES)
+```
+改成：
+```
+    if (sealed.length > WEB_COOKIE_BYTES)
+```
+
+### 突变 M23 · mcp-consent 验收 3 · 门禁 test
+文件：packages/server/src/oauth-consent.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+store({ target, expires, stage: "continue", binding })
+```
+改成：
+```
+store({ target, expires: now() + 600_000, stage: "continue", binding })
+```
+
+### 突变 M24 · mcp-consent 验收 3 · 门禁 test
+文件：packages/server/src/oauth-consent.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+    return begin(c, { kind: "client", request });
+```
+改成：
+```
+    const session = await company(c.req.raw);
+    if (session)
+      return c.redirect(`${CONTINUE}?request=${store({ target: { kind: "client", request }, expires: now() + 600_000, stage: "continue", binding: { checkedAt: options.now(), sidHash: session.sidHash, organization: oidc.organizations[0], refreshToken: "" } })}`, 303);
+    return begin(c, { kind: "client", request });
+```
+
+### 突变 M25 · mcp-consent 验收 3 · 门禁 test
+文件：packages/server/src/web-oidc.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+expires: login.exp * 1000,
+```
+改成：
+```
+expires: (seconds() + WEB_OIDC_SECONDS) * 1000,
+```
+
+### 突变 M26 · mcp-consent 验收 16 · 门禁 test
+文件：packages/server/src/web-security.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+WEB_COOKIE_BYTES = 4096
+```
+改成：
+```
+WEB_COOKIE_BYTES = 5000
+```
+
+### 突变 M27 · mcp-consent 验收 16 · 门禁 test
+文件：packages/server/src/oauth-consent.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+    const login = oidc.start(org, undefined, JSON.stringify(target));
+```
+改成：
+```
+    store({ target, expires: now() + 600_000, stage: "continue", binding: { checkedAt: options.now(), sidHash: "", organization: org, refreshToken: "" } });
+    const login = oidc.start(org, undefined, JSON.stringify(target));
+```
+
+### 突变 M28 · mcp-consent 验收 16 · 门禁 test
+文件：packages/server/src/oauth-consent.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+: organizations.find((name) => chosen.length === 1 && name === chosen[0]);
+```
+改成：
+```
+: (organizations.find((name) => chosen.length === 1 && name === chosen[0]) ?? organizations[0]);
+```
