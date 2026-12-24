@@ -14,3 +14,5 @@
 - [建议] 失败页怎么知道 `kind`、`/oauth/` 出错页的范围和正文、导航现状、名字和原名相同、mcp-consent 原文的「只显示」、不能用内联样式，以及 8 条验收里要靠猜的写法 · 已改进对应各节
 - [建议] 运维手册「回滚」照做会起不来、要跟着改的测试没列全 · 已写进 plan 步骤 5、6、8
 - 没有采用：把客户端自己填的名字里的隐形字符也写成可见文字。mcp-consent 写明「原样当文字显示」，要改得 owner 点名，记在 plan 的 Open
+
+单点核对：fa9aade7 · 看了 spec.md、plan.md、log.md、maintenance-workorder 页头和 docs/README.md 相对 e30e42e7 的差异，7 条 major 均已改全，没有放宽 · 不通过：mcp-consent 新加的「只显示」说明被列进 owner 已点名的清单；「两个系统的工具同名」没写明是中文名相同
