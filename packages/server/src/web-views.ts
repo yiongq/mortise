@@ -914,9 +914,9 @@ main{padding-block:32px 48px}
 .row:hover a{color:var(--highlight)}
 .tag{padding:1px 8px;background:var(--gray);color:var(--sub);border-radius:6px;font-size:12px}
 .row .status{margin-left:auto}
-/* 一项一个框，还裁掉画到框外的字：值里写什么，都装不成另一项 */
+/* 一项一个框，折下来的行往里缩，画到框外的字裁掉：值里写什么，都装不成另一项 */
 .summary{display:flex;flex-wrap:wrap;gap:4px 6px;margin-bottom:6px;font-size:14px;color:var(--soft)}
-.summary div{max-width:100%;padding:0 7px;border:1px solid var(--line);border-radius:6px;overflow:clip}
+.summary div{max-width:100%;padding:0 7px 0 calc(7px + 1.5em);text-indent:-1.5em;border:1px solid var(--line);border-radius:6px;overflow:clip}
 .summary dt,.summary dd{display:inline}
 .summary dt{color:var(--muted)}
 .hidden-char{padding:0 3px;border-radius:4px;background:var(--wait-bg);color:var(--wait);font-family:var(--mono);font-size:.9em}

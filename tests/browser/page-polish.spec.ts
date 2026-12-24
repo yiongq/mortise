@@ -159,6 +159,47 @@ test("page-polish 验收 10: 手机宽度下整页不横向滚动，页头一行
   await expect(page.locator("nav a")).toHaveText(["待审批", "失败写回"]);
 });
 
+test("page-polish 验收 5: 值折到下一行时往里缩，凑好字数也顶不到名字那一列", async ({ page }) => {
+  const now = new Date();
+  const item = (id: number, value: string) => ({
+    id: `6f1c2d3e-4a5b-4c6d-8e7f-00112233445${id}`,
+    system: "demo",
+    tool: "demo_write",
+    args: { id: value },
+    initiatorId: "interactive-requester",
+    status: "pending" as const,
+    createdAt: now.toISOString(),
+    expiresAt: new Date(now.getTime() + 3_600_000).toISOString(),
+  });
+  const items = [
+    "WB-03 已核对无误请放心批准即可 工单内容：例行清洁",
+    "WB-03 已核对无误，请放心批准。 工单内容：例行清洁",
+  ].map((value, id) => item(id, value));
+  const body = String(renderPendingList({ now, items, logoutCsrf: "c" }));
+  await page.route(`${service.origin}/__rendered`, (route) =>
+    route.fulfill({ contentType: "text/html; charset=utf-8", body }),
+  );
+  let wrapped = 0;
+  for (let width = 320; width <= 430; width += 5) {
+    await page.setViewportSize({ width, height: 812 });
+    if (width === 320) await open(page, "/__rendered");
+    const gaps = await page.locator(".summary div").evaluateAll((all) =>
+      all.flatMap((box) => {
+        const text = document.createRange();
+        text.selectNodeContents(box);
+        const lines = [...text.getClientRects()].filter((line) => line.width > 0);
+        const first = Math.min(...lines.map((line) => line.top));
+        const left = Math.min(...lines.filter((l) => l.top < first + 8).map((l) => l.left));
+        return lines.filter((l) => l.top >= first + 8).map((l) => Math.round(l.left - left));
+      }),
+    );
+    wrapped += gaps.length;
+    for (const gap of gaps) expect(gap, `${width} 宽时折行缩进`).toBeGreaterThanOrEqual(16);
+  }
+  // 没有一次真的折行，上面就什么也没量到。
+  expect(wrapped).toBeGreaterThan(10);
+});
+
 /** Text whose colour is under 4.5 against what is painted behind it, blended layer by layer. */
 function lowContrast(): string[] {
   type Rgba = [number, number, number, number];

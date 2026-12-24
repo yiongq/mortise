@@ -262,7 +262,9 @@ describe("列表摘要", () => {
     // 每项一个框是看得出「这还是同一项」的唯一依据；叠加字符靠裁剪不压到别的参数和别的单子。
     const rule = (selector: string) =>
       required(WEB_CSS.split("\n").find((line) => line.startsWith(`${selector}{`)));
-    expect(rule(".summary div")).toMatch(/border:1px solid var\(--line\).*overflow:clip/);
+    expect(rule(".summary div")).toMatch(
+      /text-indent:-1\.5em;border:1px solid var\(--line\).*overflow:clip/,
+    );
     expect(rule(".pending .row")).toContain("overflow:clip");
     expect(rule("th,td")).toMatch(/white-space:pre-wrap.*overflow:clip/);
     expect(rule(".hidden-char")).toMatch(/background:var\(--wait-bg\);color:var\(--wait\)/);
