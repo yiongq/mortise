@@ -43,7 +43,7 @@
 | 阶段 | 目录 | 一句话 | 状态 | 关键决策 |
 |---|---|---|---|---|
 | 0 | `00-baseline` | 记下现状和已被别处依赖的格式，不提新设计 | implemented | 无 |
-| 1 | `docs/features/systems-config`、`docs/features/factory-demo-data`、`docs/features/connector-settings`、`docs/features/feishu-connector`、`docs/features/write-entry`；后加的三份见下面「当前阶段的 spec」 | 提议（owner 2026-12-04，整体还没定）：面向技能的统一写入入口，加工厂的两个技能：晨报（只读）、故障诊断并起草保养工单（经审批）。已开两份（owner 2026-12-04「开 A 和 E」）：按配置文件接系统；演示数据，行业定为半导体封测（owner 2026-12-04「半导体封测」）。这两份放在 features 下、不用两位编号，是为了避开旧用例名占着的编号 | systems-config：implemented；factory-demo-data：implemented；connector-settings：implemented；feishu-connector：implemented；write-entry：implemented；fix-replay-delivery-status：implemented；feishu-approval：implemented；factory-demo-feishu-load：implemented；maintenance-workorder：implemented；drop-biz-prefix：implemented | 各自的 decisions.md |
+| 1 | `docs/features/systems-config`、`docs/features/factory-demo-data`、`docs/features/connector-settings`、`docs/features/feishu-connector`、`docs/features/write-entry`；后加的三份见下面「当前阶段的 spec」 | 提议（owner 2026-12-04，整体还没定）：面向技能的统一写入入口，加工厂的两个技能：晨报（只读）、故障诊断并起草保养工单（经审批）。已开两份（owner 2026-12-04「开 A 和 E」）：按配置文件接系统；演示数据，行业定为半导体封测（owner 2026-12-04「半导体封测」）。这两份放在 features 下、不用两位编号，是为了避开旧用例名占着的编号 | systems-config：implemented；factory-demo-data：implemented；connector-settings：implemented；feishu-connector：implemented；write-entry：implemented；fix-replay-delivery-status：implemented；feishu-approval：implemented；factory-demo-feishu-load：implemented；maintenance-workorder：implemented；drop-biz-prefix：implemented；approval-decision-channel：implemented；write-row-check：implemented；interactive-demo：implemented | 各自的 decisions.md |
 
 ### 当前阶段的 spec
 阶段 1 现在包含的 spec。这张表只是计划：开工规则不看它，仍然只认 `Status: ready`。状态不在这里写，`--status` 从各份 spec 的页头读。后三行是 owner 2026-12-06 加进阶段 1 的（对话：「这三个包含在阶段一中」），三份 spec 都已写：morning-brief 是技能「晨报」（只读），maintenance-workorder 是技能「故障诊断并起草保养工单」（经审批），feishu-approval 是把审批通知发到飞书。阶段 1 还有没有别的，没定，定了再加行。
@@ -110,3 +110,4 @@
 - 调用者令牌租户会起单、却既没配公司账号登录也没配飞书审批时，写操作只能等过期；启动时要不要也报错（扩大 approval-decision-channel 第 7 节的检查，属新增机制） · owner 定 · 现在照运维手册「审批从哪儿批」部署前自己核对 · approval-decision-channel plan Open
 - drop-biz-prefix 评审的三条建议：运维手册「接飞书审批」的回退段机械换了名，回退到没有 0003 的代码就是改名前的代码、读不了新库，要改写；deploy-tunnel 修订记录那行最后一栏写成提交号；守卫读 `Status:` 只认页头那一行 · agent 做 · 下次碰运维手册或守卫时 · drop-biz-prefix 评审（审过 38b02208）
 - 已登记、未撤销的突变里有 14 条的原文在代码里不是正好出现一次，重放不了：feishu-approval 的 M87、M104、M105、M106，morning-brief 的 M5、M30、M64，systems-config 的 M2、M6、M17、M21、M29、M41、M58。逐条改原文或撤销 · agent · 下一次改这几份所属的代码时 · interactive-demo log.md「评审 · 2026-12-24 · 审过 fa6aae97」的既有问题
+- 交互演示的两处小问题：`interactiveReviewer` 不拒绝配了 `authorizationServer` 的配置（本机生成的配置不会带它）；`tests/browser/helpers.ts` 的 `login` 有两段都在展开集成令牌登录 · agent · 下一次改这两处代码时 · 同上，两条建议
