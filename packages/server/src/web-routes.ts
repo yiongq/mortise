@@ -54,12 +54,17 @@ export const WEB_HEADERS = {
 export const WEB_CSS_CACHE = "public, max-age=31536000, immutable";
 const EXERCISE_START = "/approvals/demo/start";
 
+/** Which optional pages this process serves. Named, so that no two of them can be swapped. */
+export interface WebFeatures {
+  readonly oidc?: boolean;
+  readonly consent?: boolean;
+  readonly interactive?: boolean;
+}
+
 /** Only fixed route labels may enter tracing; IDs and query strings never do. */
 export function webRoute(
   path: string,
-  oidc = false,
-  consent = false,
-  interactive = false,
+  { oidc, consent, interactive }: WebFeatures,
 ): string | undefined {
   path = path.split("?", 1)[0];
   if (["/login", "/logout", "/approvals", "/deliveries/failed", WEB_CSS_PATH].includes(path))
@@ -105,12 +110,10 @@ export async function webErrorResponse(
 /** Runs before shared HTTP boundaries so early errors also have web headers and safe HTML. */
 export function webResponseBoundary(
   telemetry: Telemetry,
-  oidc = false,
-  consent = false,
-  interactive = false,
+  features: WebFeatures,
 ): MiddlewareHandler<HttpEnv> {
   return async (c, next) => {
-    const route = webRoute(c.req.path, oidc, consent, interactive);
+    const route = webRoute(c.req.path, features);
     if (!route) return next();
     const span = telemetry.startRequest(route, c.req.header("traceparent"));
     c.set("traceId", span.spanContext().traceId);
@@ -120,7 +123,7 @@ export function webResponseBoundary(
         c.res = await webErrorResponse(
           c.res.status >= 500 ? 503 : c.res.status,
           c.get("traceId")!,
-          interactive && c.req.method === "POST" ? c.req.path : undefined,
+          features.interactive && c.req.method === "POST" ? c.req.path : undefined,
         );
       }
       for (const [name, value] of Object.entries(WEB_HEADERS)) {

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { createTestDatabase } from "../../packages/core/test/pglite.js";
 import { createHttpApp, createHttpServer } from "../../packages/server/src/http.js";
 import { createWebAuth } from "../../packages/server/src/web-auth.js";
-import { WEB_CSS_CACHE, WEB_HEADERS } from "../../packages/server/src/web-routes.js";
+import { WEB_CSS_CACHE, WEB_HEADERS, webRoute } from "../../packages/server/src/web-routes.js";
 import { WEB_CSS, WEB_CSS_PATH, WEB_TEXT } from "../../packages/server/src/web-views.js";
 import { companyWebFixture, formFields, origin, webFixture } from "./web-route-fixture.js";
 
@@ -492,4 +492,20 @@ describe("03 验收 8: 网页安全头、CSRF、Cookie 隔离与跳转", () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+});
+
+test("mcp-consent 接口第 8 节、interactive-demo 验收 10: 每个可选功能只认自己的页面，关着的都不认", () => {
+  const id = "01981e2c-0000-7000-8000-000000000001";
+  const pages = {
+    oidc: [["/login/oidc/start"], ["/login/oidc/callback"]],
+    consent: [["/oauth/authorize"], [`/oauth/grants/${id}/revoke`, "/oauth/grants/{id}/revoke"]],
+    interactive: [["/approvals/demo/start"], [`/approvals/${id}/retry`, "/approvals/{id}/retry"]],
+  };
+  for (const [feature, routes] of Object.entries(pages))
+    for (const [path, label = path] of routes)
+      for (const on of Object.keys(pages))
+        expect(webRoute(path, { [on]: true }), `${path} ${on}`).toBe(
+          on === feature ? label : undefined,
+        );
+  expect(webRoute(`/approvals/${id}`, {})).toBe("/approvals/{id}");
 });

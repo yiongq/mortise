@@ -56,6 +56,7 @@ import {
   webRoute,
   webErrorResponse,
   WEB_HEADERS,
+  type WebFeatures,
   type WebRouteDependencies,
 } from "./web-routes.js";
 
@@ -153,13 +154,15 @@ function method(value: string | undefined): RequestLog["method"] {
   return value === "GET" || value === "POST" || value === "DELETE" ? value : "UNKNOWN";
 }
 
-function route(
-  value: string | undefined,
-  oauth: boolean,
-  oidc: boolean,
-  consent: boolean,
-  interactive: boolean,
-): string {
+function webFeatures({ config, web }: HttpServiceOptions): WebFeatures {
+  return {
+    oidc: oidcOrganizations(config).length > 0,
+    consent: !!config.oauth?.authorizationServer,
+    interactive: !!web?.interactiveDemo,
+  };
+}
+
+function route(value: string | undefined, oauth: boolean, features: WebFeatures): string {
   if (!value) return "unmatched";
   const path = value.split("?", 1)[0];
   if (path === "/mcp" || path === "/health/live" || path === "/health/ready") return path;
@@ -168,8 +171,9 @@ function route(
   if (/^\/api\/v1\/tools\/[^/]+$/.test(path)) return "/api/v1/tools/{tool}";
   if (/^\/api\/v1\/approvals\/[^/]+$/.test(path)) return "/api/v1/approvals/{id}";
   if (path === FEISHU_CALLBACK_PATH) return path;
-  if (consent && (path === DISCOVERY || path === REGISTER || path === "/oauth/token")) return path;
-  return webRoute(path, oidc, consent, interactive) ?? "unmatched";
+  if (features.consent && (path === DISCOVERY || path === REGISTER || path === "/oauth/token"))
+    return path;
+  return webRoute(path, features) ?? "unmatched";
 }
 
 function rawHeaderCount(req: IncomingMessage, name: string): number {
@@ -388,11 +392,8 @@ export function createHttpApp(options: HttpServiceOptions) {
       authServer.readTools.some((name) => registry.get(name)?.spec.effect !== "read"))
   )
     throw new Error("Invalid authorization server configuration.");
-  const oidc = oidcOrganizations(config).length > 0;
-  const consent = !!config.oauth?.authorizationServer;
-  const interactive = !!options.web?.interactiveDemo;
-  const routeOf = (path: string | undefined) =>
-    route(path, resource !== undefined, oidc, consent, interactive);
+  const features = webFeatures(options);
+  const routeOf = (path: string | undefined) => route(path, resource !== undefined, features);
   // Build both dialects at startup so an unsupported conversion cannot fail only on GET.
   const documents = new Map<string, ReturnType<typeof buildOpenApi>>();
   for (const integration of config.integrations)
@@ -437,7 +438,7 @@ export function createHttpApp(options: HttpServiceOptions) {
 
   if (config.web) {
     if (!options.web) throw new Error("Web dependencies unavailable.");
-    app.use("*", webResponseBoundary(telemetry, oidc, consent, interactive));
+    app.use("*", webResponseBoundary(telemetry, features));
   }
 
   app.use("*", async (c, next) => {
@@ -476,9 +477,7 @@ export function createHttpApp(options: HttpServiceOptions) {
         ? 16384
         : callback
           ? FEISHU_CALLBACK_BYTES
-          : config.web &&
-              webRoute(c.req.path, oidc, consent, interactive) &&
-              c.req.method === "POST"
+          : config.web && webRoute(c.req.path, features) && c.req.method === "POST"
             ? 32 * 1024
             : MAX_BODY,
     );
@@ -1014,19 +1013,17 @@ export function createHttpServer(options: HttpServiceOptions): HttpServer {
   const { config } = options;
   const telemetry = options.telemetry ?? createTelemetry();
   const app = createHttpApp({ ...options, telemetry });
-  const oidc = oidcOrganizations(config).length > 0;
-  const consent = !!config.oauth?.authorizationServer;
-  const interactive = !!options.web?.interactiveDemo;
+  const features = webFeatures(options);
   const listener = getRequestListener(app.fetch, {
     errorHandler: () => errorBody("internal_error", 500, freshTraceId()),
   });
   const server = createServer({ maxHeaderSize: MAX_HEADERS }, (req, res) => {
     function reject(status: number, code?: string) {
-      const label = route(req.url, config.oauth !== undefined, oidc, consent, interactive);
+      const label = route(req.url, config.oauth !== undefined, features);
       const span = telemetry.startRequest(label, req.headers.traceparent);
       const traceId = span.spanContext().traceId;
-      if (config.web && webRoute(req.url ?? "", oidc, consent, interactive)) {
-        const demoPostPath = interactive && req.method === "POST" ? req.url : undefined;
+      if (config.web && webRoute(req.url ?? "", features)) {
+        const demoPostPath = features.interactive && req.method === "POST" ? req.url : undefined;
         void webErrorResponse(status >= 500 ? 503 : status, traceId, demoPostPath).then(
           async (response) => {
             const body = await response.text();
