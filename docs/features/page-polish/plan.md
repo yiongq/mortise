@@ -1,10 +1,8 @@
 # page-polish · plan
 
 ## 当前 / 需要你
-当前：2026-12-24 批了 ready，四张卡都选 A。没写代码。按 D3 等交互演示合进 `main`，它在等 owner 走查。
-需要你：
-- 同意推送 `claude/page-polish-spec`、开文档 PR 并合进 `main`。
-- 走查交互演示（`codex/demo-console`），走查完它才能合，这份才能开工。
+当前：2026-12-24 批了 ready，四张卡都选 A。交互演示已由 yiongq/mortise#67 合进 `main`，D3 的前提满足。owner 点名「合并后推送 page-polish 文档 PR 并开始做」，文档 PR 合进 `main` 后从 `main` 另开实现分支。没写代码。
+需要你：没有。实现做完后请你走查（验收 13）。
 
 ## 步骤
 - [x] 1. 渲染现有页面、核对字段名来源，起草 spec 和决策卡
@@ -21,7 +19,7 @@
 - [ ] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-24：规格在本地分支 `claude/page-polish-spec`，从 f696ea08 起，没推送。对比图是临时画的，没进仓库，排版以 spec「接口」为准。
+2026-12-24：规格在 `claude/page-polish-spec`，文档 PR 合并后从步骤 4 开始。对比图是临时画的，没进仓库，排版以 spec「接口」为准。
 
 ## Open
 - 这份会改 mcp-consent 的确认页，它还没走查。走查 mcp-consent 时这份已经合了，就按新页面看，没合就按现在的页面看。

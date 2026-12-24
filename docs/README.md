@@ -21,6 +21,7 @@
 - [maintenance-workorder](features/maintenance-workorder/spec.md) · implemented · 做阶段 1 的第二个技能「故障诊断并起草保养工单」。设备停了，用户跟 AI 说哪台、什么症状，AI 经 Mortise 读这台设备和同型号设备的维修历史、停机… · 需要你：没有。
 - [mcp-consent](features/mcp-consent/spec.md) · ready · 让任何 MCP 客户端（Claude Code、Codex、Cursor…）只填一个地址就能用员工本人的身份接 Mortise：第一次连时跳浏览器用飞书登录，… · 需要你：—
 - [morning-brief](features/morning-brief/spec.md) · ready · 做第一个技能「晨报」，同时定下仓库里放技能包的格式（保养工单那份照着用）。工厂主管说「出一下昨天的晨报」，AI 经 Mortise 按他本人的权限读产线数据，… · 需要你：—
+- [page-polish](features/page-polish/spec.md) · ready · Mortise 自己的页面现在干净、统一，但更像给开发看的。这次让审批人一眼看懂要批什么，让授权页只讲三件事，补上浅色模式，改掉几处说错话的提示。只改显示，不… · 需要你：没有。实现做完后请你走查（验收 13）。
 - [restore-hooks-ci](features/restore-hooks-ci/spec.md) · implemented · 把搬迁时拿掉的两道自动检查补回来。一道在提交时跑（钩子）：格式、lint、类型检查、spec-check、提交信息格式，几秒钟。一道在 GitHub 上跑（C… · 需要你：本地临时分支 `tmp-ci-red-check` 删不删由你定。
 - [skill-output-alignment](features/skill-output-alignment/spec.md) · ready · 把晨报和保养工单两个技能的产出改成上游 Claude for Manufacturing 的样子。晨报不再让模型手写一份 Markdown，改成由技能自带的脚… · 需要你：—
 - [systems-config](features/systems-config/spec.md) · implemented · 现在服务接哪些系统、每个系统的权限怎么配，是写死在 `packages/server/src/systems.ts` 里的，只有一个演示系统，想接新系统或改一… · 需要你：无。一件没验证的事你知道一下：走查的第一个场景（起真的服务和数据库，文件里写的系统被接上）agent 没走通，本机 D…
@@ -88,6 +89,7 @@
 - maintenance-workorder §4. 回复的格式 ← skill-output-alignment
 - maintenance-workorder §一直要成立的规矩 ← skill-output-alignment
 - maintenance-workorder §验收标准 ← skill-output-alignment
+- mcp-consent §3. 授权和确认页 ← page-polish
 - morning-brief §2. 取数脚本 ← mcp-consent
 - morning-brief §3. `.mcp.json` ← mcp-consent
 - morning-brief §1. 技能包格式 ← skill-output-alignment
@@ -95,7 +97,7 @@
 - morning-brief §验收标准 ← skill-output-alignment
 - restore-hooks-ci §接口 ← deploy-tunnel ← ci-replay
 - restore-hooks-ci §验收标准 ← deploy-tunnel ← ci-replay
-- systems-config §2. 文件格式 ← connector-settings
+- systems-config §2. 文件格式 ← connector-settings ← page-polish
 - systems-config §3. 加载函数 ← connector-settings
   实现位置：packages/server/src/systems.ts → loadSystemsConfig`、`createRuntimeSystems`、`builtinConnectorTypes
-- systems-config §4. 检查的先后和报错 ← connector-settings
+- systems-config §4. 检查的先后和报错 ← connector-settings ← page-polish
