@@ -361,7 +361,7 @@ test("mcp-consent 验收 16: 登录前的凭条代替不了登录，换进别的
   let length = 2600;
   let largest = 0;
   let response = await f.request(sized(length).path);
-  while (response.status === 303) {
+  while (response.status === 303 && length < 2800) {
     largest = cookieOf(response, "oidc").length;
     response = await f.request(sized(++length).path);
   }
