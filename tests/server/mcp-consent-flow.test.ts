@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { createTestDatabase } from "../../packages/core/test/pglite.js";
 import { withTenantTx } from "../../packages/core/src/tenant-tx.js";
 import { renderConsent } from "../../packages/server/src/oauth-views.js";
+import { WEB_HEADERS } from "../../packages/server/src/web-routes.js";
 import { claims, signed } from "./identity-fixture.js";
 import { cookieOf, flow, required } from "./mcp-consent-flow-client.js";
 import { employee, startConsent, tenant, type Consent } from "./mcp-consent-flow-fixture.js";
@@ -369,4 +370,17 @@ test("mcp-consent 验收 16: 登录前的凭条代替不了登录，换进别的
   expect(largest).toBeLessThanOrEqual(4096);
   expect(response.headers.getSetCookie()).toEqual([]);
   await localError(response);
+});
+
+test("mcp-consent 验收 12: 授权的页面带网页的固定安全响应头，待审批页的导航有它的入口", async () => {
+  const f = await consent();
+  const { allow, page } = flow(f);
+  const { session } = await allow();
+  const grants = await page("/oauth/grants", session);
+  expect(grants.status).toBe(200);
+  for (const response of [grants, await f.request("/oauth/authorize")])
+    for (const [name, value] of Object.entries(WEB_HEADERS))
+      expect(response.headers.get(name), name).toBe(value);
+  const pending = await page("/approvals", session);
+  expect(await pending.text()).toContain('<a href="/oauth/grants">已授权的客户端</a>');
 });
