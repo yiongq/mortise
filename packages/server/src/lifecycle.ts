@@ -1,4 +1,37 @@
+import type { Server } from "node:http";
+import type { Socket } from "node:net";
+
 export const SHUTDOWN_DEADLINE_MS = 20_000;
+
+/**
+ * Counts the requests being answered on each connection; the returned function is for after
+ * `server.close`. Node's own closeIdleConnections leaves out a connection that has not finished
+ * sending a request, and nothing times it out once the server is closing, so one silent client
+ * would hold the stop until the deadline. A request counts from the end of its headers to the end
+ * of its response, and is waited for. Every other connection is cut, half-sent headers included:
+ * nothing has run for it.
+ */
+export function trackRequests(server: Server): () => void {
+  const answering = new Map<Socket, number>();
+  let closing = false;
+  server.on("connection", (socket) => {
+    answering.set(socket, 0);
+    socket.once("close", () => answering.delete(socket));
+  });
+  server.on("request", ({ socket }, response) => {
+    answering.set(socket, (answering.get(socket) ?? 0) + 1);
+    response.once("close", () => {
+      const count = answering.get(socket);
+      if (count === undefined) return;
+      answering.set(socket, count - 1);
+      if (closing && count === 1) socket.destroySoon();
+    });
+  });
+  return () => {
+    closing = true;
+    for (const [socket, count] of answering) if (count === 0) socket.destroy();
+  };
+}
 
 /** One deadline covers every shutdown stage, including blocked in-flight work.
  * stopAccepting must initiate listener close without waiting for in-flight requests;
