@@ -263,7 +263,7 @@ describe("列表摘要", () => {
     const rule = (selector: string) =>
       required(WEB_CSS.split("\n").find((line) => line.startsWith(`${selector}{`)));
     expect(rule(".summary div")).toMatch(
-      /text-indent:-1\.5em;border:1px solid var\(--line\).*overflow:clip/,
+      /padding:0 7px 0 calc\(7px \+ 1\.5em\);text-indent:-1\.5em;border:1px solid var\(--line\).*overflow:clip/,
     );
     expect(rule(".pending .row")).toContain("overflow:clip");
     expect(rule("th,td")).toMatch(/white-space:pre-wrap.*overflow:clip/);
