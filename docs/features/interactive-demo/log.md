@@ -473,7 +473,7 @@
 - [建议] 「没有现场演示」只按整号列，验收 1、11、14 里没走的部分没写全：1 的容器日志和响应不含密码，11 的端口冲突、中断和清理失败，14 的普通自动演示不出报告。密码文件权限和端口已释放两句也没有留下输出 · 证据：start.log、down.log、report.log 和前后对比里都没有这些内容；这几部分有点名的自动测试 · 不修：只算建议，这一行就是补充
 - [建议] 新测试注释说「失败时不把密码打进测试输出」，只在前面的断言都通过时成立。泄露和提示缺失同时发生，`toContain` 会先失败并打印整段 stdout。把查密码的断言挪到最前就能避免 · 证据：把 `Username: mgr-a` 一行改成打印密码文件内容，失败输出里出现了那串密码 · 不修：只算建议，密码是一次性合成值，目录随测试删除
 - [建议] 总参考阶段表阶段 1 的「状态」一格没补 `interactive-demo：implemented`，下面的「当前阶段的 spec」表里有这份。照规则应在这个 PR 里补。同一格还缺 approval-decision-channel、write-row-check，drop-biz-prefix 收尾评审没把这种缺漏计入结论，这里照办 · 证据：docs/spec-driven-dev.md「怎么维护阶段表」「spec 的状态变了，同一个 PR 里改这一格」；`docs/architecture/master-reference.md` 阶段 1 一行没有 interactive-demo · 已修 4d8796b5（三份一起补上）
-- [建议] 审过 fa6aae97 那条里两条「不修」的建议（`interactiveReviewer` 不拒绝 `authorizationServer`、`tests/browser/helpers.ts` 重复展开登录）只留在本文件，没进「以后再说」；plan 里「评审超过三轮」的提醒也随这次改写删了，spec-check 仍在警 · 证据：细则第 8 条「建议级和既有问题进「以后再说」」，总参考里搜不到这两条 · 两条建议已进「以后再说」（已修 4d8796b5）；超过三轮的提醒留在 spec-check 的警告里，不再写进 plan
+- [建议] 审过 fa6aae97 那条里两条「不修」的建议（`interactiveReviewer` 不拒绝 `authorizationServer`、`tests/browser/helpers.ts` 重复展开登录）只留在本文件，没进「以后再说」；plan 里「评审超过三轮」的提醒也随这次改写删了，spec-check 仍在警 · 证据：细则第 8 条「建议级和既有问题进「以后再说」」，总参考里搜不到这两条 · 已修 4d8796b5（两条建议进了「以后再说」；超过三轮的提醒留在 spec-check 的警告里，不再写进 plan）
 既有问题的去处：14 条突变用只读脚本核对过，541 个突变块里 21 条原文不是正好一次，7 条已撤销，剩下 14 条的编号与总参考一致。`docs/README.md` 重新生成后没有差异。/oauth 响应头一条已由 9e63bbbd 补测试，算已定。spec 开放问题和 plan 的 Open 都是（无）
 
 owner 回复：全部 · 「两处都接受现状，继续推送合并 #67」（2026-12-24 对话。问的是没有录像、验收 12 没验证新用户只看 README 找密码这两处。录像缺失的原因是内置浏览器只能留截图；验收 12 的这一部分按没有验证接受，不算走过。）
