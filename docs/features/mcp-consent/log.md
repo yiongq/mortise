@@ -684,3 +684,17 @@ WEB_COOKIE_BYTES = 5000
 ```
 
 单点核对：8deac4e3 · 看了 `git diff 8d0467ff..8deac4e3` 全部 8 个文件，并在独立拷贝里跑：新代码上 6 个相关测试文件 87 项全过、类型检查无错；旧代码（afee7b78）放上新测试，33 项普通失败、没有未处理错误；同意撤销突变 M12，由 M29 接替 · 通过
+
+撤销突变 M17：改坏后的代码用到的 `toolLabels` 已删，改了就编译不过，由 M30 接替。
+
+### 突变 M30 · mcp-consent 验收 4 · 门禁 test
+文件：packages/server/src/oauth-views.ts
+测试：tests/server/mcp-consent-flow.test.ts
+原文：
+```
+<code>${name}</code>
+```
+改成：
+```
+<code>${title(tools.find((tool) => tool.name === name)!)}</code>
+```
