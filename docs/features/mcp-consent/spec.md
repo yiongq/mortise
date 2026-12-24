@@ -5,6 +5,7 @@ Approved: ready · 2026-12-12 · 「mcp-consent 改 ready」 · 对话（owner �
 Tier: heavy — Mortise 开始自己发令牌，决定哪个客户端能以员工本人的身份调用
 Phase: 1
 Changes: 00-baseline §1. 核心的公开入口（增补）；00-baseline §6. HTTP 接口（增补）；00-baseline §9. OAuth 令牌（增补）；00-baseline §10. 服务的配置文件（增补）；morning-brief §2. 取数脚本（增补）；morning-brief §3. `.mcp.json`（增补）
+Changed by: page-polish（§3. 授权和确认页）
 
 ## 给你看的一页
 做什么：让任何 MCP 客户端（Claude Code、Codex、Cursor…）只填一个地址就能用员工本人的身份接 Mortise：第一次连时跳浏览器用飞书登录，看到一页授权确认，点允许后客户端拿到令牌。技能包的取数脚本也有凭据可用。
