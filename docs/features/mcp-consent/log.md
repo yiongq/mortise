@@ -646,3 +646,5 @@ WEB_COOKIE_BYTES = 5000
 ```
 : (organizations.find((name) => chosen.length === 1 && name === chosen[0]) ?? organizations[0]);
 ```
+
+单点核对：1a3468da · 看了 86c85f0a..1a3468da 去掉 log.md 的差异，只有 `tests/server/mcp-consent-flow.test.ts` 一行和 plan.md。循环加了上界 `length < 2800`，断言没变弱：不打突变 13 项全绿，打上 M22、M26 和「上限判断整个去掉」都在 0.2 秒内由「不超过 4096」的断言变红，不再靠超时。plan 的「需要你」、Open 和验收矩阵与本条评审记录一致，上面写「待补」和「没有」的几处都已补上 · 通过
