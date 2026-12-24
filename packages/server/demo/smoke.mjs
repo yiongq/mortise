@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { demoCompose } from "./compose-command.mjs";
 
 const directory = resolve(process.argv[2] ?? "");
@@ -41,12 +42,24 @@ async function call(token, name, args, id) {
   return body.result.structuredContent;
 }
 
+function compose(...args) {
+  const command = demoCompose(directory, args);
+  const result = spawnSync("docker", command.args, {
+    env: command.env,
+    encoding: "utf8",
+    timeout: 60_000,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (result.status !== 0 || result.error) throw new Error("synthetic command failed");
+  return result.stdout;
+}
+
 const id = `demo-${Date.now()}`;
 const args = { id, value: "synthetic-order" };
 const pending = await call(requester, "demo_write", args, 1);
 if (pending.kind !== "pending") throw new Error("synthetic approval was not required");
 // The REST decision endpoint is gone: an operator approves inside the serve container.
-const approve = demoCompose(directory, [
+compose(
   "exec",
   "-T",
   "serve",
@@ -55,14 +68,7 @@ const approve = demoCompose(directory, [
   "tsx",
   "demo/approve-as-operator.mjs",
   pending.approvalId,
-]);
-const decision = spawnSync("docker", approve.args, {
-  env: approve.env,
-  encoding: "utf8",
-  timeout: 60_000,
-  stdio: ["ignore", "pipe", "pipe"],
-});
-if (decision.status !== 0 || decision.error) throw new Error("synthetic approval failed");
+);
 const executed = await call(requester, "demo_write", args, 2);
 const replayed = await call(requester, "demo_write", args, 3);
 const read = await call(requester, "demo_read", { id }, 4);
@@ -76,4 +82,41 @@ if (
   "secret" in read.data
 )
   throw new Error("synthetic closed loop failed");
-process.stdout.write("Synthetic MCP approval and replay succeeded.\n");
+if (process.argv.includes("--report")) {
+  if (
+    executed.data.value !== args.value ||
+    !isDeepStrictEqual(executed.data, replayed.data) ||
+    !isDeepStrictEqual(executed.data, read.data)
+  )
+    throw new Error("synthetic replay mismatch");
+
+  // 这轮独占一个新库，核实整张表只有这一行。只查合成记录的可见字段。
+  const output = compose(
+    "exec",
+    "-T",
+    "db",
+    "psql",
+    "-U",
+    "postgres",
+    "-d",
+    "mortise_demo",
+    "-XAtc",
+    "SELECT count(*) OVER (), tenant_id, id, owner, value FROM demo.records LIMIT 1",
+  );
+  const [count, ...record] = output.replace(/\n$/, "").split("|");
+  if (
+    count !== "1" ||
+    !isDeepStrictEqual(record, ["demo-tenant", id, executed.data.owner, args.value])
+  )
+    throw new Error("synthetic database mismatch");
+  process.stdout.write(
+    JSON.stringify({
+      id: executed.data.id,
+      first: executed.kind,
+      retry: replayed.kind,
+      rows: Number(count),
+    }) + "\n",
+  );
+} else {
+  process.stdout.write("Synthetic MCP approval and replay succeeded.\n");
+}

@@ -48,3 +48,365 @@
 ## 实施 · 2026-12-16
 
 - owner 点名批准 ready，并授权分别推送自动演示和本规格两个分支、各开草稿 PR。文档先合入，再在独立 worktree 实现。未批准合并或验收。
+
+## 实施 · 2026-12-16
+
+- owner 授权合并 #61、#62。两份草稿转正式后分别合入 3900bc78、ef52a57e，两项 ci-ok 通过。独立实现分支 codex/interactive-demo 从 ef52a57e 起。
+测试作者提交：9d24c739
+测试作者提交：08b6ca91
+测试作者提交：1eea19ad
+- 启动中断测试在原脚本缺少手动清理提示处失败。浏览器首次启动因原代码没有 demo:web 失败。服务配置和真库契约测试在新模块缺失处失败。测试与对应实现分开编写。
+- f56a9c0c 接入本机交互入口、审批决定后的原请求再提交、逐单业务行与审计摘要、两份 README。验收 12 留给 owner 现场走查。
+- 真库首轮 11/12，权限场景在给冻结的租户数组追加测试数据时失败。仅在测试夹具内复制租户列表，结束恢复原引用，所有断言保留。
+
+## 评审 · 2026-12-16 · 审过 e8250197
+
+结论：不通过    评审：第 1 轮，独立上下文对照规格与时序（GPT-6）、权限及数据（GPT-6）、突变（GPT-6），另由 GPT-6 独立汇总。核对 ef52a57e 至 e8250197 的评审包、各视角原文和本轮测试记录。未开自动合并。
+突变：9 条基线用例通过，11 个突变首跑全部检出，0 个存活。逐个核对退出码和测试报告，登记 M1–M11。验收 1、2、11 只覆盖单测和真库可见部分，验收 9 只覆盖拒绝后的跳转。
+
+门禁：真库 149/149 通过。pnpm check 单测 1335/1337 通过，失败项为 `tests/repo/browser-secrets.test.ts` 的浏览器认证值检查和 `tests/server/web-views.test.ts` 的详情状态标签。浏览器 9/13 通过，含本规格验收 1、2、10、11。失败项为 `tests/browser/security.spec.ts` 的 3 例和 `tests/browser/workflow.spec.ts` 的 1 例。两处测试改动标记均为夹具调整，未见断言放宽。当前提交的 CI 旧代码验证和三组突变重放未核实。验收 12 待人工走查。
+
+发现：
+
+- [major] **验收 5、6**。`web-views.ts` 的 `renderPendingList` 用首次查询的 `items.length` 算待批数量，演示区用后续查询的状态。两次查询之间拒绝最后一单，页面会同时显示两单已决定和「1 张等你处理」。 · 证据：对照规格与时序，`tests/server/interactive-demo.pg.test.ts`「读取列表期间另一页决定最后一单，数量与状态一致」失败。按定级表「显示错误结论」。 · 未处置
+- [major] **验收 6**。`approvalStage` 对 `pending` 直接返回待批。读取详情期间恰好到期，`expiry` 显示「已过期」，结果仍为「等待审批，未写入」，批准和拒绝按钮仍可见。 · 证据：对照规格与时序、权限及数据均报告。`web-routes.ts` 在读取审批单后等待详情查询，再取当前时间。`web-views.ts` 的 `approvalStage` 对 `pending` 直接返回待批。查询期间恰好到期，页面同时显示「已过期」「等待审批，未写入」和决定按钮。`tests/server/interactive-demo.pg.test.ts`「读取详情期间恰好到期，状态与决定按钮一致」失败。按定级表「显示错误结论」。 · 未处置
+- [major] **验收 7**。`demoOutcome` 只在核实成功时提示自动再提交。待批单缺少发起事件时，决定按钮仍可用，用户却看不到批准会触发自动写入的说明。 · 证据：对照规格与时序、权限及数据均报告。另在待批详情查询超时时，`demoOutcome` 隐藏了批准后自动再提交的说明，按钮仍可操作。`tests/server/interactive-demo.pg.test.ts`「待批摘要无法核实时仍说明批准会自动再提交」失败。按定级表「显示错误结论」。 · 未处置
+- [major] **验收 10，初始化数据库地址未逐项校验。** `interactive-launch.mjs` 只校验 worker，`interactive-serve.ts` 校验应用连接。`oauth-demo.mjs` 直接运行 bootstrap，其 `bootstrap.mjs` 只比较管理员地址的主机和库名，未检查端口及所有者地址。违反专用入口对每个数据库目标的要求，按验收底线定为 major。 · 证据：权限及数据，`tests/server/interactive-serve.test.ts`「初始化库的管理员和所有者地址分别限定本轮主机与端口」失败。管理员和所有者各自替换主机或端口，四项断言均未见预期拒绝。 · 未处置
+- [建议] `interactive-launch.test.ts` 使用假 Docker，但仍探测本机真实端口。若演示在运行，测试会在发信号前因端口占用退出。 · 证据：对照规格与时序，`packages/server/demo/interactive-launch.mjs` 的 `prepareInteractive` 在 Docker 检查前调用 `portInUse`。未实测端口占用下的这条单测。 · 未处置
+
+### 突变 M1 · interactive-demo 验收 1 · 门禁 test
+文件：packages/server/demo/oauth-demo.mjs
+测试：tests/server/interactive-launch.test.ts
+原文：
+```
+  return `Stop and remove everything: node packages/server/demo/oauth-demo.mjs down ${argument}`;
+```
+改成：
+```
+  return `Stop and remove everything: node packages/server/demo/oauth-demo.mjs stop ${argument}`;
+```
+
+### 突变 M2 · interactive-demo 验收 2 · 门禁 test:pg
+文件：packages/server/src/interactive-demo.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+  { id: "WO-1002", value: "更换 2 号线过滤器" },
+```
+改成：
+```
+  { id: "WO-1002", value: "更换 3 号线过滤器" },
+```
+
+### 突变 M3 · interactive-demo 验收 3 · 门禁 test:pg
+文件：packages/server/src/interactive-demo.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+      await submit(sample).catch(() => undefined);
+```
+改成：
+```
+      await submit({ ...sample, idempotencyKey: randomUUID() }).catch(() => undefined);
+```
+
+### 突变 M4 · interactive-demo 验收 4 · 门禁 test:pg
+文件：packages/server/src/web-views.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+  denied: "已拒绝，未写入",
+```
+改成：
+```
+  denied: "已过期，未写入",
+```
+
+### 突变 M5 · interactive-demo 验收 5 · 门禁 test:pg
+文件：packages/server/src/interactive-demo.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+       ORDER BY r.seq LIMIT 4`,
+```
+改成：
+```
+       ORDER BY r.seq::text LIMIT 4`,
+```
+
+### 突变 M6 · interactive-demo 验收 6 · 门禁 test:pg
+文件：packages/server/src/interactive-demo.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+        Date.parse(a.expiresAt) <= now().getTime()
+```
+改成：
+```
+        Date.parse(a.expiresAt) < now().getTime()
+```
+
+### 突变 M7 · interactive-demo 验收 7 · 门禁 test:pg
+文件：packages/server/src/interactive-demo.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+       ORDER BY r.seq LIMIT 4`,
+```
+改成：
+```
+       ORDER BY r.seq LIMIT 3`,
+```
+
+### 突变 M8 · interactive-demo 验收 8 · 门禁 test:pg
+文件：packages/server/src/interactive-demo.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+      if (!sample) return;
+```
+改成：
+```
+      if (!sample) return unavailable;
+```
+
+### 突变 M9 · interactive-demo 验收 9 · 门禁 test:pg
+文件：packages/server/src/web-routes.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+    return c.redirect(path, 303);
+```
+改成：
+```
+    return c.redirect(result.kind === "refusal" ? "/approvals" : path, 303);
+```
+
+### 突变 M10 · interactive-demo 验收 10 · 门禁 test
+文件：packages/server/src/cli/interactive-serve.ts
+测试：tests/server/interactive-serve.test.ts
+原文：
+```
+    env.SERVER_PORT !== "8000" ||
+```
+改成：
+```
+    env.SERVER_PORT !== "18080" ||
+```
+
+### 突变 M11 · interactive-demo 验收 11 · 门禁 test
+文件：packages/server/demo/oauth-demo.mjs
+测试：tests/server/interactive-launch.test.ts
+原文：
+```
+        else if (down(directory).status !== 0)
+```
+改成：
+```
+        else if (down(directory).status === null)
+```
+
+## 实施 · 2026-12-16
+
+- 在 e8250197 复现首轮 4 项 major。89699a9d 补回归用例并隔离信号测试的端口探测，端口冲突继续由真浏览器覆盖。d50b8757 为三个真库用例名补「复现」，断言不变。问题随本分支引入，旧主线尚无交互模块。
+- 54321957 按同一组展示状态计算待批数，详情渲染时复核到期，移除已过期单的决定按钮。待批的自动再提交说明跟随决定按钮，即使摘要不可用也能看到。初始化前分别校验管理员和所有者的数据库地址。
+- 原主线 ef52a57e 也复现了 4 个旧浏览器用例失败。登录和查看参数先按现有页面展开折叠区。浏览器登录沿用仓库的非敏感地址导航和表单填入方式。普通详情保留原状态标签。未删除或放宽断言。
+- pnpm check 通过，98 文件 1338 例。test:pg 通过，31 文件 152 例。test:browser 在 Chrome 串行通过 13/13，无跳过或重试。旧登录演示、原自动脚本和 pnpm demo 分别通过。spec-check 的测试报告配置只含 Vitest，验收 1、2 另核对 reports/browser/results.json，均通过。
+- 从干净源码安装依赖后启动 pnpm demo:web，使用合成主管一批一拒并刷新回看，两张单的写入结果和逐单时间线符合预期。Chrome 桌面和窄屏检查未见横向溢出或页面报错，已执行清理。仅本地试跑，不代替 owner 的现场验收。
+- test:oauth 通过 24/24，隔离登录环境已清理。实现分支暂无远端 CI 结论。
+## 评审 · 2026-12-16 · 审过 93ff095b
+
+结论：通过    评审：第 2 轮，增量：只看 e8250197..93ff095b。规格与时序（GPT-6）、权限与数据（GPT-6）独立复核，GPT-6 汇总。核对修复、调用方、处置和风险清单、评审包和本地原始报告。未开自动合并。
+突变：沿用首轮 M1–M11，首跑 11 个全部检出，0 个存活。逐个核对本版原文只命中一处，登记的测试文件都在。本轮未新增，未在本机整批重放。
+
+发现：
+
+- [major] 验收 5、6，另一页决定最后一单时待批数量仍为 1 · 证据：`packages/server/src/web-views.ts` 的 `renderPendingList` 把普通待批与本轮样例分开计数，样例与 `sampleList` 共用 `demoStage`。真库复现用例修前失败，修后两单均已决定，显示空待批，保留两条回看入口 · 已修 54321957
+- [major] 验收 6，详情查询期间到期仍显示待批和决定按钮 · 证据：两视角均复核。演示详情的 `renderApprovalDetail` 和列表在渲染时按同一时间判断到期，普通详情仍用 `approvalStage`。真库用例在时间恰好相等时确认已过期、未写入且没有决定表单。普通详情的状态标签测试也已通过 · 已修 54321957
+- [major] 验收 7，摘要无法核实时看不到自动再提交说明 · 证据：两视角均复核。说明从 `demoOutcome` 移到演示详情的决定区。缺少发起事件时仍有提示和决定表单，核实失败隐藏摘要，读取未触发额外调用。已批准但尚未消费时仍显示「尚未确认写入」 · 已修 54321957
+- [major] 验收 10，初始化数据库地址未逐项校验 · 证据：`packages/server/demo/oauth-demo.mjs` 只在专用入口、装库前调用 `checkInteractiveConfig`。正常生成配置通过，管理员与所有者分别替换主机、端口的四项断言从失败转为通过，旧演示仍可启动 · 已修 54321957
+- [建议] 信号测试依赖真实空闲端口 · 证据：`tests/server/interactive-launch.test.ts` 只在启动子进程模拟空闲端口。信号和清理失败用例通过，浏览器验收 11 仍用真实端口冲突检查原环境不变 · 已修 89699a9d
+- [blocker] 三个真库复现用例名缺「复现」 · 证据：违反 `docs/spec-driven-dev.md`「7. 做完前过检查」的命名要求。权限与数据视角复核通过，`tests/server/interactive-demo.pg.test.ts` 仅三处用例名称变动，逻辑和断言未变 · 已修 d50b8757
+
+旧测试：登录与参数原文测试先展开现有折叠区。公开路径导航限定允许的页面，账号和密码沿用不进入步骤标题的输入方式。核对原有断言和八项测试改动标记，未见放宽。上轮失败的 2 个单测和 4 个浏览器用例均通过。
+
+本地验证：pnpm check 通过，单测 1338/1338。用例改名前后两次真库均为 152/152（含交互演示 15/15），OAuth 24/24。浏览器日志与 JSON 报告一致，13/13 通过，无跳过、无重试。桌面与窄屏抽查无横向溢出，控制台无错误，已清理。
+
+范围：验收矩阵中 1–11 有对应自动化用例，12 标为人工。实现尚未推送，CI 旧代码验证及三组突变重放未核实。规格仍为 ready，验收 1–12 待 owner 现场确认。
+
+## 实施 · 2026-12-16
+
+- owner 在内置浏览器看到 Casdoor 原英文模板，指出标识难辨、页面不清楚，要求先优化登录页，再亲自操作。首次查看停在登录前，没有验收结论。
+- 8f23ba4e 补登录页测试，原模板缺少深色标识，复现失败。46d68d92 仅在交互入口生成主管登录页样式和引导，保留 Casdoor 原生表单。该临时环境中 demo-org 统一使用中文，影响同组织的 MCP 登录语言。普通演示、部署模板和审批权限不变。
+- 初版标识长 597 字符，超出 Casdoor v4.30 的 200 字符限制，启动失败。8879e536 改用 171 字符的图形并补上长度断言。内置浏览器深浅色均能看清标识，窄屏未见横向溢出。
+- 测试改动：tests/browser/interactive-demo.spec.ts · login · 真实中文表单按钮是「登录」，原测试误认成「登录并查看待审批单」。99d55d19 改为精确匹配「登录」并补查「用户名」「密码」两个标签，缩短文件提示，移除未生效的自定义标签。保留原决定、真实写入、回看、清理断言。
+- 首轮 pnpm check 出现超时及相邻用例失败，串行重跑 1339/1339 通过，未调整超时和门禁。
+- Chrome 的 10 项旧入口与普通流程检查通过。修正模板和中文标签后，单独复测交互入口的首次启动、主管登录、清理重开，3/3 通过。
+
+## 评审 · 2026-12-16 · 审过 d8901265
+
+结论：不通过    评审：第 3 轮（最后一轮），增量：只看 93ff095b..d8901265。641acb92 仅追加上轮评审，实质增量为本机登录页和测试。权限与数据视角（GPT-6）复核，汇总评审（GPT-6）核对规格、登录流程、测试变更与原始报告。未开自动合并。
+突变：沿用首轮 M1–M11，首跑全部检出，0 个存活。本版逐一核对原文仍只命中一处、对应测试文件仍在。本轮未新增或整批重放。
+
+登录页：`packages/server/demo/casdoor.mjs` 的 `setup` 只在交互目录调用 `styleInteractiveLogin`。对比模板处理前后，只有 `mortise-web-a` 的展示和登录项、`demo-org` 的语言发生变化，同组织 MCP 登录也改为中文。文案只提示临时密码的文件名，未见授权、回调、账号映射或审批逻辑变化。
+
+测试：旧模板缺少深色标识，新增用例修前失败。首版标识导致启动失败，8879e536 缩短后两枚标识实测各 171 字符，单测限制在 200 以内。原按钮文案与真实页面不符，99d55d19 改为精确核对「用户名」「密码」「登录」，保留真实登录、审批、写入、回看及清理断言。旧入口和普通流程 10 例通过。最终版交互入口验收 1、2、11 单独复测 3/3 通过，浏览器报告无跳过或重试。
+
+全量检查未通过。此前串行单测 1339/1339 通过，最终页面改动后两次 `pnpm check` 分别通过 1338/1339 和 1336/1339。末次 `tests/repo/core-http.test.ts`、`tests/server/http-tools-core.test.ts`、`tests/server/openapi.test.ts` 各 1 例超过 5000 毫秒，其中 `http-tools-core` 连续两次超时。登录配置用例 3/3 通过。未确定超时原因，不能据此前串行结果认定最终版本全绿。
+
+本轮未见新增产品退化。下列发现沿用上轮处置。
+
+发现：
+
+- [major] 验收 5、6，另一页决定最后一单时待批数量仍为 1 · 证据：`packages/server/src/web-views.ts` 的 `renderPendingList` 把普通待批与本轮样例分开计数，样例与 `sampleList` 共用 `demoStage`。真库复现用例修前失败，修后两单均已决定，显示空待批，保留两条回看入口 · 已修 54321957
+- [major] 验收 6，详情查询期间到期仍显示待批和决定按钮 · 证据：两视角均复核。演示详情的 `renderApprovalDetail` 和列表在渲染时按同一时间判断到期，普通详情仍用 `approvalStage`。真库用例在时间恰好相等时确认已过期、未写入且没有决定表单。普通详情的状态标签测试也已通过 · 已修 54321957
+- [major] 验收 7，摘要无法核实时看不到自动再提交说明 · 证据：两视角均复核。说明从 `demoOutcome` 移到演示详情的决定区。缺少发起事件时仍有提示和决定表单，核实失败隐藏摘要，读取未触发额外调用。已批准但尚未消费时仍显示「尚未确认写入」 · 已修 54321957
+- [major] 验收 10，初始化数据库地址未逐项校验 · 证据：`packages/server/demo/oauth-demo.mjs` 只在专用入口、装库前调用 `checkInteractiveConfig`。正常生成配置通过，管理员与所有者分别替换主机、端口的四项断言从失败转为通过，旧演示仍可启动 · 已修 54321957
+- [建议] 信号测试依赖真实空闲端口 · 证据：`tests/server/interactive-launch.test.ts` 只在启动子进程模拟空闲端口。信号和清理失败用例通过，浏览器验收 11 仍用真实端口冲突检查原环境不变 · 已修 89699a9d
+- [blocker] 三个真库复现用例名缺「复现」 · 证据：违反 `docs/spec-driven-dev.md`「7. 做完前过检查」的命名要求。权限与数据视角复核通过，`tests/server/interactive-demo.pg.test.ts` 仅三处用例名称变动，逻辑和断言未变 · 已修 d50b8757
+
+范围：仅本地增量复评。实现未推送，CI 旧代码验证和三组突变重放未核实。规格仍为 ready，验收 1–12 待 owner 逐项确认。
+
+## 实施 · 2026-12-16
+
+- 本机试用（5df547af）。owner 在内置浏览器登录并处理两张样例。首次打开详情约 6 分 16 秒后提交，返回 403，仍待批且没有写入。该间隔超过 packages/server/src/web-auth.ts 的 issueFormCsrf 所设 5 分钟上限。重新打开后批准成功。
+- 验收 2–6、11、12 的部分场景。WO-1001 批准后实际 1 行，页面连续刷新 3 次前后均为 1 行，审计序号仍为 1、3、4。WO-1002 拒绝后 0 行，审计序号为 2、6。待批清空仍有两条回看入口。已清理交互环境。
+- 另起 pnpm demo 使用独立合成数据。原请求批准后执行返回 ok，重发返回 replayed，离线验签到第 6 条，停机、重启和清理通过。本次仅记录试用结果，未逐项验收或批准状态变更。
+
+## 实施 · 2026-12-16
+
+- owner 点名「批准 interactive-demo 增加独立自动演示结果页，保持每单一次调用」和「允许本轮隔离试跑与复测，不碰线上和飞书」。在 488ccde2 上另起后续分支，验收 13、14 的规格修订为 b1ab1d7c。
+- 测试作者提交：35e9904b
+- 修前复现。真库夹具将工单有效期独立设为 15 分钟，第 301 秒提交旧表单仍为 403，缺少恢复提示。结果页单测缺渲染模块，浏览器用例因没有 demo:report 命令失败。另由测试作者补充普通入口与演示入口的错误来源对照。
+- 修后真库复测。旧表单不产生决定、审计或写入。重新打开详情再批准返回 303，实际写一行。报告字段单测通过。独立运行 pnpm demo:report，首次 ok，重试 replayed，实际 1 行，验签到第 6 条。停机、重启、清理后打印报告位置。在内置浏览器核对桌面和 375 像素宽度的报告，未用手机网络。
+- 排查上轮超时。3 个测试文件单独串行运行通过 25/25，HTTP 幂等用例耗时 704 毫秒。未改超时、断言或项目测试配置。
+
+## 实施 · 2026-12-16
+
+- 在 190a3363 上新增的来源错误对照用例发现，单号不合法时页面已隐藏详情链接，提示却仍要求重新打开审批单。首轮真库 153/154。改为统一提示核对最新状态，只在合法单号的链接上写「重新打开审批单」。原测试未改，两条验收 13 单独复测通过。
+- 首轮浏览器测试漏设一次性库地址。自带隔离环境的 5 项通过，另 9 项缺少 TEST_DATABASE_URL 在初始化失败。用独立临时库复测，结论以后续记录为准。
+
+## 评审 · 2026-12-16 · 审过 ff214d36
+
+结论：通过    评审：仅限基于 488ccde2 的后续独立范围（验收 13、14）。规格、时序和数据（GPT-6），测试与突变（GPT-6），独立汇总（GPT-6）。核对 488ccde2..190a3363 的评审包、两视角原文及原始报告，两视角再增量核对 190a3363..ff214d36。未开自动合并。
+突变：新增 2 个，首跑存活 0 个。逐项核对 190a3363 的差异、输出、JSON 和退出码。两组基线各通过 1 例，退出码均为 0。详情链接误指决定路径、行数校验接受字符串分别触发对应断言，退出码均为 1。ff214d36 中原文各唯一命中，测试未改。登记 M12、M13，未在本机重放 M1–M11。
+
+发现：
+
+- [建议] 非法单号的 403 页面提示重新打开审批单，页面只提供返回列表。依据定级表「不妨碍正确判断和完成流程的措辞」；页面没有错误链接或业务结论。该处仍导致原提交真库门禁失败，修正后须复核。· 证据：`pg.log` 中 `interactive-demo 验收 13: 来源错误只对演示入口提示恢复，链接只含合法单号` 在非法单号分支匹配到「请重新打开审批单」，响应仅含 `href="/approvals"`。 · 已修 ff214d36
+
+两视角均确认 `packages/server/src/web-routes.ts` 的 `webErrorResponse` 只调整提示，合法单号保留详情链接，普通入口不变。190a3363 真库 153/154，修后验收 13 两例单独通过，全量真库 154/154。第 301 秒提交旧表单返回 403，决定、业务行和审计不变，重新打开后批准只写一行。三处测试改动均为调整导入或增加覆盖，未放宽断言。
+
+上版 d8901265 因全量单测超时未通过，保留当时结论。ff214d36 的 `pnpm check` 通过，单测 1340/1340，其中 `tests/repo/core-http.test.ts`、`tests/server/http-tools-core.test.ts`、`tests/server/openapi.test.ts` 共 25/25。未改超时阈值，先前超时原因未确定。
+
+首轮浏览器 5 项通过，另 9 项因缺少 `TEST_DATABASE_URL` 初始化失败。ff214d36 全量重跑 14/14，退出码 0，无跳过或重试。验收 14 核对清理后输出的报告、离线页面的本轮编号、首次 ok、重试 replayed、实际 1 行与验签终点。普通自动演示未生成报告。OAuth 在 190a3363 通过 24/24，提示修正后未单独重跑。
+
+本地自动测试覆盖验收 1–11、13、14。验收 12 为人工，验收 1–14 均待 owner 现场确认。尚无本次实现 PR，当前提交的 CI 旧代码验证、三组突变重放及 ci-ok 均未核实。
+
+### 突变 M12 · interactive-demo 验收 13 · 门禁 test:pg
+文件：packages/server/src/web-views.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+      ${v.reopenId ? html`<p><a href="/approvals/${v.reopenId}">重新打开审批单</a></p>` : ""}
+```
+改成：
+```
+      ${v.reopenId ? html`<p><a href="/approvals/${v.reopenId}/decision">重新打开审批单</a></p>` : ""}
+```
+
+### 突变 M13 · interactive-demo 验收 14 · 门禁 test
+文件：packages/server/demo/report.mjs
+测试：tests/server/demo.test.ts
+原文：
+```
+    rows !== 1 ||
+```
+改成：
+```
+    Number(rows) !== 1 ||
+```
+
+## 实施 · 2026-12-16
+
+- 收尾复测。独立评审提交 b199a2cd 后，以与 ff214d36 相同的代码另起临时库和本地 Casdoor，test:oauth 再次通过 24/24，无跳过。最终 pnpm check 限本次单测并发 4，1340/1340。真库 154/154，浏览器 14/14，无跳过或重试。临时环境与预览端口已清理，供查看的离线报告保留。
+- 评审范围。按 488ccde2 起的新增范围核对，评审见上一条。默认基线包括原实现 3 轮和独立增量 1 轮，spec-check 提醒超过同一 PR 的三轮上限。未合并或发布，交 owner 裁决。浏览器用例对应的 trace 提醒另以 Playwright 报告核实，验收 1 已通过。
+
+## 实施 · 2026-12-16
+
+- owner 点名「批准 interactive-demo 新增上述交互演示台，独立合成单可重试」「同意分开交付，继续本地开发，暂不推送」「允许本轮隔离试跑和复测，不碰线上和飞书」。独立范围基线 af4dad2f。保留原两张单和离线页，新增一张按需发起的练习单。
+
+## 实施 · 2026-12-16
+
+测试作者提交：aa6ea96d
+
+- 规格修订 3ffe0522。新增八个真库用例在旧代码上均报缺少表单。实现后首次真库 24/25，唯一失败是测试恢复审计数据时假设首次执行和重试序号相邻，引起主键冲突。改为查询并恢复该单实际序号，增加普通服务、额外查询参数、过期表单检查后同文件 25/25 通过。
+- 仅交互服务允许发起和重试。练习单使用单独幂等键，重试从原发起程序走治理接口。重放事件按本次追踪号查询，和写入结果在同一条查询中核对。原有两张样例及独立报告不变。
+- 测试改动：tests/server/interactive-demo.pg.test.ts · 重放审计缺失、串单、摘要不符或顺序错误均不报成功 · 恢复实际写入序号，不再假设中间没有其他事件，保留所有判断。
+
+## 实施 · 2026-12-16
+
+- 独立评审发现发起已提交而回执丢失时练习单无法回看。两项真库复现在 a831c974 均失败。改为按本次调用的追踪号、幂等键摘要、申请内容和唯一待批审计找回原单。无法确认则不补发，提示清理重开。修复后真库 164/164，另补两项不同追踪号或键的普通单保护。
+- 浏览器首轮 9 通过、3 失败、3 未执行。启动失败和两次等待超时，未确认共同原因。失败快照带有临时合成登录值，排查时一行进入工具输出。已销毁环境并清理报告。独立合成标记复现快照留值后关闭 Playwright 的错误页面快照，同一探针确认故意失败仍上报，标记未进输出、附件或 JSON。启动报错只补充白名单阶段。不改变断言、等待时限或重试次数。
+
+## 评审 · 2026-12-16 · 审过 24c4bb5a
+
+结论：通过    评审：限 af4dad2f 起的交互演示台独立交付范围。规格与时序（GPT-6）、权限与数据（GPT-6）、测试与突变（GPT-6）各自审查至 a831c974，再增量核对 a831c974..13d08c10。另由 GPT-6 独立汇总，核对两份评审包、三视角原文与补充、原始报告及 13d08c10..24c4bb5a 的文档差异。改动测试运行配置 tests/browser/playwright.config.ts，不开自动合并，交 owner 合并。
+突变：新增 3 个，首跑存活 0 个。核对 a831c974 逐项差异、日志、退出码和 JSON。真库定向基线 3/3，退出 0。拒绝后误报 1 行、重复发起令调用数从 3 变 5、恰好到期仍重试令调用数从 4 变 5，均由相应断言检出，各退出 1。登记 M14–M16。当前版本 M1–M16 原文各匹配一处，测试文件均存在，未在本机整批重放。
+
+发现：
+
+- [major] 发起练习单时若数据库已提交、治理调用回包丢失，WO-1003 永久失去本轮绑定。主管仍能从普通待批列表批准，但不会自动执行，决定后也无法从演示台回看。符合定级表「正常试用无法完成、失败后要手工修复」。违反「交互演示台」的「有单后入口改为回看」「指定主管批准后自动执行一次」及验收 3、15。 · 证据：`packages/server/src/interactive-demo.ts` 的 `register` 仅在收到 `pending` 后登记，`startExercise` 将异常永久缓存成 `null`。在 `tests/server/interactive-demo.pg.test.ts` 的 `round()` 后用 `invoke.mockImplementationOnce(async (...args) => { await original(...args); throw Error("reply lost") })`，提交发起表单，从库取 WO-1003 单号并打开详情、批准、回列表。用当前生产模块和内存治理替身模拟该时序，实际得到 3 张单、`detail` 无匹配，详情显示「批准后不会自动执行」，批准后总调用数仍为 3，未消费，列表连续两次显示「暂时无法核实，请刷新」。若起单前就抛错，同样永久提示刷新。 · 已修 13d08c10
+
+核对时应区分已落库与未送达，保持一轮只发起一次，不能仅凭相同参数接管普通单。三视角均核对了修复。真库两项复现修前均失败，修后通过。发起已提交时，`recoverPractice` 在同租户只读事务中凭本次追踪号、键摘要及原请求匹配唯一待批事件。找回后可批准并同键重试，只写一行。未送达时不补发，提示清理重开。最终报告另确认同参但追踪号或键不同的两项均未接管普通单。
+
+四处测试变更保留原断言、等待时限和重试次数。启动失败只补充白名单阶段，关闭 Playwright 错误页快照并增加门禁配置断言。修后探针仍报告故意失败，未检出合成标记。修前探针同时报告 JSON 不存在，不能据此认定修前 JSON 含标记。24c4bb5a 仅将单次重试限制归入第三张决策卡，修正规格摘要与修订记录。
+
+浏览器前两次分别为 9 通过、3 失败、3 未运行和 12 失败、3 未运行。第二次日志含数据库空间不足。此前一次全量检查误收集临时探针，套件失败。以上均未计为通过。核对最终日志、JSON 和退出码，`pnpm check` 通过，单测 1340/1340，真库 166/166（含交互演示 29/29），OAuth 24/24，浏览器 15/15，无跳过或重试。验收 15 在真实浏览器核对了批准、重试、刷新和回看后同一行业务数据、一次重放及四步时间线。
+
+验收矩阵中 1–11、13–17 的自动用例均在最终报告中逐项通过。验收 12 为人工，现场验收和状态批准仍待 owner。本轮未推送，当前提交的 PR、CI 旧代码验证、三组突变重放及 ci-ok 均未核实。
+
+### 突变 M14 · interactive-demo 验收 15 · 门禁 test:pg
+文件：packages/server/src/web-views.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+  const count = result.row ? 1 : 0;
+```
+改成：
+```
+  const count = result ? 1 : 0;
+```
+
+### 突变 M15 · interactive-demo 验收 16 · 门禁 test:pg
+文件：packages/server/src/interactive-demo.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+      started ??= register(practice).catch(() => null);
+```
+改成：
+```
+      started = register(practice).catch(() => null);
+```
+
+### 突变 M16 · interactive-demo 验收 17 · 门禁 test:pg
+文件：packages/server/src/interactive-demo.ts
+测试：tests/server/interactive-demo.pg.test.ts
+原文：
+```
+      Date.parse(a.expiresAt) > now().getTime()
+```
+改成：
+```
+      Date.parse(a.expiresAt) >= now().getTime()
+```
+
+## 实施 · 2026-12-16
+
+- 浏览器第二轮真库报磁盘空间不足。owner 许可「允许清理未使用的构建缓存，继续验证」。清理本轮临时演示镜像和未使用的构建缓存后，重新隔离验证，结果见本轮独立评审。先前误收集的合成标记探针已移除，未放宽测试收集范围。
+- 本轮临时容器、卷、网络及新建演示镜像已清理，演示端口已释放。保留三个独立交付范围，未推送，未改状态。
+
+## 验收 · 2026-12-16
+
+- 现场 · 0e3d5dc9 · 本机 Docker 与内置浏览器。启动记录 live-0e3d5dc9-1552/start.log，初始库两张待批、业务数据 0 行。打开本地登录页后 owner 说「这个先放放吧  先把后面的实现了」。本次未完成现场走查，不计验收通过。专用环境已清理，保留 ready。

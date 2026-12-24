@@ -2,6 +2,13 @@ import { randomUUID } from "node:crypto";
 import type { Locator, Page, Response } from "@playwright/test";
 import { expect, type Harness } from "./fixture.js";
 
+/** Only public application paths. Credential-bearing URLs must never enter step titles. */
+export function visitPublicPage(page: Page, service: { origin: string }, path: string) {
+  if (!/^\/(?:login|approvals(?:\/[a-f0-9-]+)?|deliveries\/failed)$/.test(path))
+    throw new Error("not a public page");
+  return page.goto(`${service.origin}${path}`);
+}
+
 export function formAt(page: Page, path: string, decision?: string): Locator {
   const forms = page.locator(`form[action="${path}"]`);
   return decision
@@ -41,6 +48,8 @@ export async function login(
   const tokenLogin = page.locator("details:not([open])").filter({ has: formAt(page, "/login") });
   if (await tokenLogin.count()) await tokenLogin.locator("summary").click();
   const form = formAt(page, "/login");
+  if (!(await form.isVisible()))
+    await page.getByText("用集成令牌登录（只能查看）", { exact: true }).click();
   const integration = form.locator('[name="integrationId"]');
   if (await integration.evaluate((element) => element.tagName === "SELECT"))
     await integration.selectOption(harness.integrationId);

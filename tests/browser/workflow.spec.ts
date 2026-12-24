@@ -1,5 +1,5 @@
 import { test, expect } from "./fixture.js";
-import { companyLogin, formAt, login, pending, submit } from "./helpers.js";
+import { companyLogin, formAt, login, pending, submit, visitPublicPage } from "./helpers.js";
 
 test.describe("03 验收 12: 真浏览器真库三次 HTTP 调用与 replayed 快照", () => {
   test("发起人待批、审批人批准、原人重试只执行一次且审计离线验过", async ({ page, harness }) => {
@@ -66,7 +66,7 @@ test.describe("03 验收 13: 关闭网页配置保持 API 可用", () => {
     const service = await harness.startServer(false);
     try {
       for (const path of ["/login", "/approvals", item.path, "/deliveries/failed"]) {
-        const response = await page.goto(`${service.origin}${path}`);
+        const response = await visitPublicPage(page, service, path);
         expect(response!.status()).toBe(404);
       }
       for (const path of ["/login", "/logout", `${item.path}/decision`]) {

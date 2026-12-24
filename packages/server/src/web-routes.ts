@@ -1,6 +1,7 @@
 import type { ApprovalDesk, FailedDeliveryReader, WebSessionStore } from "@mortise/core";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import type { LoadedRequestConfig } from "./config.js";
+import type { InteractiveDemo } from "./interactive-demo.js";
 import type { HttpEnv } from "./http.js";
 import { consentRoute, mountOAuthConsent, type OAuthConsentDependencies } from "./oauth-consent.js";
 import { freshTraceId } from "./safe-log.js";
@@ -23,6 +24,7 @@ import {
 } from "./web-security.js";
 import {
   type OidcFailureView,
+  type PendingListView,
   renderLogin,
   renderOidcFailure,
   renderPendingList,
@@ -35,6 +37,7 @@ import {
 } from "./web-views.js";
 
 export interface WebRouteDependencies {
+  interactiveDemo?: InteractiveDemo;
   sessions: WebSessionStore;
   failedDeliveries: FailedDeliveryReader;
   now?: () => Date;
@@ -49,25 +52,54 @@ export const WEB_HEADERS = {
 } as const;
 
 export const WEB_CSS_CACHE = "public, max-age=31536000, immutable";
+const EXERCISE_START = "/approvals/demo/start";
 
 /** Only fixed route labels may enter tracing; IDs and query strings never do. */
-export function webRoute(path: string, oidc = false, consent = false): string | undefined {
+export function webRoute(
+  path: string,
+  oidc = false,
+  consent = false,
+  interactive = false,
+): string | undefined {
   path = path.split("?", 1)[0];
   if (["/login", "/logout", "/approvals", "/deliveries/failed", WEB_CSS_PATH].includes(path))
     return path;
   // spec 12's two routes exist only while company login is on.
   if (oidc && (path === OIDC_START_PATH || path === OIDC_CALLBACK_PATH)) return path;
+  if (interactive && path === EXERCISE_START) return path;
+  if (interactive && /^\/approvals\/[^/]+\/retry$/.test(path)) return "/approvals/{id}/retry";
   if (/^\/approvals\/[^/]+\/decision$/.test(path)) return "/approvals/{id}/decision";
   if (/^\/approvals\/[^/]+$/.test(path)) return "/approvals/{id}";
   return consent ? consentRoute(path) : undefined;
 }
 
-export async function webErrorResponse(status: number, traceId: string): Promise<Response> {
-  const message = status === 503 ? WEB_TEXT.serviceError : "请求未能完成，请刷新页面后重试。";
-  return new Response(String(await renderMessage({ title: "请求失败", message, traceId })), {
-    status,
-    headers: { ...WEB_HEADERS, "content-type": "text/html; charset=utf-8", "x-trace-id": traceId },
-  });
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export async function webErrorResponse(
+  status: number,
+  traceId: string,
+  demoPostPath?: string,
+): Promise<Response> {
+  // 来源检查可能在路由前就拒绝请求。只用路径中的合法单号构造普通详情链接。
+  const path = demoPostPath?.split("?", 1)[0];
+  const action = path?.match(/^\/approvals\/([^/]+)\/(?:decision|retry)$/);
+  const reopenId = action && uuid.test(action[1]) ? action[1].toLowerCase() : undefined;
+  let message = status === 503 ? WEB_TEXT.serviceError : "请求未能完成，请刷新页面后重试。";
+  if (action || path === EXERCISE_START) {
+    const reason = status === 403 ? "表单可能已过期。" : "请求未能完成。";
+    message = reason + (reopenId ? "请先核对审批单的最新状态。" : "请返回待审批列表核对最新状态。");
+  }
+  return new Response(
+    String(await renderMessage({ title: "请求失败", message, traceId, reopenId })),
+    {
+      status,
+      headers: {
+        ...WEB_HEADERS,
+        "content-type": "text/html; charset=utf-8",
+        "x-trace-id": traceId,
+      },
+    },
+  );
 }
 
 /** Runs before shared HTTP boundaries so early errors also have web headers and safe HTML. */
@@ -75,16 +107,21 @@ export function webResponseBoundary(
   telemetry: Telemetry,
   oidc = false,
   consent = false,
+  interactive = false,
 ): MiddlewareHandler<HttpEnv> {
   return async (c, next) => {
-    const route = webRoute(c.req.path, oidc, consent);
+    const route = webRoute(c.req.path, oidc, consent, interactive);
     if (!route) return next();
     const span = telemetry.startRequest(route, c.req.header("traceparent"));
     c.set("traceId", span.spanContext().traceId);
     try {
       await next();
       if (c.res.status >= 400 && !c.res.headers.get("content-type")?.startsWith("text/html")) {
-        c.res = await webErrorResponse(c.res.status >= 500 ? 503 : c.res.status, c.get("traceId")!);
+        c.res = await webErrorResponse(
+          c.res.status >= 500 ? 503 : c.res.status,
+          c.get("traceId")!,
+          interactive && c.req.method === "POST" ? c.req.path : undefined,
+        );
       }
       for (const [name, value] of Object.entries(WEB_HEADERS)) {
         // Only the consent page may add the verified redirect origin to form-action.
@@ -113,12 +150,12 @@ export function createWebRoutes(options: {
   oauthConsent?: OAuthConsentDependencies;
 }): Hono<HttpEnv> {
   const { config, approvals, web } = options;
+  const demo = web.interactiveDemo;
   const auth = createWebAuth({ config, sessions: web.sessions, now: web.now });
   const now = web.now ?? (() => new Date());
   const app = new Hono<HttpEnv>();
   const loginLocation = (path: string) =>
     `/login?returnTo=${encodeURIComponent(safeReturnTo(path))}`;
-  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   const oidc = oidcOrganizations(config).length > 0 ? createWebOidc({ config, now }) : undefined;
   const consent =
     options.oauthConsent && oidc && config.oauth?.authorizationServer
@@ -145,10 +182,14 @@ export function createWebRoutes(options: {
   app.onError((error, c) => {
     const status = error instanceof WebAuthFailure ? error.status : 503;
     if (status === 401) {
-      const path = c.req.path.replace(/\/decision$/, "");
+      const path = c.req.path.replace(/\/(?:decision|retry)$/, "");
       return c.redirect(loginLocation(path), 303);
     }
-    return webErrorResponse(status, c.get("traceId") ?? freshTraceId());
+    return webErrorResponse(
+      status,
+      c.get("traceId") ?? freshTraceId(),
+      demo && c.req.method === "POST" ? c.req.path : undefined,
+    );
   });
 
   app.get("/login", (c) => {
@@ -201,9 +242,23 @@ export function createWebRoutes(options: {
     const session = await auth.authenticate(c.req.raw);
     if (!session) return c.redirect(loginLocation("/approvals"), 303);
     const items = await approvals.listPending(session.principal, { approversOnly: true });
+    let samples: PendingListView["samples"];
+    let exercise: PendingListView["exercise"];
+    if (demo?.eligible(session.principal) && canDecide(session.principal)) {
+      samples = await demo.list(session.principal).catch(() => null);
+      if (samples) {
+        const approval = await demo.exercise(session.principal).catch(() => null);
+        exercise =
+          approval === undefined
+            ? { startCsrf: auth.issueFormCsrf(session, EXERCISE_START) }
+            : approval && { approval };
+      }
+    }
     return c.html(
       renderPendingList({
         items,
+        samples,
+        exercise,
         now: now(),
         logoutCsrf: auth.issueFormCsrf(session, "/logout"),
         grants: !!consent && canDecide(session.principal),
@@ -227,10 +282,19 @@ export function createWebRoutes(options: {
     const selfApproval = session.principal.userId === approval.initiatorId;
     const readOnly =
       !selfApproval && approval.status === "pending" && !canDecide(session.principal);
+    const result = await demo?.detail(session.principal, approval);
+    const current = now();
     return c.html(
       renderApprovalDetail({
         approval,
-        now: now(),
+        demo: result,
+        retryCsrf:
+          result?.kind === "verified" &&
+          result.exercise === "ready" &&
+          Date.parse(approval.expiresAt) > current.getTime()
+            ? auth.issueFormCsrf(session, `/approvals/${id}/retry`)
+            : undefined,
+        now: current,
         logoutCsrf,
         ...(selfApproval ? { notice: WEB_TEXT.selfApproval } : {}),
         ...(readOnly ? { notice: WEB_TEXT.tokenSessionReadOnly } : {}),
@@ -264,9 +328,36 @@ export function createWebRoutes(options: {
       throw new WebAuthFailure(400);
     const path = `/approvals/${id}`;
     auth.verifyFormCsrf(c.req.raw, session, `${path}/decision`, form.csrf, form.decision);
-    await approvals.decide(session.principal, id, form.decision);
+    const result = await approvals.decide(session.principal, id, form.decision);
+    if (result.kind === "decided" && result.approval.status === "approved")
+      await demo?.afterApproval(session.principal, result.approval);
     return c.redirect(path, 303);
   });
+  if (demo) {
+    const exercisePrincipal = async (c: Context<HttpEnv>, canonicalPath: string) => {
+      const session = await auth.authenticate(c.req.raw);
+      if (!session) throw new WebAuthFailure(401);
+      if (!canDecide(session.principal) || !demo.eligible(session.principal))
+        throw new WebAuthFailure(403);
+      if (new URL(c.req.url).search) throw new WebAuthFailure(400);
+      const form = await parseWebForm(c.req.raw, ["csrf"]);
+      auth.verifyFormCsrf(c.req.raw, session, canonicalPath, form.csrf);
+      return session.principal;
+    };
+    app.post(EXERCISE_START, async (c) => {
+      const principal = await exercisePrincipal(c, EXERCISE_START);
+      const id = await demo.startExercise(principal);
+      if (!id || !uuid.test(id)) throw new WebAuthFailure(503);
+      return c.redirect(`/approvals/${id}`, 303);
+    });
+    app.post("/approvals/:id/retry", async (c) => {
+      const id = c.req.param("id").toLowerCase();
+      if (!uuid.test(id)) throw new WebAuthFailure(400);
+      const principal = await exercisePrincipal(c, `/approvals/${id}/retry`);
+      await demo.retryExercise(principal, id);
+      return c.redirect(`/approvals/${id}`, 303);
+    });
+  }
   if (oidc) {
     // spec 12 §用公司账号登录. Every failure: the same page, the oidc cookie cleared, no session
     // created or revoked; 503 only when session storage failed after the old one may be gone, 403

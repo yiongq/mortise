@@ -22,6 +22,8 @@ The name comes from the mortise-and-tenon joint (榫卯). Skill packs for each i
 
 ## Run a local demo
 
+To submit, approve and retry a write yourself, install the dependencies and go straight to the [interactive demo](#approve-a-write-yourself) (`pnpm demo:web`). The `pnpm demo` command below runs automatically.
+
 Watch an MCP client submit a write, retry it after approval, then read the result. The demo uses synthetic data, a scripted approver and a local timestamp service. You don't need an AI client, a Feishu account or API keys.
 
 Use Node.js 22.15+, pnpm 10.30.2, OpenSSL 3, `tar` and a running local Docker engine with `docker compose`. Keep `127.0.0.1:18080` free. The first run needs network access to download dependencies and images.
@@ -43,6 +45,27 @@ Synthetic demo containers, volumes and local files removed.
 ```
 
 If setup fails, check `openssl version` or set `OPENSSL_BIN` to your OpenSSL 3 executable. For build failures, check `docker info` and `docker compose version`. For the full deployment with Feishu, see the [operations guide (Chinese)](docs/ops/runbook.md).
+
+### Inspect a retried write
+
+This offline report is read-only. Use the [interactive demo](#approve-a-write-yourself) to trigger the retry yourself.
+
+Run `pnpm demo:report` and open the HTML file printed after `Report:` in your browser. The Chinese report compares the approved write (`ok`) with the same request sent again (`replayed`). It shows the actual database row count and how far signature verification reached. The retry reuses the first result, leaving one row.
+
+This runs a separate automated demo with fresh synthetic data. It shares a port with `pnpm demo:web`, so stop any interactive run first as described below. The report stays in `reports/` after cleanup. You can read it offline and delete the file when finished.
+
+## Approve a write yourself
+
+After installing dependencies as above, run `pnpm demo:web` from the repository root. You can skip `pnpm demo`. Run only one demo at a time. The interactive demo also needs `127.0.0.1:18081` for local Casdoor sign-in. The approval page is in Chinese.
+
+1. Once startup finishes, open [Approvals](http://127.0.0.1:18080/approvals) and choose **用公司账号登录 · demo-org**. Sign in as `mgr-a`. Open the `reviewer-password` file named in the terminal in a local text editor to get the temporary password. Use a trusted machine and keep the directory private.
+2. Under **交互演示台**, click **发起申请** to create `WO-1003`. Review it and click **批准**. Once **已写入** shows one row, click **重试同一请求**. Check for `replayed`, the same single row and a fourth event **重试复用结果**. Choosing **拒绝** leaves zero rows and just the request and denial events. Each run allows one exercise and one retry. Clean up and restart to try the other decision.
+3. Under **本轮演示**, open `WO-1001` and approve it (**批准**). The original requester automatically resubmits the write. Look for **已写入**, compare the stored ID and text with the request, and check the three audit entries for the request, approval and write.
+4. Return to the list and deny (**拒绝**) `WO-1002`. No row is written and its audit history ends at denial. Either decision works on either sample. Both links remain after the queue empties. Refreshing (**刷新**) only reads the result. The page shows a per-request summary. Run the automated demo for offline signature verification.
+
+The decision form lasts at most five minutes. If you leave it open, refresh the details before deciding. If the form may have expired, choose **重新打开审批单** and check the latest status first. The request itself has a separate expiry.
+
+Closing the browser leaves the services running. Copy the printed `node packages/server/demo/oauth-demo.mjs down <demo-directory>` command to remove this run's containers, volumes, networks and temporary files. Starting again creates fresh requests and a new password. If cleanup fails after interruption, retry the same command.
 
 ## What it guarantees
 

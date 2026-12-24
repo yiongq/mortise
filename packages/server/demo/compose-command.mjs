@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, join, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -19,10 +19,25 @@ export function demoCompose(directory, args, ambient = process.env) {
   const project = /^COMPOSE_PROJECT_NAME=(mortisedemo[a-f0-9]{8})$/.exec(lines[0] ?? "")?.[1];
   if (!project || lines.length !== 2 || lines[1] !== `DEMO_RUN_DIR=${runDirectory}`)
     throw new Error("invalid demo compose identity");
+  const interactive = existsSync(join(runDirectory, "interactive"));
+  const override = interactive
+    ? ["-f", join(repository, "packages/server/demo/compose.interactive.yaml")]
+    : [];
   return {
+    interactive,
     project,
     directory: runDirectory,
-    args: ["compose", "--project-name", project, "--env-file", envFile, "-f", composeFile, ...args],
+    args: [
+      "compose",
+      "--project-name",
+      project,
+      "--env-file",
+      envFile,
+      "-f",
+      composeFile,
+      ...override,
+      ...args,
+    ],
     env: {
       ...ambient,
       COMPOSE_PROJECT_NAME: project,
