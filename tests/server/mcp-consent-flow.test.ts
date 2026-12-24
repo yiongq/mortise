@@ -57,6 +57,12 @@ test("mcp-consent 验收 3: 已有公司或调用者登录也重新登录，回�
   const next = target(done);
   f.advance(600);
   await localError(await page(next.href, cookieOf(done, "session")));
+  // 十分钟从发起登录算起，登录回来不重新计。
+  const slow = await page(client.path, first.session);
+  f.advance(300);
+  const returned = await login(slow);
+  f.advance(300);
+  await localError(await page(target(returned).href, cookieOf(returned, "session")));
   const stale = await login(await f.request(client.path), {
     ...employee,
     claims: { auth_time: f.seconds() - 31 },
@@ -346,7 +352,16 @@ test("mcp-consent 验收 16: 登录前的凭条代替不了登录，换进别的
     return { ...client, params, path: pathFor(params) };
   };
   await allow(sized(2000));
-  const long = await f.request(sized(4000).path);
-  expect(long.headers.getSetCookie()).toEqual([]);
-  await localError(long);
+  // 浏览器按「名字=值」算 4096 字节，超了会不声不响地丢掉。逐字加长，找到发得出的最后一张。
+  let length = 2600;
+  let largest = 0;
+  let response = await f.request(sized(length).path);
+  while (response.status === 303) {
+    largest = cookieOf(response, "oidc").length;
+    response = await f.request(sized(++length).path);
+  }
+  expect(largest).toBeGreaterThan(4090);
+  expect(largest).toBeLessThanOrEqual(4096);
+  expect(response.headers.getSetCookie()).toEqual([]);
+  await localError(response);
 });
