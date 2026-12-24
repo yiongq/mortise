@@ -117,6 +117,24 @@ describe("名字", () => {
   });
 });
 
+test("page-polish 接口第 3 节: 还能动的单才写还剩多久，结束了的只写有效期", () => {
+  const consumedAt = "2026-12-24T07:40:00.000Z";
+  const past = "2026-12-24T07:59:00.000Z";
+  const until = "2026-12-24 17:50";
+  for (const [over, shown] of [
+    [{}, `还剩 1 小时 50 分 · ${until} 过期（北京时间）`],
+    [{ status: "approved" }, `还剩 1 小时 50 分 · ${until} 过期（北京时间）`],
+    [{ status: "denied" }, `有效期至 ${until}（北京时间）`],
+    [{ status: "approved", consumedAt }, `有效期至 ${until}（北京时间）`],
+    [{ status: "expired", expiresAt: past }, "有效期至 2026-12-24 15:59（北京时间）"],
+    [{ status: "approved", expiresAt: past }, "有效期至 2026-12-24 15:59（北京时间）"],
+  ] as const) {
+    const text = words(detail(approval(over)));
+    expect(text, JSON.stringify(over)).toContain(shown);
+    if (shown.startsWith("有效期至")) expect(text, JSON.stringify(over)).not.toContain("还剩");
+  }
+});
+
 describe("值", () => {
   const hidden = (code: string) => `<span class="hidden-char">${code}</span>`;
   test("page-polish 验收 4: 每个参数不点开就有完整的值，容易混的看得出区别，隐形字符写成代码", () => {

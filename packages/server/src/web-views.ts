@@ -687,6 +687,8 @@ export function renderApprovalDetail(v: ApprovalDetailView): Html {
     v.demo && a.status === "approved"
       ? { tone: "ok", label: "已批准", note: "" }
       : STAGE_TEXT[stage];
+  // Time left matters only while someone can still act on the request.
+  const open = stage === "pending" || stage === "approved_waiting";
   const texts = v.texts ?? noTexts;
   const ids = [a.initiatorId, ...(a.approverId === undefined ? [] : [a.approverId])];
   const person = people(ids, v.viewer);
@@ -733,10 +735,12 @@ export function renderApprovalDetail(v: ApprovalDetailView): Html {
             ? stage === "pending"
               ? html`<span class="${left.tone}">${left.text}</span>`
               : ""
-            : html`<span
-                ><span class="${left.tone}">${left.text}</span> · ${time(a.expiresAt)}
-                过期（北京时间）</span
-              >`
+            : open
+              ? html`<span
+                  ><span class="${left.tone}">${left.text}</span> · ${time(a.expiresAt)}
+                  过期（北京时间）</span
+                >`
+              : html`<span>有效期至 ${time(a.expiresAt)}（北京时间）</span>`
         }
       </div>
       ${
