@@ -1,8 +1,8 @@
 # page-polish · plan
 
 ## 当前 / 需要你
-当前：2026-12-24 owner 在本机走查通过，代码在 PR yiongq/mortise#69。owner 点名走查通过且 CI 过了就合并，合并后部署到线上，部署时在线上的 `systems.json` 加上中文名。
-需要你：部署后用真手机看待审批、详情、授权页，深浅色都看（验收 13）。看完点名要不要把 page-polish 改成 implemented。
+当前：做完了。代码在 PR yiongq/mortise#69，2026-12-24 合进 `main` 并上线。owner 点名改 implemented，原话在 spec 页头和 log。真手机那一遍没有做，owner 2026-12-29「这个后面再测吧 pc能看就好了」，记在总参考「以后再说」。
+需要你：没有。
 
 ## 步骤
 - [x] 1. 渲染现有页面、核对字段名来源，起草 spec 和决策卡
@@ -17,11 +17,10 @@
 - [x] 8. 同一个 PR 里更新运维手册（怎么写 `labels`、升级和回退的先后；「回滚」写「0 条：起上一个镜像，数据不动」的那段要加上先删 `labels`）、overview
 - [x] 9. 跑 `pnpm check`、`pnpm test:pg`、`pnpm test:oauth`、`pnpm test:browser` 和 `python3 .sdd/spec-check.py`；新上下文里独立评审
 - [x] 10. 准备走查，本机走查通过（真手机那一遍在部署后）
-- [ ] 11. owner 验收 → 改 Status
+- [x] 11. owner 验收 → 改 Status
 
 ## 交接
-2026-12-24：本机走查通过，接着是合并、部署、真手机看。演示环境（`pnpm demo:web`）不能配 `labels`，走查中文名要另起一个带 `labels` 的本机环境。CI 不跑浏览器和真实登录两套，本机结果见 log。真手机那一遍在部署之后，所以改 implemented 另开一个只含文档的 PR。那个 PR 里还要把两个坑写进 AGENTS.md「开发」：新测试在旧代码上编译不过、突变用到的名字被删掉（见 log「突变重放」）。
+2026-12-29：没有剩下的步骤。线上是 a35d8778 加 `labels`，退回旧版本之前要先删掉 `labels`，见运维手册「回滚」。演示环境（`pnpm demo:web`）不能配 `labels`，要看中文名得另起一个带 `labels` 的本机环境。
 
 ## Open
-- 客户端自己填的名字里的隐形字符，授权页现在原样显示。要不要也写成可见文字，得改 mcp-consent 的要求，等 owner 点名；没点名就不动。
-- 这份会改 mcp-consent 的确认页，它还没走查。走查 mcp-consent 时这份已经合了，就按新页面看，没合就按现在的页面看。
+（无）
