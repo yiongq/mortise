@@ -43,7 +43,7 @@
 | 阶段 | 目录 | 一句话 | 状态 | 关键决策 |
 |---|---|---|---|---|
 | 0 | `00-baseline` | 记下现状和已被别处依赖的格式，不提新设计 | implemented | 无 |
-| 1 | `docs/features/systems-config`、`docs/features/factory-demo-data`、`docs/features/connector-settings`、`docs/features/feishu-connector`、`docs/features/write-entry`；后加的三份见下面「当前阶段的 spec」 | 提议（owner 2026-12-04，整体还没定）：面向技能的统一写入入口，加工厂的两个技能：晨报（只读）、故障诊断并起草保养工单（经审批）。已开两份（owner 2026-12-04「开 A 和 E」）：按配置文件接系统；演示数据，行业定为半导体封测（owner 2026-12-04「半导体封测」）。这两份放在 features 下、不用两位编号，是为了避开旧用例名占着的编号 | systems-config：implemented；factory-demo-data：implemented；connector-settings：implemented；feishu-connector：implemented；write-entry：implemented；fix-replay-delivery-status：implemented；feishu-approval：implemented；factory-demo-feishu-load：implemented；maintenance-workorder：implemented；drop-biz-prefix：implemented；approval-decision-channel：implemented；write-row-check：implemented；interactive-demo：implemented | 各自的 decisions.md |
+| 1 | `docs/features/systems-config`、`docs/features/factory-demo-data`、`docs/features/connector-settings`、`docs/features/feishu-connector`、`docs/features/write-entry`；后加的三份见下面「当前阶段的 spec」 | 提议（owner 2026-12-04，整体还没定）：面向技能的统一写入入口，加工厂的两个技能：晨报（只读）、故障诊断并起草保养工单（经审批）。已开两份（owner 2026-12-04「开 A 和 E」）：按配置文件接系统；演示数据，行业定为半导体封测（owner 2026-12-04「半导体封测」）。这两份放在 features 下、不用两位编号，是为了避开旧用例名占着的编号 | systems-config：implemented；factory-demo-data：implemented；connector-settings：implemented；feishu-connector：implemented；write-entry：implemented；fix-replay-delivery-status：implemented；feishu-approval：implemented；factory-demo-feishu-load：implemented；maintenance-workorder：implemented；drop-biz-prefix：implemented；approval-decision-channel：implemented；write-row-check：implemented；interactive-demo：implemented；page-polish：implemented | 各自的 decisions.md |
 
 ### 当前阶段的 spec
 阶段 1 现在包含的 spec。这张表只是计划：开工规则不看它，仍然只认 `Status: ready`。状态不在这里写，`--status` 从各份 spec 的页头读。后三行是 owner 2026-12-06 加进阶段 1 的（对话：「这三个包含在阶段一中」），三份 spec 都已写：morning-brief 是技能「晨报」（只读），maintenance-workorder 是技能「故障诊断并起草保养工单」（经审批），feishu-approval 是把审批通知发到飞书。阶段 1 还有没有别的，没定，定了再加行。
@@ -112,3 +112,7 @@
 - drop-biz-prefix 评审的三条建议：运维手册「接飞书审批」的回退段机械换了名，回退到没有 0003 的代码就是改名前的代码、读不了新库，要改写；deploy-tunnel 修订记录那行最后一栏写成提交号；守卫读 `Status:` 只认页头那一行 · agent 做 · 下次碰运维手册或守卫时 · drop-biz-prefix 评审（审过 38b02208）
 - 已登记、未撤销的突变里有 14 条的原文在代码里不是正好出现一次，重放不了：feishu-approval 的 M87、M104、M105、M106，morning-brief 的 M5、M30、M64，systems-config 的 M2、M6、M17、M21、M29、M41、M58。逐条改原文或撤销 · agent · 下一次改这几份所属的代码时 · interactive-demo log.md「评审 · 2026-12-24 · 审过 fa6aae97」的既有问题
 - 交互演示的两处小问题：`interactiveReviewer` 不拒绝配了 `authorizationServer` 的配置（本机生成的配置不会带它）；`tests/browser/helpers.ts` 的 `login` 有两段都在展开集成令牌登录 · agent · 下一次改这两处代码时 · 同上，两条建议
+- 在真手机上看一遍待审批、审批详情和授权页，深浅色都看；待审批要等有单子的时候看，2026-12-24 上线时线上没有等审批的单 · agent 备好二维码，owner 看 · 下一次在手机上审批，或给别人试用之前 · page-polish 验收 13；owner 2026-12-29「这个后面再测吧 pc能看就好了」
+- 授权页上客户端自己填的名字里有隐形字符时原样显示，要不要像审批页那样写成可见文字（要改 mcp-consent 的要求） · owner 定，agent 做 · 下一次改授权页时 · page-polish log.md「挑刺评审 · 2026-12-24 · 审过 6ce58244」
+- 审批页的三处小问题：少数字符画出来是空的、值末尾的空格看不出来；希伯来文后面的数字看起来换了顺序；系统配置文件的键名带换行时 `systems-check` 会多输出一行 · agent · 下一次改 `packages/server/src/visible-text.ts` 或 `systems-check` 时 · page-polish log.md「评审 · 2026-12-24 · 审过 93005d65」
+- 这台 Mac 上的 Clash 换掉虚拟地址后，cloudflared 一直连旧地址，外网断了 36 小时没人知道；要不要让它自己恢复，或者打不开时告诉 owner · owner 定，agent 做 · 给别人试用之前 · page-polish log.md「实施 · 2026-12-26 · 外网断线」

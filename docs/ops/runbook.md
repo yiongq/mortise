@@ -130,7 +130,7 @@ dc up -d --wait
 
 | 看到什么 | 怎么查 |
 |---|---|
-| 外网打不开，本机 `/health/ready` 是 200 | 隧道断了：`dc logs --tail 50 cloudflared`。Mac 刚睡醒等 5 分钟；还不行 `dc restart cloudflared` |
+| 外网打不开，本机 `/health/ready` 是 200 | 隧道断了：`dc logs --tail 50 cloudflared`。Mac 刚睡醒等 5 分钟；还不行 `dc restart cloudflared`。日志反复报 `TLS handshake with edge error: EOF` 的不用等，直接重启：本机的 Clash 换了虚拟地址，它还在连旧的，自己恢复不了 |
 | 本机 `/health/ready` 也不通 | `dc logs --tail 50 serve`。只有一行 `startup_failed` 是配置不对：重跑 setup，或用 `systems-check` 查系统配置文件；503 是连不上库，看 `dc logs --tail 50 db` |
 | `docker` 命令都报连不上 | colima 没起：`colima start` |
 | `backups/` 里最新的文件超过 25 小时 | `dc logs backup` 里找 `backup_failed db=<库名>`，再跑 `dc exec backup node backup.mjs --now`；查硬盘满没满、库起没起来。硬盘满了要先手动腾空间，备份失败时旧备份不会自己删 |
@@ -360,3 +360,4 @@ pnpm demo-data:feishu config --app-token <编号> --template skill-packs/manufac
 - 2026-12-14 · 「飞书登录」加不建别的客户端、只禁用不删账号；首次装机第 7 步加 Cloudflare 拦截规则；登录应用的钥匙串服务名改用本机配置 · 安全评审的账号改绑和删账号两条（feishu-login D7、deploy-tunnel D11） · feishu-login
 - 2026-12-15 · 「飞书登录」建登录应用的几步按实际后台改准，去掉「等 P1」 · 探针 P1 在本机用真飞书登录通过 · feishu-login
 - 2026-12-24 · 「接飞书多维表格」加怎么写 `labels` 和升级的先后，「回滚」加先删 `labels` · 审批页和授权页的中文名写在系统配置文件里 · page-polish
+- 2026-12-29 · 「告警怎么处理」的隧道一行加 Clash 换虚拟地址的情形 · 2026-12-25 起外网断了 36 小时，重启 cloudflared 才恢复 · page-polish
