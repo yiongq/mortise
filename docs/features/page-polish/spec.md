@@ -1,7 +1,8 @@
 # page-polish（页面让人看得懂）
 
-Status: ready
+Status: implemented
 Approved: ready · 2026-12-24 · 「page-polish 改 ready，同意按它改 mcp-consent」 · owner 在主会话的选择题里点选
+Approved: implemented · 2026-12-26 · 「真手机看过没问题，page-polish 改 implemented」 · owner 对话；真手机其实没连到线上，2026-12-29 改为以后再测，见 log.md
 Tier: standard — 系统配置文件多一个可选键，并改已合入的审批页和授权页；谁能批、谁能授权的判定一处不动
 Changes: systems-config（§2. 文件格式）；systems-config（§4. 检查的先后和报错）；mcp-consent（§3. 授权和确认页）；maintenance-workorder（§2. 配置样例）
 
